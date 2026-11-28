@@ -33,6 +33,7 @@ as many characters as you play, without touching the game.
 - Inventory, worn gear, spellbook and missing spells for every character and class persona.
 - Skills with their caps, tradeskill success rates and faction for each character.
 - Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal.
+- Phone item search: look up shared drops, and the items on your own characters, from your phone.
 - Unanswered tells and DZ timers across all your characters, and a search of every character's chat history.
 - Maps: the Overwatch map pack, your own labels on the in-game maps, and where each zone's mobs can spawn.
 
@@ -64,8 +65,13 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 - Run `/outputfile inventory`, `spellbook` and `missingspells` in game to fill in character data. Right-click a character's profile
   window and pick **Add Overwatch Data socials** (while that character is logged out) to get two socials that run them all.
 - To post raid kills and loot to your Discord, paste a channel webhook on Settings, then say its raid key in /rsay.
+- To search items on your phone, scan the QR code on Settings, Sharing. It searches everyone's shared drops; tick **Search my items
+  from my phone** to search your own characters' items too (only your private link can see them).
 
 ## Changelog
+
+### 1.0.133
+- Phone item search: scan the code on Settings, Sharing to search shared drops on your phone, and optionally your own characters' items.
 
 ### 1.0.132
 - Possible Locations adds a Named column you can tick, con-colored levels, placeholders, spawn chance and a Show all on map button. Ctrl+F also finds the zones mobs spawn in.

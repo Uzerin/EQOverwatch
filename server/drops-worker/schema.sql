@@ -231,3 +231,13 @@ CREATE TABLE IF NOT EXISTS hook_posts (
 );
 CREATE INDEX IF NOT EXISTS hook_posts_by_key ON hook_posts (key, type, subject, t);
 CREATE INDEX IF NOT EXISTS hook_posts_by_time ON hook_posts (posted);
+
+-- The phone page's item lists: one per install that turned phone item search on (the list itself is in FILES under phone/<id>).
+-- Only the holder of the phone key (kept as a hash) can read it.
+CREATE TABLE IF NOT EXISTS phone_items (
+  id TEXT PRIMARY KEY,
+  key_hash TEXT NOT NULL,
+  updated INTEGER NOT NULL,
+  size INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS phone_items_by_key ON phone_items (key_hash);

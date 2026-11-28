@@ -272,6 +272,15 @@ public sealed partial class AppSettings
     /// <summary>The secret that lets only this install add leveling under its id.</summary>
     public string LevelingKey { get; set; } = string.Empty;
 
+    /// <summary>Upload the items on your characters for the phone page (with names, read only with your private phone link). Off by default.</summary>
+    public bool PhoneItemSearch { get; set; }
+
+    /// <summary>The private key in your phone link (32 random characters).</summary>
+    public string PhoneKey { get; set; } = string.Empty;
+
+    /// <summary>The fingerprint of the item list last uploaded for the phone page.</summary>
+    public string PhoneItemsFingerprint { get; set; } = string.Empty;
+
     /// <summary>The Leveling tab's expansions per server, when changed by hand (expansion numbers; missing: found from zones seen).</summary>
     public Dictionary<string, List<int>> LevelingExpansions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

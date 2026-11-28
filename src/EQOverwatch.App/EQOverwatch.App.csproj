@@ -12,9 +12,9 @@
     <AssemblyName>EQOverwatch</AssemblyName>
     <Product>EQ Overwatch</Product>
     <ApplicationIcon>Assets\EQOverwatch.ico</ApplicationIcon>
-    <Version>1.0.132</Version>
-    <AssemblyVersion>1.0.132.0</AssemblyVersion>
-    <FileVersion>1.0.132.0</FileVersion>
+    <Version>1.0.133</Version>
+    <AssemblyVersion>1.0.133.0</AssemblyVersion>
+    <FileVersion>1.0.133.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.*" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
     <PackageReference Include="System.Speech" Version="8.0.*" />
   </ItemGroup>
 

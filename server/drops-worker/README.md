@@ -1,6 +1,7 @@
 # EQ Overwatch shared drops and player count service
 
-A Cloudflare Worker (Workers Paid plan, for the daily merge's CPU time).
+A Cloudflare Worker (Workers Paid plan, for the daily merge's CPU time). The merge runs at 10:00 UTC; the other hours' runs only
+work until an old backlog is first caught up.
 
 - **Shared drops:** each install uploads, at most once a day, the kills and drops it logged since its last upload. At 10:00 UTC a merge
   counts every mob's kills and drops (a fight several players logged counts once; a drop counts only with a kill just before it) and
@@ -17,7 +18,11 @@ A Cloudflare Worker (Workers Paid plan, for the daily merge's CPU time).
 - **Discord webhooks:** an install registers a Discord webhook under a raid key (OWK- kills, OWL- loot, OWU- unlooted). Anyone who
   heard the key in raid chat sends posts to the key; the worker writes the message from the post's fields (no free text, no mentions
   except @here on unlooted posts) and posts each event once. Stored: the key, its owner install id and the webhook address.
-- Never stores IP addresses. Character names and guilds are stored only for Server First fights.
+- **Phone item search:** the page at `/items` searches the drop counts merged so far, and (opt-in, off by default) the items on an
+  install's characters, WITH character names, which only the holder of that install's private phone key can read. Switching it off
+  deletes them.
+- Never stores IP addresses. Character names and guilds are stored only for Server First fights; character names and items only for
+  phone item search.
 
 ## Deploy
 

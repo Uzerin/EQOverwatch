@@ -5,7 +5,8 @@
 // every mob's kills and drops with the counted-once rule (a fight several players logged counts once), and writes one merged file per
 // server that the app downloads. A take-down or an admin block removes that install's events, and the next merge subtracts them.
 // Nothing here stores IP addresses. Character names and guilds are stored only for Server First fights, which a player shares only
-// after turning Server First on and being told exactly what it shares.
+// after turning Server First on and being told exactly what it shares, and character names with their items for the phone page, which
+// only the holder of that install's private phone key can read.
 //
 //   GET    /v1/merged/{server}[?have=T]  the merged file (gzip); 304 when it is not newer than T. Headers X-Updated, X-Players,
 //                                        X-Last-Merge (when the daily merge last finished)
@@ -31,11 +32,19 @@
 //   DELETE /v1/hooks/{key}?id=I          forget it (X-Install-Key)
 //   POST   /v1/hooks/{key}/post          a post for that key's webhook (JSON, or multipart "payload" + "image" for a kill picture); the
 //                                        worker writes the message and posts each event once however many raiders send it
+//   GET    /items                        the phone page: search shared drops, and your own items with your private phone link
+//   GET    /v1/items                     the servers with shared drops { servers: [...] }
+//   GET    /v1/items/{server}?q=T        drops whose item name contains T: { rows: [{ i, m, z, d, k }] } (d drops in k kills)
+//   PUT    /v1/phone/{id}                your characters' items for the phone page (gzip JSON; X-Install-Key, X-Phone-Key)
+//   GET    /v1/phone                     those items (gzip JSON), for the holder of the phone key (X-Phone-Key)
+//   DELETE /v1/phone/{id}                take them down (X-Install-Key)
 //   POST   /v1/ping                      { id, version, servers? }: counts this install as active today (and on those servers)
 //   GET    /v1/stats                     public player counts
 //   GET    /v1/admin/stats               the same with the versions in use        (Authorization: Bearer ADMIN_KEY)
 //   DELETE /v1/admin/{server}/{id}       take an install's drops down and block it (Authorization: Bearer ADMIN_KEY)
 //   POST   /v1/admin/unblock/{id}        unblock an install                        (Authorization: Bearer ADMIN_KEY)
+
+import { PHONE_PAGE } from "./phone.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_UNPACKED = 64 * 1024 * 1024;
@@ -72,8 +81,14 @@ export default {
     }
   },
 
-  // 10:00 UTC, then every 10 minutes until the merge is through (each run does a part of it).
+  // Every 10 minutes. The 10:00 UTC hour runs the daily merge; the rest of the day runs only while an old backlog is being caught
+  // up (until a merge first gets all the way through), then they stop at once.
   async scheduled(event, env, ctx) {
+    if (new Date(event.scheduledTime).getUTCHours() !== 10) {
+      const caught = await env.DB.prepare("SELECT value FROM meta WHERE key = 'caught_up'").first();
+      if (caught) return;
+    }
+
     ctx.waitUntil(merge(env, Date.now() + 25_000));
   },
 };
@@ -85,6 +100,13 @@ async function route(request, env) {
 
   if (parts.length === 1 && parts[0] === "health") {
     return json({ ok: true });
+  }
+
+  if (parts.length === 1 && parts[0] === "items" && method === "GET") {
+    return new Response(PHONE_PAGE, { headers: {
+      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600", "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:",
+    } });
   }
 
   if (parts[0] !== "v1") {
@@ -99,6 +121,24 @@ async function route(request, env) {
 
   if (parts[1] === "merged" && parts.length === 3 && method === "GET") {
     return downloadMerged(env, parts[2].toLowerCase(), Number(url.searchParams.get("have") || "0"));
+  }
+
+  if (parts[1] === "items" && parts.length === 2 && method === "GET") {
+    const { results } = await env.DB.prepare("SELECT server FROM merged WHERE server NOT LIKE 'test%' ORDER BY server").all();
+    return json({ servers: (results || []).map(r => r.server) }, 200, { "Cache-Control": "public, max-age=3600" });
+  }
+
+  if (parts[1] === "items" && parts.length === 3 && method === "GET") {
+    return itemSearch(env, parts[2].toLowerCase(), url.searchParams.get("q") || "");
+  }
+
+  if (parts[1] === "phone" && parts.length === 2 && method === "GET") {
+    return phoneDownload(request, env);
+  }
+
+  if (parts[1] === "phone" && parts.length === 3 && ID.test(parts[2])) {
+    if (method === "PUT") return phoneUpload(request, env, parts[2]);
+    if (method === "DELETE") return phoneRemove(request, env, parts[2]);
   }
 
   if (parts[1] === "itemfocus" && parts.length === 2 && method === "GET") {
@@ -1388,7 +1428,8 @@ async function merge(env, deadline) {
     await writeMerged(env, s.server);
   }
 
-  // Through: the apps check again after the next one.
+  // Through: the apps check again after the next one; the runs outside 10:00 UTC stop.
+  await env.DB.prepare("INSERT INTO meta (key, value) VALUES ('caught_up', 1) ON CONFLICT(key) DO NOTHING").run();
   await env.DB.prepare(
     "INSERT INTO meta (key, value) VALUES ('last_merge', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     .bind(Math.floor(Date.now() / 1000)).run();
@@ -1459,6 +1500,65 @@ class Names {
 
     return this.index.get(key);
   }
+}
+
+// ───────────────────────── phone item search ─────────────────────────
+
+const MAX_PHONE_BYTES = 2 * 1024 * 1024;
+const PHONE_MIN_SECONDS = 60;
+const MAX_ITEM_ROWS = 150;
+
+/** Drops counted so far whose item name contains the text, with the kills of the same mob. */
+async function itemSearch(env, server, text) {
+  const q = text.trim();
+  if (!SERVER.test(server)) return json({ error: "Bad server." }, 400);
+  if (q.length < 2 || q.length > 60) return json({ rows: [] });
+  const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+  const { results } = await env.DB.prepare(
+    "SELECT d.item AS i, d.mob AS m, d.zone AS z, d.count AS d, COALESCE(k.count, 0) AS k FROM totals d " +
+    "LEFT JOIN totals k ON k.server = d.server AND k.kind = 0 AND k.zone = d.zone AND k.mob = d.mob AND k.item = '' " +
+    "WHERE d.server = ? AND d.kind = 1 AND d.item LIKE ? ESCAPE '\\' ORDER BY d.item, d.count DESC LIMIT ?")
+    .bind(server, like, MAX_ITEM_ROWS).all();
+  return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=300" });
+}
+
+async function phoneUpload(request, env, id) {
+  const phoneKey = request.headers.get("X-Phone-Key") || "";
+  if (!KEY.test(phoneKey)) return json({ error: "Missing phone key." }, 400);
+  const install = await installFor(request, env, id);
+  if (install.error) return install.error;
+
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_PHONE_BYTES) return json({ error: "The item list is empty or too big." }, 413);
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return json({ error: "Send the item list gzipped." }, 400);
+
+  const now = Math.floor(Date.now() / 1000);
+  const last = await env.DB.prepare("SELECT updated FROM phone_items WHERE id = ?").bind(id).first();
+  if (last && now - last.updated < PHONE_MIN_SECONDS) return json({ error: "Uploaded a moment ago." }, 429);
+
+  await env.FILES.put("phone/" + id, bytes);
+  await env.DB.prepare(
+    "INSERT INTO phone_items (id, key_hash, updated, size) VALUES (?, ?, ?, ?) " +
+    "ON CONFLICT(id) DO UPDATE SET key_hash = excluded.key_hash, updated = excluded.updated, size = excluded.size")
+    .bind(id, await sha256(phoneKey), now, bytes.byteLength).run();
+  return json({ ok: true });
+}
+
+async function phoneDownload(request, env) {
+  const phoneKey = request.headers.get("X-Phone-Key") || "";
+  if (!KEY.test(phoneKey)) return json({ error: "Open the link from EQ Overwatch again." }, 401);
+  const row = await env.DB.prepare("SELECT id, updated FROM phone_items WHERE key_hash = ?").bind(await sha256(phoneKey)).first();
+  const body = row ? await env.FILES.get("phone/" + row.id, { type: "stream" }) : null;
+  if (!body) return json({ error: "No items for this link. Turn on phone item search in EQ Overwatch, or open its newest link." }, 404);
+  return new Response(body, { headers: { "Content-Type": "application/gzip", "Cache-Control": "no-store", "X-Updated": String(row.updated) } });
+}
+
+async function phoneRemove(request, env, id) {
+  const install = await installFor(request, env, id);
+  if (install.error) return install.error;
+  await env.FILES.delete("phone/" + id);
+  await env.DB.prepare("DELETE FROM phone_items WHERE id = ?").bind(id).run();
+  return json({ ok: true });
 }
 
 // ───────────────────────── player count ─────────────────────────

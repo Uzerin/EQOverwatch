@@ -31,43 +31,52 @@ public static class CharacterPlanner
             return Array.Empty<ItemHit>();
         }
 
+        return Collect(characters, sharedBanks, name => name.Contains(needle, StringComparison.OrdinalIgnoreCase), server).Select(h => h.Hit).ToList();
+    }
+
+    /// <summary>Every item on every character and in every shared bank, with its server (for the phone page).</summary>
+    public static IReadOnlyList<(string Server, ItemHit Hit)> AllItems(IEnumerable<CharacterData> characters, IEnumerable<SharedBankData> sharedBanks)
+    {
+        ArgumentNullException.ThrowIfNull(characters);
+        ArgumentNullException.ThrowIfNull(sharedBanks);
+        return Collect(characters, sharedBanks, _ => true, null).ToList();
+    }
+
+    private static IEnumerable<(string Server, ItemHit Hit)> Collect(
+        IEnumerable<CharacterData> characters, IEnumerable<SharedBankData> sharedBanks, Func<string, bool> match, string? server)
+    {
         if (!string.IsNullOrWhiteSpace(server))
         {
             characters = characters.Where(c => c.Server.Equals(server, StringComparison.OrdinalIgnoreCase));
             sharedBanks = sharedBanks.Where(b => b.Server.Equals(server, StringComparison.OrdinalIgnoreCase));
         }
 
-        var hits = new List<ItemHit>();
         foreach (CharacterData character in characters.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
         {
             string who = character.FromPc.Length > 0 ? $"{character.Name} ({character.FromPc})" : character.Name;
             bool byPersona = character.Worn.Count > 0; // each persona's worn gear, then the bags and bank every persona shares
-            foreach (InventoryItem item in character.Inventory.Where(i => i.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                                                                          && !(byPersona && InventoryLayout.IsWornRow(i.Location))))
+            foreach (InventoryItem item in character.Inventory.Where(i => match(i.Name) && !(byPersona && InventoryLayout.IsWornRow(i.Location))))
             {
-                hits.Add(new ItemHit(who, item.Where, item.Name, item.Count));
+                yield return (character.Server, new ItemHit(who, item.Where, item.Name, item.Count));
             }
 
             foreach ((string code, PersonaWorn worn) in character.Worn.OrderBy(w => w.Key, StringComparer.OrdinalIgnoreCase))
             {
                 string persona = Roster.EqClass.TryNormalize(code, out string name) ? name : code;
-                foreach (InventoryItem item in worn.Rows.Where(i => !i.Name.Equals("Empty", StringComparison.OrdinalIgnoreCase)
-                                                                    && i.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)))
+                foreach (InventoryItem item in worn.Rows.Where(i => !i.Name.Equals("Empty", StringComparison.OrdinalIgnoreCase) && match(i.Name)))
                 {
-                    hits.Add(new ItemHit(who, $"Worn ({persona}) · {item.Where}", item.Name, item.Count));
+                    yield return (character.Server, new ItemHit(who, $"Worn ({persona}) · {item.Where}", item.Name, item.Count));
                 }
             }
         }
 
         foreach (SharedBankData bank in sharedBanks.OrderBy(b => b.Server, StringComparer.OrdinalIgnoreCase))
         {
-            foreach (InventoryItem item in bank.Items.Where(i => i.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)))
+            foreach (InventoryItem item in bank.Items.Where(i => match(i.Name)))
             {
-                hits.Add(new ItemHit(bank.Label, item.Where, item.Name, item.Count));
+                yield return (bank.Server, new ItemHit(bank.Label, item.Where, item.Name, item.Count));
             }
         }
-
-        return hits;
     }
 
     /// <summary>
