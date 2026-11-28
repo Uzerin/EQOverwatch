@@ -95,7 +95,7 @@ a{color:#58a6ff}
       var rows = data.rows || [];
       rows.forEach(function (r) {
         var rate = r.k > 0 ? Math.min(100, Math.round(100 * r.d / r.k)) + "%" : "";
-        list.appendChild(card(r.i, [r.m + " · " + r.z, r.k > 0 ? r.d + " drops in " + r.k + " kills" : r.d + (r.d === 1 ? " drop" : " drops")], rate));
+        list.appendChild(card(r.i, [r.m + " · " + r.z, r.d + (r.d === 1 ? " drop" : " drops") + (r.k > 0 ? " in " + r.k + (r.k === 1 ? " kill" : " kills") : "")], rate));
       });
       say(rows.length ? (rows.length >= 150 ? "The first 150 matches. Type more of the name." : "") : "No shared drops match \\u201c" + text + "\\u201d yet.");
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
