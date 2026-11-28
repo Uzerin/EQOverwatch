@@ -12,9 +12,9 @@
     <AssemblyName>EQOverwatch</AssemblyName>
     <Product>EQ Overwatch</Product>
     <ApplicationIcon>Assets\EQOverwatch.ico</ApplicationIcon>
-    <Version>1.0.133</Version>
-    <AssemblyVersion>1.0.133.0</AssemblyVersion>
-    <FileVersion>1.0.133.0</FileVersion>
+    <Version>1.0.134</Version>
+    <AssemblyVersion>1.0.134.0</AssemblyVersion>
+    <FileVersion>1.0.134.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>

@@ -56,6 +56,11 @@ const KILL_BACKING_SECONDS = 120; // a drop counts only when the same upload has
 const BUNCH_SECONDS = 5; // lines of the same kill or drop closer than this are one event, counted once across players
 const ID = /^[A-Za-z0-9_-]{16,40}$/;
 const SERVER = /^[a-z0-9_-]{2,32}$/;
+// The EverQuest live and TLP servers by their log names (eqlog_<Character>_<server>.txt). Only these share drops: Test, Beta and
+// other games' servers (such as EverQuest Legends) are refused, so their loot never joins the pooled tables.
+const DROP_SERVERS = new Set(["agnarr", "antonius", "aradune", "bertox", "bristle", "cazic", "drinal", "erollisi", "fangbreaker",
+  "firiona", "frostreaver", "lethar", "luclin", "mischief", "oakwynd", "povar", "rathe", "teek", "tormax", "tunare", "vaniki", "vox",
+  "xegony", "yelinak", "zek"]);
 const KEY = /^[A-Za-z0-9_-]{32,64}$/;
 const VERSION = /^[0-9A-Za-z.+-]{1,24}$/;
 const FORMAT = "EQOverwatchDrops";
@@ -116,7 +121,7 @@ async function route(request, env) {
   // The servers that have a merged Drop Table (names and sizes only), so the app can pool servers with the same loot rules.
   if (parts[1] === "merged" && parts.length === 2 && method === "GET") {
     const rows = await env.DB.prepare("SELECT server, players, kills FROM merged WHERE size > 0 ORDER BY server").all();
-    return json({ servers: (rows.results || []).map(r => ({ s: r.server, p: r.players, k: r.kills })) });
+    return json({ servers: (rows.results || []).filter(r => DROP_SERVERS.has(r.server)).map(r => ({ s: r.server, p: r.players, k: r.kills })) });
   }
 
   if (parts[1] === "merged" && parts.length === 3 && method === "GET") {
@@ -124,8 +129,8 @@ async function route(request, env) {
   }
 
   if (parts[1] === "items" && parts.length === 2 && method === "GET") {
-    const { results } = await env.DB.prepare("SELECT server FROM merged WHERE server NOT LIKE 'test%' ORDER BY server").all();
-    return json({ servers: (results || []).map(r => r.server) }, 200, { "Cache-Control": "public, max-age=3600" });
+    const { results } = await env.DB.prepare("SELECT server FROM merged ORDER BY server").all();
+    return json({ servers: (results || []).map(r => r.server).filter(s => DROP_SERVERS.has(s)) }, 200, { "Cache-Control": "public, max-age=3600" });
   }
 
   if (parts[1] === "items" && parts.length === 3 && method === "GET") {
@@ -154,6 +159,10 @@ async function route(request, env) {
     const id = parts[3];
     if (!SERVER.test(server) || !ID.test(id)) {
       return json({ error: "Bad server or id." }, 400);
+    }
+
+    if (method === "PUT" && !DROP_SERVERS.has(server)) {
+      return json({ error: "Only EverQuest live and TLP servers share drops." }, 403);
     }
 
     if (method === "PUT") return upload(request, env, server, id);
@@ -1534,7 +1543,7 @@ const MAX_ITEM_ROWS = 150;
 /** Drops counted so far whose item name contains the text, with the kills of the same mob. */
 async function itemSearch(env, server, text) {
   const q = text.trim();
-  if (!SERVER.test(server)) return json({ error: "Bad server." }, 400);
+  if (!DROP_SERVERS.has(server)) return json({ error: "Bad server." }, 400);
   if (q.length < 2 || q.length > 60) return json({ rows: [] });
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const { results } = await env.DB.prepare(

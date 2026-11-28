@@ -39,7 +39,7 @@ public partial class MainViewModel
     }
 
     /// <summary>True when drops on <paramref name="server"/> are normal: TLPs by their rules, every other server (Live) always.</summary>
-    public static bool HasNormalLoot(string server) => TlpServers.Find(server)?.PlainLoot ?? true;
+    public static bool HasNormalLoot(string server) => Core.Drops.DropServers.CanShare(server) && (TlpServers.Find(server)?.PlainLoot ?? true);
 
     /// <summary>The other servers whose shared drops are pooled with <paramref name="server"/>'s (none when it has special loot).</summary>
     public IReadOnlyList<string> PoolFor(string server)
@@ -71,6 +71,11 @@ public partial class MainViewModel
         if (server is null || !UseSharedDrops || SelectedDropScope != DropScope.Everyone)
         {
             return string.Empty;
+        }
+
+        if (!Core.Drops.DropServers.CanShare(server))
+        {
+            return $"{ServerTitle(server)}'s drops aren't shared or pooled: only EverQuest live and TLP servers are.";
         }
 
         if (!HasNormalLoot(server))

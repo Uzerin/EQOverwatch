@@ -219,6 +219,7 @@ public sealed partial class MainViewModel
         _sharedDropsBusy = true;
         DropStore store = _pipeline.Drops;
         int uploaded = 0, read = 0;
+        List<string> notShared = new();
         try
         {
             List<string> servers = store.Servers()
@@ -227,6 +228,8 @@ public sealed partial class MainViewModel
                 .Select(s => s.ToLowerInvariant())
                 .Distinct()
                 .ToList();
+            notShared = servers.Where(s => !Core.Drops.DropServers.CanShare(s)).ToList();
+            servers = servers.Where(s => Core.Drops.DropServers.CanShare(s)).ToList();
 
             if (ShareMyDrops)
             {
@@ -286,7 +289,9 @@ public sealed partial class MainViewModel
                 _ = Task.Run(store.Flush);
             }
 
-            SharedDropsStatus = SharedDropsSummary(servers, uploaded, read);
+            SharedDropsStatus = SharedDropsSummary(servers, uploaded, read)
+                + (notShared.Count == 0 ? string.Empty
+                    : $" Drops from {Join(notShared.Select(ServerTitle).ToList())} aren't shared: only EverQuest live and TLP servers are.");
             ReportSharing("Drops", null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)

@@ -176,6 +176,42 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task Only_everquest_live_and_tlp_servers_share_and_pool_drops()
+    {
+        using var h = new Harness();
+        FillDrops(h.Pipeline.Drops);
+        Drop(h.Pipeline.Drops, "--You have looted a Torch from orc pawn's corpse.--", 300, "neriak", "Quillwick");
+        Drop(h.Pipeline.Drops, "--You have looted a Torch from orc pawn's corpse.--", 301, "test", "Quillwick");
+        var service = new FakeSharedDrops();
+        long morning = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).ToUnixTimeSeconds();
+        foreach (string server in new[] { "tormax", "neriak", "test" })
+        {
+            service.Merged[server] = (morning, 3, MergedFile(10));
+            service.Servers.Add(new MergedServer(server, 3, 10));
+        }
+
+        h.Vm.UseSharedDrops = false;
+        h.Vm.ShareMyDrops = false;
+        h.Vm.ConfigureSharedDrops(service);
+        h.Vm.UseSharedDrops = true;
+        await h.Vm.SharedDropsTask;
+        h.Vm.ShareMyDrops = true;
+        await h.Vm.SharedDropsTask;
+
+        Assert.Contains("put frostreaver", service.Calls);
+        Assert.DoesNotContain(service.Calls, c => c.EndsWith("neriak", StringComparison.Ordinal) || c.EndsWith(" test", StringComparison.Ordinal));
+        Assert.Contains("Drops from Neriak and Test aren't shared: only EverQuest live and TLP servers are.", h.Vm.SharedDropsStatus);
+        Assert.Equal(new[] { "tormax" }, h.Vm.PoolFor("yelinak"));
+        Assert.Empty(h.Vm.PoolFor("neriak"));
+        Assert.Empty(h.Vm.PoolFor("test"));
+        Assert.True(MainViewModel.HasNormalLoot("yelinak"));
+        Assert.False(MainViewModel.HasNormalLoot("neriak"));
+
+        h.Vm.SelectedDropServer = "neriak";
+        Assert.Equal("Neriak's drops aren't shared or pooled: only EverQuest live and TLP servers are.", h.Vm.DropPoolText);
+    }
+
+    [Fact]
     public async Task Servers_with_normal_loot_pool_their_shared_drops()
     {
         using var h = new Harness();
