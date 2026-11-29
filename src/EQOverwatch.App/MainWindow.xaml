@@ -4125,7 +4125,7 @@
                                            Text="When the app opens it loads every character's recent log into the DPS meter, so a fight already in progress shows as if the app had been open all along. A hit seen in several logs counts once. All fights, live and imported, share one list on the DPS tab, newest first."/>
                                 <WrapPanel>
                                     <Button Content="Reload All Logs" Margin="0,4,12,4" Command="{Binding ReloadHistoryCommand}"
-                                            ToolTip="Reads every character's log again for the Historical Days to Load, and adds the fights to Mob History."/>
+                                            ToolTip="Reads every log written to within the Historical Days to Load again: fights, loot, drops, experience, progress and players. It waits while you fight."/>
                                     <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Text="{Binding ImportStatus}"/>
                                 </WrapPanel>
                             </StackPanel>

@@ -70,6 +70,11 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.1.2
+- No more 500-fight limit: the fight list keeps everything within Historical Days to Load.
+- Every start, and Reload All Logs, reads that window again for fights, loot, drops, experience, progress and players; logs not written to within it are skipped.
+- Reading old logs waits while you're fighting, so overlays, DPS and triggers always come first.
+
 ### 1.1.1b
 - Phone page: servers with normal loot are pooled as one "All others" listing; servers with special loot rules stay on their own.
 

@@ -380,8 +380,16 @@ public sealed partial class DropStore : ITriggerLineSink
         ScanLog(path, character, server, LogKey(character, server), cancellation);
 
     /// <summary>The same, read under <paramref name="key"/> (archived logs use <see cref="ArchiveKey"/>).</summary>
-    public bool ScanLog(string path, string character, string server, string key, CancellationToken cancellation = default)
+    public bool ScanLog(string path, string character, string server, string key, CancellationToken cancellation = default) =>
+        ScanLog(path, character, server, key, since: null, cancellation);
+
+    /// <summary>
+    /// The same, reading only lines from <paramref name="since"/> (local log time) on: only what it gave from then on is replaced, so
+    /// older drops stay.
+    /// </summary>
+    public bool ScanLog(string path, string character, string server, string key, DateTime? since, CancellationToken cancellation = default)
     {
+        long from = since is { } s ? ToUnix(DateTime.SpecifyKind(s, DateTimeKind.Local).ToUniversalTime()) : long.MinValue;
         int observer;
         lock (_gate)
         {
@@ -397,13 +405,25 @@ public sealed partial class DropStore : ITriggerLineSink
             var state = new LogState(character, server);
             string zone = string.Empty;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (since is { } start)
+            {
+                long offset = Pipeline.LogSeek.FindOffset(stream, start.AddHours(-2)); // skip what is older
+                if (Pipeline.LogSeek.LastZoneLineBefore(stream, offset) is { } zoneLine && zoneLine.Length > LogLineFormat.MessageOffset)
+                {
+                    zone = ZoneTracker.ParseZone(zoneLine.AsSpan(LogLineFormat.MessageOffset)) ?? zone;
+                }
+
+                stream.Position = offset;
+            }
+
             using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, bufferSize: 1 << 16);
             long count = 0;
             while (reader.ReadLine() is { } line)
             {
-                if ((++count & 0xFFFF) == 0)
+                if ((++count & 0xFFF) == 0)
                 {
                     cancellation.ThrowIfCancellationRequested();
+                    Pipeline.HistoryThrottle.Wait(cancellation); // a live fight comes first
                 }
 
                 if (line.Length <= LogLineFormat.MessageOffset)
@@ -425,6 +445,11 @@ public sealed partial class DropStore : ITriggerLineSink
 
                 long time = ToUnix(DateTime.SpecifyKind(stamp, DateTimeKind.Local).ToUniversalTime());
                 last = time;
+                if (time < from && !entered)
+                {
+                    continue; // before the reload's start (zone lines still count)
+                }
+
                 if (entered)
                 {
                     zone = ZoneTracker.ParseZone(message) ?? zone;
@@ -454,17 +479,24 @@ public sealed partial class DropStore : ITriggerLineSink
                 _liveDuringScan.Remove(key, out List<Event>? live);
                 if (ok)
                 {
-                    _events.RemoveAll(e => e.Observer == observer && e.Source == OwnSource);
-                    _events.AddRange(found);
+                    // drops this PC did not have yet that are older than the last upload would never be sent: send the server's whole
+                    // history next time (reading a log again finds nothing new, so it changes nothing)
+                    var known = new HashSet<(EventKind, int, int, int, int, long)>(
+                        _events.Where(e => e.Source == OwnSource).Select(e => (e.Kind, e.Server, e.Zone, e.Mob, e.Item, e.Time / BunchSeconds)));
                     foreach (int serverId in found.Select(e => e.Server).Distinct())
                     {
-                        // drops older than the last upload would never be sent: send the server's whole history next time
                         if (LastUploadLocked(serverId)?.Through is { } through
-                            && found.Any(e => e.Server == serverId && e.Kind == EventKind.Drop && e.Time < through - UploadOverlapSeconds))
+                            && found.Any(e => e.Server == serverId && e.Kind == EventKind.Drop && e.Time < through - UploadOverlapSeconds
+                                              && !known.Contains((e.Kind, e.Server, e.Zone, e.Mob, e.Item, e.Time / BunchSeconds))
+                                              && !known.Contains((e.Kind, e.Server, e.Zone, e.Mob, e.Item, e.Time / BunchSeconds - 1))
+                                              && !known.Contains((e.Kind, e.Server, e.Zone, e.Mob, e.Item, e.Time / BunchSeconds + 1))))
                         {
                             _uploadAll.Add(serverId);
                         }
                     }
+
+                    _events.RemoveAll(e => e.Observer == observer && e.Source == OwnSource && e.Time >= from);
+                    _events.AddRange(found);
 
                     _events.AddRange((live ?? new List<Event>()).Where(e => e.Time > last + 1));
                     _scanned.Add(key);
@@ -1288,6 +1320,9 @@ public sealed partial class DropStore : ITriggerLineSink
     }
 
     private static string LogKey(string character, string server) => character + "|" + server;
+
+    /// <summary>The key a character's live log is read under (see <see cref="ScanLog(string, string, string, string, DateTime?, CancellationToken)"/>).</summary>
+    public static string LogKeyFor(string character, string server) => LogKey(character, server);
 
     private static long ToUnix(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds();
 

@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
             {
                 MobExperienceStatus = $"Reading the log history of {character} ({done + 1} of {logs.Count})…";
                 int level = _pipeline.Roster.GetLevel(character, server);
-                await Task.Run(() => _pipeline.MobExperience.ScanLog(path, character, server, level));
+                await Core.Pipeline.HistoryThrottle.Run(() => _pipeline.MobExperience.ScanLog(path, character, server, level));
                 done++;
             }
 

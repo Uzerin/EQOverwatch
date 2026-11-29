@@ -36,7 +36,9 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         TimerPause = new TimerPauseService(Triggers);
         Roster = new PlayerRoster();
         Guilds = new GuildBook();
-        LiveDps = new LiveDpsTracker(inactivityTimeout, roster: Roster);
+        LiveDps = new LiveDpsTracker(inactivityTimeout, maxCompletedEncounters: int.MaxValue, roster: Roster);
+        GuildBook guilds = Guilds;
+        LiveDps.PlayerLine = (server, message) => guilds.OnLine(string.Empty, server, message, default); // guilds from old /who lines too
         LiveDpsTracker liveDps = LiveDps;
         // A tracked debuff landing on the mob being fought counts for uptime (it gets no bar of its own).
         Buffs.SetBystanderProbe(name => liveDps.Snapshot.Active.Any(e => string.Equals(e.TargetName, name, StringComparison.OrdinalIgnoreCase)));
@@ -93,7 +95,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         FloatingCombat = new FloatingCombatFeed(IsMonitoredCharacter,
             pet => roster.MergePetDamage && roster.TryGetOwner(pet, out string owner) ? owner : null);
         MobHits = new EQOverwatch.Core.History.MobHitStore(IsMonitoredCharacter);
-        _monitor = new LiveLogMonitor(Logs, triggerSinks, new FanOutDpsSink(LiveDps, FloatingCombat, MobHits), RaiseError, Activity);
+        _monitor = new LiveLogMonitor(Logs, triggerSinks, new FanOutDpsSink(LiveDps, FloatingCombat, MobHits, CombatClock), RaiseError, Activity);
         _monitor.TailError += (config, ex) => TailError?.Invoke(config, ex);
         CreateEditionServices();
     }
@@ -171,6 +173,9 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
     /// <summary>Players' guilds from /who lines, per server.</summary>
     public GuildBook Guilds { get; }
+
+    /// <summary>When live combat last happened: old history waits while a fight is in progress (<see cref="HistoryThrottle"/>).</summary>
+    public LiveCombatClock CombatClock { get; } = new();
 
     /// <summary>The drop table: which mobs drop which items and how often, per server.</summary>
     public DropStore Drops { get; }

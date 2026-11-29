@@ -402,8 +402,14 @@ public sealed class LootTracker : ITriggerLineSink
             }
 
             string? line;
+            long count = 0;
             while ((line = reader.ReadLine()) is not null)
             {
+                if ((++count & 0xFFF) == 0)
+                {
+                    EQOverwatch.Core.Pipeline.HistoryThrottle.Wait(); // a live fight comes first
+                }
+
                 if (line.Length <= LogLineFormat.MessageOffset)
                 {
                     continue;

@@ -245,6 +245,10 @@ public sealed class HistoricalLogImporter
                 }
 
                 await AdvanceAsync(next, earlyExitAfter, counters, cancellationToken).ConfigureAwait(false);
+                if ((counters.Read & 0xFFF) == 0)
+                {
+                    await HistoryThrottle.WaitAsync(cancellationToken).ConfigureAwait(false); // a live fight comes first
+                }
 
                 if (progress is not null && totalBytes > 0 && (counters.Read & (ProgressLineInterval - 1)) == 0)
                 {

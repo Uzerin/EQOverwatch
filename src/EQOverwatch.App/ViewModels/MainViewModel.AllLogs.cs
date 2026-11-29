@@ -118,9 +118,7 @@ public partial class MainViewModel
         // Raid boss fights are kept apart (read from their own windows), so only the other fights decide where the next read starts.
         List<Core.Models.EncounterSnapshot> completed = _pipeline.LiveDps.Snapshot.Completed.Where(e => !IsRaidBoss(e.TargetName)).ToList();
         _backfillKey = key;
-        _backfillFrom = completed.Count >= Core.Services.LiveDpsTracker.DefaultMaxCompletedEncounters
-            ? completed.Min(e => e.StartTime).AddHours(-1)
-            : null;
+        _backfillFrom = null; // no fight limit any more: each start reads its window again
         RequestSave();
     }
 
@@ -133,30 +131,21 @@ public partial class MainViewModel
         ImportProgress = 0;
 
         DateTime now = _clock();
-        string window = AppSettings.DescribeHistoricalDays(HistoricalDaysLimit);
-        ImportStatus = $"Loading {window} of {LogsText(paths.Count)} into the DPS meter…";
+        ImportStatus = $"Loading the last hour of {LogsText(paths.Count)} into the DPS meter…";
 
         var progress = new Progress<double>(fraction => ImportProgress = fraction * 100.0);
         try
         {
-            // The meter keeps only its newest fights: start where the oldest one kept last time began, unless the logs changed.
-            DateTime? start = AppSettings.GetHistoricalStart(HistoricalDaysLimit, now);
+            // Only the last hour goes into the live meter before live play starts (a fight in progress); the rest of the Historical Days
+            // to Load is read in the background afterwards (ReloadAllAsync).
+            DateTime? windowStart = AppSettings.GetHistoricalStart(HistoricalDaysLimit, now);
+            DateTime catchUp = now - StartCatchUp;
+            DateTime? start = windowStart is { } w && w > catchUp ? w : catchUp;
+            _liveFrom = start;
+            paths = InWindow(paths, start); // logs not written to since then have nothing for the meter
             string key = BackfillKey(paths);
             bool rebuild = !_encounterListRebuilt;
-            if (rebuild)
-            {
-                ImportStatus = $"Rebuilding the encounter list from {LogsText(paths.Count)} (once, so every raid boss fight is kept)…";
-            }
-            else if (_backfillFrom is { } cached && _backfillKey == key && (start is null || cached > start))
-            {
-                start = cached;
-            }
-
-            // Older raid boss fights: only the minutes around each recorded fight are read again.
-            DateTime? historyStart = AppSettings.GetHistoricalStart(HistoricalDaysLimit, now);
-            IReadOnlyList<(DateTime Start, DateTime End)> windows = RaidBossWindows()
-                .Where(w => historyStart is null || w.End >= historyStart) // still within Historical Days to Load
-                .ToList();
+            IReadOnlyList<(DateTime Start, DateTime End)> windows = Array.Empty<(DateTime, DateTime)>();
             HistoricalImportResult result = await _pipeline.BackfillLiveAsync(paths, start, now, progress, cts.Token, windows);
             if (rebuild)
             {

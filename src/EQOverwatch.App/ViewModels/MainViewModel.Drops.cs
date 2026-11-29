@@ -7,6 +7,7 @@ using EQOverwatch.App.Presentation;
 using EQOverwatch.Core.Drops;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Parsing;
+using EQOverwatch.Core.Pipeline;
 
 namespace EQOverwatch.App.ViewModels;
 
@@ -227,7 +228,7 @@ public sealed partial class MainViewModel
     }
 
     private async Task ScanDropsAsync(List<(string Path, string Character, string Server)> logs,
-        List<(string Path, string Character, string Server)>? archives = null)
+        List<(string Path, string Character, string Server)>? archives = null, DateTime? since = null)
     {
         archives ??= new List<(string, string, string)>();
         if (_dropsScanning || logs.Count + archives.Count == 0)
@@ -242,14 +243,14 @@ public sealed partial class MainViewModel
             foreach ((string path, string character, string server) in logs)
             {
                 DropStatus = $"Reading the log history of {character} for drops ({done + 1} of {total})…";
-                await Task.Run(() => _pipeline.Drops.ScanLog(path, character, server));
+                await HistoryThrottle.Run(() => _pipeline.Drops.ScanLog(path, character, server, DropStore.LogKeyFor(character, server), since));
                 done++;
             }
 
             foreach ((string path, string character, string server) in archives)
             {
                 DropStatus = $"Reading archived log {Path.GetFileName(path)} for drops ({done + 1} of {total})…";
-                await Task.Run(() => _pipeline.Drops.ScanLog(path, character, server, DropStore.ArchiveKey(path)));
+                await HistoryThrottle.Run(() => _pipeline.Drops.ScanLog(path, character, server, DropStore.ArchiveKey(path), since));
                 done++;
             }
 
@@ -275,6 +276,7 @@ public sealed partial class MainViewModel
         }
 
         RefreshSharedDrops(nowUtc);
+        PruneOldFights(nowUtc);
         if (_pipeline.Drops.Version != _dropsVersionShown && nowUtc - _lastDropsRebuild >= DropsRebuildEvery)
         {
             RebuildDrops(tableToo: true);

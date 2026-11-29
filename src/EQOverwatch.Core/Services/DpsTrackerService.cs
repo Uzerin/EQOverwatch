@@ -93,6 +93,30 @@ public partial class DpsTrackerService : IDpsEventSink
 
     /// <summary>Targets whose fights are always kept (the raid bosses); they do not count toward the completed-encounter limit.</summary>
     public Func<string, bool>? KeepAlways { get; set; }
+
+    /// <summary>Gets each /who-style line ("[60 Warlord (Warrior)] Name ...") with its log's server, live or read from history.</summary>
+    public Action<string, string>? PlayerLine { get; set; }
+
+    /// <summary>
+    /// Drops finished fights that started before <paramref name="cutoff"/> (log clock), except those <see cref="KeepAlways"/> names.
+    /// Returns how many went.
+    /// </summary>
+    public int PruneOlderThan(DateTime cutoff)
+    {
+        int removed;
+        lock (_gate)
+        {
+            Func<string, bool>? keep = KeepAlways;
+            removed = _completed.RemoveAll(e => e.StartTime < cutoff && keep?.Invoke(e.TargetName) != true);
+            if (removed > 0)
+            {
+                _completedDirty = true;
+                Publish();
+            }
+        }
+
+        return removed;
+    }
     private readonly HashSet<string> _seedPlayers = new(StringComparer.Ordinal);
     private readonly HashSet<string> _confirmedPlayers = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _confirmedNpcs = new(StringComparer.OrdinalIgnoreCase);
@@ -494,6 +518,10 @@ public partial class DpsTrackerService : IDpsEventSink
         }
 
         _roster?.Observe(message, server);
+        if (message.Length > 0 && message[0] == '[')
+        {
+            PlayerLine?.Invoke(server, message.ToString());
+        }
 
         // Each log's zone, so a mob's level range is kept per zone.
         if (message.StartsWith("You have entered ", StringComparison.Ordinal) && EQOverwatch.Core.Maps.ZoneTracker.ParseZone(message) is { } entered)

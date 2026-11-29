@@ -18,8 +18,14 @@ public static class LogHistoryReader
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, bufferSize: 1 << 16);
             long count = 0;
+            long throttleCount = 0;
             while (reader.ReadLine() is { } line)
             {
+                if ((++throttleCount & 0xFFF) == 0)
+                {
+                    Pipeline.HistoryThrottle.Wait(); // a live fight comes first
+                }
+
                 if ((++count & 0xFFFF) == 0)
                 {
                     cancellation.ThrowIfCancellationRequested();

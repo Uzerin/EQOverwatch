@@ -592,9 +592,10 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             long count = 0;
             while (reader.ReadLine() is { } line)
             {
-                if ((++count & 0xFFFF) == 0)
+                if ((++count & 0xFFF) == 0)
                 {
                     cancellation.ThrowIfCancellationRequested();
+                    Pipeline.HistoryThrottle.Wait(cancellation); // a live fight comes first
                 }
 
                 if (line.Length <= LogLineFormat.MessageOffset)

@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
             TellInbox inbox = _pipeline.TellInbox;
             foreach ((string path, string character, string server) in logs)
             {
-                await Task.Run(() =>
+                await Core.Pipeline.HistoryThrottle.Run(() =>
                 {
                     ProgressStore.LogScan progressScan = progress.BeginScan(character, server);
                     TellInbox.LogScan tellScan = inbox.BeginScan(character, server);
@@ -138,6 +138,7 @@ public sealed partial class MainViewModel
                         });
                     progressScan.Commit(last is not null);
                     tellScan.Commit(last is not null);
+                    return 0;
                 });
             }
         }

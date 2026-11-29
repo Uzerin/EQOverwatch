@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.1.1", read from this assembly's version.</summary>
+    /// <summary>"v1.1.2", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.1.1": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.1.2": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -549,6 +549,12 @@ public sealed partial class MainViewModel
                     ? "Live monitoring started, but no log files are being watched yet."
                     : $"Live monitoring {Logs.Count} log file(s).";
             }
+
+            // the rest of the window, behind live play
+            if (paths.Count > 0)
+            {
+                StartReloadAll(fightsUntil: _liveFrom);
+            }
         }
         catch (Exception ex)
         {
@@ -595,12 +601,12 @@ public sealed partial class MainViewModel
         }
 
         RequestSave();
-        QueueAutoImport();
+        StartReloadAll(fightsUntil: _liveFrom);
     }
 
     /// <summary>Reload All Logs: reads every character's log again for the Historical Days to Load.</summary>
     [RelayCommand]
-    private void ReloadHistory() => QueueAutoImport();
+    private void ReloadHistory() => StartReloadAll(fightsUntil: _liveFrom);
 
     /// <summary>Starts loading every log's recent history (the Historical Days to Load) in the background.</summary>
     private void QueueAutoImport() => AutoImportTask = LoadAllLogsAsync(HistoricalDaysLimit);

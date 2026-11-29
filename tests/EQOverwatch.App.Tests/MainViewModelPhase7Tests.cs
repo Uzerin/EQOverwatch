@@ -30,8 +30,8 @@ public partial class MainViewModelTests
         using var h = new Harness();
 
         Assert.Equal(EQOverwatch.Core.Edition.Name, h.Vm.AppName);
-        Assert.Equal("v1.1.1", h.Vm.AppVersion);
-        Assert.Equal($"{EQOverwatch.Core.Edition.Name} v1.1.1", h.Vm.WindowTitle);
+        Assert.Equal("v1.1.2", h.Vm.AppVersion);
+        Assert.Equal($"{EQOverwatch.Core.Edition.Name} v1.1.2", h.Vm.WindowTitle);
     }
 
     [Fact]
@@ -199,10 +199,29 @@ public partial class MainViewModelTests
         await h.Vm.AutoImportTask;
 
         h.Vm.ReloadHistoryCommand.Execute(null);
-        await h.Vm.AutoImportTask;
+        await h.Vm.ReloadAllTask;
 
         Assert.NotEmpty(h.Pipeline.HistoricalDps.Snapshot.All);
         Assert.False(h.Vm.IsImporting);
+    }
+
+    [Fact]
+    public async Task Reload_all_logs_reads_only_logs_written_to_within_the_window()
+    {
+        using var h = new Harness();
+        string recent = h.CreateLog("Stackprime", SampleLog);
+        string old = h.CreateLog("Quillwick", SampleLog);
+        File.SetLastWriteTime(old, new DateTime(2026, 8, 1)); // long before the window (the clock is Oct 26, 30 days)
+        h.Dialogs.LogFiles = new[] { recent, old };
+        h.Vm.AddLogCommand.Execute(null);
+        h.Vm.HistoricalDaysLimit = 30;
+        await h.Vm.ReloadAllTask;
+
+        h.Vm.ReloadHistoryCommand.Execute(null);
+        await h.Vm.ReloadAllTask;
+
+        Assert.StartsWith("Reloaded 30 Days of 1 log:", h.Vm.ImportStatus, StringComparison.Ordinal);
+        Assert.NotEmpty(h.Pipeline.HistoricalDps.Snapshot.All);
     }
 
     [Fact]
@@ -212,11 +231,11 @@ public partial class MainViewModelTests
         h.Dialogs.LogFiles = new[] { h.CreateLog("Stackprime", SampleLog) };
         h.Vm.AddLogCommand.Execute(null);
         h.Vm.ReloadHistoryCommand.Execute(null);
-        await h.Vm.AutoImportTask;
+        await h.Vm.ReloadAllTask;
         Assert.NotEmpty(h.Pipeline.HistoricalDps.Snapshot.All);
 
         h.Vm.HistoricalDaysLimit = 1; // the fight is 5 days old
-        await h.Vm.AutoImportTask;
+        await h.Vm.ReloadAllTask;
 
         Assert.Empty(h.Pipeline.HistoricalDps.Snapshot.All);
         Assert.Equal(1, h.Saved().HistoricalDaysLimit);
@@ -251,7 +270,7 @@ public partial class MainViewModelTests
 
         var image = Assert.Single(h.Clipboard.Images);
         Assert.Equal(Giant, image.Encounter.TargetName);
-        Assert.Equal($"{EQOverwatch.Core.Edition.Name} v1.1.1", image.Footer);
+        Assert.Equal($"{EQOverwatch.Core.Edition.Name} v1.1.2", image.Footer);
         Assert.Equal(EncounterExport.AllAttackers, image.TopCount); // the picture lists everyone, not just the top 12
     }
 
