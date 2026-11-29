@@ -8,8 +8,8 @@ using EQOverwatch.Core.Drops;
 namespace EQOverwatch.App.ViewModels;
 
 // The online shared drop table: two switches, both off to start. "Share my drops" uploads this PC's new kills and drops (no character
-// names) at most once a day; "Use shared drops" downloads the merged table the service makes from everyone's uploads at 10:00 UTC each
-// day, where a fight several players logged counts once. The anonymous player count (on unless switched off) is sent once a day.
+// names) at most once a day; "Use shared drops" downloads the merged table the service makes from everyone's uploads every 6 hours,
+// where a fight several players logged counts once. The anonymous player count (on unless switched off) is sent once a day.
 public sealed partial class MainViewModel
 {
     public const string DropSourceEveryone = "You and all players";
@@ -21,8 +21,11 @@ public sealed partial class MainViewModel
     /// <summary>Each server gets at most one upload a day.</summary>
     public static readonly TimeSpan SharedDropsUploadEvery = TimeSpan.FromHours(24);
 
-    /// <summary>After the daily merge, the next one is looked for this long after it is due (it takes a few minutes to run).</summary>
+    /// <summary>After a merge, the next one is looked for this long after it is due (it takes a few minutes to run).</summary>
     private static readonly TimeSpan MergedCheckGrace = TimeSpan.FromMinutes(20);
+
+    /// <summary>The service merges everyone's uploads every 6 hours (4, 10, 16 and 22 UTC).</summary>
+    private static readonly TimeSpan MergeInterval = TimeSpan.FromHours(6);
 
     private readonly Dictionary<string, DateTime> _nextMergedCheckUtc = new(StringComparer.OrdinalIgnoreCase);
     private ISharedDropsService? _sharedDrops;
@@ -207,7 +210,7 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Uploads this PC's new drops (when sharing, at most once a day per server) and downloads a server's merged table when a newer one
-    /// is out (when using shared drops: after each daily merge). <paramref name="force"/> ("Check now") skips the local waits.
+    /// is out (when using shared drops: after each merge). <paramref name="force"/> ("Check now") skips the local waits.
     /// </summary>
     private async Task SyncSharedDropsAsync(bool force = false)
     {
@@ -317,7 +320,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// When to look for a server's next merged table: shortly after the next daily merge is due (a day after the last one finished), or in
+    /// When to look for a server's next merged table: shortly after the next merge is due (6 hours after the last one finished), or in
     /// an hour when that time has passed and no new merge was seen yet.
     /// </summary>
     public static DateTime NextMergedCheck(long lastMergeUnix, DateTime nowUtc)
@@ -327,7 +330,7 @@ public sealed partial class MainViewModel
             return nowUtc.AddHours(6);
         }
 
-        DateTime due = DateTimeOffset.FromUnixTimeSeconds(lastMergeUnix).UtcDateTime + TimeSpan.FromDays(1) + MergedCheckGrace;
+        DateTime due = DateTimeOffset.FromUnixTimeSeconds(lastMergeUnix).UtcDateTime + MergeInterval + MergedCheckGrace;
         return due > nowUtc ? due : nowUtc.AddHours(1);
     }
 
@@ -355,7 +358,7 @@ public sealed partial class MainViewModel
             }
             else
             {
-                parts.Add("No merged shared drops yet: the service merges everyone's uploads at 10:00 UTC each day.");
+                parts.Add("No merged shared drops yet: the service merges everyone's uploads every 6 hours.");
             }
         }
 

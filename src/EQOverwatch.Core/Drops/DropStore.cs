@@ -579,7 +579,7 @@ public sealed partial class DropStore : ITriggerLineSink
             IEnumerable<Event> events = _events.Where(e => e.Server == serverId
                 && (e.Source == OwnSource || scope == DropScope.Everyone || (scope == DropScope.ImportedFiles && !_sources[e.Source].Shared)));
 
-            // With the merged table: everyone's counts from the last daily merge, plus this PC's own events since the upload it holds.
+            // With the merged table: everyone's counts from the last merge, plus this PC's own events since the upload it holds.
             Merged? merged = scope == DropScope.Everyone && _merged.TryGetValue(serverId, out Merged? m) ? m : null;
             if (merged is not null)
             {

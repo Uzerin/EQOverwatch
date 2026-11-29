@@ -1,7 +1,7 @@
 // EQ Overwatch shared drops and the anonymous player count.
 //
 // Shared drops: each install uploads, at most once a day, the kills and drops it logged since its last upload (gzip JSON: zones,
-// mobs, items, kill and drop times; no character names). Uploads go into the events table. Once a day at 10:00 UTC a merge counts
+// mobs, items, kill and drop times; no character names). Uploads go into the events table. Every 6 hours (4, 10, 16, 22 UTC) a merge counts
 // every mob's kills and drops with the counted-once rule (a fight several players logged counts once), and writes one merged file per
 // server that the app downloads. A take-down or an admin block removes that install's events, and the next merge subtracts them.
 // Nothing here stores IP addresses. Character names and guilds are stored only for Server First fights, which a player shares only
@@ -9,7 +9,7 @@
 // only the holder of that install's private phone key can read.
 //
 //   GET    /v1/merged/{server}[?have=T]  the merged file (gzip); 304 when it is not newer than T. Headers X-Updated, X-Players,
-//                                        X-Last-Merge (when the daily merge last finished)
+//                                        X-Last-Merge (when the last merge finished)
 //   PUT    /v1/drops/{server}/{id}       upload new kills and drops   (X-Install-Key, X-Kills, X-Drops)  once per Pacific day
 //   DELETE /v1/drops/{server}/{id}       take your drops down          (X-Install-Key)
 //   PUT    /v1/leveling/{server}/{id}    upload leveling stretches (gzip JSON, X-Install-Key)  once a day
@@ -123,10 +123,10 @@ export default {
     }
   },
 
-  // Every 10 minutes. The 10:00 UTC hour runs the daily merge; the rest of the day runs only while an old backlog is being caught
-  // up (until a merge first gets all the way through), then they stop at once.
+  // Every 10 minutes. The merge hours (4, 10, 16 and 22 UTC) run the merge; the other hours run only while an old backlog is being
+  // caught up (until a merge first gets all the way through), then they stop at once.
   async scheduled(event, env, ctx) {
-    if (new Date(event.scheduledTime).getUTCHours() !== 10) {
+    if (new Date(event.scheduledTime).getUTCHours() % 6 !== 4) {
       const caught = await env.DB.prepare("SELECT value FROM meta WHERE key = 'caught_up'").first();
       if (caught) return;
     }
@@ -1644,7 +1644,7 @@ async function merge(env, deadline) {
     await writeMerged(env, s.server);
   }
 
-  // Through: the apps check again after the next one; the runs outside 10:00 UTC stop.
+  // Through: the apps check again after the next one; the runs outside the merge hours stop.
   await env.DB.prepare("INSERT INTO meta (key, value) VALUES ('caught_up', 1) ON CONFLICT(key) DO NOTHING").run();
   await env.DB.prepare(
     "INSERT INTO meta (key, value) VALUES ('last_merge', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")

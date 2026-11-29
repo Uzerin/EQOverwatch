@@ -2075,7 +2075,7 @@
                                 <StackPanel MaxWidth="760" HorizontalAlignment="Left">
                                     <TextBlock Style="{StaticResource SectionTitle}" Text="Shared online"/>
                                     <TextBlock Style="{StaticResource HintText}" Margin="0,0,0,8"
-                                               Text="Pool drops with every EQ Overwatch player on your server. What is sent: each kill and drop's mob, item, zone and time, under a random id. No character names, nothing else. Uploads are merged once a day at 10:00 UTC: a fight several players logged counts once, and a drop only counts when the same player logged the kill."/>
+                                               Text="Pool drops with every EQ Overwatch player on your server. What is sent: each kill and drop's mob, item, zone and time, under a random id. No character names, nothing else. Uploads are merged every 6 hours: a fight several players logged counts once, and a drop only counts when the same player logged the kill."/>
                                     <TextBlock Style="{StaticResource HintText}" Margin="0,0,0,8" Text="The sharing switches are in Settings, under Sharing."/>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                                         <Button Content="Check now" Style="{StaticResource SecondaryButton}" Command="{Binding SyncSharedDropsNowCommand}"/>
@@ -4583,7 +4583,7 @@
                                 <TextBlock FontWeight="SemiBold" Text="Drops"/>
                                 <WrapPanel Margin="0,4,0,2">
                                     <CheckBox Content="Use shared drops" IsChecked="{Binding UseSharedDrops, Mode=TwoWay}" Margin="0,0,18,4"
-                                              ToolTip="Adds everyone's merged drops to the Drop Table (Source: You and all players). Downloaded after each daily merge."/>
+                                              ToolTip="Adds everyone's merged drops to the Drop Table (Source: You and all players). Downloaded after each merge (every 6 hours)."/>
                                     <CheckBox Content="Share my drops" IsChecked="{Binding ShareMyDrops, Mode=TwoWay}" Margin="0,0,18,4"
                                               ToolTip="Uploads your new kills and drops once a day: mob, item, zone and time under a random id. Switching it off takes them down."/>
                                     <Button Content="Delete my shared drops" Command="{Binding DeleteMySharedDropsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4"/>

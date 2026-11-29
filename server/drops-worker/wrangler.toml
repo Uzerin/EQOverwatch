@@ -12,7 +12,7 @@ database_id = "626ca279-610d-4e7d-9420-3b462b559e7b"
 binding = "FILES"
 id = "24559c568c36406a8a281bb674c5886f"
 
-# The daily merge: 10:00 UTC, then every 10 minutes during that hour until it is through. The other hours run only until an
+# The merge: every 6 hours (4, 10, 16 and 22 UTC), every 10 minutes during that hour until it is through. The other hours run only until an
 # old backlog is caught up (see scheduled() in src/index.js), then do nothing.
 [triggers]
 crons = ["*/10 * * * *"]

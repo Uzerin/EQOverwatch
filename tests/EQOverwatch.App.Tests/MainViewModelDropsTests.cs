@@ -369,8 +369,9 @@ public partial class MainViewModelTests
         Assert.Single(service.Calls, c => c == "put frostreaver");
         Assert.Equal(6, h.Pipeline.Drops.MergedInfo("frostreaver")!.Players);
 
-        // Without the merged table nothing else is downloaded until after the next daily merge.
-        Assert.True(MainViewModel.NextMergedCheck(next, DateTime.UtcNow) > DateTime.UtcNow.AddHours(23));
+        // Without the merged table nothing else is downloaded until after the next merge (6 hours on).
+        Assert.True(MainViewModel.NextMergedCheck(next, DateTime.UtcNow) > DateTime.UtcNow.AddHours(5));
+        Assert.True(MainViewModel.NextMergedCheck(next, DateTime.UtcNow) < DateTime.UtcNow.AddHours(7));
         Assert.True(MainViewModel.NextMergedCheck(DateTimeOffset.UtcNow.AddDays(-2).ToUnixTimeSeconds(), DateTime.UtcNow) <= DateTime.UtcNow.AddHours(1));
 
         h.Vm.ShareMyDrops = false;

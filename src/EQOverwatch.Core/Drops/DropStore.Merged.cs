@@ -9,7 +9,7 @@ public sealed record MergedDropsInfo(long Updated, int Players);
 /// <summary>The size of a server's merged shared table: kills, drops and different items in it.</summary>
 public sealed record MergedDropsTotals(long Kills, long Drops, int Items);
 
-// The merged shared table: the service merges everyone's uploads once a day (10:00 UTC) and the app downloads one file per server. The
+// The merged shared table: the service merges everyone's uploads every 6 hours and the app downloads one file per server. The
 // Drop Table's "You and all players" shows those counts plus this PC's own kills and drops since the upload the merge holds.
 public sealed partial class DropStore
 {

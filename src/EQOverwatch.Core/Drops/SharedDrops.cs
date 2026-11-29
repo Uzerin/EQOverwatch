@@ -9,7 +9,7 @@ public sealed record SharedDropsUpload(string Server, int Kills, int Drops, byte
 
 /// <summary>
 /// A server's merged shared table as the service answered: <see cref="Gzip"/> is null when the one held is still the newest.
-/// <see cref="LastMerge"/> is when the service last ran its daily merge (unix seconds, 0 when it did not say).
+/// <see cref="LastMerge"/> is when the service last ran its merge (unix seconds, 0 when it did not say).
 /// </summary>
 public sealed record MergedDropsDownload(long Updated, int Players, byte[]? Gzip, long LastMerge);
 

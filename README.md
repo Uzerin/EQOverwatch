@@ -72,6 +72,7 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ### 1.2.3b
 - Phone page: mobs are listed A to Z.
+- Shared drops merge every 6 hours instead of once a day.
 
 ### 1.2.3
 - Shared drops, leveling and mob stats upload once per calendar day (Pacific time): again just after midnight if the app is open.
