@@ -63,8 +63,16 @@ public sealed partial class DropStore : ITriggerLineSink
     private const int OwnSource = 0;
     private const int OwnObserver = 0; // this PC's events once its logs' copies are merged
 
-    [GeneratedRegex(@"^(?:You have slain (?<mob>.+)|(?<mob>.+?) (?:was|has been) slain by .+)!$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:You have slain (?<mob>.+)|(?<mob>.+?) (?:was|has been) slain by (?<killer>.+))!$", RegexOptions.CultureInvariant)]
     private static partial Regex KillRegex();
+
+    /// <summary>
+    /// True for a death that isn't a kill: a one-word name of letters starting with a capital (a player or a pet) slain by a mob (a name
+    /// with a space, not a player's pet like "Soandso`s warder"), as in "Topdamage has been slain by General Reparm!".
+    /// </summary>
+    public static bool IsDeathByMob(string victim, string killer) =>
+        victim.Length > 1 && char.IsAsciiLetterUpper(victim[0]) && victim.All(char.IsAsciiLetter)
+        && killer.Contains(' ', StringComparison.Ordinal) && !killer.Contains("`s ", StringComparison.Ordinal);
 
     [GeneratedRegex(@"^--(?<looter>.+?) (?:has|have) looted (?<item>.+?) from (?<mob>.+?)(?:'s corpse)?\.--$", RegexOptions.CultureInvariant)]
     private static partial Regex LootRegex();
@@ -74,7 +82,7 @@ public sealed partial class DropStore : ITriggerLineSink
     private static partial Regex LeftRegex();
 
     /// <summary>Goes up when the way logs are read changes, so every log is read again once.</summary>
-    private const int ReadRules = 2;
+    private const int ReadRules = 3; // 3: a player or pet slain by a mob is not a kill
 
     [GeneratedRegex(@"^\S+ won the (?:need|greed) roll on \d+ item\(s\): (?<item>.+) with a roll of \d+\.$", RegexOptions.CultureInvariant)]
     private static partial Regex RollWonRegex();
@@ -215,7 +223,7 @@ public sealed partial class DropStore : ITriggerLineSink
         {
             string mob = kill.Groups["mob"].Value.Trim();
             if (mob.Length == 0 || mob.Equals("You", StringComparison.OrdinalIgnoreCase) || mob.Contains("'s corpse", StringComparison.Ordinal)
-                || _isPlayer(mob))
+                || _isPlayer(mob) || IsDeathByMob(mob, kill.Groups["killer"].Value.Trim()))
             {
                 return;
             }
@@ -367,6 +375,19 @@ public sealed partial class DropStore : ITriggerLineSink
     /// upload (a newly added or archived log). The service ignores what it already has.
     /// </summary>
     private readonly HashSet<int> _uploadAll = new();
+
+    /// <summary>Servers whose next upload replaces everything this PC shared there before (the logs were read again under new rules).</summary>
+    private readonly HashSet<int> _replaceUploads = new();
+
+    /// <summary>True when the next upload for <paramref name="server"/> replaces what this PC shared there before.</summary>
+    public bool ReplacesUploads(string server)
+    {
+        lock (_gate)
+        {
+            int serverId = _names.FindServer(server);
+            return serverId >= 0 && _replaceUploads.Contains(serverId);
+        }
+    }
 
     /// <summary>True when the next upload for <paramref name="server"/> sends its whole history (see <see cref="ExportShared"/>).</summary>
     public bool UploadsAll(string server)
@@ -794,10 +815,12 @@ public sealed partial class DropStore : ITriggerLineSink
     {
         DropFile file;
         long through;
+        bool replace;
         lock (_gate)
         {
             int serverId = _names.FindServer(server);
-            long last = serverId >= 0 && !_uploadAll.Contains(serverId) ? LastUploadLocked(serverId)?.Through ?? long.MinValue : long.MinValue;
+            replace = serverId >= 0 && _replaceUploads.Contains(serverId);
+            long last = serverId >= 0 && !_uploadAll.Contains(serverId) && !replace ? LastUploadLocked(serverId)?.Through ?? long.MinValue : long.MinValue;
             if (last != long.MinValue && !_events.Any(e => e.Source == OwnSource && e.Server == serverId && e.Time > last))
             {
                 return null;
@@ -822,7 +845,7 @@ public sealed partial class DropStore : ITriggerLineSink
             JsonSerializer.Serialize(gzip, file);
         }
 
-        return new SharedDropsUpload(file.Server, file.Kills.Count, file.Drops.Count, buffer.ToArray(), through);
+        return new SharedDropsUpload(file.Server, file.Kills.Count, file.Drops.Count, buffer.ToArray(), through, replace);
     }
 
     /// <summary>This PC's own events on a server as a drops file. Call inside the lock.</summary>
@@ -1176,6 +1199,8 @@ public sealed partial class DropStore : ITriggerLineSink
             _dirty = true; // every log is read again under the new rules
         }
 
+        bool reread = saved.ReadRules < ReadRules;
+
         // Saved indexes are into the file's own name lists.
         int[] servers = saved.Servers.Select(_names.Server).ToArray();
         int[] zones = saved.Zones.Select(_names.Zone).ToArray();
@@ -1218,6 +1243,12 @@ public sealed partial class DropStore : ITriggerLineSink
         foreach (string server in saved.UploadAll)
         {
             _uploadAll.Add(_names.Server(server));
+        }
+
+        // Logs read again under new rules: what was shared before is replaced by the next upload (once the logs are read again).
+        foreach (string server in saved.ReplaceUploads.Concat(reread ? saved.Uploads.Select(u => u.Server) : Enumerable.Empty<string>()))
+        {
+            _replaceUploads.Add(_names.Server(server));
         }
 
         foreach (SavedMerged m in saved.Merged)
@@ -1284,6 +1315,7 @@ public sealed partial class DropStore : ITriggerLineSink
             }
 
             file.UploadAll.AddRange(_uploadAll.Select(_names.ServerName));
+            file.ReplaceUploads.AddRange(_replaceUploads.Select(_names.ServerName));
 
             foreach ((int server, Merged m) in _merged)
             {
@@ -1497,6 +1529,9 @@ public sealed partial class DropStore : ITriggerLineSink
 
         /// <summary>Servers whose next upload sends their whole history (a log with older drops was read).</summary>
         public List<string> UploadAll { get; set; } = new();
+
+        /// <summary>Servers whose next upload replaces what this PC shared there before.</summary>
+        public List<string> ReplaceUploads { get; set; } = new();
 
         /// <summary>The merged shared table of each server, as downloaded.</summary>
         public List<SavedMerged> Merged { get; set; } = new();

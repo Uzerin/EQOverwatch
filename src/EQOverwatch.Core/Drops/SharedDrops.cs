@@ -5,7 +5,8 @@ using System.Text.Json;
 namespace EQOverwatch.Core.Drops;
 
 /// <summary>This PC's new drops on one server, packed for the online shared table. <see cref="Through"/> is the newest event's time.</summary>
-public sealed record SharedDropsUpload(string Server, int Kills, int Drops, byte[] Gzip, long Through = 0);
+/// <summary>An upload of this PC's kills and drops; <see cref="Replace"/> replaces everything it shared on that server before.</summary>
+public sealed record SharedDropsUpload(string Server, int Kills, int Drops, byte[] Gzip, long Through = 0, bool Replace = false);
 
 /// <summary>
 /// A server's merged shared table as the service answered: <see cref="Gzip"/> is null when the one held is still the newest.
@@ -182,6 +183,11 @@ public sealed class HttpSharedDropsService : ISharedDropsService
         request.Headers.Add("X-Install-Key", key);
         request.Headers.Add("X-Kills", upload.Kills.ToString(System.Globalization.CultureInfo.InvariantCulture));
         request.Headers.Add("X-Drops", upload.Drops.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (upload.Replace)
+        {
+            request.Headers.Add("X-Replace", "1");
+        }
+
         request.Content = new ByteArrayContent(upload.Gzip);
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/gzip");
         using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);

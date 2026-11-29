@@ -10,7 +10,7 @@
 //
 //   GET    /v1/merged/{server}[?have=T]  the merged file (gzip); 304 when it is not newer than T. Headers X-Updated, X-Players,
 //                                        X-Last-Merge (when the last merge finished)
-//   PUT    /v1/drops/{server}/{id}       upload new kills and drops   (X-Install-Key, X-Kills, X-Drops)  once per Pacific day
+//   PUT    /v1/drops/{server}/{id}       upload new kills and drops   (X-Install-Key, X-Kills, X-Drops, X-Replace)  once per Pacific day
 //   DELETE /v1/drops/{server}/{id}       take your drops down          (X-Install-Key)
 //   PUT    /v1/leveling/{server}/{id}    upload leveling stretches (gzip JSON, X-Install-Key)  once a day
 //   GET    /v1/leveling/{server}[?skip=id] everyone's leveling per player, zone, 5-level band, solo/group (players numbered, not named)
@@ -624,6 +624,18 @@ async function upload(request, env, server, id) {
     await env.DB.batch([
       env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now),
       env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
+    ]);
+  }
+
+  // X-Replace: the app read its logs again under new rules, so this upload replaces everything it shared on this server before.
+  if (install && request.headers.get("X-Replace") === "1") {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO dirty (server, kind, zone, mob, item) SELECT DISTINCT server, kind, zone, mob, item FROM events " +
+        "WHERE server = ? AND contributor = ?").bind(server, id),
+      env.DB.prepare("DELETE FROM events WHERE server = ? AND contributor = ?").bind(server, id),
+      env.DB.prepare("DELETE FROM uploads WHERE server = ? AND id = ?").bind(server, id),
+      env.DB.prepare("INSERT INTO merged (server, pending) VALUES (?, 1) ON CONFLICT(server) DO UPDATE SET pending = 1").bind(server),
     ]);
   }
 
@@ -1761,11 +1773,20 @@ async function serverStats(env, server) {
   return { p: m?.players || 0, k: m?.kills || 0, d: m?.drops || 0, i: items?.n || 0, u: m?.updated || 0 };
 }
 
+/**
+ * SQL that leaves players and pets out of a mob list: a one-word name of letters starting with a capital (as player and pet names are)
+ * that never dropped anything on these servers. Named mobs drop loot, and names with a space, ` or - can't be players. Binds the set.
+ */
+function notPlayers(set) {
+  return `AND (mob GLOB '*[^A-Za-z]*' OR unicode(mob) NOT BETWEEN 65 AND 90 OR ` +
+    `mob IN (SELECT mob FROM totals WHERE server IN ${inList(set)} AND kind = 1)) `;
+}
+
 async function serverZones(env, server) {
   const set = serverSet(server);
   const { results } = await env.DB.prepare(
     `SELECT zone AS z, COUNT(DISTINCT mob) AS n FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND zone <> '' ` +
-    "GROUP BY zone ORDER BY zone").bind(...set).all();
+    notPlayers(set) + "GROUP BY zone ORDER BY zone").bind(...set, ...set).all();
   return { zones: results || [] };
 }
 
@@ -1776,7 +1797,8 @@ async function mobSearch(env, server, text, zone) {
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const { results } = await env.DB.prepare(
     `SELECT mob AS m, zone AS z, SUM(count) AS k FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND mob LIKE ? ESCAPE '\\' ` +
-    (zone ? "AND zone = ? " : "") + "GROUP BY mob, zone ORDER BY mob COLLATE NOCASE, zone COLLATE NOCASE LIMIT ?").bind(...set, like, ...(zone ? [zone] : []), zone ? 400 : 100).all();
+    (zone ? "AND zone = ? " : "") + notPlayers(set) + "GROUP BY mob, zone ORDER BY mob COLLATE NOCASE, zone COLLATE NOCASE LIMIT ?")
+    .bind(...set, like, ...(zone ? [zone] : []), ...set, zone ? 400 : 100).all();
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=600" });
 }
 

@@ -245,6 +245,11 @@ public sealed partial class MainViewModel
                         continue; // once a Pacific day: again just after midnight
                     }
 
+                    if (_dropsScanning && store.ReplacesUploads(server))
+                    {
+                        continue; // the replacement goes once the logs are read again
+                    }
+
                     bool all = store.UploadsAll(server);
                     SharedDropsUpload? upload = await Task.Run(() => store.ExportShared(server));
                     if (upload is null)

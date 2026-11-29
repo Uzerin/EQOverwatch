@@ -70,6 +70,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.2.5
+- Players and pets no longer show up as mobs; your logs are read again once and your shared drops are replaced.
+
 ### 1.2.4
 - The app looks for new shared drops every 6 hours.
 - Players on an unsupported server are told their server isn't supported for shared data.
