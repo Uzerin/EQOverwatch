@@ -65,6 +65,9 @@ a{color:#58a6ff}
 
   var key = store.getItem("eqoPhoneKey") || "";
   var server = store.getItem("eqoServer") || "";
+  var SPECIAL = ["fangbreaker", "frostreaver", "lethar", "mischief", "oakwynd", "teek", "vaniki"];
+  if (server && server !== "others" && SPECIAL.indexOf(server) < 0) server = "others"; // pooled with every normal-loot server
+  var pooled = [];
   var tab = "drops", mine = null, mineError = "", timer = 0, asked = 0, mob = null, zonesFor = "", servers = null;
   var q = document.getElementById("q"), list = document.getElementById("list"), note = document.getElementById("note");
   var sub = document.getElementById("sub"), stats = document.getElementById("stats"), bonus = document.getElementById("bonus");
@@ -85,6 +88,7 @@ a{color:#58a6ff}
   function n(v) { return Number(v || 0).toLocaleString(); }
   function plural(v, one, many) { return n(v) + " " + (v === 1 ? one : many); }
   function title(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function label(s) { return s === "others" ? "All others" : title(s); }
   function get(path) { return fetch(path).then(function (r) { return r.json(); }); }
   function when(unix) {
     var d = new Date(unix * 1000), today = new Date();
@@ -106,11 +110,11 @@ a{color:#58a6ff}
       var list = servers.slice();
       if (server && list.indexOf(server) < 0) list.unshift(server);
       if (!server && list.length) server = list[0];
-      list.forEach(function (s) { var o = el("option", null, title(s)); o.value = s; pick.appendChild(o); });
+      list.forEach(function (s) { var o = el("option", null, label(s)); o.value = s; pick.appendChild(o); });
       pick.value = server;
       serverInfo();
     }
-    if (servers) fill(); else get("/v1/items").then(function (data) { servers = data.servers || []; fill(); }).catch(function () {});
+    if (servers) fill(); else get("/v1/items").then(function (data) { servers = data.servers || []; pooled = data.pooled || []; fill(); }).catch(function () {});
     pick.onchange = function () { server = pick.value; store.setItem("eqoServer", server); mob = null; zonesFor = ""; serverInfo(); search(); };
     sub.appendChild(pick);
   }
@@ -122,14 +126,16 @@ a{color:#58a6ff}
     get("/v1/stats/" + encodeURIComponent(server)).then(function (s) {
       if (asked !== server || tab === "mine" || !s.k) return;
       stats.textContent = "";
-      [[s.p, " players", " · ", s.k, " kills"], [s.d, " drops", " · ", s.i, " items"]].forEach(function (line) {
+      [[s.p, "player", s.k, "kill"], [s.d, "drop", s.i, "item"]].forEach(function (line) {
         var d = el("div");
-        d.appendChild(el("b", null, n(line[0]))); d.appendChild(document.createTextNode(line[1] + line[2]));
-        d.appendChild(el("b", null, n(line[3]))); d.appendChild(document.createTextNode(line[4]));
+        d.appendChild(el("b", null, n(line[0]))); d.appendChild(document.createTextNode(" " + line[1] + (line[0] === 1 ? "" : "s") + " · "));
+        d.appendChild(el("b", null, n(line[2]))); d.appendChild(document.createTextNode(" " + line[3] + (line[2] === 1 ? "" : "s")));
         stats.appendChild(d);
       });
+      if (server === "others" && pooled.length) stats.title = "Pooled: " + pooled.map(title).join(", ");
       if (s.u) stats.appendChild(el("i", null, "Updated " + when(s.u)));
     }).catch(function () {});
+    if (server === "others") { bonus.hidden = true; return; } // zone bonuses are per server (Resource Hunter servers only)
     get("/v1/bonuses/" + encodeURIComponent(server)).then(function (b) {
       if (asked !== server || tab === "mine") return;
       var zones = (b.zones || []).map(function (z) { return z.z + " (" + (BONUS[z.b] || z.b) + ")"; });
@@ -293,9 +299,9 @@ a{color:#58a6ff}
       if (ticket !== asked) return;
       var raids = data.raids || [], open = raids.filter(function (r) { return !r.t; });
       raids.filter(function (r) { return r.t; }).forEach(function (r) {
-        list.appendChild(card(r.m, [(r.g ? "<" + r.g + "> · " : "") + "first killed " + when(r.t) + (r.v ? "" : " (not verified)")]));
+        list.appendChild(card(r.m + (r.s ? " (" + title(r.s) + ")" : ""), [(r.g ? "<" + r.g + "> · " : "") + "first killed " + when(r.t) + (r.v ? "" : " (not verified)")]));
       });
-      if (open.length) list.appendChild(card("Still open", [open.map(function (r) { return r.m; }).join(", ")]));
+      if (open.length) list.appendChild(card("Still open", [open.map(function (r) { return r.m + (r.s ? " (" + title(r.s) + ")" : ""); }).join(", ")]));
       say(raids.length ? "Raid kills players shared for Server First (guilds only, no names)." : "No raid fights shared on this server yet.");
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }

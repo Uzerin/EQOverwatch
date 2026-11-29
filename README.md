@@ -70,6 +70,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.1.1b
+- Phone page: servers with normal loot are pooled as one "All others" listing; servers with special loot rules stay on their own.
+
 ### 1.1.1
 - Characters tab: Add logs folder… watches every log in another EverQuest install's Logs folder.
 - Archived logs in an Archive folder next to your logs are read once for drops, and older drops from newly read logs are shared in your next upload.
