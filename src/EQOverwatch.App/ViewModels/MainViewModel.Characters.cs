@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.2.1", read from this assembly's version.</summary>
+    /// <summary>"v1.2.2", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.2.1": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.2.2": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -496,9 +496,10 @@ public sealed partial class MainViewModel
         int mine = Logs.Where(l => l.ChChainPosition > 0).Select(l => l.ChChainPosition).DefaultIfEmpty(0).First();
         string examples = string.Join(" · ", Enumerable.Range(1, 4).Select(n => $"{Ordinal(n)} {ChChainSettings.TagFor(format, n)}"));
         string cue = string.IsNullOrWhiteSpace(ChainCueKeyword) ? ChChainSettings.DefaultCueKeyword : ChainCueKeyword.Trim();
+        string where = _chainChannels.Count == 0 ? "Raid" : ChainChannelsText();
         ChainListensFor = mine > 0
-            ? $"Your position is {mine}, so the alarm listens for: {ChChainSettings.TagFor(format, mine)} {cue}   ({examples})"
-            : $"Pick your position on the Characters tab. Calls: {examples}, each followed by {cue}.";
+            ? $"Your position is {mine}, so the alarm listens for: {ChChainSettings.TagFor(format, mine)} {cue}, in {where}.   ({examples})"
+            : $"Pick your position on the Characters tab. Calls: {examples}, each followed by {cue}, in {where}.";
 
         if (string.IsNullOrWhiteSpace(ChainTestLine))
         {
@@ -510,7 +511,7 @@ public sealed partial class MainViewModel
         int? cued = Core.Services.ChChainService.CuedPosition(BuildChainSettings(), ChainTestLine);
         ChainTestMatches = cued is not null && (mine == 0 || cued == mine);
         ChainTestResult = cued is null
-            ? "✗ No call with the cue words in that line."
+            ? $"✗ No call with the cue words in {where} in that line."
             : mine == 0 ? $"✓ That calls position {cued}."
             : cued == mine ? "✓ This would set off your alarm."
             : $"✗ That calls position {cued}, not yours ({mine}).";
@@ -570,6 +571,8 @@ public sealed partial class MainViewModel
         PositionTagFormat = ChainPositionTagFormat,
         CueKeyword = ChainCueKeyword,
         LateThresholdSeconds = ChainLateThresholdSeconds,
+        Channels = _chainChannels.Count > 0 ? _chainChannels.ToList() : new List<string> { "raid" },
+        KnownChannels = _pipeline.ChatChannels.Known.ToList(),
     };
 
     private void PushChainSettings() => _pipeline.ChChain.Configure(BuildChainSettings());
@@ -620,6 +623,7 @@ public sealed partial class MainViewModel
         try
         {
             await HousekeepLogsAsync(); // before the logs are watched, while EverQuest is closed
+            ReadJoinedChannels();
             IReadOnlyList<string> paths = ExistingLogPaths();
             if (paths.Count > 0)
             {

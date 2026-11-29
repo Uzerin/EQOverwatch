@@ -40,3 +40,32 @@ public class V1_2_1Tests
         Assert.Null(ChChainService.CuedPosition(numbers, "Brannoc tells the raid, '3-3-3 CAST NOW'"));
     }
 }
+
+public class V1_2_2Tests
+{
+    [Fact]
+    public void Calls_count_in_every_ticked_channel()
+    {
+        var settings = new ChChainSettings { PositionTagFormat = "{N}{N}{N}", Channels = new() { "raid", "auction", "chchain" } };
+        Assert.Equal(3, ChChainService.CuedPosition(settings, "Brannoc auctions, '333 CAST NOW'"));
+        Assert.Equal(3, ChChainService.CuedPosition(settings, "Brannoc tells the raid, '333 CAST NOW'"));
+        Assert.Equal(2, ChChainService.CuedPosition(settings, "Brannoc tells chchain:3, '222 CAST NOW'"));
+        Assert.Null(ChChainService.CuedPosition(settings, "Brannoc tells the guild, '333 CAST NOW'")); // not ticked
+        Assert.Null(ChChainService.CuedPosition(settings, "Brannoc says out of character, '333 CAST NOW'"));
+
+        var ooc = new ChChainSettings { PositionTagFormat = "{N}{N}{N}", Channels = new() { "ooc", "say" } };
+        Assert.Equal(1, ChChainService.CuedPosition(ooc, "Brannoc says out of character, '111 CAST NOW'"));
+        Assert.Equal(1, ChChainService.CuedPosition(ooc, "Brannoc says, '111 CAST NOW'"));
+    }
+
+    [Fact]
+    public void Joined_channels_are_read_from_the_channels_line()
+    {
+        Assert.Equal(new[] { "newplayers", "general", "warrior", "chchain" },
+            ChChainSettings.ChannelsInListLine("Channels: 1=NewPlayers9(233), 2=general9(295), 3=Warrior(203), 4=chchain(12)"));
+        var book = new ChatChannelBook();
+        book.OnLine("Ream", "Channels: 1=chchain(12)", DateTime.UtcNow);
+        Assert.Equal(new[] { "chchain" }, book.Known);
+        Assert.Equal(new List<string> { "raid" }, new ChChainSettings { Channels = new() }.Sanitized().Channels);
+    }
+}

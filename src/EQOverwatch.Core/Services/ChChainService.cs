@@ -521,6 +521,11 @@ public sealed class ChChainService : ITriggerLineSink, IDisposable
         }
 
         Match say = patterns.Say.Match(message);
+        if (!say.Success && message.Contains(", '", StringComparison.Ordinal))
+        {
+            return null; // a chat line in a channel that isn't ticked
+        }
+
         string body = say.Success ? say.Groups["body"].Value : message.Trim('\'');
         if (!body.Contains(patterns.CueKeyword, StringComparison.OrdinalIgnoreCase))
         {
@@ -550,8 +555,25 @@ public sealed class ChChainService : ITriggerLineSink, IDisposable
             TimeSpan timeout = TriggerEngineService.MatchTimeout;
 
             // Ream tells the raid, '...'   or   You tell your raid, '...'   (the quoted text is read only for the tag and the cue)
+            var heard = new List<string>();
+            foreach (string channel in settings.Channels)
+            {
+                heard.Add(channel switch
+                {
+                    "raid" => "tells the raid,",
+                    "group" => "tells the group,",
+                    "guild" => "tells the guild,",
+                    "auction" => "auctions,",
+                    "ooc" => "says out of character,",
+                    "shout" => "shouts,",
+                    "say" => "says,",
+                    _ => $@"tells {Regex.Escape(channel)}\d*:\d+,", // a joined channel: "tells chchain:3,"
+                });
+            }
+
+            // Ream tells the raid, '...' (or the other ticked channels)   or   You tell your raid, '...'
             var say = new Regex(
-                @"^(?:(?<caster>[^\s']+) tells the raid,|You tell your raid,)\s*'(?<body>.*)'\s*$", options, timeout);
+                $@"^(?:(?<caster>[^\s']+) (?:{string.Join("|", heard)})|You tell your raid,)\s*'(?<body>.*)'\s*$", options, timeout);
 
             // the tag anywhere in the text, but not as part of a longer number ("13-13-13" is not "3-3-3")
             // (letters: "CCC" but not inside a word)

@@ -1525,6 +1525,7 @@ public sealed partial class MainViewModel : ObservableObject
             ChainPositionTagFormat = chain.PositionTagFormat;
             ChainCueKeyword = chain.CueKeyword;
             ChainLateThresholdSeconds = chain.LateThresholdSeconds;
+            RestoreChainChannels(chain);
             PushChainSettings();
 
             SubscribeToLogs();

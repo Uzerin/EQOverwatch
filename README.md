@@ -70,6 +70,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.2.2
+- CH chain: pick which chat channels calls count in (Raid, Group, Guild, Auction, OOC, Shout, Say, and the channels you've joined).
+
 ### 1.2.1
 - CH chain settings are simpler: type how your guild calls the first cleric (1-1-1, 111, A-A-A or AAA), see what your position listens for, and try a raid line. Letter calls work now.
 

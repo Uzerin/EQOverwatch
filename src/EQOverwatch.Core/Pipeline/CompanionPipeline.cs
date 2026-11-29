@@ -75,7 +75,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
         // Every sink sees every line of every trigger-enabled log. Historical imports use none of them.
         var triggerSinks = new CompositeTriggerSink(
-            new ITriggerLineSink[] { Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Experience, MobExperience, Resists, Zones, Drops, Progress, TellInbox, DynamicZones, RaidDiscord, OutputFiles, Chat, Guilds, ResourceHunter, Clock }, RaiseError);
+            new ITriggerLineSink[] { Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Experience, MobExperience, Resists, Zones, Drops, Progress, TellInbox, DynamicZones, RaidDiscord, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }, RaiseError);
         Activity = new CharacterActivityService();
         Songs.SetOwnCharacterProbe(IsMonitoredCharacter);
         Songs.SetActivityProbe(Activity.IsActive);
@@ -179,6 +179,9 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
     /// <summary>Norrath's time of day, set from /time lines.</summary>
     public Maps.NorrathClock Clock { get; } = new();
+
+    /// <summary>The chat channels the characters have joined (for the CH chain's Listen in list).</summary>
+    public Services.ChatChannelBook ChatChannels { get; } = new();
 
     /// <summary>The drop table: which mobs drop which items and how often, per server.</summary>
     public DropStore Drops { get; }

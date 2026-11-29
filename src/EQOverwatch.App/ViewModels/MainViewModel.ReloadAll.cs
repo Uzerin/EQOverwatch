@@ -78,6 +78,7 @@ public sealed partial class MainViewModel
     /// <summary>Every tick: the loading bar, and the reload summary's time.</summary>
     private void UpdateHistoryLoad(DateTime nowUtc)
     {
+        RefreshChainChannels();
         if (Interlocked.Exchange(ref _clockSetPending, 0) == 1)
         {
             RequestSave(); // /time set the Norrath clock

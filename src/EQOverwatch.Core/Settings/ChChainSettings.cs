@@ -26,6 +26,58 @@ public sealed class ChChainSettings
     /// <summary>The words that follow a position tag when a cleric is told to cast, e.g. "CAST NOW".</summary>
     public string CueKeyword { get; set; } = DefaultCueKeyword;
 
+    /// <summary>The built-in chat channels a call can come in, with their labels.</summary>
+    public static readonly IReadOnlyList<(string Key, string Label)> BuiltInChannels = new[]
+    {
+        ("raid", "Raid"), ("group", "Group"), ("guild", "Guild"), ("auction", "Auction"), ("ooc", "OOC"), ("shout", "Shout"), ("say", "Say"),
+    };
+
+    /// <summary>
+    /// The chat channels calls are listened for in: built-in keys (raid, group, guild, auction, ooc, shout, say) and joined channels by
+    /// name (lower case). Raid to start.
+    /// </summary>
+    public List<string> Channels { get; set; } = new() { "raid" };
+
+    /// <summary>Chat channels the characters were seen in (from "Channels: 1=general, …" lines), for the settings' list.</summary>
+    public List<string> KnownChannels { get; set; } = new();
+
+    /// <summary>A channel's name as the log writes it in "Channels:" lines without the server's number ("general9" → "general").</summary>
+    public static string ChannelKey(string name) => name.Trim().TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').ToLowerInvariant();
+
+    /// <summary>The joined channels named in a "Channels: 1=NewPlayers9(233), 2=general9(295)" line.</summary>
+    public static IReadOnlyList<string> ChannelsInListLine(string message)
+    {
+        if (!message.StartsWith("Channels: ", StringComparison.Ordinal))
+        {
+            return Array.Empty<string>();
+        }
+
+        var names = new List<string>();
+        foreach (string part in message["Channels: ".Length..].Split(','))
+        {
+            int eq = part.IndexOf('=');
+            if (eq < 0)
+            {
+                continue;
+            }
+
+            string name = part[(eq + 1)..];
+            int paren = name.IndexOf('(');
+            if (paren >= 0)
+            {
+                name = name[..paren];
+            }
+
+            name = ChannelKey(name);
+            if (name.Length > 0 && name.All(c => char.IsLetterOrDigit(c) || c == '_'))
+            {
+                names.Add(name);
+            }
+        }
+
+        return names;
+    }
+
     /// <summary>How many clerics are in the chain (1-12). Used to validate positions.</summary>
     public int TotalClerics { get; set; } = DefaultTotalClerics;
 
@@ -100,6 +152,9 @@ public sealed class ChChainSettings
         PositionTagFormat = IsValidTagFormat(PositionTagFormat) ? PositionTagFormat.Trim() : DefaultPositionTagFormat,
         CueKeyword = string.IsNullOrWhiteSpace(CueKeyword) || CueKeyword.Contains('\'') ? DefaultCueKeyword : CueKeyword.Trim(),
         TotalClerics = Math.Clamp(TotalClerics, MinTotalClerics, MaxTotalClerics),
+        Channels = (Channels ?? new List<string>()).Select(c => c.Trim().ToLowerInvariant()).Where(c => c.Length > 0)
+            .Distinct().DefaultIfEmpty("raid").ToList(),
+        KnownChannels = (KnownChannels ?? new List<string>()).Select(ChannelKey).Where(c => c.Length > 0).Distinct().Order().ToList(),
         LateThresholdSeconds = double.IsFinite(LateThresholdSeconds)
             ? Math.Clamp(LateThresholdSeconds, MinLateThresholdSeconds, MaxLateThresholdSeconds)
             : DefaultLateThresholdSeconds,

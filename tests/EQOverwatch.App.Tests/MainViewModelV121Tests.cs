@@ -23,3 +23,24 @@ public partial class MainViewModelTests
         Assert.Equal("{L}{L}{L}", h.Saved().ChChain.PositionTagFormat);
     }
 }
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void Chain_calls_can_be_listened_for_in_auction_and_joined_channels()
+    {
+        using var h = new Harness();
+        Assert.Equal(new[] { "Raid" }, h.Vm.ChainBuiltInChannels.Where(c => c.IsChecked).Select(c => c.Label));
+        h.Vm.ChainFirstCall = "111";
+        h.Vm.ChainBuiltInChannels.Single(c => c.Key == "auction").IsChecked = true;
+        h.Vm.ChainTestLine = "Brannoc auctions, '333 CAST NOW'";
+        Assert.Equal("✓ That calls position 3.", h.Vm.ChainTestResult);
+        Assert.Contains("in Raid and Auction.", h.Vm.ChainListensFor);
+
+        h.Pipeline.ChatChannels.OnLine("Ream", "Channels: 1=chchain(12)", DateTime.UtcNow);
+        h.Vm.Refresh();
+        h.Vm.ChainJoinedChannels.Single(c => c.Key == "chchain").IsChecked = true;
+        Assert.Equal(new[] { "raid", "auction", "chchain" }.Order(), h.Saved().ChChain.Channels.Order());
+        Assert.Contains("chchain", h.Saved().ChChain.KnownChannels);
+    }
+}

@@ -4471,6 +4471,8 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <Grid.Resources>
                                         <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
@@ -4488,6 +4490,39 @@
                                     <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Margin="0,0,12,0" Text="Cue words"/>
                                     <TextBox Grid.Row="1" Grid.Column="1" Width="150" Text="{Binding ChainCueKeyword, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="The words said with a call to tell that cleric to cast, for example CAST NOW. Capitals don't matter."/>
+
+                                    <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Margin="0,4,12,0" VerticalAlignment="Top" Text="Listen in"/>
+                                    <ItemsControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,0" ItemsSource="{Binding ChainBuiltInChannels}"
+                                                  ToolTip="Calls count in the channels you tick. Your own lines never cue you.">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,2,14,2"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Margin="0,4,12,0" VerticalAlignment="Top" Text="Your channels"/>
+                                    <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
+                                        <ItemsControl ItemsSource="{Binding ChainJoinedChannels}"
+                                                      ToolTip="The chat channels your characters joined, from the Channels: line EverQuest writes at log-in or on /list.">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,2,14,2"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Style="{StaticResource HintText}" Text="Type /list in game to add channels you've joined."/>
+                                    </StackPanel>
 
                                     <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Margin="0,0,12,0" Text="Late after"/>
                                     <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
