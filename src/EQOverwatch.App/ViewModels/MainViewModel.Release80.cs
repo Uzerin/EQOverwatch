@@ -134,7 +134,7 @@ public sealed partial class MainViewModel
         {
             foreach (string server in upload)
             {
-                _nextMobStatsUpload[server] = nowUtc + SharedDropsUploadEvery;
+                _nextMobStatsUpload[server] = Core.Settings.PacificDay.NextMidnightUtc(nowUtc); // once a Pacific day
                 (MobStatsUpload body, long through) = await Task.Run(() => BuildMobStatsUpload(server));
                 if (body.Kills.Count + body.Levels.Count + body.Resists.Count == 0)
                 {

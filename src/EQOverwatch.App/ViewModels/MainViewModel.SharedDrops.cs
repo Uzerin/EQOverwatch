@@ -237,9 +237,9 @@ public sealed partial class MainViewModel
                 foreach (string server in servers)
                 {
                     DateTime now = DateTime.UtcNow;
-                    if (!force && store.LastSharedUpload(server) is { } last && now - last < SharedDropsUploadEvery)
+                    if (!force && store.LastSharedUpload(server) is { } last && Core.Settings.PacificDay.Same(last, now))
                     {
-                        continue; // once a day
+                        continue; // once a Pacific day: again just after midnight
                     }
 
                     bool all = store.UploadsAll(server);

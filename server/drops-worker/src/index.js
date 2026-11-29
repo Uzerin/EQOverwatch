@@ -10,7 +10,7 @@
 //
 //   GET    /v1/merged/{server}[?have=T]  the merged file (gzip); 304 when it is not newer than T. Headers X-Updated, X-Players,
 //                                        X-Last-Merge (when the daily merge last finished)
-//   PUT    /v1/drops/{server}/{id}       upload new kills and drops   (X-Install-Key, X-Kills, X-Drops)  once a day
+//   PUT    /v1/drops/{server}/{id}       upload new kills and drops   (X-Install-Key, X-Kills, X-Drops)  once per Pacific day
 //   DELETE /v1/drops/{server}/{id}       take your drops down          (X-Install-Key)
 //   PUT    /v1/leveling/{server}/{id}    upload leveling stretches (gzip JSON, X-Install-Key)  once a day
 //   GET    /v1/leveling/{server}[?skip=id] everyone's leveling per player, zone, 5-level band, solo/group (players numbered, not named)
@@ -56,7 +56,24 @@ import { ICON_PNG_BASE64 } from "./icon.js";
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_UNPACKED = 64 * 1024 * 1024;
 const MAX_EVENTS = 3_000_000;
-const MIN_SECONDS_BETWEEN_UPLOADS = 20 * 3600; // once a day, with room for the app's start time to move
+const MIN_SECONDS_BETWEEN_UPLOADS = 25 * 3600; // once per Pacific calendar day (a new day allows the next upload at once)
+
+/** The Pacific calendar day ("2026-11-29") a unix time falls on: daily uploads are once per Pacific day. */
+function pacificDay(unix) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(unix * 1000);
+}
+
+/** Seconds from a unix time to the next Pacific midnight (an upload refused today can come then). */
+function secondsToPacificMidnight(unix) {
+  const today = pacificDay(unix);
+  let t = unix;
+  for (const step of [3600, 60, 1]) {
+    while (pacificDay(t + step) === today) t += step;
+  }
+
+  return t + 1 - unix;
+}
 const MAX_NEW_INSTALLS_PER_DAY = 500;
 const MAX_NEW_PINGS_PER_DAY = 20_000;
 const KILL_BACKING_SECONDS = 120; // a drop counts only when the same upload has a kill of that mob shortly before it
@@ -588,8 +605,8 @@ async function upload(request, env, server, id) {
   }
 
   const last = await env.DB.prepare("SELECT updated FROM uploads WHERE server = ? AND id = ?").bind(server, id).first();
-  if (last && now - last.updated < MIN_SECONDS_BETWEEN_UPLOADS) {
-    return json({ error: "Uploaded too recently.", retryAfter: MIN_SECONDS_BETWEEN_UPLOADS - (now - last.updated) }, 429);
+  if (last && now - last.updated < MIN_SECONDS_BETWEEN_UPLOADS && pacificDay(last.updated) === pacificDay(now)) {
+    return json({ error: "Uploaded today already.", retryAfter: secondsToPacificMidnight(now) }, 429);
   }
 
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -948,8 +965,8 @@ async function levelingUpload(request, env, server, id) {
   }
 
   const last = await env.DB.prepare("SELECT updated FROM leveling_uploads WHERE server = ? AND id = ?").bind(server, id).first();
-  if (last && now - last.updated < MIN_SECONDS_BETWEEN_UPLOADS) {
-    return json({ error: "Uploaded too recently.", retryAfter: MIN_SECONDS_BETWEEN_UPLOADS - (now - last.updated) }, 429);
+  if (last && now - last.updated < MIN_SECONDS_BETWEEN_UPLOADS && pacificDay(last.updated) === pacificDay(now)) {
+    return json({ error: "Uploaded today already.", retryAfter: secondsToPacificMidnight(now) }, 429);
   }
 
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -1088,8 +1105,8 @@ async function mobsUpload(request, env, server, id) {
   }
 
   const last = await env.DB.prepare("SELECT updated FROM mobs_uploads WHERE server = ? AND id = ?").bind(server, id).first();
-  if (last && now - last.updated < MIN_SECONDS_BETWEEN_UPLOADS) {
-    return json({ error: "Uploaded too recently.", retryAfter: MIN_SECONDS_BETWEEN_UPLOADS - (now - last.updated) }, 429);
+  if (last && now - last.updated < MIN_SECONDS_BETWEEN_UPLOADS && pacificDay(last.updated) === pacificDay(now)) {
+    return json({ error: "Uploaded today already.", retryAfter: secondsToPacificMidnight(now) }, 429);
   }
 
   const length = Number(request.headers.get("Content-Length") || "0");

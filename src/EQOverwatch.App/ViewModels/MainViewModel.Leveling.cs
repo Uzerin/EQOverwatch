@@ -293,7 +293,7 @@ public sealed partial class MainViewModel
         }
 
         IReadOnlyList<LevelingStretch> unshared = _leveling.Unshared(server);
-        _nextLevelingUpload[server] = nowUtc + SharedDropsUploadEvery;
+        _nextLevelingUpload[server] = Core.Settings.PacificDay.NextMidnightUtc(nowUtc); // once a Pacific day
         if (unshared.Count == 0)
         {
             return;

@@ -70,6 +70,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.2.3
+- Shared drops, leveling and mob stats upload once per calendar day (Pacific time): again just after midnight if the app is open.
+
 ### 1.2.2b
 - The background reload of your logs starts once the app has finished opening.
 
