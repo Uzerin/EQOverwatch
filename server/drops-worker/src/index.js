@@ -1775,7 +1775,7 @@ async function mobSearch(env, server, text, zone) {
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const { results } = await env.DB.prepare(
     `SELECT mob AS m, zone AS z, SUM(count) AS k FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND mob LIKE ? ESCAPE '\\' ` +
-    (zone ? "AND zone = ? " : "") + "GROUP BY mob, zone ORDER BY k DESC LIMIT ?").bind(...set, like, ...(zone ? [zone] : []), zone ? 400 : 100).all();
+    (zone ? "AND zone = ? " : "") + "GROUP BY mob, zone ORDER BY mob COLLATE NOCASE, zone COLLATE NOCASE LIMIT ?").bind(...set, like, ...(zone ? [zone] : []), zone ? 400 : 100).all();
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=600" });
 }
 
