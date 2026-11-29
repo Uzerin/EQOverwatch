@@ -87,6 +87,7 @@ public sealed partial class MainViewModel : ObservableObject
         _updateChecker = updateChecker;
         _openUrl = openUrl;
         _pipeline = pipeline ?? throw new ArgumentNullException(nameof(pipeline));
+        Presentation.PlayerTipConverter.Lookup = name => Core.Roster.PlayerTip.Text(_pipeline.Roster, _pipeline.Guilds, name);
         _pipeline.Buffs.SetDurationProvider(CasterDurationFor);
         _pipeline.LiveDps.KeepAlways = IsRaidBoss; // raid boss fights stay in the list beyond the newest 500 others
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));

@@ -13,6 +13,10 @@
         FontFamily="Segoe UI" FontSize="13">
 
     <Window.Resources>
+        <presentation:PlayerTipConverter x:Key="PlayerTip"/>
+        <Style x:Key="PlayerNameCell" TargetType="TextBlock">
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource PlayerTip}}"/>
+        </Style>
         <Style x:Key="NumericCell" TargetType="TextBlock">
             <Setter Property="HorizontalAlignment" Value="Right"/>
             <Setter Property="Margin" Value="0,0,8,0"/>
@@ -1351,7 +1355,7 @@
                                     </DataGrid.RowDetailsTemplate>
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="#" Binding="{Binding Rank}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Name" Binding="{Binding DisplayName, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding DisplayName, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource PlayerNameCell}"/>
                                         <DataGridTextColumn Header="Class" Binding="{Binding Class}" Width="Auto"/>
                                         <DataGridTextColumn Header="Class Rank" Binding="{Binding Benchmark}" Width="Auto"/>
                                         <DataGridTemplateColumn Header="Total damage" Width="170" SortMemberPath="TotalDamage">
@@ -1403,7 +1407,7 @@
                                           FrozenColumnCount="2" HorizontalScrollBarVisibility="Auto">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="#" Binding="{Binding Rank}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Name" Binding="{Binding DisplayName, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding DisplayName, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource PlayerNameCell}"/>
                                         <DataGridTemplateColumn Header="Damage taken" Width="170" SortMemberPath="TotalDamage">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
@@ -1567,7 +1571,7 @@
                                                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Auto">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="#" Binding="{Binding Rank, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                                <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
+                                                <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource PlayerNameCell}"/>
                                                 <DataGridTextColumn Header="HPS" Binding="{Binding Hps, StringFormat=N1, Mode=OneWay}" Width="Auto"
                                                                     ElementStyle="{StaticResource NumericCell}"/>
                                                 <DataGridTextColumn Header="Total" Binding="{Binding Total, StringFormat=N0, Mode=OneWay}" Width="Auto"
@@ -1736,7 +1740,7 @@
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Time" Binding="{Binding Time, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Item" Binding="{Binding Item, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="Looted by" Binding="{Binding Looter, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Looted by" Binding="{Binding Looter, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource PlayerNameCell}"/>
                                         <DataGridTextColumn Header="From" Binding="{Binding Mob, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Roll won" Binding="{Binding Roll, Mode=OneWay}" Width="Auto"/>
                                     </DataGrid.Columns>
@@ -1795,7 +1799,7 @@
                                         </Style>
                                     </DataGrid.Style>
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Character" Binding="{Binding Looter, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Character" Binding="{Binding Looter, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource PlayerNameCell}"/>
                                         <DataGridTextColumn Header="Item" Binding="{Binding Item, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Count" Binding="{Binding Count, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="From" Binding="{Binding Mobs, Mode=OneWay}" Width="Auto"/>
@@ -2623,7 +2627,7 @@
                                     <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="True">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Players"/>
                                         <TextBox Margin="0,0,0,6" VerticalAlignment="Center" Text="{Binding PlayerSearch, UpdateSourceTrigger=PropertyChanged}"
-                                                 ToolTip="Type part of a name to narrow the list."/>
+                                                 ToolTip="Type part of a name or guild to narrow the list."/>
                                     </DockPanel>
                                     <DataGrid Grid.Row="1" ItemsSource="{Binding RosterPlayers}" AutoGenerateColumns="False"
                                               CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
@@ -2633,6 +2637,7 @@
                                             <DataGridTextColumn Header="Server" Binding="{Binding Server}" Width="Auto"/>
                                             <DataGridTextColumn Header="Level" Binding="{Binding LevelText, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                             <DataGridTextColumn Header="Class" Binding="{Binding Class}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Guild" Binding="{Binding GuildText, Mode=OneWay}" Width="Auto"/>
                                             <DataGridTextColumn Header="Pets" Binding="{Binding Pets}" Width="Auto"/>
                                         </DataGrid.Columns>
                                     </DataGrid>

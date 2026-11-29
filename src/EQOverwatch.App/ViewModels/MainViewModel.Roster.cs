@@ -9,9 +9,12 @@ namespace EQOverwatch.App.ViewModels;
 /// <summary>A verified player in the roster list.</summary>
 /// <param name="Class">Full class name, or empty when only the name is known.</param>
 /// <param name="Pets">The player's known pets, comma-separated.</param>
-public sealed record RosterPlayerRow(string Name, string Class, string Pets, int Level = 0, string Server = "")
+/// <param name="Guild">The guild a /who showed, or empty.</param>
+public sealed record RosterPlayerRow(string Name, string Class, string Pets, int Level = 0, string Server = "", string Guild = "")
 {
     public string LevelText => Level > 0 ? Level.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—";
+
+    public string GuildText => Guild.Length > 0 ? Guild : "—";
 }
 
 /// <summary>A pet and its owner in the roster list.</summary>
@@ -28,7 +31,7 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string _rosterSummary = string.Empty;
 
-    /// <summary>Narrows the players list to names that contain this text (capitals do not matter).</summary>
+    /// <summary>Narrows the players list to names or guilds that contain this text (capitals do not matter).</summary>
     [ObservableProperty]
     private string _playerSearch = string.Empty;
 
@@ -81,10 +84,18 @@ public sealed partial class MainViewModel
 
         string search = PlayerSearch?.Trim() ?? string.Empty;
         RosterPlayers.Clear();
-        foreach (RosterPlayerEntry player in data.Players.Where(p => search.Length == 0 || p.Name.Contains(search, StringComparison.OrdinalIgnoreCase)))
+        foreach (RosterPlayerEntry player in data.Players)
         {
+            string guild = _pipeline.Guilds.Get(player.Name, player.Server);
+            if (search.Length > 0 && !player.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                && !guild.Contains(search, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             RosterPlayers.Add(new RosterPlayerRow(
-                player.Name, player.Class, petsByOwner.GetValueOrDefault(OwnerKey(player.Server, player.Name), string.Empty), player.Level, player.Server));
+                player.Name, player.Class, petsByOwner.GetValueOrDefault(OwnerKey(player.Server, player.Name), string.Empty), player.Level, player.Server,
+                guild));
         }
 
         RosterPets.Clear();

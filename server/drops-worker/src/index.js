@@ -35,6 +35,11 @@
 //   GET    /items                        the phone page: search shared drops, and your own items with your private phone link
 //   GET    /v1/items                     the servers with shared drops { servers: [...] }
 //   GET    /v1/items/{server}?q=T        drops whose item name contains T: { rows: [{ i, m, z, d, k }] } (d drops in k kills)
+//   GET    /v1/stats/{server}            the phone page header: { p, k, d, i, u } players, kills, drops, items, updated
+//   GET    /v1/zones/{server}            zones with shared kills: { zones: [{ z, n }] } (n mobs)
+//   GET    /v1/mobsearch/{server}?q=T&z=Z mobs whose name contains T (or every mob in zone Z): { rows: [{ m, z, k }] }
+//   GET    /v1/mobdrops/{server}?m=M&z=Z a mob's drops and stats: { k, rows: [{ i, d }], lo, hi, hp, r, resists: [{ t, l, x }] }
+//   GET    /v1/raids/{server}            Server First for the phone page: { raids: [{ m, t, g, v }] } (winning guild only, no names)
 //   PUT    /v1/phone/{id}                your characters' items for the phone page (gzip JSON; X-Install-Key, X-Phone-Key)
 //   GET    /v1/phone                     those items (gzip JSON), for the holder of the phone key (X-Phone-Key)
 //   DELETE /v1/phone/{id}                take them down (X-Install-Key)
@@ -45,6 +50,7 @@
 //   POST   /v1/admin/unblock/{id}        unblock an install                        (Authorization: Bearer ADMIN_KEY)
 
 import { PHONE_PAGE } from "./phone.js";
+import { ICON_PNG_BASE64 } from "./icon.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_UNPACKED = 64 * 1024 * 1024;
@@ -110,8 +116,17 @@ async function route(request, env) {
   if (parts.length === 1 && parts[0] === "items" && method === "GET") {
     return new Response(PHONE_PAGE, { headers: {
       "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600", "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'",
     } });
+  }
+
+  if (parts.length === 2 && parts[0] === "items" && method === "GET" && parts[1] === "manifest.json") {
+    return new Response(JSON.stringify(PHONE_MANIFEST), { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "public, max-age=86400" } });
+  }
+
+  if (parts.length === 2 && parts[0] === "items" && method === "GET" && parts[1] === "icon.png") {
+    return new Response(Uint8Array.from(atob(ICON_PNG_BASE64), (c) => c.charCodeAt(0)),
+      { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=604800" } });
   }
 
   if (parts[0] !== "v1") {
@@ -135,6 +150,17 @@ async function route(request, env) {
 
   if (parts[1] === "items" && parts.length === 3 && method === "GET") {
     return itemSearch(env, parts[2].toLowerCase(), url.searchParams.get("q") || "");
+  }
+
+  if (parts.length === 3 && method === "GET" && ["stats", "zones", "mobsearch", "mobdrops", "raids"].includes(parts[1])) {
+    const server = parts[2].toLowerCase();
+    if (!DROP_SERVERS.has(server)) return json({ error: "Bad server." }, 400);
+    const p = url.searchParams;
+    if (parts[1] === "stats") return cachedJson(`stats/${server}`, 3600, () => serverStats(env, server));
+    if (parts[1] === "zones") return cachedJson(`zones/${server}`, 3600, () => serverZones(env, server));
+    if (parts[1] === "mobsearch") return mobSearch(env, server, p.get("q") || "", p.get("z") || "");
+    if (parts[1] === "mobdrops") return mobDrops(env, server, p.get("m") || "", p.get("z") || "");
+    return cachedJson(`raids/${server}`, 300, () => phoneRaids(env, server));
   }
 
   if (parts[1] === "phone" && parts.length === 2 && method === "GET") {
@@ -1541,6 +1567,82 @@ const PHONE_MIN_SECONDS = 60;
 const MAX_ITEM_ROWS = 150;
 
 /** Drops counted so far whose item name contains the text, with the kills of the same mob. */
+const PHONE_MANIFEST = {
+  name: "EQ Overwatch Items", short_name: "EQO Items", start_url: "/items", scope: "/items", display: "standalone",
+  background_color: "#16181d", theme_color: "#1f6feb", icons: [{ src: "/items/icon.png", sizes: "256x256", type: "image/png", purpose: "any" }],
+};
+
+/** A small public answer kept in the edge cache for a while, so phones opening the page add next to no database reads. */
+async function cachedJson(name, seconds, make) {
+  const cache = caches.default;
+  const cacheKey = new Request(`https://cache.eqoverwatch/phone/${name}`);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const response = json(await make(), 200, { "Cache-Control": `public, max-age=${seconds}` });
+  await cache.put(cacheKey, response.clone());
+  return response;
+}
+
+async function serverStats(env, server) {
+  const [m, items] = await Promise.all([
+    env.DB.prepare("SELECT updated, players, kills, drops FROM merged WHERE server = ?").bind(server).first(),
+    env.DB.prepare("SELECT COUNT(DISTINCT item) AS n FROM totals WHERE server = ? AND kind = 1").bind(server).first(),
+  ]);
+  return { p: m?.players || 0, k: m?.kills || 0, d: m?.drops || 0, i: items?.n || 0, u: m?.updated || 0 };
+}
+
+async function serverZones(env, server) {
+  const { results } = await env.DB.prepare(
+    "SELECT zone AS z, COUNT(*) AS n FROM totals WHERE server = ? AND kind = 0 AND item = '' AND zone <> '' GROUP BY zone ORDER BY zone").bind(server).all();
+  return { zones: results || [] };
+}
+
+async function mobSearch(env, server, text, zone) {
+  const q = text.trim();
+  if (zone.length > 64 || q.length > 60 || (q.length < 2 && !zone)) return json({ rows: [] });
+  const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+  const { results } = await env.DB.prepare(
+    "SELECT mob AS m, zone AS z, count AS k FROM totals WHERE server = ? AND kind = 0 AND item = '' AND mob LIKE ? ESCAPE '\\' " +
+    (zone ? "AND zone = ? " : "") + "ORDER BY count DESC LIMIT ?").bind(...[server, like].concat(zone ? [zone] : []), zone ? 400 : 100).all();
+  return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=600" });
+}
+
+async function mobDrops(env, server, mob, zone) {
+  if (!mob || mob.length > 64 || zone.length > 64) return json({ error: "Bad mob." }, 400);
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const [kills, drops, levels, resists, recent] = await Promise.all([
+    env.DB.prepare("SELECT count FROM totals WHERE server = ? AND kind = 0 AND zone = ? AND mob = ? AND item = ''").bind(server, zone, mob).first(),
+    env.DB.prepare("SELECT item AS i, count AS d FROM totals WHERE server = ? AND kind = 1 AND zone = ? AND mob = ? ORDER BY count DESC LIMIT 200")
+      .bind(server, zone, mob).all(),
+    env.DB.prepare(`SELECT zone, MIN(lo) AS lo, MAX(hi) AS hi FROM mob_levels WHERE mob = ? AND contributor NOT IN (${blocked}) GROUP BY zone`)
+      .bind(mob).all(),
+    env.DB.prepare(`SELECT type AS t, SUM(landed) AS l, SUM(resisted) AS x FROM mob_resists WHERE mob = ? AND contributor NOT IN (${blocked}) GROUP BY type`)
+      .bind(mob).all(),
+    env.DB.prepare(`SELECT seconds, damage FROM mob_kills WHERE mob = ? AND contributor NOT IN (${blocked}) ORDER BY t DESC LIMIT ?`)
+      .bind(mob, REGEN_KILLS).all(),
+  ]);
+  const lv = (levels.results || []);
+  const level = lv.find((r) => r.zone.toLowerCase() === zone.toLowerCase()) || (lv.length === 1 ? lv[0] : null);
+  const regen = estimateRegen((recent.results || []).map((k) => [k.seconds, k.damage]));
+  return json({
+    k: kills?.count || 0, rows: drops.results || [], lo: level?.lo || 0, hi: level?.hi || 0,
+    hp: regen ? regen.hp : 0, r: regen ? Math.round(regen.regen * 10) / 10 : 0, resists: resists.results || [],
+  }, 200, { "Cache-Control": "public, max-age=600" });
+}
+
+/** Server First without anyone's name: each raid mob, when it was first killed, and the guild most of the raid was in. */
+async function phoneRaids(env, server) {
+  const data = await (await firstsDownload(env, server, "")).json();
+  return {
+    raids: (data.firsts || []).map((f) => {
+      const count = new Map();
+      for (const p of f.fight?.p || []) if (p.g) count.set(p.g, (count.get(p.g) || 0) + 1);
+      const guild = [...count].sort((a, b) => b[1] - a[1])[0];
+      return { m: f.mob, t: f.first, g: guild ? guild[0] : "", v: f.verified ? 1 : 0 };
+    }),
+  };
+}
+
 async function itemSearch(env, server, text) {
   const q = text.trim();
   if (!DROP_SERVERS.has(server)) return json({ error: "Bad server." }, 400);

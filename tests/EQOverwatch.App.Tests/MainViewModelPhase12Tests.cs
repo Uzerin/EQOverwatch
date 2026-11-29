@@ -27,6 +27,23 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public void The_players_list_shows_and_searches_guilds()
+    {
+        using var h = new Harness((settings, _) => settings.Roster = new RosterSettings
+        {
+            Players = { new RosterPlayerEntry { Name = "Oodles", Class = "Magician" }, new RosterPlayerEntry { Name = "Brannoc", Class = "Warrior" } },
+        });
+        h.Pipeline.Guilds.Learn("Oodles", null, "Quiet Lantern");
+        h.Vm.PlayerSearch = "lantern";
+
+        RosterPlayerRow player = Assert.Single(h.Vm.RosterPlayers);
+        Assert.Equal(("Oodles", "Quiet Lantern"), (player.Name, player.GuildText));
+        h.Vm.PlayerSearch = string.Empty;
+        Assert.Equal("—", h.Vm.RosterPlayers.Single(p => p.Name == "Brannoc").GuildText);
+        Assert.Equal("Oodles · Magician · <Quiet Lantern>", EQOverwatch.App.Presentation.PlayerTipConverter.Lookup!("Oodles"));
+    }
+
+    [Fact]
     public void Something_learned_while_running_is_listed_and_saved()
     {
         using var h = new Harness();

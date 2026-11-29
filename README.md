@@ -33,7 +33,7 @@ as many characters as you play, without touching the game.
 - Inventory, worn gear, spellbook and missing spells for every character and class persona.
 - Skills with their caps, tradeskill success rates and faction for each character.
 - Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
-- Phone item search: look up shared drops, and the items on your own characters, from your phone.
+- Phone page: look up shared drops, mobs and Server First, and the items on your own characters, from your phone.
 - Unanswered tells and DZ timers across all your characters, and a search of every character's chat history.
 - Maps: the Overwatch map pack, your own labels on the in-game maps, and where each zone's mobs can spawn.
 
@@ -69,6 +69,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
   from my phone** to search your own characters' items too (only your private link can see them).
 
 ## Changelog
+
+### 1.0.135
+- Phone page: server stats, mob search with drop rates and mob stats, zone browsing, today's zone bonuses, raid firsts, recent searches and add-to-home-screen.
+- Players list has a Guild column (search matches guilds too); hovering a player's name in fight and loot tables shows their level, class and guild.
 
 ### 1.0.134
 - Shared drops come only from EverQuest live and TLP servers; Test, Beta and other games' servers keep theirs private.

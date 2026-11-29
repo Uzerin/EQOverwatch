@@ -1,33 +1,57 @@
-// The phone page (GET /items): search everyone's shared drops, and your own characters' items with the private link from the app.
+// The phone page (GET /items): search everyone's shared drops and mobs, Server First, and your own characters' items with the private
+// link from the app.
 // The link carries the server and the phone key after "#", so neither is sent to the worker with the page request; the key is kept
 // in this phone's browser and taken off the address bar.
 export const PHONE_PAGE = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#16181d">
+<meta name="theme-color" content="#1f6feb">
+<link rel="manifest" href="/items/manifest.json">
+<link rel="icon" href="/items/icon.png">
+<link rel="apple-touch-icon" href="/items/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>EQ Overwatch Items</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#16181d;color:#e6e6e6;font:15px/1.35 -apple-system,Segoe UI,Roboto,sans-serif}
-header{background:#1f6feb;padding:14px 16px 10px;position:sticky;top:0;z-index:2}
-h1{margin:0;font-size:18px;font-weight:600}
-#sub{font-size:12px;opacity:.9;margin-top:2px}
-select{background:#1f6feb;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:6px;font-size:12px;padding:1px 4px;margin-left:4px}
-nav{display:flex;background:#1d2027;position:sticky;top:58px;z-index:2}
-nav button{flex:1;background:none;border:0;color:#9aa4ad;padding:11px;font-size:14px;border-bottom:3px solid transparent}
+#top{position:sticky;top:0;z-index:2}
+header{background:#1f6feb;padding:12px 14px 9px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+h1{margin:0;font-size:18px;font-weight:600;white-space:nowrap}
+#sub{font-size:12px;opacity:.95;margin-top:3px;white-space:nowrap}
+#stats{text-align:right;font-size:11.5px;line-height:1.4;color:#dfe9ff}
+#stats b{color:#fff}
+#stats i{font-style:normal;color:#c3d5ff}
+#bonus{background:#173a70;color:#dbe6ff;font-size:12px;padding:5px 14px}
+select{background:#1f6feb;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:6px;font-size:12px;padding:1px 4px;margin-left:4px;max-width:150px}
+nav{display:flex;background:#1d2027}
+nav button{flex:1 1 auto;background:none;border:0;color:#9aa4ad;padding:11px 4px;font-size:13.5px;white-space:nowrap;border-bottom:3px solid transparent}
 nav button.on{color:#fff;border-bottom-color:#1f6feb}
-#q{display:block;width:calc(100% - 24px);margin:12px;padding:12px;border-radius:10px;border:0;background:#262a33;color:#fff;font-size:16px}
+#bar{display:flex;gap:8px;margin:12px 12px 0}
+#zone{display:none;margin:0;background:#262a33;border:0;border-radius:10px;font-size:14px;padding:0 6px;max-width:42%}
+#q{flex:1;min-width:0;padding:12px;border-radius:10px;border:0;background:#262a33;color:#fff;font-size:16px}
+#chips{margin:8px 12px 0;display:flex;flex-wrap:wrap;gap:6px}
+#chips button{background:#262a33;color:#cfd6dd;border:0;border-radius:14px;padding:4px 11px;font-size:13px}
 .card{margin:8px 12px;padding:10px 12px;background:#20232b;border-radius:10px}
 .card b{display:block;font-size:15px;color:#fff;padding-right:52px}
+.tap{cursor:pointer}
 .g{color:#8b949e;font-size:12.5px}
 .r{float:right;color:#3fb950;font-weight:600}
+.row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #2a2e37}
+.row:first-of-type{border-top:0}
+.row span:last-child{color:#c9d1d9;white-space:nowrap}
+.row em{font-style:normal;color:#8b949e}
 .note{margin:14px 16px;color:#8b949e;font-size:13px}
 .warn{color:#d29922}
+.back{display:inline-block;margin:10px 12px 0;color:#58a6ff;font-size:14px;cursor:pointer}
 a{color:#58a6ff}
 </style></head><body>
-<header><h1>EQ Overwatch Items</h1><div id="sub"></div></header>
-<nav><button id="tDrops" class="on">Drops</button><button id="tMine">My Characters</button></nav>
-<input id="q" type="search" placeholder="Search item names" autocomplete="off" autocapitalize="none" spellcheck="false">
+<div id="top">
+<header><div><h1>EQ Overwatch Items</h1><div id="sub"></div></div><div id="stats"></div></header>
+<div id="bonus" hidden></div>
+<nav><button id="tDrops" class="on">Drops</button><button id="tMobs">Mobs</button><button id="tRaids">Raids</button><button id="tMine">My Characters</button></nav>
+</div>
+<div id="bar"><select id="zone"></select><input id="q" type="search" placeholder="Search item names" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+<div id="chips"></div>
 <div id="list"></div>
 <div id="note" class="note"></div>
 <script>
@@ -40,9 +64,13 @@ a{color:#58a6ff}
 
   var key = store.getItem("eqoPhoneKey") || "";
   var server = store.getItem("eqoServer") || "";
-  var tab = "drops", mine = null, mineError = "", timer = 0, asked = 0;
+  var tab = "drops", mine = null, mineError = "", timer = 0, asked = 0, mob = null, zonesFor = "", servers = null;
   var q = document.getElementById("q"), list = document.getElementById("list"), note = document.getElementById("note");
-  var sub = document.getElementById("sub");
+  var sub = document.getElementById("sub"), stats = document.getElementById("stats"), bonus = document.getElementById("bonus");
+  var zone = document.getElementById("zone"), chips = document.getElementById("chips"), bar = document.getElementById("bar");
+  var TABS = { drops: "tDrops", mobs: "tMobs", raids: "tRaids", mine: "tMine" };
+  var BONUS = { experience: "XP", aa: "AA", loot: "loot", coin: "coin", rare: "rares", respawn: "respawn", skill: "skill-ups", faction: "faction" };
+  var RESIST = ["", "Magic", "Fire", "Cold", "Poison", "Disease", "Chromatic", "Prismatic", "Physical", "Corruption"];
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function card(title, lines, right) {
@@ -53,24 +81,60 @@ a{color:#58a6ff}
     return c;
   }
   function say(text, warn) { note.textContent = text; note.className = warn ? "note warn" : "note"; }
+  function n(v) { return Number(v || 0).toLocaleString(); }
+  function plural(v, one, many) { return n(v) + " " + (v === 1 ? one : many); }
+  function title(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function get(path) { return fetch(path).then(function (r) { return r.json(); }); }
+  function when(unix) {
+    var d = new Date(unix * 1000), today = new Date();
+    if (d.toDateString() === today.toDateString()) return "today " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  }
 
   function header() {
     sub.textContent = "";
-    if (tab === "drops") {
-      sub.appendChild(document.createTextNode("Shared drops on"));
-      var pick = el("select");
-      fetch("/v1/items").then(function (r) { return r.json(); }).then(function (data) {
-        var servers = data.servers || [];
-        if (server && servers.indexOf(server) < 0) servers.unshift(server);
-        if (!server && servers.length) server = servers[0];
-        servers.forEach(function (s) { var o = el("option", null, s.charAt(0).toUpperCase() + s.slice(1)); o.value = s; pick.appendChild(o); });
-        pick.value = server;
-      }).catch(function () {});
-      pick.onchange = function () { server = pick.value; store.setItem("eqoServer", server); search(); };
-      sub.appendChild(pick);
-    } else {
+    stats.textContent = "";
+    if (tab === "mine") {
+      bonus.hidden = true;
       sub.textContent = mine ? "Your characters · updated " + ago(mine.updated) : "Your characters";
+      return;
     }
+    sub.appendChild(document.createTextNode(tab === "raids" ? "Server First on" : "Shared drops on"));
+    var pick = el("select");
+    function fill() {
+      var list = servers.slice();
+      if (server && list.indexOf(server) < 0) list.unshift(server);
+      if (!server && list.length) server = list[0];
+      list.forEach(function (s) { var o = el("option", null, title(s)); o.value = s; pick.appendChild(o); });
+      pick.value = server;
+      serverInfo();
+    }
+    if (servers) fill(); else get("/v1/items").then(function (data) { servers = data.servers || []; fill(); }).catch(function () {});
+    pick.onchange = function () { server = pick.value; store.setItem("eqoServer", server); mob = null; zonesFor = ""; serverInfo(); search(); };
+    sub.appendChild(pick);
+  }
+
+  // The header stats and today's zone bonuses for the server.
+  function serverInfo() {
+    if (!server) return;
+    var asked = server;
+    get("/v1/stats/" + encodeURIComponent(server)).then(function (s) {
+      if (asked !== server || tab === "mine" || !s.k) return;
+      stats.textContent = "";
+      [[s.p, " players", " · ", s.k, " kills"], [s.d, " drops", " · ", s.i, " items"]].forEach(function (line) {
+        var d = el("div");
+        d.appendChild(el("b", null, n(line[0]))); d.appendChild(document.createTextNode(line[1] + line[2]));
+        d.appendChild(el("b", null, n(line[3]))); d.appendChild(document.createTextNode(line[4]));
+        stats.appendChild(d);
+      });
+      if (s.u) stats.appendChild(el("i", null, "Updated " + when(s.u)));
+    }).catch(function () {});
+    get("/v1/bonuses/" + encodeURIComponent(server)).then(function (b) {
+      if (asked !== server || tab === "mine") return;
+      var zones = (b.zones || []).map(function (z) { return z.z + " (" + (BONUS[z.b] || z.b) + ")"; });
+      bonus.textContent = zones.length ? "Today's bonuses: " + zones.join(", ") : "";
+      bonus.hidden = !zones.length;
+    }).catch(function () { bonus.hidden = true; });
   }
 
   function ago(unix) {
@@ -78,10 +142,30 @@ a{color:#58a6ff}
     return m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago";
   }
 
+  // Recent searches: the last 5 per tab, kept on this phone only.
+  function recent() { try { return JSON.parse(store.getItem("eqoRecent_" + tab) || "[]"); } catch (e) { return []; } }
+  function remember(text) {
+    var r = recent().filter(function (t) { return t.toLowerCase() !== text.toLowerCase(); });
+    r.unshift(text);
+    store.setItem("eqoRecent_" + tab, JSON.stringify(r.slice(0, 5)));
+    showChips();
+  }
+  function showChips() {
+    chips.textContent = "";
+    if (tab === "raids") return;
+    recent().forEach(function (t) {
+      var b = el("button", null, t);
+      b.onclick = function () { q.value = t; mob = null; search(); };
+      chips.appendChild(b);
+    });
+  }
+
   function search() {
     list.textContent = "";
     var text = q.value.trim();
     if (tab === "drops") return searchDrops(text);
+    if (tab === "mobs") return mob ? showMob() : searchMobs(text);
+    if (tab === "raids") return showRaids();
     return searchMine(text);
   }
 
@@ -90,14 +174,87 @@ a{color:#58a6ff}
     if (text.length < 2) return say("Type two or more letters of an item name. Shows which mobs dropped it in everyone's shared drops.");
     var ticket = ++asked;
     say("Searching…");
-    fetch("/v1/items/" + encodeURIComponent(server) + "?q=" + encodeURIComponent(text)).then(function (r) { return r.json(); }).then(function (data) {
+    get("/v1/items/" + encodeURIComponent(server) + "?q=" + encodeURIComponent(text)).then(function (data) {
       if (ticket !== asked) return;
       var rows = data.rows || [];
       rows.forEach(function (r) {
         var rate = r.k > 0 ? Math.min(100, Math.round(100 * r.d / r.k)) + "%" : "";
-        list.appendChild(card(r.i, [r.m + " · " + r.z, r.d + (r.d === 1 ? " drop" : " drops") + (r.k > 0 ? " in " + r.k + (r.k === 1 ? " kill" : " kills") : "")], rate));
+        list.appendChild(card(r.i, [r.m + " · " + r.z, plural(r.d, "drop", "drops") + (r.k > 0 ? " in " + plural(r.k, "kill", "kills") : "")], rate));
       });
+      if (rows.length) remember(text);
       say(rows.length ? (rows.length >= 150 ? "The first 150 matches. Type more of the name." : "") : "No shared drops match \\u201c" + text + "\\u201d yet.");
+    }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
+  }
+
+  function loadZones() {
+    if (zonesFor === server) return;
+    zonesFor = server;
+    zone.textContent = "";
+    var all = el("option", null, "All zones"); all.value = ""; zone.appendChild(all);
+    get("/v1/zones/" + encodeURIComponent(server)).then(function (data) {
+      (data.zones || []).forEach(function (z) { var o = el("option", null, z.z); o.value = z.z; zone.appendChild(o); });
+    }).catch(function () {});
+  }
+
+  function searchMobs(text) {
+    if (!server) return say("Open the link from EQ Overwatch (Settings, Sharing) to pick your server.");
+    loadZones();
+    if (text.length < 2 && !zone.value) return say("Type two or more letters of a mob's name, or pick a zone. Tap a mob to see what it drops.");
+    var ticket = ++asked;
+    say("Searching…");
+    get("/v1/mobsearch/" + encodeURIComponent(server) + "?q=" + encodeURIComponent(text) + "&z=" + encodeURIComponent(zone.value)).then(function (data) {
+      if (ticket !== asked) return;
+      var rows = data.rows || [];
+      rows.forEach(function (r) {
+        var c = card(r.m, [(r.z || "Unknown zone") + " · " + plural(r.k, "kill", "kills")]);
+        c.className = "card tap";
+        c.onclick = function () { mob = r; if (text.length >= 2) remember(text); search(); };
+        list.appendChild(c);
+      });
+      say(rows.length ? "" : "No shared kills match \\u201c" + text + "\\u201d yet.");
+    }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
+  }
+
+  function showMob() {
+    var back = el("span", "back", "\\u2039 Back to mobs");
+    back.onclick = function () { mob = null; search(); };
+    list.appendChild(back);
+    var ticket = ++asked;
+    say("Loading…");
+    get("/v1/mobdrops/" + encodeURIComponent(server) + "?m=" + encodeURIComponent(mob.m) + "&z=" + encodeURIComponent(mob.z)).then(function (d) {
+      if (ticket !== asked) return;
+      var facts = [];
+      if (d.lo) facts.push("Level " + (d.hi > d.lo ? d.lo + "\\u2013" + d.hi : d.lo));
+      if (d.hp) facts.push(n(d.hp) + " HP");
+      if (d.hp) facts.push("regen " + d.r + "/s");
+      var res = (d.resists || []).filter(function (r) { return r.l + r.x >= 5 && RESIST[r.t]; })
+        .map(function (r) { return RESIST[r.t] + " " + Math.round(100 * r.x / (r.l + r.x)) + "%"; });
+      var c = card(mob.m, [(mob.z || "Unknown zone") + " · " + plural(d.k, "kill", "kills"), facts.join(" · "), res.length ? "Resisted: " + res.join(", ") : ""]);
+      (d.rows || []).forEach(function (r) {
+        var row = el("div", "row");
+        row.appendChild(el("span", null, r.i));
+        var right = el("span", null, plural(r.d, "drop", "drops") + " ");
+        if (d.k > 0) right.appendChild(el("em", null, "(" + (Math.round(1000 * r.d / d.k) / 10).toFixed(1) + "%)"));
+        row.appendChild(right);
+        c.appendChild(row);
+      });
+      list.appendChild(c);
+      say((d.rows || []).length ? "" : "No drops shared for this mob yet.");
+    }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
+  }
+
+  function showRaids() {
+    if (!server) return say("Open the link from EQ Overwatch (Settings, Sharing) to pick your server.");
+    var ticket = ++asked;
+    say("Loading…");
+    get("/v1/raids/" + encodeURIComponent(server)).then(function (data) {
+      if (ticket !== asked) return;
+      var raids = data.raids || [], open = raids.filter(function (r) { return !r.t; });
+      raids.filter(function (r) { return r.t; }).forEach(function (r) {
+        list.appendChild(card(r.m, [(r.g ? "<" + r.g + "> · " : "") + "first killed " + when(r.t) + (r.v ? "" : " (not verified)")]));
+      });
+      if (open.length) list.appendChild(card("Still open", [open.map(function (r) { return r.m; }).join(", ")]));
+      say(raids.length ? "Raid kills players shared for Server First (guilds only, no names)." : "No raid fights shared on this server yet.");
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }
 
@@ -126,21 +283,27 @@ a{color:#58a6ff}
     });
     order.sort(function (a, b) { return a.localeCompare(b); });
     order.slice(0, 200).forEach(function (item) { list.appendChild(card(item, byItem[item])); });
+    if (order.length) remember(text);
     say(order.length ? (order.length > 200 ? "The first 200 items. Type more of the name." : "") : "None of your characters has \\u201c" + text + "\\u201d.");
   }
 
   function show(which) {
     tab = which;
-    document.getElementById("tDrops").className = which === "drops" ? "on" : "";
-    document.getElementById("tMine").className = which === "mine" ? "on" : "";
+    mob = null;
+    Object.keys(TABS).forEach(function (t) { document.getElementById(TABS[t]).className = t === which ? "on" : ""; });
+    bar.style.display = which === "raids" ? "none" : "flex";
+    zone.style.display = which === "mobs" ? "block" : "none";
+    q.placeholder = which === "mobs" ? "Search mob names" : "Search item names";
+    q.value = "";
     header();
+    showChips();
     if (which === "mine" && !mine && !mineError) { say("Loading your items…"); loadMine().then(function () { header(); search(); }); }
     search();
   }
 
-  document.getElementById("tDrops").onclick = function () { show("drops"); };
-  document.getElementById("tMine").onclick = function () { show("mine"); };
-  q.oninput = function () { clearTimeout(timer); timer = setTimeout(search, tab === "drops" ? 300 : 80); };
+  Object.keys(TABS).forEach(function (t) { document.getElementById(TABS[t]).onclick = function () { show(t); }; });
+  q.oninput = function () { mob = null; clearTimeout(timer); timer = setTimeout(search, tab === "mine" ? 80 : 300); };
+  zone.onchange = function () { mob = null; search(); };
   show(key && hash.get("k") ? "mine" : "drops");
 })();
 </script>
