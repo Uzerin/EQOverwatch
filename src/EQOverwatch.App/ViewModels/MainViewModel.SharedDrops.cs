@@ -289,6 +289,11 @@ public sealed partial class MainViewModel
                 _ = Task.Run(store.Flush);
             }
 
+            if (ShareMyDrops)
+            {
+                await ReportNotMobsAsync(servers);
+            }
+
             SharedDropsStatus = SharedDropsSummary(servers, uploaded, read)
                 + (notShared.Count == 0 ? string.Empty
                     : $" Drops from {Join(notShared.Select(ServerTitle).ToList())} aren't shared: only EverQuest live and TLP servers are.");
@@ -388,6 +393,42 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             SharedDropsStatus = $"Sharing is off, but your files couldn't be taken off the service yet ({ex.Message}).";
+        }
+    }
+
+    private readonly HashSet<string> _notMobsReported = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Tells the service which "killed mobs" in the shared tables are players or pets this PC knows (from /who, guild rosters and raid
+    /// dumps, or pets and damage dealers that are no known spawn), as hashes of the names. Each name is sent once per run of the app.
+    /// </summary>
+    private async Task ReportNotMobsAsync(IReadOnlyList<string> servers)
+    {
+        HashSet<string>? attackers = null;
+        foreach (string server in servers)
+        {
+            IReadOnlyList<(string Mob, bool HasDrops)> mobs = _pipeline.Drops.MergedMobs(server);
+            if (mobs.Count == 0)
+            {
+                continue;
+            }
+
+            attackers ??= _pipeline.HistoricalDps.Snapshot.Completed.Concat(_pipeline.LiveDps.Snapshot.Completed)
+                .SelectMany(e => e.Participants).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<string> names = NotMobs.Find(mobs,
+                name => _pipeline.Roster.IsVerifiedPlayer(name, server),
+                name => _pipeline.Roster.IsPet(name, server) || attackers.Contains(name));
+            List<string> hashes = names.Select(NotMobs.Hash).Where(h => !_notMobsReported.Contains(server + "|" + h)).ToList();
+            if (hashes.Count == 0)
+            {
+                continue;
+            }
+
+            await _sharedDrops!.ReportNotMobsAsync(server, _sharedDropsId, _sharedDropsKey, hashes);
+            foreach (string h in hashes)
+            {
+                _notMobsReported.Add(server + "|" + h);
+            }
         }
     }
 

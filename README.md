@@ -70,6 +70,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.1.0
+- Shared data: players and pets killed in duels or fights are taken out of the shared drop table, and kills logged with no zone go under the mob's usual zone.
+- The top of the app now reads "Shared data:" before the kill, drop and item counts.
+
 ### 1.0.136
 - The top of the app shows the shared drop table's kills, drops and items next to the player count.
 - Phone page: one card per item with its best mobs, zone names merged, and only finished searches kept as recent.

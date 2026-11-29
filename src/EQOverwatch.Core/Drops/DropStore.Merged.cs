@@ -70,6 +70,24 @@ public sealed partial class DropStore
         }
     }
 
+    /// <summary>Every mob name with kills in a server's merged table, and whether anything dropped from it there.</summary>
+    public IReadOnlyList<(string Mob, bool HasDrops)> MergedMobs(string server)
+    {
+        lock (_gate)
+        {
+            int serverId = _names.FindServer(server);
+            if (serverId < 0 || !_merged.TryGetValue(serverId, out Merged? m))
+            {
+                return Array.Empty<(string, bool)>();
+            }
+
+            var dropped = m.Drops.Keys.Select(k => k.Mob).ToHashSet();
+            return m.Kills.Keys.Select(k => k.Mob).Distinct()
+                .Select(id => (_names.MobName(id), dropped.Contains(id)))
+                .ToList();
+        }
+    }
+
     /// <summary>The kills, drops and items in a server's merged table, or null when none is held.</summary>
     public MergedDropsTotals? MergedTotals(string server)
     {

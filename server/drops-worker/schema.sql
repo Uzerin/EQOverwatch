@@ -241,3 +241,12 @@ CREATE TABLE IF NOT EXISTS phone_items (
   size INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS phone_items_by_key ON phone_items (key_hash);
+
+-- Names the app saw as players or pets (SHA-256 of the lower-case name): their kills are not counted.
+CREATE TABLE IF NOT EXISTS not_mobs (
+  server TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  reported INTEGER NOT NULL,
+  PRIMARY KEY (server, hash)
+);

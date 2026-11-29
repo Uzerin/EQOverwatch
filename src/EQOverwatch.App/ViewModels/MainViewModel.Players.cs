@@ -19,7 +19,7 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string _playersText = string.Empty;
 
-    /// <summary>"· Shared drops: 60,871 kills · 58,861 drops · 2,851 items" for the Server picker's server; empty without a shared table.</summary>
+    /// <summary>"· Shared data: 60,871 kills · 58,861 drops · 2,851 items" for the Server picker's server; empty without a shared table.</summary>
     [ObservableProperty]
     private string _sharedDropsText = string.Empty;
 
@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
         _sharedDropsTextFor = key;
         MergedDropsTotals? totals = info is null ? null : _pipeline.Drops.MergedTotals(server);
         SharedDropsText = totals is null || totals.Kills == 0 ? string.Empty
-            : $"· Shared drops: {totals.Kills:N0} kill{S(totals.Kills)} · {totals.Drops:N0} drop{S(totals.Drops)} · {totals.Items:N0} item{S(totals.Items)}";
+            : $"· Shared data: {totals.Kills:N0} kill{S(totals.Kills)} · {totals.Drops:N0} drop{S(totals.Drops)} · {totals.Items:N0} item{S(totals.Items)}";
 
         static string S(long n) => n == 1 ? string.Empty : "s";
     }

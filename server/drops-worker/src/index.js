@@ -35,6 +35,7 @@
 //   GET    /items                        the phone page: search shared drops, and your own items with your private phone link
 //   GET    /v1/items                     the servers with shared drops { servers: [...] }
 //   GET    /v1/items/{server}?q=T        drops of the first 50 items whose name contains T: { rows: [{ i, m, z, d, k }] } (d drops in k kills)
+//   PUT    /v1/notmobs/{server}/{id}     { h: [sha256 of lower-case names] } players and pets the app saw (X-Install-Key)
 //   GET    /v1/stats/{server}            the phone page header: { p, k, d, i, u } players, kills, drops, items, updated
 //   GET    /v1/zones/{server}            zones with shared kills: { zones: [{ z, n }] } (n mobs)
 //   GET    /v1/mobsearch/{server}?q=T&z=Z mobs whose name contains T (or every mob in zone Z): { rows: [{ m, z, k }] }
@@ -161,6 +162,12 @@ async function route(request, env) {
     if (parts[1] === "mobsearch") return mobSearch(env, server, p.get("q") || "", p.get("z") || "");
     if (parts[1] === "mobdrops") return mobDrops(env, server, p.get("m") || "", p.get("z") || "");
     return cachedJson(`raids/${server}`, 300, () => phoneRaids(env, server));
+  }
+
+  if (parts[1] === "notmobs" && parts.length === 4 && method === "PUT") {
+    const server = parts[2].toLowerCase();
+    if (!DROP_SERVERS.has(server) || !ID.test(parts[3])) return json({ error: "Bad server or id." }, 400);
+    return notMobsUpload(request, env, server, parts[3]);
   }
 
   if (parts[1] === "phone" && parts.length === 2 && method === "GET") {
@@ -634,6 +641,120 @@ function canonicalZone(zone) {
   return ZONE_ALIASES.get(zone.toLowerCase()) || zone;
 }
 
+/** Kills and drops logged with no zone go under the zone the mob is killed in most (when any kill of it has a zone). */
+async function placeUnzoned(env, server, events) {
+  const mobs = [...new Set(events.filter((e) => e.zone === "").map((e) => e.mob.toLowerCase()))];
+  if (mobs.length === 0) return;
+  const best = await bestZones(env, server, mobs);
+  for (const e of events) {
+    if (e.zone === "" && best.has(e.mob.toLowerCase())) e.zone = best.get(e.mob.toLowerCase());
+  }
+}
+
+/** Each mob's most-killed zone on a server (lower-case mob name to zone), for mobs some kill of has a zone. */
+async function bestZones(env, server, mobs) {
+  const best = new Map();
+  for (let i = 0; i < mobs.length; i += 50) {
+    const part = mobs.slice(i, i + 50);
+    const { results } = await env.DB.prepare(
+      `SELECT mob, zone, count FROM totals WHERE server = ? AND kind = 0 AND item = '' AND zone <> '' AND mob IN (${part.map(() => "?").join(", ")})`)
+      .bind(server, ...part).all();
+    const top = new Map();
+    for (const r of results || []) {
+      const k = r.mob.toLowerCase();
+      if (!top.has(k) || r.count > top.get(k).count) top.set(k, r);
+    }
+    for (const [k, r] of top) best.set(k, r.zone);
+  }
+  return best;
+}
+
+/** Players and pets reported by the app: their "kills" (a pet or a player dying) are not counted. */
+async function leaveOutNotMobs(env, server, events) {
+  const { results } = await env.DB.prepare("SELECT hash FROM not_mobs WHERE server = ?").bind(server).all();
+  if (!results || results.length === 0) return;
+  const reported = new Set(results.map((r) => r.hash));
+  const dropped = new Set(events.filter((e) => e.kind === 1).map((e) => e.mob.toLowerCase()));
+  const skip = new Set();
+  for (const mob of new Set(events.filter((e) => e.kind === 0 && !e.mob.includes(" ")).map((e) => e.mob.toLowerCase()))) {
+    if (!dropped.has(mob) && reported.has(await sha256(mob))) skip.add(mob);
+  }
+
+  if (skip.size === 0) return;
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i].kind === 0 && skip.has(events[i].mob.toLowerCase())) events.splice(i, 1);
+  }
+}
+
+/**
+ * Names the app saw as players or pets (/who, guild rosters, raid dumps, pets' owners, damage dealers), sent as SHA-256 hashes of the
+ * lower-case name. A one-word name that was never seen dropping anything on this server has its kills taken out; later kills of it
+ * are not counted. A name with a drop is never touched, so a wrong report can't take out a real mob.
+ */
+async function notMobsUpload(request, env, server, id) {
+  const install = await installFor(request, env, id);
+  if (install.error) return install.error;
+  if (Number(request.headers.get("Content-Length") || "0") > 64 * 1024) return json({ error: "Too big." }, 413);
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Bad JSON." }, 400);
+  }
+
+  const hashes = [...new Set((Array.isArray(body?.h) ? body.h : []).filter((h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h)))].slice(0, 500);
+  if (hashes.length === 0) return json({ ok: true, removed: 0 });
+  const now = Math.floor(Date.now() / 1000);
+  for (let i = 0; i < hashes.length; i += 50) {
+    await env.DB.batch(hashes.slice(i, i + 50).map((h) =>
+      env.DB.prepare("INSERT OR IGNORE INTO not_mobs (server, hash, contributor, reported) VALUES (?, ?, ?, ?)").bind(server, h, id, now)));
+  }
+
+  const wanted = new Set(hashes);
+  const { results: names } = await env.DB.prepare(
+    "SELECT DISTINCT mob FROM totals WHERE server = ? AND kind = 0 AND item = '' AND mob NOT LIKE '% %'").bind(server).all();
+  const removed = [];
+  for (const r of names || []) {
+    if (!wanted.has(await sha256(r.mob.toLowerCase()))) continue;
+    const drop = await env.DB.prepare("SELECT 1 FROM events WHERE server = ? AND kind = 1 AND mob = ? LIMIT 1").bind(server, r.mob).first();
+    if (drop) continue;
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO dirty (server, kind, zone, mob, item) SELECT DISTINCT server, kind, zone, mob, item FROM events " +
+        "WHERE server = ? AND mob = ?").bind(server, r.mob),
+      env.DB.prepare("DELETE FROM events WHERE server = ? AND mob = ?").bind(server, r.mob),
+    ]);
+    removed.push(r.mob);
+  }
+
+  if (removed.length > 0) await env.DB.prepare("DELETE FROM meta WHERE key = 'caught_up'").run(); // recount soon, not tomorrow
+  return json({ ok: true, removed: removed.length });
+}
+
+/** Kills and drops that came in with no zone move to the mob's most-killed zone once one is known (a few mobs each merge). */
+async function placeUnzonedEvents(env) {
+  const { results } = await env.DB.prepare("SELECT DISTINCT server, mob FROM events WHERE zone = '' LIMIT 200").all();
+  const byServer = new Map();
+  for (const r of results || []) {
+    if (!byServer.has(r.server)) byServer.set(r.server, []);
+    byServer.get(r.server).push(r.mob);
+  }
+
+  for (const [server, mobs] of byServer) {
+    const best = await bestZones(env, server, mobs.map((m) => m.toLowerCase()));
+    for (const mob of mobs) {
+      const zone = best.get(mob.toLowerCase());
+      if (!zone) continue;
+      const dirty = "INSERT OR IGNORE INTO dirty (server, kind, zone, mob, item) SELECT DISTINCT server, kind, zone, mob, item FROM events " +
+        "WHERE server = ? AND mob = ? AND zone = ?";
+      await env.DB.batch([
+        env.DB.prepare(dirty).bind(server, mob, ""),
+        env.DB.prepare("UPDATE events SET zone = ? WHERE server = ? AND mob = ? AND zone = ''").bind(zone, server, mob),
+        env.DB.prepare(dirty).bind(server, mob, zone),
+      ]);
+    }
+  }
+}
+
 async function ingest(env, server, contributor, file) {
   const name = (list, index) => (Number.isInteger(index) && index >= 0 && index < list.length && typeof list[index] === "string"
     ? list[index].trim().slice(0, 120) : null);
@@ -669,6 +790,9 @@ async function ingest(env, server, contributor, file) {
   if (events.length === 0) {
     return { kills: 0, drops: 0 };
   }
+
+  await placeUnzoned(env, server, events);
+  await leaveOutNotMobs(env, server, events);
 
   // What this install already shared in the same time span.
   let min = Infinity;
@@ -1437,6 +1561,8 @@ async function merge(env, deadline) {
 
     await env.FILES.delete(k.name);
   }
+
+  if (timeLeft()) await placeUnzonedEvents(env);
 
   // Recount each mob and item that changed, a batch of keys at a time: one read of the batch's events, one batched write.
   while (timeLeft()) {

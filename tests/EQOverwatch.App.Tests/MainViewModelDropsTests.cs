@@ -155,6 +155,14 @@ public partial class MainViewModelTests
             Pings.Add((id, version));
             return Task.CompletedTask;
         }
+
+        public List<(string Server, IReadOnlyList<string> Hashes)> NotMobs { get; } = new();
+
+        public Task ReportNotMobsAsync(string server, string id, string key, IReadOnlyList<string> hashes, CancellationToken cancellation = default)
+        {
+            NotMobs.Add((server, hashes));
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>A merged table the service would make: orc pawn killed <paramref name="kills"/> times, with that many Orc Scalps.</summary>
@@ -212,6 +220,43 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task Players_and_pets_killed_in_the_shared_table_are_reported_as_hashes()
+    {
+        using var h = new Harness();
+        FillDrops(h.Pipeline.Drops);
+        long morning = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).ToUnixTimeSeconds();
+        var file = new DropStore.MergedFile
+        {
+            Format = "EQOverwatchDropsMerged", Version = 1, Server = "frostreaver",
+            Zones = { "Clan Crushbone" }, Mobs = { "orc pawn", "Gobaner", "Quillwick" }, Items = { "Orc Scalp" },
+            Kills = { new long[] { 0, 0, 5, 1 }, new long[] { 0, 1, 1, 1 }, new long[] { 0, 2, 1, 1 } }, Drops = { new long[] { 0, 0, 0, 5, 1 } },
+        };
+        using var buffer = new MemoryStream();
+        using (var gzip = new System.IO.Compression.GZipStream(buffer, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        {
+            System.Text.Json.JsonSerializer.Serialize(gzip, file);
+        }
+
+        var service = new FakeSharedDrops();
+        service.Merged["frostreaver"] = (morning, 3, buffer.ToArray());
+        h.Pipeline.Roster.Observe("Gobaner says, 'My leader is Brannoc.'");
+        h.Vm.UseSharedDrops = false;
+        h.Vm.ShareMyDrops = false;
+        h.Vm.ConfigureSharedDrops(service);
+        h.Vm.UseSharedDrops = true;
+        await h.Vm.SharedDropsTask;
+        h.Vm.ShareMyDrops = true;
+        await h.Vm.SharedDropsTask;
+
+        (string server, IReadOnlyList<string> hashes) = Assert.Single(service.NotMobs);
+        Assert.Equal("frostreaver", server);
+        Assert.Equal(new[] { EQOverwatch.Core.Drops.NotMobs.Hash("Gobaner") }, hashes); // the pet; Quillwick is unknown, orc pawn a mob
+
+        await h.Vm.SyncSharedDropsNowCommand.ExecuteAsync(null);
+        Assert.Single(service.NotMobs); // sent once
+    }
+
+    [Fact]
     public void The_top_of_the_app_shows_the_shared_drop_table_size()
     {
         using var h = new Harness();
@@ -224,7 +269,7 @@ public partial class MainViewModelTests
         h.Vm.AddLogCommand.Execute(null); // a Frostreaver log: the server shown
         h.Vm.UseSharedDrops = true;
         h.Vm.Refresh();
-        Assert.Equal("· Shared drops: 10 kills · 10 drops · 1 item", h.Vm.SharedDropsText);
+        Assert.Equal("· Shared data: 10 kills · 10 drops · 1 item", h.Vm.SharedDropsText);
 
         h.Vm.UseSharedDrops = false;
         h.Vm.Refresh();

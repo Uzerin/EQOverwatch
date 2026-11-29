@@ -43,6 +43,10 @@ public interface ISharedDropsService
 
     /// <summary>The public player counts, or null when they could not be read.</summary>
     Task<PlayerStats?> StatsAsync(CancellationToken cancellation = default) => Task.FromResult<PlayerStats?>(null);
+
+    /// <summary>Tells the service which "killed mobs" are players or pets (SHA-256 hashes of the names, not the names).</summary>
+    Task ReportNotMobsAsync(string server, string id, string key, IReadOnlyList<string> hashes, CancellationToken cancellation = default) =>
+        Task.CompletedTask;
 }
 
 /// <summary>How many installs used the app today, and per server today and in the last 7 days.</summary>
@@ -199,6 +203,18 @@ public sealed class HttpSharedDropsService : ISharedDropsService
         {
             await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
         }
+    }
+
+    public async Task ReportNotMobsAsync(string server, string id, string key, IReadOnlyList<string> hashes, CancellationToken cancellation = default)
+    {
+        string path = $"v1/notmobs/{Uri.EscapeDataString(server.ToLowerInvariant())}/{Uri.EscapeDataString(id)}";
+        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(_base, path))
+        {
+            Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { h = hashes }), System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-Install-Key", key);
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
     }
 
     private static string FilePath(string server, string id) =>
