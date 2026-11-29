@@ -70,6 +70,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.2.2b
+- The background reload of your logs starts once the app has finished opening.
+
 ### 1.2.2
 - CH chain: pick which chat channels calls count in (Raid, Group, Guild, Auction, OOC, Shout, Say, and the channels you've joined).
 

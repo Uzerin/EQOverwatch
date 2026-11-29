@@ -87,6 +87,7 @@ public partial class MainViewModelTests
         });
         h.Now = BootNow;
 
+        h.Vm.ReloadOnStart = true;
         await h.Vm.StartSessionAsync();
         await h.Vm.ReloadAllTask; // older than the last hour: read in the background after live play starts
         h.Vm.Refresh();

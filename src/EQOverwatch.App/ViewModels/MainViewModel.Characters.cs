@@ -638,11 +638,6 @@ public sealed partial class MainViewModel
                     : $"Live monitoring {Logs.Count} log file(s).";
             }
 
-            // the rest of the window, behind live play
-            if (paths.Count > 0)
-            {
-                StartReloadAll(fightsUntil: _liveFrom);
-            }
         }
         catch (Exception ex)
         {
@@ -652,12 +647,22 @@ public sealed partial class MainViewModel
         UpdateLiveStatus();
         _lastLiveVersion = -1;
         Refresh();
+
         if (_buffBarsVersion != EQOverwatch.Core.AppInfo.Version)
         {
             await ReloadBuffBarsAsync(); // bars kept from the version before an update come back with this version's labels
         }
         OfferAllLogsLoad();
+
+        // the rest of the window, behind live play (started last, so it never overlaps the start-up itself)
+        if (ReloadOnStart && ExistingLogPaths().Count > 0)
+        {
+            StartReloadAll(fightsUntil: _liveFrom);
+        }
     }
+
+    /// <summary>Read the rest of the Historical Days to Load in the background after start-up (tests switch it off).</summary>
+    public bool ReloadOnStart { get; set; } = true;
 
     partial void OnIsCooldownTrackerEnabledChanged(bool value)
     {

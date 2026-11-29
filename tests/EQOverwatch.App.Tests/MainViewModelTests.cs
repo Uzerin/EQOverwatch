@@ -186,7 +186,10 @@ public partial class MainViewModelTests
 
             Service = new AppSettingsService(SettingsPath, TimeSpan.FromMilliseconds(30));
             Pipeline = new CompanionPipeline(TimeSpan.FromSeconds(settings.EncounterTimeoutSeconds));
-            Vm = new MainViewModel(Pipeline, Service, settings, Overlays, Audio, Dialogs, Theme, Clipboard, () => Now, Updates, url => OpenedUrls.Add(url), CharacterPresenter, CharacterStore, bossHistory: BossHistory);
+            Vm = new MainViewModel(Pipeline, Service, settings, Overlays, Audio, Dialogs, Theme, Clipboard, () => Now, Updates, url => OpenedUrls.Add(url), CharacterPresenter, CharacterStore, bossHistory: BossHistory)
+            {
+                ReloadOnStart = false, // tests start the background reload themselves, so it never races the test
+            };
         }
 
         public FakeUpdateChecker Updates { get; } = new();
@@ -258,6 +261,7 @@ public partial class MainViewModelTests
         {
             Vm.AutoImportTask.GetAwaiter().GetResult();
             Vm.SessionStartTask.GetAwaiter().GetResult();
+            Vm.ReloadAllTask.GetAwaiter().GetResult(); // the background reload the start-up begins
             Vm.UpdateCheckTask.GetAwaiter().GetResult();
             Vm.Shutdown(); // idempotent
             DeleteWithRetry(_dir);
