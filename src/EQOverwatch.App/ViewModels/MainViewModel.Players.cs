@@ -25,6 +25,10 @@ public sealed partial class MainViewModel
 
     private (string Server, long Updated) _sharedDropsTextFor;
 
+    /// <summary>"You've shared 190,614 drops: 31% of Oakwynd's shared data." (Settings › Sharing), empty when not sharing.</summary>
+    [ObservableProperty]
+    private string _sharedDropsShareText = string.Empty;
+
     /// <summary>Every tick: the header's shared drop counts, worked out again only when the server or its shared table changed.</summary>
     private void ShowSharedDropsTotals()
     {
@@ -38,6 +42,9 @@ public sealed partial class MainViewModel
 
         _sharedDropsTextFor = key;
         MergedDropsTotals? totals = info is null ? null : _pipeline.Drops.MergedTotals(server);
+        int mine = ShareMyDrops && server.Length > 0 ? _pipeline.Drops.OwnTotals(server).Drops : 0;
+        SharedDropsShareText = totals is null || totals.Drops <= 0 || mine <= 0 ? string.Empty
+            : $"You've shared {mine:N0} drops: {Math.Min(100, 100.0 * mine / totals.Drops):0}% of {ServerTitle(server)}'s shared data.";
         SharedDropsText = totals is null || totals.Kills == 0 ? string.Empty
             : $"· Shared data: {totals.Kills:N0} kill{S(totals.Kills)} · {totals.Drops:N0} drop{S(totals.Drops)} · {totals.Items:N0} item{S(totals.Items)}";
 

@@ -244,6 +244,7 @@ public sealed partial class MainViewModel
             {
                 DropStatus = $"Reading the log history of {character} for drops ({done + 1} of {total})…";
                 await HistoryThrottle.Run(() => _pipeline.Drops.ScanLog(path, character, server, DropStore.LogKeyFor(character, server), since));
+                LoadStep(path);
                 done++;
             }
 
@@ -251,6 +252,7 @@ public sealed partial class MainViewModel
             {
                 DropStatus = $"Reading archived log {Path.GetFileName(path)} for drops ({done + 1} of {total})…";
                 await HistoryThrottle.Run(() => _pipeline.Drops.ScanLog(path, character, server, DropStore.ArchiveKey(path), since));
+                LoadStep(path);
                 done++;
             }
 
@@ -277,6 +279,7 @@ public sealed partial class MainViewModel
 
         RefreshSharedDrops(nowUtc);
         PruneOldFights(nowUtc);
+        UpdateHistoryLoad(nowUtc);
         if (_pipeline.Drops.Version != _dropsVersionShown && nowUtc - _lastDropsRebuild >= DropsRebuildEvery)
         {
             RebuildDrops(tableToo: true);

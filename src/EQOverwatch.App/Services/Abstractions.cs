@@ -17,6 +17,7 @@ public enum OverlayKind
     MobCard,
     FctDamage,
     FctHeals,
+    Clock,
 }
 
 public static class OverlayKindExtensions
@@ -49,6 +50,7 @@ public static class OverlayKindExtensions
         {
             OverlayKind.Tells => "Tells",
             OverlayKind.MobCard => "Mob Card",
+            OverlayKind.Clock => "Norrath Clock",
             OverlayKind.FctDamage => "Damage",
             OverlayKind.FctHeals => "Heals",
             _ => "DPS",
@@ -62,6 +64,7 @@ public static class OverlayKindExtensions
         kind.Category() is { } category ? EQOverwatch.Core.Settings.OverlaySettings.ForCategory(category)
         : kind == OverlayKind.Tells ? EQOverwatch.Core.Settings.OverlaySettings.DefaultTells
         : kind == OverlayKind.MobCard ? EQOverwatch.Core.Settings.OverlaySettings.DefaultMobCard
+        : kind == OverlayKind.Clock ? EQOverwatch.Core.Settings.OverlaySettings.DefaultClock
         : kind == OverlayKind.FctDamage ? EQOverwatch.Core.Settings.OverlaySettings.DefaultFctDamage
         : kind == OverlayKind.FctHeals ? EQOverwatch.Core.Settings.OverlaySettings.DefaultFctHeals
         : EQOverwatch.Core.Settings.OverlaySettings.DefaultDps;

@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.1.2", read from this assembly's version.</summary>
+    /// <summary>"v1.2.0", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.1.2": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.2.0": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -536,6 +536,7 @@ public sealed partial class MainViewModel
     {
         try
         {
+            await HousekeepLogsAsync(); // before the logs are watched, while EverQuest is closed
             IReadOnlyList<string> paths = ExistingLogPaths();
             if (paths.Count > 0)
             {

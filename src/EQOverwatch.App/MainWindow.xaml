@@ -163,15 +163,43 @@
                         <TextBlock Text="Sharing" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
                     </StackPanel>
 
-                    <ToggleButton Content="{Binding LockButtonText}" IsChecked="{Binding AreOverlaysLocked}" MinWidth="130" Margin="0,3,10,3"
-                                  ToolTip="Locked overlays are click-through, so the mouse reaches EverQuest. Unlock to move and resize them."/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0" Background="Transparent"
+                                Visibility="{Binding IsHistoryLoading, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding HistoryLoadTip}">
+                        <Border Width="110" Height="7" CornerRadius="3.5" Background="{DynamicResource InputBgBrush}" VerticalAlignment="Center" ClipToBounds="True">
+                            <ProgressBar Value="{Binding HistoryLoadPercent, Mode=OneWay}" Maximum="100" Height="7" BorderThickness="0" Background="Transparent">
+                                <ProgressBar.Style>
+                                    <Style TargetType="ProgressBar">
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsHistoryLoadPaused}" Value="True">
+                                                <Setter Property="Foreground" Value="#B08A3A"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ProgressBar.Style>
+                            </ProgressBar>
+                        </Border>
+                        <TextBlock Text="{Binding HistoryLoadText}" Margin="7,0,0,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsHistoryLoadPaused}" Value="True">
+                                            <Setter Property="Foreground" Value="#E0B060"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                    <TextBlock Text="{Binding ReloadSummary}" VerticalAlignment="Center" Margin="0,0,16,0" Foreground="{DynamicResource AccentBrush}"
+                               Visibility="{Binding HasReloadSummary, Converter={StaticResource BoolToVisibility}}"
+                               ToolTip="What the last reload of your logs added."/>
                     <ToggleButton Content="Mute audio" IsChecked="{Binding IsAudioMuted}" Margin="0,3,10,3"
                                   ToolTip="Silences every spoken alert and sound."/>
                     <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextMutedBrush}"/>
                     <ComboBox Width="150" Margin="0,3,14,3" ItemsSource="{Binding ToolsServers}" SelectedItem="{Binding SelectedToolsServer, Mode=TwoWay}"
                               ToolTip="Filters the Characters, Loot, Attendance, Items &amp; Scrolls and Mob History tabs and the DPS tab's fights. Starts on the server of the character you played last; pick another server, or All servers."/>
-                    <Button Content="Test overlays" Command="{Binding TestOverlaysCommand}" Style="{StaticResource SecondaryButton}" Margin="0,3,0,3"
-                            ToolTip="Sends sample alerts, a bar for each timer overlay and a synthetic encounter."/>
                     <TextBlock Text="{Binding PlayersText}" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="10,0,0,0"
                                ToolTip="EQ Overwatch players today, from the anonymous player count (each copy counts once a day)."/>
                     <TextBlock Text="{Binding SharedDropsText}" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="4,0,0,0"
@@ -1732,7 +1760,14 @@
 
                             <Grid Grid.Row="2">
                                 <DataGrid ItemsSource="{Binding LootLineRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" Tag="{Binding}">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Best mobs for this item"
+                                                      Command="{Binding PlacementTarget.Tag.BestMobsForCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
                                     <DataGrid.Style>
                                         <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -1749,6 +1784,14 @@
                                         <DataGridTextColumn Header="Looted by" Binding="{Binding Looter, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource PlayerNameCell}"/>
                                         <DataGridTextColumn Header="From" Binding="{Binding Mob, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Roll won" Binding="{Binding Roll, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Rate" Binding="{Binding Rate, Mode=OneWay}" Width="Auto">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource NumericCell}">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                                    <Setter Property="ToolTip" Value="How often this item drops from this mob in the Drop Table (shared drops when you use them)."/>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
 
@@ -1944,7 +1987,14 @@
                                 </Grid>
                                 <DataGrid Grid.Row="1" HorizontalAlignment="Left" ItemsSource="{Binding DropRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
                                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserSortColumns="False"
-                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Tag="{Binding}">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Best mobs for this item"
+                                                      Command="{Binding PlacementTarget.Tag.BestMobsForCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
                                     <DataGrid.RowStyle>
                                         <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                             <Style.Triggers>
@@ -4124,6 +4174,8 @@
                                 <TextBlock Style="{StaticResource HintText}"
                                            Text="When the app opens it loads every character's recent log into the DPS meter, so a fight already in progress shows as if the app had been open all along. A hit seen in several logs counts once. All fights, live and imported, share one list on the DPS tab, newest first."/>
                                 <WrapPanel>
+                                    <CheckBox Content="Keep logs small" IsChecked="{Binding LogHousekeeping}" Margin="0,4,14,4" VerticalAlignment="Center"
+                                              ToolTip="Once a month, when the app opens while EverQuest is closed, each log's lines older than 30 days move into its Archive folder (one file per month). They're still read for drops."/>
                                     <Button Content="Reload All Logs" Margin="0,4,12,4" Command="{Binding ReloadHistoryCommand}"
                                             ToolTip="Reads every log written to within the Historical Days to Load again: fights, loot, drops, experience, progress and players. It waits while you fight."/>
                                     <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Text="{Binding ImportStatus}"/>
@@ -4165,6 +4217,13 @@
 
                     <TabItem Header="Overlays">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <DockPanel>
+                            <WrapPanel DockPanel.Dock="Top" Margin="6,8,14,0">
+                                <ToggleButton Content="{Binding LockButtonText}" IsChecked="{Binding AreOverlaysLocked}" MinWidth="130" Margin="0,0,10,0"
+                                              ToolTip="Locked overlays are click-through, so the mouse reaches EverQuest. Unlock to move and resize them."/>
+                                <Button Content="Test overlays" Command="{Binding TestOverlaysCommand}" Style="{StaticResource SecondaryButton}"
+                                        ToolTip="Sends sample alerts, a bar for each timer overlay and a synthetic encounter."/>
+                            </WrapPanel>
                             <presentation:ResponsiveColumnsPanel Margin="6,6,14,6" MinColumnWidth="430" MaxColumns="3" ColumnGap="12">
                         <GroupBox Header="Overlay windows">
                             <StackPanel Margin="4">
@@ -4189,6 +4248,8 @@
                                               ToolTip="A Windows notification when one of your characters beats its best DPS, overall or against a mob. Those fights show in gold."/>
                                     <CheckBox Content="Mob Card" IsChecked="{Binding IsMobCardOverlayVisible}" Margin="0,0,20,6"
                                               ToolTip="When you /con a mob: its kills and times on your server, the raid's resist rates and its drops, for 10 seconds."/>
+                                    <CheckBox Content="Norrath Clock" IsChecked="{Binding IsClockOverlayVisible}" Margin="0,0,20,6"
+                                              ToolTip="The in-game time and day or night. Type /time in game once to set it; it counts on from there (3 real minutes per game hour)."/>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintText}"
                                            Text="With the CH Chain overlay off, Complete Heal chain bars and the late-cast alarm are shown in the Buffs overlay instead. While overlays are unlocked, — on a title strip minimizes it and ✕ switches it off."/>
@@ -4324,6 +4385,7 @@
                             </StackPanel>
                         </GroupBox>
                             </presentation:ResponsiveColumnsPanel>
+                            </DockPanel>
                         </ScrollViewer>
                     </TabItem>
 
@@ -4463,6 +4525,8 @@
                                     <Button Content="Delete my shared drops" Command="{Binding DeleteMySharedDropsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4"/>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding SharedDropsStatus}"/>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,-6,0,6" Text="{Binding SharedDropsShareText}"
+                                           Foreground="{DynamicResource AccentBrush}"/>
 
                                 <TextBlock FontWeight="SemiBold" Text="Leveling"/>
                                 <WrapPanel Margin="0,4,0,2">

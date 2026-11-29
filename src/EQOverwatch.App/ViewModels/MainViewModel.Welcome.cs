@@ -24,6 +24,7 @@ public partial class MainViewModel
         settings.DpsOverlay = settings.DpsOverlay with { IsVisible = false };
         settings.TellsOverlay = settings.TellsOverlay with { IsVisible = false };
         settings.MobCardOverlay = settings.MobCardOverlay with { IsVisible = false };
+        settings.ClockOverlay = settings.ClockOverlay with { IsVisible = false };
         settings.FctDamageOverlay = settings.FctDamageOverlay with { IsVisible = false };
         settings.FctHealsOverlay = settings.FctHealsOverlay with { IsVisible = false };
     }

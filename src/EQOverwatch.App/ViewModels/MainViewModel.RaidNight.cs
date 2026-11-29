@@ -31,7 +31,8 @@ public sealed record HealingDisplayRow(int Rank, string Name, double Hps, long T
 /// <summary>One death of the selected fight, with how far into the fight it happened.</summary>
 public sealed record DeathDisplayRow(string When, string Name, string KilledBy, string KillingBlow = "");
 
-public sealed record LootLineRow(string Time, string Item, string Looter, string Mob, string Roll);
+/// <param name="Rate">The item's drop rate from that mob in the shared drop table ("12.5%"), or empty.</param>
+public sealed record LootLineRow(string Time, string Item, string Looter, string Mob, string Roll, string Rate = "");
 
 public sealed record LootMobRow(string Mob, string Item, int Count, string Looters);
 
@@ -490,7 +491,8 @@ public sealed partial class MainViewModel
             .OrderByDescending(e => e.Time)
             .Select(e => new LootLineRow(
                 e.Time.ToString("MMM d HH:mm:ss", CultureInfo.CurrentCulture), e.Item, e.Looter, e.Mob,
-                e.Roll > 0 ? $"{e.RollType} {e.Roll}" : string.Empty))
+                e.Roll > 0 ? $"{e.RollType} {e.Roll}" : string.Empty,
+                DropRate(e.Server.Length > 0 ? e.Server : LastPlayedLog()?.ServerName ?? string.Empty, e.Mob, e.Item)))
             .ToList();
 
         LootMobRows = entries

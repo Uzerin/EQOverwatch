@@ -98,6 +98,12 @@ public sealed partial class AppSettings
     /// <summary>How many days of history the Primary DPS log is imported for; 0 means all history.</summary>
     public int HistoricalDaysLimit { get; set; } = DefaultHistoricalDaysLimit;
 
+    /// <summary>Once a month, move each log's lines older than 30 days into the Archive folder (off to start).</summary>
+    public bool LogHousekeeping { get; set; }
+
+    /// <summary>The month ("2026-11") log housekeeping last ran.</summary>
+    public string LogHousekeepingMonth { get; set; } = string.Empty;
+
     /// <summary>The tab that was showing when the app closed, so it opens on the same one next time.</summary>
     public int LastTabIndex { get; set; }
 
@@ -414,6 +420,14 @@ public sealed partial class AppSettings
     /// <summary>Where the mob card overlay goes; it shows when you /con a mob the app knows something about.</summary>
     public OverlaySettings MobCardOverlay { get; set; } = OverlaySettings.DefaultMobCard;
 
+    /// <summary>The Norrath clock overlay (off to start).</summary>
+    public OverlaySettings ClockOverlay { get; set; } = OverlaySettings.DefaultClock;
+
+    /// <summary>When /time last set the Norrath clock (UTC), and the game minute of the day it said.</summary>
+    public DateTime NorrathClockUtc { get; set; }
+
+    public int NorrathClockMinute { get; set; }
+
     public OverlaySettings FctDamageOverlay { get; set; } = OverlaySettings.DefaultFctDamage;
 
     public OverlaySettings FctHealsOverlay { get; set; } = OverlaySettings.DefaultFctHeals;
@@ -564,6 +578,9 @@ public sealed class OverlayProfile
     /// <summary>Null in layouts saved before the mob card existed: applying one leaves the mob card as it is.</summary>
     public OverlaySettings? MobCard { get; set; }
 
+    /// <summary>Null in layouts saved before the Norrath clock existed.</summary>
+    public OverlaySettings? Clock { get; set; }
+
     public OverlaySettings? FctDamage { get; set; }
 
     public OverlaySettings? FctHeals { get; set; }
@@ -626,6 +643,8 @@ public sealed record OverlaySettings
     public static readonly OverlaySettings DefaultDps = new() { Left = 700, Top = 340, Width = 300, Height = 230 };
 
     public static readonly OverlaySettings DefaultMobCard = new() { Left = 1020, Top = 240, Width = 340, Height = 150, IsVisible = true };
+
+    public static readonly OverlaySettings DefaultClock = new() { Left = 1020, Top = 400, Width = 170, Height = 62, IsVisible = false };
 
     public static readonly OverlaySettings DefaultFctDamage = new() { Left = 900, Top = 300, Width = 300, Height = 260, IsVisible = true };
 

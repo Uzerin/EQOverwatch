@@ -89,6 +89,7 @@ public sealed partial class MainViewModel : ObservableObject
         _pipeline = pipeline ?? throw new ArgumentNullException(nameof(pipeline));
         Core.Pipeline.LiveCombatClock combat = _pipeline.CombatClock;
         Core.Pipeline.HistoryThrottle.Busy = () => combat.InCombat(FightPause); // overlays, DPS and triggers come first
+        _pipeline.Clock.Set += () => Interlocked.Exchange(ref _clockSetPending, 1); // saved on the next tick
         Presentation.PlayerTipConverter.Lookup = name => Core.Roster.PlayerTip.Text(_pipeline.Roster, _pipeline.Guilds, name);
         _pipeline.Buffs.SetDurationProvider(CasterDurationFor);
         _pipeline.LiveDps.KeepAlways = IsRaidBoss; // raid boss fights stay in the list beyond the newest 500 others
@@ -229,7 +230,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnIsTellsOverlayVisibleChanged(bool value) => OnOverlayVisibilityChanged(OverlayKind.Tells, value);
 
     /// <summary>The Tells and mob card overlays are newer than most saved settings: they follow the other overlays' lock.</summary>
-    private static bool FollowsLock(OverlayKind kind) => kind is OverlayKind.Tells or OverlayKind.MobCard || kind.IsFloatingText();
+    private static bool FollowsLock(OverlayKind kind) => kind is OverlayKind.Tells or OverlayKind.MobCard or OverlayKind.Clock || kind.IsFloatingText();
 
     private void OnOverlayVisibilityChanged(OverlayKind kind, bool visible)
     {
@@ -1501,6 +1502,8 @@ public sealed partial class MainViewModel : ObservableObject
             DescribeEqFolderAtStartup(newCharacters);
 
             HistoricalDaysLimit = settings.HistoricalDaysLimit;
+            LogHousekeeping = settings.LogHousekeeping;
+            _housekeepingMonth = settings.LogHousekeepingMonth ?? string.Empty;
             RestoreTabs(settings);
             SyncModeIndex = SyncModeFromText(settings.SyncMode);
             SyncCode = settings.SyncCode ?? string.Empty;
@@ -1606,6 +1609,11 @@ public sealed partial class MainViewModel : ObservableObject
             IsDpsOverlayVisible = settings.DpsOverlay.IsVisible;
             IsTellsOverlayVisible = settings.TellsOverlay.IsVisible;
             IsMobCardOverlayVisible = settings.MobCardOverlay.IsVisible;
+            IsClockOverlayVisible = settings.ClockOverlay.IsVisible;
+            if (settings.NorrathClockUtc != default)
+            {
+                _pipeline.Clock.Restore(DateTime.SpecifyKind(settings.NorrathClockUtc, DateTimeKind.Utc), settings.NorrathClockMinute);
+            }
             IsFctDamageOverlayVisible = settings.FctDamageOverlay.IsVisible;
             IsFctHealsOverlayVisible = settings.FctHealsOverlay.IsVisible;
             FctDamageTextSize = settings.FctDamageTextSize;
@@ -1666,6 +1674,7 @@ public sealed partial class MainViewModel : ObservableObject
         OverlayKind.ChChain => settings.ChChainOverlay,
         OverlayKind.Tells => settings.TellsOverlay,
         OverlayKind.MobCard => settings.MobCardOverlay,
+        OverlayKind.Clock => settings.ClockOverlay,
         OverlayKind.FctDamage => settings.FctDamageOverlay,
         OverlayKind.FctHeals => settings.FctHealsOverlay,
         _ => settings.DpsOverlay,
@@ -1732,6 +1741,9 @@ public sealed partial class MainViewModel : ObservableObject
         DpsOverlay = _overlays.Capture(OverlayKind.Dps),
         TellsOverlay = _overlays.Capture(OverlayKind.Tells),
         MobCardOverlay = _overlays.Capture(OverlayKind.MobCard),
+        ClockOverlay = _overlays.Capture(OverlayKind.Clock),
+        NorrathClockUtc = _pipeline.Clock.Anchor.Utc,
+        NorrathClockMinute = _pipeline.Clock.Anchor.MinuteOfDay,
         FctDamageOverlay = _overlays.Capture(OverlayKind.FctDamage),
         FctHealsOverlay = _overlays.Capture(OverlayKind.FctHeals),
         CustomOverlays = CustomOverlaySettings(),
@@ -1778,6 +1790,8 @@ public sealed partial class MainViewModel : ObservableObject
         AdditionalCharacterServers = AdditionalCharacterRows.Select(r => new AdditionalCharacterSetting { Name = r.Name, Server = r.Server }).ToList(),
         WindowPlacements = new Dictionary<string, WindowPlacementSetting>(_windowPlacements, StringComparer.OrdinalIgnoreCase),
         HistoricalDaysLimit = HistoricalDaysLimit,
+        LogHousekeeping = LogHousekeeping,
+        LogHousekeepingMonth = _housekeepingMonth,
         LastTabIndex = SelectedMainTab,
         LastTriggersTab = SelectedTriggersTab,
         LastLootTab = SelectedLootTab,

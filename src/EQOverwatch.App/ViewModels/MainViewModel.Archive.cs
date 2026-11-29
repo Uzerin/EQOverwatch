@@ -497,6 +497,7 @@ public sealed partial class MainViewModel
         OverlayKind.ChChain => profile.ChChain,
         OverlayKind.Tells => profile.Tells ?? _overlays.Capture(OverlayKind.Tells),
         OverlayKind.MobCard => profile.MobCard ?? _overlays.Capture(OverlayKind.MobCard),
+        OverlayKind.Clock => profile.Clock ?? _overlays.Capture(OverlayKind.Clock),
         OverlayKind.FctDamage => profile.FctDamage ?? _overlays.Capture(OverlayKind.FctDamage),
         OverlayKind.FctHeals => profile.FctHeals ?? _overlays.Capture(OverlayKind.FctHeals),
         _ => profile.Dps,
@@ -530,6 +531,7 @@ public sealed partial class MainViewModel
             Dps = _overlays.Capture(OverlayKind.Dps),
             Tells = _overlays.Capture(OverlayKind.Tells),
             MobCard = _overlays.Capture(OverlayKind.MobCard),
+            Clock = _overlays.Capture(OverlayKind.Clock),
             FctDamage = _overlays.Capture(OverlayKind.FctDamage),
             FctHeals = _overlays.Capture(OverlayKind.FctHeals),
         };
@@ -587,6 +589,7 @@ public sealed partial class MainViewModel
         IsDpsOverlayVisible = profile.Dps.IsVisible;
         IsTellsOverlayVisible = ProfileSettings(profile, OverlayKind.Tells).IsVisible;
         IsMobCardOverlayVisible = ProfileSettings(profile, OverlayKind.MobCard).IsVisible;
+        IsClockOverlayVisible = ProfileSettings(profile, OverlayKind.Clock).IsVisible;
         IsFctDamageOverlayVisible = ProfileSettings(profile, OverlayKind.FctDamage).IsVisible;
         IsFctHealsOverlayVisible = ProfileSettings(profile, OverlayKind.FctHeals).IsVisible;
         AreOverlaysLocked = OverlayKindExtensions.All.Where(kind => !FollowsLock(kind)).All(kind => ProfileSettings(profile, kind).IsLocked);

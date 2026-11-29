@@ -143,6 +143,10 @@ public partial class CompanionApp : Application
             {
                 windows[kind] = new MobCardOverlayWindow(mobCardVm);
             }
+            else if (kind == OverlayKind.Clock)
+            {
+                windows[kind] = new ClockOverlayWindow(new ClockOverlayViewModel(_pipeline.Clock));
+            }
             else if (kind.IsFloatingText())
             {
                 windows[kind] = new FloatingTextOverlayWindow(kind);

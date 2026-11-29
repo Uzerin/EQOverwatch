@@ -140,6 +140,7 @@ public sealed partial class MainViewModel
                     tellScan.Commit(last is not null);
                     return 0;
                 });
+                LoadStep(path);
             }
         }
         finally

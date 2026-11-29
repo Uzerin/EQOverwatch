@@ -10,15 +10,16 @@ public class OverlayKindAndThemeServiceTests
     [Fact]
     public void There_are_five_timer_overlays_a_dps_tells_and_mob_card_overlay_with_the_requested_titles()
     {
-        Assert.Equal(10, OverlayKindExtensions.All.Count);
+        Assert.Equal(11, OverlayKindExtensions.All.Count);
         Assert.Equal(
-            new[] { "Buffs", "Debuffs", "Songs", "Raid Triggers", "CH Chain", "DPS", "Tells", "Mob Card", "Damage", "Heals" },
+            new[] { "Buffs", "Debuffs", "Songs", "Raid Triggers", "CH Chain", "DPS", "Tells", "Mob Card", "Damage", "Heals", "Norrath Clock" },
             OverlayKindExtensions.All.Select(k => k.Title()));
         Assert.Null(OverlayKind.Dps.Category());
         Assert.Null(OverlayKind.Tells.Category());
         Assert.False(OverlayKind.Tells.Defaults().IsVisible); // off until switched on
         Assert.Null(OverlayKind.MobCard.Category());
         Assert.True(OverlayKind.MobCard.Defaults().IsVisible); // on: it only shows when you /con a mob
+        Assert.False(OverlayKind.Clock.Defaults().IsVisible); // off until switched on
     }
 
     [Fact]

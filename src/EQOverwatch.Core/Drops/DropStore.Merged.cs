@@ -88,6 +88,22 @@ public sealed partial class DropStore
         }
     }
 
+    /// <summary>This PC's own drops (each event counted once) and different items, on every server or on one.</summary>
+    public (int Drops, int Items) OwnTotals(string? server = null)
+    {
+        lock (_gate)
+        {
+            int serverId = server is null ? -1 : _names.FindServer(server);
+            if (server is not null && serverId < 0)
+            {
+                return (0, 0);
+            }
+
+            var drops = _events.Where(e => e.Source == OwnSource && e.Kind == EventKind.Drop && (serverId < 0 || e.Server == serverId)).ToList();
+            return (drops.Count, drops.Select(e => e.Item).Distinct().Count());
+        }
+    }
+
     /// <summary>The kills, drops and items in a server's merged table, or null when none is held.</summary>
     public MergedDropsTotals? MergedTotals(string server)
     {

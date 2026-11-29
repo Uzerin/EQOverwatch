@@ -384,6 +384,7 @@ public sealed class AppSettingsService : IDisposable
         settings.DpsOverlay ??= OverlaySettings.DefaultDps;
         settings.TellsOverlay ??= OverlaySettings.DefaultTells;
         settings.MobCardOverlay ??= OverlaySettings.DefaultMobCard;
+        settings.ClockOverlay ??= OverlaySettings.DefaultClock;
         settings.FctDamageOverlay ??= OverlaySettings.DefaultFctDamage;
         settings.FctHealsOverlay ??= OverlaySettings.DefaultFctHeals;
         settings.TellKeepDays = Math.Max(0, settings.TellKeepDays);

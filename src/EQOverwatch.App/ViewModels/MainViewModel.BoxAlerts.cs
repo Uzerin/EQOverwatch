@@ -74,6 +74,12 @@ public partial class MainViewModel
 
     partial void OnIsMobCardOverlayVisibleChanged(bool value) => OnOverlayVisibilityChanged(OverlayKind.MobCard, value);
 
+    /// <summary>The Norrath clock overlay (in-game time and day or night).</summary>
+    [ObservableProperty]
+    private bool _isClockOverlayVisible;
+
+    partial void OnIsClockOverlayVisibleChanged(bool value) => OnOverlayVisibilityChanged(OverlayKind.Clock, value);
+
     private void SaveUnlessRestoring()
     {
         if (!_restoring)

@@ -70,6 +70,14 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.2.0
+- A loading bar at the top shows how far the reload of your logs has got (amber while it waits for a fight), and what it added when done.
+- Overlay lock and Test overlays moved to Settings, Overlays.
+- Loot Log shows each item's drop rate; right-click an item for the best mobs to farm it.
+- Settings, Sharing shows your share of the server's shared drops.
+- Norrath Clock overlay: the in-game time and day or night (type /time once to set it).
+- Keep logs small (Settings, General): once a month, log lines older than 30 days move to an Archive folder.
+
 ### 1.1.2
 - No more 500-fight limit: the fight list keeps everything within Historical Days to Load.
 - Every start, and Reload All Logs, reads that window again for fights, loot, drops, experience, progress and players; logs not written to within it are skipped.

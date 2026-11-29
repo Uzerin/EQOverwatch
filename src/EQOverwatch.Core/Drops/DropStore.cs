@@ -354,7 +354,13 @@ public sealed partial class DropStore : ITriggerLineSink
     }
 
     /// <summary>The key an archived log is read under: its own, so reading it does not replace what the character's live log gave.</summary>
-    public static string ArchiveKey(string path) => "archive|" + Path.GetFileName(path).ToLowerInvariant();
+    public static string ArchiveKey(string path)
+    {
+        // a file right in the Archive folder keeps its old key; one in a month folder (Archive/2026-10/...) includes the month
+        string folder = Path.GetFileName(Path.GetDirectoryName(path) ?? string.Empty);
+        string prefix = folder.Equals(ArchiveLogs.FolderName, StringComparison.OrdinalIgnoreCase) || folder.Length == 0 ? string.Empty : folder + "/";
+        return "archive|" + (prefix + Path.GetFileName(path)).ToLowerInvariant();
+    }
 
     /// <summary>
     /// Servers whose next upload sends all of this PC's drops there again, because a log read lately had drops from before the last

@@ -38,7 +38,7 @@ public static partial class ArchiveLogs
 
             try
             {
-                foreach (string path in Directory.EnumerateFiles(archive, "*.txt").OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+                foreach (string path in Directory.EnumerateFiles(archive, "*.txt", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
                 {
                     if (Parse(Path.GetFileName(path)) is { } who && DropServers.CanShare(who.Server) && new FileInfo(path).Length > 0)
                     {

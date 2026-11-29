@@ -1,0 +1,43 @@
+<overlays:OverlayWindowBase x:Class="EQOverwatch.App.Overlays.ClockOverlayWindow"
+                            xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                            xmlns:overlays="clr-namespace:EQOverwatch.App.Overlays"
+                            Title="EQ Overwatch Norrath Clock"
+                            OverlayName="Norrath Clock"
+                            WindowStartupLocation="Manual"
+                            Left="1020" Top="400"
+                            Width="170" Height="62"
+                            MinWidth="120" MinHeight="48">
+    <Grid>
+        <Border Style="{StaticResource OverlayBackdropStyle}"/>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Style="{StaticResource OverlayTitleStripStyle}" MouseLeftButtonDown="OnTitleStripMouseDown">
+                <DockPanel LastChildFill="True">
+                    <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource OverlayStripButtonStyle}" Click="OnCloseClick" ToolTip="Close this overlay (switch it back on in Settings)"/>
+                    <Button DockPanel.Dock="Right" Content="—" Style="{StaticResource OverlayStripButtonStyle}" Click="OnMinimizeClick" ToolTip="Minimize to the title strip"/>
+                    <TextBlock Margin="6,0" Style="{StaticResource OverlayTextStyle}"
+                               Text="{Binding OverlayName, RelativeSource={RelativeSource AncestorType={x:Type overlays:OverlayWindowBase}}}"/>
+                </DockPanel>
+            </Border>
+            <DockPanel Grid.Row="1" Margin="6,2,6,4" ToolTip="Set by /time in game; 3 real minutes per game hour. Day runs from 6 AM to 7 PM.">
+                <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Text="{Binding Phase}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource OverlayTextStyle}">
+                            <Setter Property="Foreground" Value="#FFE08A"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsNight}" Value="True">
+                                    <Setter Property="Foreground" Value="#9DB8FF"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock VerticalAlignment="Center" FontSize="18" FontWeight="SemiBold" Style="{StaticResource OverlayTextStyle}" Text="{Binding Time}"/>
+            </DockPanel>
+        </Grid>
+    </Grid>
+</overlays:OverlayWindowBase>

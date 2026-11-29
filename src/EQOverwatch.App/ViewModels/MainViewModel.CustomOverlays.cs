@@ -129,6 +129,7 @@ public sealed partial class MainViewModel
             case OverlayKind.Dps: IsDpsOverlayVisible = visible; break;
             case OverlayKind.Tells: IsTellsOverlayVisible = visible; break;
             case OverlayKind.MobCard: IsMobCardOverlayVisible = visible; break;
+            case OverlayKind.Clock: IsClockOverlayVisible = visible; break;
             case OverlayKind.FctDamage: IsFctDamageOverlayVisible = visible; break;
             case OverlayKind.FctHeals: IsFctHealsOverlayVisible = visible; break;
         }
