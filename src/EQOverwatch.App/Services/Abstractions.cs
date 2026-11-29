@@ -84,6 +84,9 @@ public interface IAudioControl : IDisposable
 public interface IDialogService
 {
     string[]? PickLogFiles();
+
+    /// <summary>Picks a folder of EverQuest logs (another install's Logs folder).</summary>
+    string? PickLogFolder() => null;
     string? PickImportLogFile();
     string? PickWavFile();
 

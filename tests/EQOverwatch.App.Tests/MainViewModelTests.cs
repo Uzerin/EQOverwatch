@@ -43,6 +43,10 @@ public partial class MainViewModelTests
 
         public string[]? PickLogFiles() => LogFiles;
 
+        public string? LogFolder { get; set; }
+
+        public string? PickLogFolder() => LogFolder;
+
         public string? PickImportLogFile()
         {
             ImportPickCount++;

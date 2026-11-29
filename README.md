@@ -70,6 +70,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.1.1
+- Characters tab: Add logs folder… watches every log in another EverQuest install's Logs folder.
+- Archived logs in an Archive folder next to your logs are read once for drops, and older drops from newly read logs are shared in your next upload.
+
 ### 1.1.0
 - Shared data: players and pets killed in duels or fights are taken out of the shared drop table, and kills logged with no zone go under the mob's usual zone.
 - The top of the app now reads "Shared data:" before the kill, drop and item counts.

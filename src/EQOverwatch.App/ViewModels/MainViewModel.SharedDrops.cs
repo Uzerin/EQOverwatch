@@ -242,13 +242,16 @@ public sealed partial class MainViewModel
                         continue; // once a day
                     }
 
+                    bool all = store.UploadsAll(server);
                     SharedDropsUpload? upload = await Task.Run(() => store.ExportShared(server));
                     if (upload is null)
                     {
                         continue; // nothing new
                     }
 
-                    SharedDropsStatus = "Uploading your new drops…";
+                    SharedDropsStatus = all
+                        ? $"Sharing {upload.Drops:N0} drops, older ones from newly read logs included…"
+                        : "Uploading your new drops…";
                     if (await _sharedDrops.UploadAsync(_sharedDropsId, _sharedDropsKey, upload))
                     {
                         store.RecordSharedUpload(server, now, upload.Through);

@@ -135,6 +135,7 @@ public sealed partial class DropStore
         {
             int serverId = _names.Server(server);
             _uploads.Add((serverId, ToUnix(atUtc), through));
+            _uploadAll.Remove(serverId); // its whole history went with this upload
             List<(int Server, long At, long Through)> ours = _uploads.Where(u => u.Server == serverId).ToList();
             foreach ((int, long, long) old in ours.Take(Math.Max(0, ours.Count - MaxUploadsKept)))
             {

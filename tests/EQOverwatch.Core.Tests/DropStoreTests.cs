@@ -139,6 +139,68 @@ public sealed class DropStoreTests : IDisposable
     }
 
     [Fact]
+    public void Archived_logs_are_read_under_their_own_key_and_older_drops_are_shared_in_the_next_upload()
+    {
+        string live = Path.Combine(_dir, "eqlog_Ream_frostreaver.txt");
+        File.WriteAllLines(live, new[]
+        {
+            "[Wed May 27 12:50:00 2026] You have entered Clan Crushbone.",
+            "[Wed May 27 12:53:20 2026] Orc pawn was slain by Jannder!",
+            "[Wed May 27 12:53:22 2026] --Jannder has looted a Torch from orc pawn's corpse.--",
+        });
+        string archive = Path.Combine(_dir, "2024-09Sep-23Mon-[11]eqlog_Ream_frostreaver.txt");
+        File.WriteAllLines(archive, new[]
+        {
+            "[Mon Sep 23 20:00:00 2024] You have entered Befallen.",
+            "[Mon Sep 23 20:00:30 2024] You have slain a decaying skeleton!",
+            "[Mon Sep 23 20:00:31 2024] --You have looted 3 Bone Chips from a decaying skeleton's corpse.--",
+        });
+
+        DropStore store = Store();
+        store.SetStoragePath(Path.Combine(_dir, "drops.json"));
+        Assert.True(store.ScanLog(live, "Ream", "frostreaver"));
+        SharedDropsUpload first = store.ExportShared("frostreaver")!;
+        store.RecordSharedUpload("frostreaver", DateTime.UtcNow, first.Through);
+        Assert.Null(store.ExportShared("frostreaver")); // nothing new
+        Assert.False(store.UploadsAll("frostreaver"));
+
+        string key = DropStore.ArchiveKey(archive);
+        Assert.False(store.IsScannedKey(key));
+        Assert.True(store.ScanLog(archive, "Ream", "frostreaver", key));
+        Assert.True(store.IsScannedKey(key));
+        Assert.Equal(2, store.Table("frostreaver", true).Count); // the archive did not replace the live log's kills
+
+        Assert.True(store.UploadsAll("frostreaver"));
+        SharedDropsUpload all = store.ExportShared("frostreaver")!;
+        Assert.True(all.Drops > first.Drops); // the live log's drop again (the service ignores it) and the archive's older ones
+        store.RecordSharedUpload("frostreaver", DateTime.UtcNow, all.Through);
+        Assert.False(store.UploadsAll("frostreaver"));
+    }
+
+    [Theory]
+    [InlineData("2024-09Sep-23Mon-[11]eqlog_Stack_teek.txt", "Stack", "teek")]
+    [InlineData("eqlog_Ream_oakwynd-20231212_81116188-1.txt", "Ream", "oakwynd")]
+    [InlineData("-20231224_72981797archive_eqlog_Ream_mischief.txt", "Ream", "mischief")]
+    [InlineData("archive_eqlog_Reamii_Oakwynd.txt", "Reamii", "oakwynd")]
+    public void Archived_log_names_give_the_character_and_server(string file, string character, string server) =>
+        Assert.Equal((character, server), ArchiveLogs.Parse(file));
+
+    [Fact]
+    public void Only_archives_of_shared_servers_with_lines_are_found()
+    {
+        string archive = Path.Combine(_dir, "Archive");
+        Directory.CreateDirectory(archive);
+        File.WriteAllText(Path.Combine(archive, "eqlog_Ream_teek-1.txt"), "x");
+        File.WriteAllText(Path.Combine(archive, "eqlog_Ream_neriak-1.txt"), "x");
+        File.WriteAllText(Path.Combine(archive, "eqlog_Ream_test-1.txt"), "x");
+        File.WriteAllText(Path.Combine(archive, "eqlog_Ream_vox-1.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(archive, "dbg.txt"), "x");
+
+        var found = ArchiveLogs.Find(new[] { _dir, _dir });
+        Assert.Equal(("Ream", "teek"), (Assert.Single(found).Character, found[0].Server));
+    }
+
+    [Fact]
     public void Log_history_is_read_with_its_zones_and_the_table_is_kept_between_runs()
     {
         string log = Path.Combine(_dir, "eqlog_Ream_frostreaver.txt");

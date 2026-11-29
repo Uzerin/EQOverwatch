@@ -22,6 +22,12 @@ public sealed class WpfDialogService : IDialogService
         return dialog.ShowDialog(Owner()) == true ? dialog.FileNames : null;
     }
 
+    public string? PickLogFolder()
+    {
+        var dialog = new OpenFolderDialog { Title = "Select an EverQuest Logs folder" };
+        return dialog.ShowDialog(Owner()) == true ? dialog.FolderName : null;
+    }
+
     public string? PickImportLogFile()
     {
         var dialog = new OpenFileDialog

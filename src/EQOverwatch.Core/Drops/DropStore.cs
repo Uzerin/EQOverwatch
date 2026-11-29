@@ -342,11 +342,33 @@ public sealed partial class DropStore : ITriggerLineSink
 
     // ───────────────────────── log history ─────────────────────────
 
-    public bool IsScanned(string character, string server)
+    public bool IsScanned(string character, string server) => IsScannedKey(LogKey(character, server));
+
+    /// <summary>Whether the log read under <paramref name="key"/> (an archived log's own key) was read already.</summary>
+    public bool IsScannedKey(string key)
     {
         lock (_gate)
         {
-            return _scanned.Contains(LogKey(character, server));
+            return _scanned.Contains(key);
+        }
+    }
+
+    /// <summary>The key an archived log is read under: its own, so reading it does not replace what the character's live log gave.</summary>
+    public static string ArchiveKey(string path) => "archive|" + Path.GetFileName(path).ToLowerInvariant();
+
+    /// <summary>
+    /// Servers whose next upload sends all of this PC's drops there again, because a log read lately had drops from before the last
+    /// upload (a newly added or archived log). The service ignores what it already has.
+    /// </summary>
+    private readonly HashSet<int> _uploadAll = new();
+
+    /// <summary>True when the next upload for <paramref name="server"/> sends its whole history (see <see cref="ExportShared"/>).</summary>
+    public bool UploadsAll(string server)
+    {
+        lock (_gate)
+        {
+            int serverId = _names.FindServer(server);
+            return serverId >= 0 && _uploadAll.Contains(serverId);
         }
     }
 
@@ -354,9 +376,12 @@ public sealed partial class DropStore : ITriggerLineSink
     /// Reads a whole log for its kills and drops and replaces what it gave before. Lines that arrive live while it reads are kept when
     /// they are newer than the end of what was read.
     /// </summary>
-    public bool ScanLog(string path, string character, string server, CancellationToken cancellation = default)
+    public bool ScanLog(string path, string character, string server, CancellationToken cancellation = default) =>
+        ScanLog(path, character, server, LogKey(character, server), cancellation);
+
+    /// <summary>The same, read under <paramref name="key"/> (archived logs use <see cref="ArchiveKey"/>).</summary>
+    public bool ScanLog(string path, string character, string server, string key, CancellationToken cancellation = default)
     {
-        string key = LogKey(character, server);
         int observer;
         lock (_gate)
         {
@@ -431,6 +456,16 @@ public sealed partial class DropStore : ITriggerLineSink
                 {
                     _events.RemoveAll(e => e.Observer == observer && e.Source == OwnSource);
                     _events.AddRange(found);
+                    foreach (int serverId in found.Select(e => e.Server).Distinct())
+                    {
+                        // drops older than the last upload would never be sent: send the server's whole history next time
+                        if (LastUploadLocked(serverId)?.Through is { } through
+                            && found.Any(e => e.Server == serverId && e.Kind == EventKind.Drop && e.Time < through - UploadOverlapSeconds))
+                        {
+                            _uploadAll.Add(serverId);
+                        }
+                    }
+
                     _events.AddRange((live ?? new List<Event>()).Where(e => e.Time > last + 1));
                     _scanned.Add(key);
                     Compact();
@@ -724,7 +759,7 @@ public sealed partial class DropStore : ITriggerLineSink
         lock (_gate)
         {
             int serverId = _names.FindServer(server);
-            long last = serverId >= 0 ? LastUploadLocked(serverId)?.Through ?? long.MinValue : long.MinValue;
+            long last = serverId >= 0 && !_uploadAll.Contains(serverId) ? LastUploadLocked(serverId)?.Through ?? long.MinValue : long.MinValue;
             if (last != long.MinValue && !_events.Any(e => e.Source == OwnSource && e.Server == serverId && e.Time > last))
             {
                 return null;
@@ -1142,6 +1177,11 @@ public sealed partial class DropStore : ITriggerLineSink
             _uploads.Add((_names.Server(u.Server), u.At, u.Through));
         }
 
+        foreach (string server in saved.UploadAll)
+        {
+            _uploadAll.Add(_names.Server(server));
+        }
+
         foreach (SavedMerged m in saved.Merged)
         {
             try
@@ -1204,6 +1244,8 @@ public sealed partial class DropStore : ITriggerLineSink
             {
                 file.Uploads.Add(new SavedUpload { Server = _names.ServerName(server), At = at, Through = through });
             }
+
+            file.UploadAll.AddRange(_uploadAll.Select(_names.ServerName));
 
             foreach ((int server, Merged m) in _merged)
             {
@@ -1411,6 +1453,9 @@ public sealed partial class DropStore : ITriggerLineSink
 
         /// <summary>This PC's uploads to the shared table: when, and up to which event time.</summary>
         public List<SavedUpload> Uploads { get; set; } = new();
+
+        /// <summary>Servers whose next upload sends their whole history (a log with older drops was read).</summary>
+        public List<string> UploadAll { get; set; } = new();
 
         /// <summary>The merged shared table of each server, as downloaded.</summary>
         public List<SavedMerged> Merged { get; set; } = new();

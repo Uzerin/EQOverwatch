@@ -257,6 +257,26 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public void Add_logs_folder_watches_every_log_in_it_and_counts_its_archives()
+    {
+        using var h = new Harness();
+        string folder = Path.Combine(h.Dir, "OtherInstall");
+        Directory.CreateDirectory(Path.Combine(folder, "Archive"));
+        File.WriteAllText(Path.Combine(folder, "eqlog_Quillwick_teek.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(folder, "eqlog_Brannoc_vox.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(folder, "dbg.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(folder, "Archive", "2024-09Sep-23Mon-[11]eqlog_Quillwick_teek.txt"), "x");
+        h.Dialogs.LogFolder = folder;
+
+        h.Vm.AddLogFolderCommand.Execute(null);
+
+        Assert.Contains(h.Vm.Logs, l => l.CharacterName == "Quillwick");
+        Assert.Contains(h.Vm.Logs, l => l.CharacterName == "Brannoc");
+        Assert.StartsWith("Added 2 logs from ", h.Vm.StatusMessage, StringComparison.Ordinal);
+        Assert.EndsWith("Also reading 1 archived log for drops.", h.Vm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_top_of_the_app_shows_the_shared_drop_table_size()
     {
         using var h = new Harness();

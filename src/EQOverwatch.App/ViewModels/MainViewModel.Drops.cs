@@ -161,9 +161,10 @@ public sealed partial class MainViewModel
         if (_dataDirectory is not null)
         {
             List<(string, string, string)> unread = WatchedLogsForDrops().Where(l => !_pipeline.Drops.IsScanned(l.Character, l.Server)).ToList();
-            if (unread.Count > 0)
+            List<(string, string, string)> archives = UnreadArchives();
+            if (unread.Count + archives.Count > 0)
             {
-                _ = ScanDropsAsync(unread);
+                _ = ScanDropsAsync(unread, archives);
             }
         }
 
@@ -216,11 +217,20 @@ public sealed partial class MainViewModel
 
     /// <summary>Reads every watched log from the start again.</summary>
     [RelayCommand]
-    private Task ScanDrops() => ScanDropsAsync(WatchedLogsForDrops());
+    private Task ScanDrops() => ScanDropsAsync(WatchedLogsForDrops(), UnreadArchives());
 
-    private async Task ScanDropsAsync(List<(string Path, string Character, string Server)> logs)
+    /// <summary>Archived logs (the Archive folder next to the watched logs) not read for drops yet: each is read once.</summary>
+    private List<(string Path, string Character, string Server)> UnreadArchives()
     {
-        if (_dropsScanning || logs.Count == 0)
+        IEnumerable<string> folders = Logs.Select(l => Path.GetDirectoryName(l.FilePath)).OfType<string>();
+        return ArchiveLogs.Find(folders).Where(a => !_pipeline.Drops.IsScannedKey(DropStore.ArchiveKey(a.Path))).ToList();
+    }
+
+    private async Task ScanDropsAsync(List<(string Path, string Character, string Server)> logs,
+        List<(string Path, string Character, string Server)>? archives = null)
+    {
+        archives ??= new List<(string, string, string)>();
+        if (_dropsScanning || logs.Count + archives.Count == 0)
         {
             return;
         }
@@ -228,15 +238,24 @@ public sealed partial class MainViewModel
         _dropsScanning = true;
         try
         {
-            int done = 0;
+            int done = 0, total = logs.Count + archives.Count;
             foreach ((string path, string character, string server) in logs)
             {
-                DropStatus = $"Reading the log history of {character} for drops ({done + 1} of {logs.Count})…";
+                DropStatus = $"Reading the log history of {character} for drops ({done + 1} of {total})…";
                 await Task.Run(() => _pipeline.Drops.ScanLog(path, character, server));
                 done++;
             }
 
-            DropStatus = $"Read the drops in the log history of {done} character{(done == 1 ? string.Empty : "s")}. Each kill or drop counts once, however many logs saw it.";
+            foreach ((string path, string character, string server) in archives)
+            {
+                DropStatus = $"Reading archived log {Path.GetFileName(path)} for drops ({done + 1} of {total})…";
+                await Task.Run(() => _pipeline.Drops.ScanLog(path, character, server, DropStore.ArchiveKey(path)));
+                done++;
+            }
+
+            DropStatus = $"Read the drops in {done} log{(done == 1 ? string.Empty : "s")}" +
+                         (archives.Count > 0 ? $" ({archives.Count} archived)" : string.Empty) +
+                         ". Each kill or drop counts once, however many logs saw it.";
         }
         finally
         {

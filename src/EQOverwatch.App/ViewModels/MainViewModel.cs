@@ -322,6 +322,46 @@ public sealed partial class MainViewModel : ObservableObject
         ScanUnreadMobExperience();
     }
 
+    /// <summary>Watches every eqlog_&lt;Character&gt;_&lt;server&gt;.txt in a folder (another EverQuest install's Logs folder).</summary>
+    [RelayCommand]
+    private void AddLogFolder()
+    {
+        if (_dialogs.PickLogFolder() is not { } folder)
+        {
+            return;
+        }
+
+        int before = Logs.Count;
+        try
+        {
+            foreach (string path in Directory.EnumerateFiles(folder, "eqlog_*_*.txt").OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+            {
+                if (LogFileName.TryParse(path, out _, out _))
+                {
+                    WatchedLogConfig log = Logs.AddFile(path);
+                    _pipeline.LiveDps.AddKnownPlayer(log.CharacterName);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = $"Couldn't read that folder: {ex.Message}";
+            return;
+        }
+
+        int added = Logs.Count - before;
+        ForgetLastPlayedLog();
+        OfferAllLogsLoad();
+        int archived = Core.Drops.ArchiveLogs.Find(new[] { folder }).Count;
+        StatusMessage = $"Added {added} log{(added == 1 ? string.Empty : "s")} from {folder}; {Logs.Count} watched." +
+                        (archived > 0 ? $" Also reading {archived} archived log{(archived == 1 ? string.Empty : "s")} for drops." : string.Empty);
+        ScanUnreadMobExperience();
+        if (added > 0 || archived > 0)
+        {
+            _ = ScanDropsAsync(WatchedLogsForDrops().Where(l => !_pipeline.Drops.IsScanned(l.Character, l.Server)).ToList(), UnreadArchives());
+        }
+    }
+
     [RelayCommand]
     private void RemoveLog(WatchedLogConfig? log)
     {

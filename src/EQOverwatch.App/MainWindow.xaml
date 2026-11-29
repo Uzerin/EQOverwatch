@@ -270,6 +270,9 @@
                         <Button DockPanel.Dock="Left" Content="Add log file…" Command="{Binding AddLogCommand}"
                                 Style="{StaticResource SecondaryButton}" Margin="0,0,14,0"
                                 ToolTip="For a log that is not in your EverQuest Logs folder."/>
+                        <Button DockPanel.Dock="Left" Content="Add logs folder…" Command="{Binding AddLogFolderCommand}"
+                                Style="{StaticResource SecondaryButton}" Margin="0,0,14,0"
+                                ToolTip="Watches every log in another EverQuest install's Logs folder. Archived logs in its Archive folder are read once for drops."/>
                         <CheckBox DockPanel.Dock="Right" Content="Show retired" IsChecked="{Binding ShowRetired}" VerticalAlignment="Center"
                                   ToolTip="List retired characters too, so you can unretire them."/>
                         <StackPanel VerticalAlignment="Center">
