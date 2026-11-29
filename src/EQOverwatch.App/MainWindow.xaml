@@ -4454,44 +4454,73 @@
                         </GroupBox>
 
                         <GroupBox Header="Cleric CH chain">
-                            <Grid Margin="4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="210"/>
-                                    <ColumnDefinition Width="220"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <Grid.Resources>
-                                    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                                        <Setter Property="Margin" Value="0,3"/>
-                                    </Style>
-                                </Grid.Resources>
+                            <StackPanel Margin="4">
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8">
+                                    <Run FontWeight="SemiBold" Text="How it works: "/>
+                                    <Run Text="1. Pick your position in the CH Chain Position column on the Characters tab. 2. Type how your guild calls the"/>
+                                    <Run FontWeight="SemiBold" Text="first"/>
+                                    <Run Text="cleric, exactly as it's said in raid: numbers like 1-1-1 or 111, or letters like A-A-A or AAA. 3. When someone calls your position with the cue words and you haven't started Complete Heal in time, a flashing CAST CH NOW! banner and a spoken alarm repeat every second until you do."/>
+                                </TextBlock>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.Resources>
+                                        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                            <Setter Property="Margin" Value="0,3"/>
+                                        </Style>
+                                    </Grid.Resources>
 
-                                <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="Position Tag Format"/>
-                                <TextBox Grid.Row="0" Grid.Column="1" FontFamily="Consolas"
-                                         ToolTip="Each {N} is the cleric's position: {N}-{N}-{N} gives 3-3-3"
-                                         Text="{Binding ChainPositionTagFormat, UpdateSourceTrigger=PropertyChanged}"/>
-                                <TextBlock Grid.Row="0" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource ErrorText}"
-                                           Text="{Binding ChainTagError}"/>
+                                    <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Margin="0,0,12,0" Text="First cleric's call"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" Width="150" FontFamily="Consolas"
+                                             ToolTip="How the first cleric in the chain is called in raid. The others follow: 1-1-1 then 2-2-2, or AAA then BBB."
+                                             Text="{Binding ChainFirstCall, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource HintText}"
+                                               Text="for example 1-1-1, 111, A-A-A or AAA"/>
 
-                                <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="Cue Statement / Keyword"/>
-                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ChainCueKeyword, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Margin="0,0,12,0" Text="Cue words"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Width="150" Text="{Binding ChainCueKeyword, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="The words said with a call to tell that cleric to cast, for example CAST NOW. Capitals don't matter."/>
 
+                                    <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Margin="0,0,12,0" Text="Late after"/>
+                                    <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                                        <TextBox Width="60" Text="{Binding ChainLateThresholdSeconds, UpdateSourceTrigger=LostFocus, StringFormat=0.##}"
+                                                 ToolTip="How long after your call you may take to start casting before the alarm goes off."/>
+                                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Text="seconds"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Margin="0,4,0,0" Style="{StaticResource ErrorText}" Text="{Binding ChainTagError}"/>
 
-                                <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="Late Cast Alert Threshold Seconds"/>
-                                <TextBox Grid.Row="3" Grid.Column="1" Width="70" HorizontalAlignment="Left"
-                                         Text="{Binding ChainLateThresholdSeconds, UpdateSourceTrigger=LostFocus, StringFormat=0.##}"/>
-
-                                <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Style="{StaticResource HintText}" Margin="0,8,0,0"
-                                           Text="When another cleric says your position tag together with the cue (for example &quot;3-3-3 CAST NOW!&quot;; any letter case) and you have not begun casting Complete Heal within the threshold, a flashing &quot;CAST CH NOW!&quot; banner and a spoken alarm repeat every second until you do. Pick your position on the Characters tab."/>
-                            </Grid>
+                                <Border Margin="0,8,0,0" Padding="10,8" CornerRadius="4" Background="{DynamicResource SelectedBgBrush}">
+                                    <StackPanel>
+                                        <TextBlock TextWrapping="Wrap" Text="{Binding ChainListensFor}"/>
+                                        <DockPanel Margin="0,8,0,0">
+                                            <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource HintText}" Text="Try a line from your raid"/>
+                                            <TextBox FontFamily="Consolas" Text="{Binding ChainTestLine, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="Paste a line from your log, for example: Brannoc tells the raid, '333 CAST NOW'"/>
+                                        </DockPanel>
+                                        <TextBlock Margin="0,4,0,0" Text="{Binding ChainTestResult}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#E0B060"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ChainTestMatches}" Value="True">
+                                                            <Setter Property="Foreground" Value="#3FB950"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="Buff timers in safe zones">

@@ -70,6 +70,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.2.1
+- CH chain settings are simpler: type how your guild calls the first cleric (1-1-1, 111, A-A-A or AAA), see what your position listens for, and try a raid line. Letter calls work now.
+
 ### 1.2.0
 - A loading bar at the top shows how far the reload of your logs has got (amber while it waits for a fight), and what it added when done.
 - Overlay lock and Test overlays moved to Settings, Overlays.

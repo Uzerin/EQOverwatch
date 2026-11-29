@@ -119,7 +119,7 @@ public sealed class ChChainService : ITriggerLineSink, IDisposable
     {
         lock (_gate)
         {
-            return _settings.PositionTagFormat.Replace("{N}", position.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            return ChChainSettings.TagFor(_settings.PositionTagFormat, position);
         }
     }
 
@@ -343,7 +343,9 @@ public sealed class ChChainService : ITriggerLineSink, IDisposable
 
             string body = say.Groups["body"].Value;
             Match tag = patterns.Tag.Match(body);
-            if (!tag.Success || !int.TryParse(tag.Groups["pos"].Value, out int slot))
+            string pos = tag.Success ? tag.Groups["pos"].Value : string.Empty;
+            int slot = pos.Length == 1 && char.IsLetter(pos[0]) ? char.ToUpperInvariant(pos[0]) - 'A' + 1 : 0;
+            if (!tag.Success || (slot == 0 && !int.TryParse(pos, out slot)))
             {
                 return;
             }
@@ -505,6 +507,32 @@ public sealed class ChChainService : ITriggerLineSink, IDisposable
         }
     }
 
+    /// <summary>
+    /// For the settings' "try a line": the position a raid line would cue (its call with the cue words), or null. The line may have
+    /// the log's [timestamp] in front.
+    /// </summary>
+    public static int? CuedPosition(ChChainSettings settings, string line)
+    {
+        ChainPatterns patterns = ChainPatterns.Build(settings.Sanitized());
+        string message = line.Trim();
+        if (message.StartsWith('[') && message.IndexOf("] ", StringComparison.Ordinal) is > 0 and var close)
+        {
+            message = message[(close + 2)..];
+        }
+
+        Match say = patterns.Say.Match(message);
+        string body = say.Success ? say.Groups["body"].Value : message.Trim('\'');
+        if (!body.Contains(patterns.CueKeyword, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        Match tag = patterns.Tag.Match(body);
+        string pos = tag.Success ? tag.Groups["pos"].Value : string.Empty;
+        int slot = pos.Length == 1 && char.IsLetter(pos[0]) ? char.ToUpperInvariant(pos[0]) - 'A' + 1 : 0;
+        return tag.Success && (slot > 0 || int.TryParse(pos, out slot)) ? slot : null;
+    }
+
     // ───────────────────────── patterns ─────────────────────────
 
     /// <summary>The raid-say pattern, the position-tag pattern and the cue keyword built from the settings.</summary>
@@ -513,7 +541,10 @@ public sealed class ChChainService : ITriggerLineSink, IDisposable
         public static ChainPatterns Build(ChChainSettings settings)
         {
             // "{N}-{N}-{N}" becomes (?<pos>\d+)\-\k<pos>\-\k<pos>: every {N} must be the same number.
-            string tag = BuildTag(settings.PositionTagFormat, firstGroup: @"(?<pos>\d+)", repeat: @"\k<pos>");
+            bool letters = ChChainSettings.UsesLetters(settings.PositionTagFormat);
+            string tag = letters
+                ? BuildTag(settings.PositionTagFormat, ChChainSettings.LetterToken, firstGroup: @"(?<pos>[A-Za-z])", repeat: @"\k<pos>")
+                : BuildTag(settings.PositionTagFormat, ChChainSettings.PositionToken, firstGroup: @"(?<pos>\d+)", repeat: @"\k<pos>");
 
             RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
             TimeSpan timeout = TriggerEngineService.MatchTimeout;
@@ -523,19 +554,22 @@ public sealed class ChChainService : ITriggerLineSink, IDisposable
                 @"^(?:(?<caster>[^\s']+) tells the raid,|You tell your raid,)\s*'(?<body>.*)'\s*$", options, timeout);
 
             // the tag anywhere in the text, but not as part of a longer number ("13-13-13" is not "3-3-3")
-            var tagRegex = new Regex($@"(?<!\d){tag}(?!\d)", options, timeout);
+            // (letters: "CCC" but not inside a word)
+            var tagRegex = letters
+                ? new Regex($@"(?<![A-Za-z]){tag}(?![A-Za-z])", options, timeout)
+                : new Regex($@"(?<!\d){tag}(?!\d)", options, timeout);
 
             return new ChainPatterns(say, tagRegex, settings.CueKeyword);
         }
 
-        private static string BuildTag(string format, string firstGroup, string repeat)
+        private static string BuildTag(string format, string positionToken, string firstGroup, string repeat)
         {
             var sb = new System.Text.StringBuilder();
             bool first = true;
             int index = 0;
             while (index < format.Length)
             {
-                int token = format.IndexOf(ChChainSettings.PositionToken, index, StringComparison.Ordinal);
+                int token = format.IndexOf(positionToken, index, StringComparison.Ordinal);
                 if (token < 0)
                 {
                     sb.Append(Regex.Escape(format[index..]));
@@ -545,7 +579,7 @@ public sealed class ChChainService : ITriggerLineSink, IDisposable
                 sb.Append(Regex.Escape(format[index..token]));
                 sb.Append(first ? firstGroup : repeat);
                 first = false;
-                index = token + ChChainSettings.PositionToken.Length;
+                index = token + positionToken.Length;
             }
 
             return sb.ToString();

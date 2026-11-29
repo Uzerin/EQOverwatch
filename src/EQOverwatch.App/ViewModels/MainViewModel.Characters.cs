@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.2.0", read from this assembly's version.</summary>
+    /// <summary>"v1.2.1", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.2.0": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.2.1": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -448,15 +448,97 @@ public sealed partial class MainViewModel
 
     private const string NoChainText = "No character holds a chain position. Pick one in the CH Chain Position column.";
 
+    /// <summary>How the first cleric is called in raid ("1-1-1", "111", "A-A-A", "AAA"); the other calls follow from it.</summary>
+    [ObservableProperty]
+    private string _chainFirstCall = ChChainSettings.FirstCall(ChChainSettings.DefaultPositionTagFormat);
+
+    /// <summary>"Your position is 3, so the alarm listens for: 333 CAST NOW (1st 111 · 2nd 222 · 3rd 333 · 4th 444)".</summary>
+    [ObservableProperty]
+    private string _chainListensFor = string.Empty;
+
+    /// <summary>A raid line to try against the settings.</summary>
+    [ObservableProperty]
+    private string _chainTestLine = string.Empty;
+
+    [ObservableProperty]
+    private string _chainTestResult = string.Empty;
+
+    [ObservableProperty]
+    private bool _chainTestMatches;
+
+    private bool _syncingChainCall;
+
+    partial void OnChainFirstCallChanged(string value)
+    {
+        if (_syncingChainCall)
+        {
+            return;
+        }
+
+        if (ChChainSettings.FormatFromFirstCall(value) is { } format)
+        {
+            _syncingChainCall = true;
+            ChainPositionTagFormat = format;
+            _syncingChainCall = false;
+        }
+        else
+        {
+            ChainTagError = "Type the first cleric's call with a 1 or an A in it, for example 1-1-1, 111, A-A-A or AAA.";
+        }
+    }
+
+    partial void OnChainTestLineChanged(string value) => UpdateChainCheck();
+
+    /// <summary>The live check under the settings: what your position is listened for, and whether the test line would cue you.</summary>
+    private void UpdateChainCheck()
+    {
+        string format = ChChainSettings.IsValidTagFormat(ChainPositionTagFormat) ? ChainPositionTagFormat : ChChainSettings.DefaultPositionTagFormat;
+        int mine = Logs.Where(l => l.ChChainPosition > 0).Select(l => l.ChChainPosition).DefaultIfEmpty(0).First();
+        string examples = string.Join(" · ", Enumerable.Range(1, 4).Select(n => $"{Ordinal(n)} {ChChainSettings.TagFor(format, n)}"));
+        string cue = string.IsNullOrWhiteSpace(ChainCueKeyword) ? ChChainSettings.DefaultCueKeyword : ChainCueKeyword.Trim();
+        ChainListensFor = mine > 0
+            ? $"Your position is {mine}, so the alarm listens for: {ChChainSettings.TagFor(format, mine)} {cue}   ({examples})"
+            : $"Pick your position on the Characters tab. Calls: {examples}, each followed by {cue}.";
+
+        if (string.IsNullOrWhiteSpace(ChainTestLine))
+        {
+            ChainTestResult = string.Empty;
+            ChainTestMatches = false;
+            return;
+        }
+
+        int? cued = Core.Services.ChChainService.CuedPosition(BuildChainSettings(), ChainTestLine);
+        ChainTestMatches = cued is not null && (mine == 0 || cued == mine);
+        ChainTestResult = cued is null
+            ? "✗ No call with the cue words in that line."
+            : mine == 0 ? $"✓ That calls position {cued}."
+            : cued == mine ? "✓ This would set off your alarm."
+            : $"✗ That calls position {cued}, not yours ({mine}).";
+
+        static string Ordinal(int n) => n switch { 1 => "1st", 2 => "2nd", 3 => "3rd", _ => $"{n}th" };
+    }
+
     partial void OnChainPositionTagFormatChanged(string value)
     {
         ChainTagError = ChChainSettings.IsValidTagFormat(value)
             ? string.Empty
-            : "The tag must contain {N} (the position number), for example {N}-{N}-{N}.";
+            : "Type the first cleric's call with a 1 or an A in it, for example 1-1-1, 111, A-A-A or AAA.";
+        if (!_syncingChainCall && ChChainSettings.IsValidTagFormat(value))
+        {
+            _syncingChainCall = true;
+            ChainFirstCall = ChChainSettings.FirstCall(value);
+            _syncingChainCall = false;
+        }
+
+        UpdateChainCheck();
         OnChainSettingChanged();
     }
 
-    partial void OnChainCueKeywordChanged(string value) => OnChainSettingChanged();
+    partial void OnChainCueKeywordChanged(string value)
+    {
+        UpdateChainCheck();
+        OnChainSettingChanged();
+    }
 
     partial void OnChainLateThresholdSecondsChanged(double value)
     {
@@ -502,6 +584,7 @@ public sealed partial class MainViewModel
 
     private void UpdateChainSummary()
     {
+        UpdateChainCheck();
         List<WatchedLogConfig> assigned = Logs.Where(l => l.ChChainPosition > 0).OrderBy(l => l.ChChainPosition).ToList();
         if (assigned.Count == 0)
         {
