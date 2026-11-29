@@ -70,6 +70,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.2.4
+- The app looks for new shared drops every 6 hours.
+- Players on an unsupported server are told their server isn't supported for shared data.
+
 ### 1.2.3b
 - Phone page: mobs are listed A to Z.
 - Shared drops merge every 6 hours instead of once a day.

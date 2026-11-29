@@ -302,12 +302,14 @@ public sealed partial class MainViewModel
 
             SharedDropsStatus = SharedDropsSummary(servers, uploaded, read)
                 + (notShared.Count == 0 ? string.Empty
-                    : $" Drops from {Join(notShared.Select(ServerTitle).ToList())} aren't shared: only EverQuest live and TLP servers are.");
+                    : $" {Join(notShared.Select(ServerTitle).ToList())} {(notShared.Count == 1 ? "isn't" : "aren't")} supported for shared data, so {(notShared.Count == 1 ? "its" : "their")} drops aren't uploaded.");
             ReportSharing("Drops", null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            SharedDropsStatus = $"Couldn't reach the shared drops service ({ex.Message}). It tries again in a few minutes.";
+            SharedDropsStatus = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden }
+                ? ex.Message // the service's own words: "Legends isn't supported for shared data, so its drops aren't uploaded."
+                : $"Couldn't reach the shared drops service ({ex.Message}). It tries again in a few minutes.";
             ReportSharing("Drops", ex.Message);
             _nextSharedDropsSyncUtc = DateTime.UtcNow + SharedDropsRetryEvery;
         }

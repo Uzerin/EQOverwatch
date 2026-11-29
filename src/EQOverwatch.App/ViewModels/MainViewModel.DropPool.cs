@@ -75,7 +75,7 @@ public partial class MainViewModel
 
         if (!Core.Drops.DropServers.CanShare(server))
         {
-            return $"{ServerTitle(server)}'s drops aren't shared or pooled: only EverQuest live and TLP servers are.";
+            return $"{ServerTitle(server)} isn't supported for shared data, so its drops aren't shared or pooled.";
         }
 
         if (!HasNormalLoot(server))

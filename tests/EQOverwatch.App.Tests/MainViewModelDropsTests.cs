@@ -138,10 +138,12 @@ public partial class MainViewModelTests
             return Task.FromResult<MergedDropsDownload?>(new MergedDropsDownload(m.Updated, m.Players, have >= m.Updated ? null : m.Gzip, LastMerge));
         }
 
+        public Exception? UploadError { get; set; }
+
         public Task<bool> UploadAsync(string id, string key, SharedDropsUpload upload, CancellationToken cancellation = default)
         {
             Calls.Add("put " + upload.Server);
-            return Task.FromResult(true);
+            return UploadError is { } error ? Task.FromException<bool>(error) : Task.FromResult(true);
         }
 
         public Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default)
@@ -208,7 +210,7 @@ public partial class MainViewModelTests
 
         Assert.Contains("put frostreaver", service.Calls);
         Assert.DoesNotContain(service.Calls, c => c.EndsWith("neriak", StringComparison.Ordinal) || c.EndsWith(" test", StringComparison.Ordinal));
-        Assert.Contains("Drops from Neriak and Test aren't shared: only EverQuest live and TLP servers are.", h.Vm.SharedDropsStatus);
+        Assert.Contains("Neriak and Test aren't supported for shared data, so their drops aren't uploaded.", h.Vm.SharedDropsStatus);
         Assert.Equal(new[] { "tormax" }, h.Vm.PoolFor("yelinak"));
         Assert.Empty(h.Vm.PoolFor("neriak"));
         Assert.Empty(h.Vm.PoolFor("test"));
@@ -216,7 +218,14 @@ public partial class MainViewModelTests
         Assert.False(MainViewModel.HasNormalLoot("neriak"));
 
         h.Vm.SelectedDropServer = "neriak";
-        Assert.Equal("Neriak's drops aren't shared or pooled: only EverQuest live and TLP servers are.", h.Vm.DropPoolText);
+        Assert.Equal("Neriak isn't supported for shared data, so its drops aren't shared or pooled.", h.Vm.DropPoolText);
+
+        // A server the service refuses: its own words, not "Couldn't reach".
+        const string refused = "Frostreaver isn't supported for shared data, so its drops aren't uploaded.";
+        service.UploadError = new System.Net.Http.HttpRequestException(refused, null, System.Net.HttpStatusCode.Forbidden);
+        Drop(h.Pipeline.Drops, "--You have looted a Torch from orc pawn's corpse.--", 400, "frostreaver", "Quillwick");
+        await h.Vm.SyncSharedDropsNowCommand.ExecuteAsync(null);
+        Assert.Equal(refused, h.Vm.SharedDropsStatus);
     }
 
     [Fact]

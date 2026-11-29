@@ -228,7 +228,8 @@ async function route(request, env) {
     }
 
     if (method === "PUT" && !DROP_SERVERS.has(server)) {
-      return json({ error: "Only EverQuest live and TLP servers share drops." }, 403);
+      const name = server.charAt(0).toUpperCase() + server.slice(1);
+      return json({ error: `${name} isn't supported for shared data, so its drops aren't uploaded.`, unsupported: true }, 403);
     }
 
     if (method === "PUT") return upload(request, env, server, id);
