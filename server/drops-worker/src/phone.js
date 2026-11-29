@@ -114,7 +114,14 @@ a{color:#58a6ff}
       pick.value = server;
       serverInfo();
     }
-    if (servers) fill(); else get("/v1/items").then(function (data) { servers = data.servers || []; pooled = data.pooled || []; fill(); }).catch(function () {});
+    if (servers) fill(); else get("/v1/items?v=2").then(function (data) {
+      // normal-loot servers only ever show as "All others", whatever an older cached list says
+      var all = data.servers || [];
+      pooled = data.pooled || all.filter(function (s) { return s !== "others" && SPECIAL.indexOf(s) < 0; });
+      servers = (all.some(function (s) { return s === "others" || SPECIAL.indexOf(s) < 0; }) ? ["others"] : [])
+        .concat(all.filter(function (s) { return SPECIAL.indexOf(s) >= 0; }));
+      fill();
+    }).catch(function () {});
     pick.onchange = function () { server = pick.value; store.setItem("eqoServer", server); mob = null; zonesFor = ""; serverInfo(); search(); };
     sub.appendChild(pick);
   }
