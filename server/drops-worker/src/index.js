@@ -34,7 +34,7 @@
 //                                        worker writes the message and posts each event once however many raiders send it
 //   GET    /items                        the phone page: search shared drops, and your own items with your private phone link
 //   GET    /v1/items                     the servers with shared drops { servers: [...] }
-//   GET    /v1/items/{server}?q=T        drops whose item name contains T: { rows: [{ i, m, z, d, k }] } (d drops in k kills)
+//   GET    /v1/items/{server}?q=T        drops of the first 50 items whose name contains T: { rows: [{ i, m, z, d, k }] } (d drops in k kills)
 //   GET    /v1/stats/{server}            the phone page header: { p, k, d, i, u } players, kills, drops, items, updated
 //   GET    /v1/zones/{server}            zones with shared kills: { zones: [{ z, n }] } (n mobs)
 //   GET    /v1/mobsearch/{server}?q=T&z=Z mobs whose name contains T (or every mob in zone Z): { rows: [{ m, z, k }] }
@@ -627,10 +627,17 @@ async function unpack(bytes) {
  * Adds an install's kills and drops. A drop is kept only when the same upload has a kill of that mob up to two minutes before it.
  * Events the install already shared (the same mob, item and second) are not added twice, so an overlapping upload is harmless.
  */
+// Zone names some game clients write differently; their drops are counted under the usual name.
+const ZONE_ALIASES = new Map([["the acrylia cavernss", "Acrylia Caverns"], ["the plane of health", "Plane of Health"]]);
+
+function canonicalZone(zone) {
+  return ZONE_ALIASES.get(zone.toLowerCase()) || zone;
+}
+
 async function ingest(env, server, contributor, file) {
   const name = (list, index) => (Number.isInteger(index) && index >= 0 && index < list.length && typeof list[index] === "string"
     ? list[index].trim().slice(0, 120) : null);
-  const zones = Array.isArray(file.Zones) ? file.Zones : [];
+  const zones = (Array.isArray(file.Zones) ? file.Zones : []).map((z) => (typeof z === "string" ? canonicalZone(z.trim()) : z));
   const mobs = Array.isArray(file.Mobs) ? file.Mobs : [];
   const items = Array.isArray(file.Items) ? file.Items : [];
 
@@ -1564,7 +1571,8 @@ class Names {
 
 const MAX_PHONE_BYTES = 2 * 1024 * 1024;
 const PHONE_MIN_SECONDS = 60;
-const MAX_ITEM_ROWS = 150;
+const MAX_ITEMS = 50; // items per phone search
+const MAX_ITEM_ROWS = 2000;
 
 /** Drops counted so far whose item name contains the text, with the kills of the same mob. */
 const PHONE_MANIFEST = {
@@ -1648,11 +1656,13 @@ async function itemSearch(env, server, text) {
   if (!DROP_SERVERS.has(server)) return json({ error: "Bad server." }, 400);
   if (q.length < 2 || q.length > 60) return json({ rows: [] });
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+  // Every mob of the first MAX_ITEMS matching items (the page shows one card per item).
   const { results } = await env.DB.prepare(
-    "SELECT d.item AS i, d.mob AS m, d.zone AS z, d.count AS d, COALESCE(k.count, 0) AS k FROM totals d " +
+    "WITH hit AS (SELECT DISTINCT item FROM totals WHERE server = ? AND kind = 1 AND item LIKE ? ESCAPE '\\' ORDER BY item LIMIT ?) " +
+    "SELECT d.item AS i, d.mob AS m, d.zone AS z, d.count AS d, COALESCE(k.count, 0) AS k FROM totals d JOIN hit ON hit.item = d.item " +
     "LEFT JOIN totals k ON k.server = d.server AND k.kind = 0 AND k.zone = d.zone AND k.mob = d.mob AND k.item = '' " +
-    "WHERE d.server = ? AND d.kind = 1 AND d.item LIKE ? ESCAPE '\\' ORDER BY d.item, d.count DESC LIMIT ?")
-    .bind(server, like, MAX_ITEM_ROWS).all();
+    "WHERE d.server = ? AND d.kind = 1 ORDER BY d.item, d.count DESC LIMIT ?")
+    .bind(server, like, MAX_ITEMS + 1, server, MAX_ITEM_ROWS).all();
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=300" });
 }
 

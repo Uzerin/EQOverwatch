@@ -6,6 +6,9 @@ namespace EQOverwatch.Core.Drops;
 /// <summary>When a server's merged shared table was made, and how many players' drops are in it.</summary>
 public sealed record MergedDropsInfo(long Updated, int Players);
 
+/// <summary>The size of a server's merged shared table: kills, drops and different items in it.</summary>
+public sealed record MergedDropsTotals(long Kills, long Drops, int Items);
+
 // The merged shared table: the service merges everyone's uploads once a day (10:00 UTC) and the app downloads one file per server. The
 // Drop Table's "You and all players" shows those counts plus this PC's own kills and drops since the upload the merge holds.
 public sealed partial class DropStore
@@ -64,6 +67,22 @@ public sealed partial class DropStore
         {
             int serverId = _names.FindServer(server);
             return serverId >= 0 && _merged.TryGetValue(serverId, out Merged? m) ? new MergedDropsInfo(m.Updated, m.Players) : null;
+        }
+    }
+
+    /// <summary>The kills, drops and items in a server's merged table, or null when none is held.</summary>
+    public MergedDropsTotals? MergedTotals(string server)
+    {
+        lock (_gate)
+        {
+            int serverId = _names.FindServer(server);
+            if (serverId < 0 || !_merged.TryGetValue(serverId, out Merged? m))
+            {
+                return null;
+            }
+
+            return new MergedDropsTotals(m.Kills.Values.Sum(v => (long)v), m.Drops.Values.Sum(v => (long)v),
+                m.Drops.Keys.Select(k => k.Item).Distinct().Count());
         }
     }
 

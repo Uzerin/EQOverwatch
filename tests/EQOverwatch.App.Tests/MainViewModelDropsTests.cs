@@ -212,6 +212,26 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public void The_top_of_the_app_shows_the_shared_drop_table_size()
+    {
+        using var h = new Harness();
+        long morning = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).ToUnixTimeSeconds();
+        h.Pipeline.Drops.ImportMerged("frostreaver", morning, 3, MergedFile(10));
+        Assert.Equal(new MergedDropsTotals(10, 10, 1), h.Pipeline.Drops.MergedTotals("frostreaver"));
+        Assert.Null(h.Pipeline.Drops.MergedTotals("tormax"));
+
+        h.Dialogs.LogFiles = new[] { h.CreateLog("Stackprime", string.Empty) };
+        h.Vm.AddLogCommand.Execute(null); // a Frostreaver log: the server shown
+        h.Vm.UseSharedDrops = true;
+        h.Vm.Refresh();
+        Assert.Equal("· Shared drops: 10 kills · 10 drops · 1 item", h.Vm.SharedDropsText);
+
+        h.Vm.UseSharedDrops = false;
+        h.Vm.Refresh();
+        Assert.Equal(string.Empty, h.Vm.SharedDropsText);
+    }
+
+    [Fact]
     public async Task Servers_with_normal_loot_pool_their_shared_drops()
     {
         using var h = new Harness();

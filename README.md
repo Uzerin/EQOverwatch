@@ -70,6 +70,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.0.136
+- The top of the app shows the shared drop table's kills, drops and items next to the player count.
+- Phone page: one card per item with its best mobs, zone names merged, and only finished searches kept as recent.
+
 ### 1.0.135
 - Phone page: server stats, mob search with drop rates and mob stats, zone browsing, today's zone bonuses, raid firsts, recent searches and add-to-home-screen.
 - Players list has a Guild column (search matches guilds too); hovering a player's name in fight and loot tables shows their level, class and guild.

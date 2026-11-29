@@ -40,6 +40,7 @@ nav button.on{color:#fff;border-bottom-color:#1f6feb}
 .row:first-of-type{border-top:0}
 .row span:last-child{color:#c9d1d9;white-space:nowrap}
 .row em{font-style:normal;color:#8b949e}
+.card .row{font-size:13.5px}
 .note{margin:14px 16px;color:#8b949e;font-size:13px}
 .warn{color:#d29922}
 .back{display:inline-block;margin:10px 12px 0;color:#58a6ff;font-size:14px;cursor:pointer}
@@ -169,6 +170,45 @@ a{color:#58a6ff}
     return searchMine(text);
   }
 
+  function rate(r) { return r.k > 0 ? Math.min(100, 100 * r.d / r.k) : 0; }
+  function pct(v) { return (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) + "%"; }
+
+  // One card per item: its totals, and its mobs by drop rate (the best 3, the rest behind "Show all").
+  function itemCard(item, mobs) {
+    // Mobs with at least 10 kills come first, so a lucky single kill doesn't top the list.
+    function sure(r) { return r.k >= 10 ? 1 : 0; }
+    mobs.sort(function (a, b) { return sure(b) - sure(a) || rate(b) - rate(a) || b.d - a.d; });
+    var drops = 0, zones = {};
+    mobs.forEach(function (r) { drops += r.d; zones[r.z] = 1; });
+    var nz = Object.keys(zones).length, best = rate(mobs[0]);
+    var c = card(item, [plural(drops, "drop", "drops") + " from " + plural(mobs.length, "mob", "mobs") + (nz > 1 ? " in " + nz + " zones" : "")],
+      best > 0 ? (mobs.length > 1 ? "up to " : "") + pct(best) : "");
+    var box = el("div");
+    box.style.marginTop = "6px";
+    function add(r) {
+      var row = el("div", "row");
+      var left = el("span", null, r.m + " ");
+      left.appendChild(el("em", null, "\u00b7 " + (r.z || "Unknown zone")));
+      row.appendChild(left);
+      row.appendChild(el("span", null, r.k > 0 ? pct(rate(r)) : plural(r.d, "drop", "drops")));
+      row.title = plural(r.d, "drop", "drops") + (r.k > 0 ? " in " + plural(r.k, "kill", "kills") : "");
+      box.appendChild(row);
+    }
+    mobs.slice(0, 3).forEach(add);
+    if (mobs.length > 3) {
+      var all = el("span", "back", "Show all " + mobs.length + " mobs \u25be");
+      all.style.margin = "4px 0 0";
+      all.onclick = function () { all.remove(); mobs.slice(3).forEach(add); remember(q.value.trim()); };
+      box.appendChild(all);
+    }
+    c.appendChild(box);
+    return c;
+  }
+
+  // A search is kept as a recent one once typing stops for a moment (or a result is opened), so half-typed words are not saved.
+  var rememberTimer = 0;
+  function rememberLater(text) { clearTimeout(rememberTimer); rememberTimer = setTimeout(function () { if (q.value.trim() === text) remember(text); }, 1500); }
+
   function searchDrops(text) {
     if (!server) return say("Open the link from EQ Overwatch (Settings, Sharing) to pick your server.");
     if (text.length < 2) return say("Type two or more letters of an item name. Shows which mobs dropped it in everyone's shared drops.");
@@ -176,13 +216,15 @@ a{color:#58a6ff}
     say("Searching…");
     get("/v1/items/" + encodeURIComponent(server) + "?q=" + encodeURIComponent(text)).then(function (data) {
       if (ticket !== asked) return;
-      var rows = data.rows || [];
+      var rows = data.rows || [], byItem = {}, order = [];
       rows.forEach(function (r) {
-        var rate = r.k > 0 ? Math.min(100, Math.round(100 * r.d / r.k)) + "%" : "";
-        list.appendChild(card(r.i, [r.m + " · " + r.z, plural(r.d, "drop", "drops") + (r.k > 0 ? " in " + plural(r.k, "kill", "kills") : "")], rate));
+        if (!byItem[r.i]) { byItem[r.i] = []; order.push(r.i); }
+        byItem[r.i].push(r);
       });
-      if (rows.length) remember(text);
-      say(rows.length ? (rows.length >= 150 ? "The first 150 matches. Type more of the name." : "") : "No shared drops match \\u201c" + text + "\\u201d yet.");
+      var more = order.length > 50;
+      order.slice(0, 50).forEach(function (item) { list.appendChild(itemCard(item, byItem[item])); });
+      if (order.length) rememberLater(text);
+      say(order.length ? (more ? "The first 50 items. Type more of the name." : "") : "No shared drops match \u201c" + text + "\u201d yet.");
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }
 
@@ -208,7 +250,7 @@ a{color:#58a6ff}
       rows.forEach(function (r) {
         var c = card(r.m, [(r.z || "Unknown zone") + " · " + plural(r.k, "kill", "kills")]);
         c.className = "card tap";
-        c.onclick = function () { mob = r; if (text.length >= 2) remember(text); search(); };
+        c.onclick = function () { mob = r; clearTimeout(rememberTimer); if (text.length >= 2) remember(text); search(); };
         list.appendChild(c);
       });
       say(rows.length ? "" : "No shared kills match \\u201c" + text + "\\u201d yet.");
@@ -283,7 +325,7 @@ a{color:#58a6ff}
     });
     order.sort(function (a, b) { return a.localeCompare(b); });
     order.slice(0, 200).forEach(function (item) { list.appendChild(card(item, byItem[item])); });
-    if (order.length) remember(text);
+    if (order.length) rememberLater(text);
     say(order.length ? (order.length > 200 ? "The first 200 items. Type more of the name." : "") : "None of your characters has \\u201c" + text + "\\u201d.");
   }
 
@@ -302,7 +344,7 @@ a{color:#58a6ff}
   }
 
   Object.keys(TABS).forEach(function (t) { document.getElementById(TABS[t]).onclick = function () { show(t); }; });
-  q.oninput = function () { mob = null; clearTimeout(timer); timer = setTimeout(search, tab === "mine" ? 80 : 300); };
+  q.oninput = function () { mob = null; clearTimeout(timer); clearTimeout(rememberTimer); timer = setTimeout(search, tab === "mine" ? 80 : 300); };
   zone.onchange = function () { mob = null; search(); };
   show(key && hash.get("k") ? "mine" : "drops");
 })();
