@@ -108,3 +108,37 @@ public partial class MainViewModelTests
     public void The_reading_bar_says_about_how_long_is_left(int seconds, double fraction, string expected) =>
         Assert.Equal(expected, MainViewModel.TimeLeft(TimeSpan.FromSeconds(seconds), fraction));
 }
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void Settings_shows_how_big_the_logs_are_and_the_biggest_ones()
+    {
+        using var h = new Harness();
+        for (int i = 1; i <= 6; i++)
+        {
+            string path = Path.Combine(h.Dir, $"eqlog_Size{(char)('a' + i)}_oakwynd.txt");
+            File.WriteAllBytes(path, new byte[i * 1024 * 1024]);
+            h.Vm.Logs.AddFile(path);
+        }
+
+        h.Vm.SelectedMainTab = MainViewModel.SettingsMainTab;
+
+        Assert.Equal("Your logs: 21 MB in 6 files", h.Vm.LogsSizeText.Replace(',', '.'));
+        Assert.Equal(new[] { "eqlog_Sizeg_oakwynd.txt", "eqlog_Sizef_oakwynd.txt", "eqlog_Sizee_oakwynd.txt", "eqlog_Sized_oakwynd.txt", "eqlog_Sizec_oakwynd.txt" },
+            h.Vm.BiggestLogs.Select(r => r.Name));
+        Assert.Equal("6 MB", h.Vm.BiggestLogs[0].Size);
+        Assert.Equal(Path.GetFullPath(h.Dir).TrimEnd(Path.DirectorySeparatorChar), h.Vm.LogsFolder.TrimEnd(Path.DirectorySeparatorChar));
+        Assert.Equal("8.32 GB", MainViewModel.Size(8933531975, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Double_clicking_a_character_opens_its_profile()
+    {
+        using var h = new Harness();
+        WatchedLogConfig log = h.Vm.Logs.AddFile(h.CreateLog("Clicky", "[Wed Nov 25 21:06:00 2026] You sit down."));
+        Assert.True(h.Vm.OpenProfileCommand.CanExecute(log));
+        h.Vm.OpenProfileCommand.Execute(log);
+        Assert.NotEmpty(h.CharacterPresenter.Shown);
+    }
+}

@@ -102,6 +102,18 @@ public sealed class WpfDialogService : IDialogService
         return answer == MessageBoxResult.Yes;
     }
 
+    public void ShowInFolder(string path, bool select)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start("explorer.exe", select ? $"/select,\"{path}\"" : $"\"{path}\"");
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // nothing to open
+        }
+    }
+
     public bool SendToRecycleBin(string path)
     {
         try

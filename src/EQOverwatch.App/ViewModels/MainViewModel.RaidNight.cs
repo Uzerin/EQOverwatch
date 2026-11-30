@@ -133,6 +133,11 @@ public sealed partial class MainViewModel
     partial void OnSelectedMainTabChanged(int value)
     {
         ClearBadgeFor(value);
+        if (value == SettingsMainTab)
+        {
+            RefreshLogSizes();
+        }
+
         if (!_restoring)
         {
             RequestSave();

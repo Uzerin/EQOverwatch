@@ -117,6 +117,11 @@ public interface IDialogService
     /// <summary>Sends a file to the Recycle Bin; false when it could not.</summary>
     bool SendToRecycleBin(string path) => false;
 
+    /// <summary>Opens a folder, or (with <paramref name="select"/>) the folder of a file with the file picked.</summary>
+    void ShowInFolder(string path, bool select)
+    {
+    }
+
     /// <summary>Asks whether to save changes before they would be lost: Save, Don't save or Cancel.</summary>
     UnsavedChoice AskUnsavedChanges(string title, string message) => UnsavedChoice.Discard;
 

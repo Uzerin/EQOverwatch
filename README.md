@@ -71,6 +71,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.4.0
+- Double-click a character on the Characters tab to open its profile.
+- Settings shows how much room your logs take and the five biggest, with Open folder and Show in folder.
+
 ### 1.3.0
 - Profile window: a Played tab lists the days each character played, with a time-of-day bar.
 - Characters tab: Same As links a renamed log to its real character; duplicate logs are marked and can be sent to the Recycle Bin.

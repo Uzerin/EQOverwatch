@@ -15,7 +15,10 @@ public static class BackupService
     public const string InfoFile = "backup-info.txt";
     private const string SettingsFile = "settings.json";
 
-    private static readonly string[] SkippedFolders = { "remote", PendingFolder };
+    /// <summary>Files kept in this folder of the data folder never leave this PC: they are not backed up or restored.</summary>
+    public const string PrivateFolder = "private";
+
+    private static readonly string[] SkippedFolders = { "remote", PendingFolder, PrivateFolder };
 
     /// <summary>Writes the zip. Returns how many files it holds.</summary>
     public static int Export(string dataDirectory, string zipPath, string appVersion)

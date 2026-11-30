@@ -309,10 +309,14 @@
                         </StackPanel>
                     </DockPanel>
 
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding SortedCharacters}"
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding SortedCharacters}" x:Name="CharactersGrid"
                               AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single"
                               GridLinesVisibility="Horizontal">
+                        <DataGrid.InputBindings>
+                            <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenProfileCommand}"
+                                          CommandParameter="{Binding SelectedItem, ElementName=CharactersGrid}"/>
+                        </DataGrid.InputBindings>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Server" Binding="{Binding ServerName}" Width="Auto"/>
                             <DataGridTemplateColumn Header="Account" Width="Auto" SortMemberPath="AccountText">
@@ -4201,6 +4205,28 @@
                                             ToolTip="Reads every log written to within the Historical Days to Load again: fights, loot, drops, experience, progress and players. It waits while you fight."/>
                                     <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Text="{Binding ImportStatus}"/>
                                 </WrapPanel>
+                                <WrapPanel Margin="0,6,0,4">
+                                    <TextBlock Text="{Binding LogsSizeText}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,10,0" Text="{Binding LogsFolder, StringFormat=· {0}}"/>
+                                    <Button Content="Open folder" Style="{StaticResource SecondaryButton}" Command="{Binding OpenLogsFolderCommand}" Padding="10,2"/>
+                                </WrapPanel>
+                                <DataGrid HorizontalAlignment="Left" ItemsSource="{Binding BiggestLogs}" AutoGenerateColumns="False" CanUserAddRows="False"
+                                          CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                          CanUserSortColumns="False" Margin="0,0,0,4">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Biggest Logs" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Size" Binding="{Binding Size, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTemplateColumn Width="Auto">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Button Content="Show in folder" Style="{StaticResource SecondaryButton}" Margin="4,1" Padding="8,1"
+                                                            Command="{Binding DataContext.ShowLogInFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
                             </StackPanel>
                         </GroupBox>
 
