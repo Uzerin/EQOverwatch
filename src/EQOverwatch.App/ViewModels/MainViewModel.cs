@@ -1499,6 +1499,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
 
             _sameAsFilledFrom = new HashSet<string>(settings.SameAsFilledFrom ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+            SyncSameAs(); // every row's choices, now that all the logs and their links are back
 
             EqFolderPath = settings.EqFolderPath ?? string.Empty;
             int newCharacters = DiscoverCharacters(); // characters created since the last run show up without a manual refresh

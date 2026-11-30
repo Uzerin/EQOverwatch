@@ -74,6 +74,7 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 ### 1.4.0
 - Double-click a character on the Characters tab to open its profile.
 - Settings shows how much room your logs take and the five biggest, with Open folder and Show in folder.
+- Same As shows its link again after the app restarts.
 
 ### 1.3.0
 - Profile window: a Played tab lists the days each character played, with a time-of-day bar.

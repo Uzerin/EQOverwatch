@@ -159,3 +159,20 @@ public partial class MainViewModelTests
         Assert.Contains(nameof(WatchedLogConfig.SameAsChoice), changed);
     }
 }
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void Restored_same_as_links_are_among_their_choices()
+    {
+        using var h = new Harness((s, dir) =>
+        {
+            s.WatchedLogs.Add(new EQOverwatch.Core.Settings.WatchedLogSettings { FilePath = Path.Combine(dir, "eqlog_Bamon_oakwynd.txt"), SameAs = "Plethora" });
+            s.WatchedLogs.Add(new EQOverwatch.Core.Settings.WatchedLogSettings { FilePath = Path.Combine(dir, "eqlog_Plethora_oakwynd.txt") });
+        });
+        WatchedLogConfig bamon = h.Vm.Logs.Single(l => l.CharacterName == "Bamon");
+        Assert.Equal("Plethora", bamon.SameAsChoice);
+        Assert.Contains("Plethora", bamon.SameAsChoices);
+        Assert.Equal(1, bamon.SameAsChoices.Count(c => c == "Plethora"));
+    }
+}
