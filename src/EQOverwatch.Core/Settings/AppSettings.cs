@@ -15,6 +15,9 @@ public sealed partial class AppSettings
 
     public int Version { get; set; } = 2;
     public List<WatchedLogSettings> WatchedLogs { get; set; } = new();
+
+    /// <summary>Renamed-log lists (Archive-renames.csv) already used to fill in Same As, so a link taken away stays away.</summary>
+    public List<string>? SameAsFilledFrom { get; set; }
     public List<TriggerRule> Triggers { get; set; } = new();
     public double EncounterTimeoutSeconds { get; set; } = DefaultEncounterTimeoutSeconds;
     public bool IsAudioMuted { get; set; }
@@ -558,6 +561,9 @@ public sealed class WatchedLogSettings
 
     /// <summary>Retired: hidden from the Characters list with triggers off, its data kept.</summary>
     public bool IsRetired { get; set; }
+
+    /// <summary>The character this log really is (Same As on the Characters tab), or null for itself.</summary>
+    public string? SameAs { get; set; }
 }
 
 /// <summary>A named layout of all six overlays, with a description of the monitor setup it was saved on.</summary>

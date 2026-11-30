@@ -370,6 +370,15 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Data from" Binding="{Binding DataText, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTemplateColumn Header="Same As" Width="Auto" SortMemberPath="SameAs">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding SameAsChoices}" Margin="2,1" MinWidth="90"
+                                                  SelectedItem="{Binding SameAsChoice, UpdateSourceTrigger=PropertyChanged}"
+                                                  ToolTip="The character this log really is (a copy under another name). Its fights and play time count for that character."/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Played" Binding="{Binding PlayedText, Mode=OneWay}" Width="Auto"/>
                             <DataGridTextColumn Header="Created" Binding="{Binding CreatedText, Mode=OneWay}" Width="Auto"/>
                             <DataGridTextColumn Header="Account Last Played" Binding="{Binding AccountPlayedText, Mode=OneWay}" Width="Auto"/>
@@ -413,6 +422,15 @@
                                             <Button Content="Remove" Style="{StaticResource SecondaryButton}" Margin="4,1" Padding="10,3"
                                                     Command="{Binding DataContext.RemoveLogCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"/>
+                                            <TextBlock Text="{Binding DuplicateText}" Foreground="#E0A050" VerticalAlignment="Center" Margin="8,0,4,0"
+                                                       Visibility="{Binding IsDuplicate, Converter={StaticResource BoolToVisibility}}"
+                                                       ToolTip="95% or more of this log's lines are also in that character's log."/>
+                                            <Button Content="Delete file…" Style="{StaticResource SecondaryButton}" Margin="4,1" Padding="10,3"
+                                                    Foreground="#E06C6C"
+                                                    Visibility="{Binding IsDuplicate, Converter={StaticResource BoolToVisibility}}"
+                                                    Command="{Binding DataContext.DeleteLogFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip="Sends this duplicate log to the Recycle Bin. What was read from it is kept."/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -2067,6 +2085,9 @@
                                         <TextBlock Style="{StaticResource HintText}" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding DropPoolText}"/>
                                     </StackPanel>
                                     <TextBlock Style="{StaticResource HintText}" Margin="0,4,0,0" Text="{Binding DropStatus}"/>
+                                    <TextBlock Style="{StaticResource HintText}" Margin="0,2,0,0" Text="{Binding DuplicateLinesText}"
+                                               Visibility="{Binding HasDuplicateLinesText, Converter={StaticResource BoolToVisibility}}"
+                                               ToolTip="Logs that copy another log (shown on the Characters tab). Each kill or drop counts once."/>
                                 </StackPanel>
                             </Grid>
 

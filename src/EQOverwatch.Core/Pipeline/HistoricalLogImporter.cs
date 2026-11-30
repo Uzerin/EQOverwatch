@@ -76,7 +76,7 @@ public sealed class HistoricalLogImporter
             throw new ArgumentException("startTime must not be later than endTime.", nameof(startTime));
         }
 
-        string[] characters = filePaths.Select(LogFileName.GetCharacterName).ToArray();
+        string[] characters = filePaths.Select(Characters.CharacterAliases.ForLog).ToArray();
         string characterName = characters.Length == 1 ? characters[0] : $"{characters.Length} logs";
         var stopwatch = Stopwatch.StartNew();
         var counters = new ImportCounters();
@@ -179,7 +179,7 @@ public sealed class HistoricalLogImporter
                         && LogLineFormat.TryParseTimestamp(zoneLine, out DateTime zoneTime))
                     {
                         zoneLines.Add(new LogEvent(
-                            LogFileName.GetCharacterName(path), zoneLine, default, LogRoute.Dps, zoneTime,
+                            Characters.CharacterAliases.ForLog(path), zoneLine, default, LogRoute.Dps, zoneTime,
                             LogFileName.TryParse(path, out _, out string zoneServer) ? zoneServer : string.Empty));
                     }
 
@@ -190,7 +190,7 @@ public sealed class HistoricalLogImporter
                 {
                     Stream = stream,
                     Reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, ReadBufferSize),
-                    Character = LogFileName.GetCharacterName(path),
+                    Character = Characters.CharacterAliases.ForLog(path),
                     Server = LogFileName.TryParse(path, out _, out string parsedServer) ? parsedServer : string.Empty,
                     StartOffset = offset,
                 });

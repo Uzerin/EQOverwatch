@@ -19,6 +19,7 @@ public sealed partial class MainViewModel
     internal static readonly TimeSpan FightPause = TimeSpan.FromSeconds(15);
 
     private bool _reloadingAll;
+    private DateTime _reloadStartedUtc;
     private long _loadTotal;
     private long _loadDone;
     private long _fightBytes;
@@ -92,6 +93,7 @@ public sealed partial class MainViewModel
         IsHistoryLoading = _reloadingAll && _loadTotal > 0;
         if (!IsHistoryLoading)
         {
+            ShowReadJob();
             return;
         }
 
@@ -100,7 +102,9 @@ public sealed partial class MainViewModel
         HistoryLoadPercent = percent;
         IsHistoryLoadPaused = HistoryThrottle.Busy?.Invoke() == true;
         string pct = percent.ToString("0", CultureInfo.CurrentCulture);
-        HistoryLoadText = IsHistoryLoadPaused ? $"Loading history {pct}% · paused while you fight" : $"Loading history {pct}% · {_loadPart}";
+        string left = TimeLeft(DateTime.UtcNow - _reloadStartedUtc, percent / 100);
+        HistoryLoadText = IsHistoryLoadPaused ? $"Loading history {pct}% · paused while you fight"
+            : $"Loading history {pct}% · {_loadPart}" + (left.Length > 0 ? " · " + left : string.Empty);
         HistoryLoadTip = "Reading your logs again for " + AppSettings.DescribeHistoricalDays(HistoricalDaysLimit) + ":\n" +
                          string.Join("\n", _loadParts.Select(p => $"{p.Part}: {(p.Bytes / 1048576.0).ToString("N0", CultureInfo.CurrentCulture)} MB"))
                          + "\nLive overlays, DPS and triggers come first; reading waits while you fight.";
@@ -149,6 +153,7 @@ public sealed partial class MainViewModel
         }
 
         _reloadingAll = true;
+        _reloadStartedUtc = DateTime.UtcNow;
         try
         {
             DateTime now = _clock();

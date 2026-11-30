@@ -348,7 +348,8 @@ public sealed partial class MainViewModel
             (persona, name) => { _pipeline.Progress.RemoveAa(character, server, persona, name, DateTime.UtcNow); _ = Task.Run(_pipeline.Progress.Flush); },
             () => AaCatalogFor().Select(a => a.Name).ToList()),
         () => _pipeline.Activity.IsActive(character, server, DateTime.UtcNow),
-        () => RaidDpsTrendFor(character, server));
+        () => RaidDpsTrendFor(character, server),
+        () => PlayedReaderFor(character, server));
 
     private IReadOnlyList<EQOverwatch.Core.Spells.AaInfo>? _aaCatalog;
     private string? _aaCatalogFolder;

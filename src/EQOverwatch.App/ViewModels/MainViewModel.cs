@@ -1495,7 +1495,10 @@ public sealed partial class MainViewModel : ObservableObject
                 log.TankChoice = saved.IsTank;
                 log.ChChainPosition = saved.ChChainPosition;
                 log.IsRetired = saved.IsRetired;
+                log.SameAs = saved.SameAs ?? string.Empty;
             }
+
+            _sameAsFilledFrom = new HashSet<string>(settings.SameAsFilledFrom ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
 
             EqFolderPath = settings.EqFolderPath ?? string.Empty;
             int newCharacters = DiscoverCharacters(); // characters created since the last run show up without a manual refresh
@@ -1713,7 +1716,9 @@ public sealed partial class MainViewModel : ObservableObject
             IsTank = l.TankChoice,
             ChChainPosition = l.ChChainPosition,
             IsRetired = l.IsRetired,
+            SameAs = l.SameAs.Length > 0 ? l.SameAs : null,
         }).ToList(),
+        SameAsFilledFrom = _sameAsFilledFrom.Count > 0 ? _sameAsFilledFrom.Order(StringComparer.OrdinalIgnoreCase).ToList() : null,
         Triggers = Rules.Select(r => r.ToRule()).ToList(),
         TriggerGrouping = GroupTriggersByFolder ? "Folders" : "Auto",
         UiScalePercent = Math.Round(UiScalePercent),
@@ -1869,6 +1874,7 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshOwnCharacters();
         RebuildSortedCharacters();
         SyncChainPositions();
+        SyncSameAs();
         UpdateLiveStatus();
         RequestSave();
     }
@@ -1884,6 +1890,11 @@ public sealed partial class MainViewModel : ObservableObject
         if (e.PropertyName == nameof(WatchedLogConfig.ChChainPosition))
         {
             SyncChainPositions();
+        }
+
+        if (e.PropertyName == nameof(WatchedLogConfig.SameAs))
+        {
+            SyncSameAs();
         }
 
         RequestSave();

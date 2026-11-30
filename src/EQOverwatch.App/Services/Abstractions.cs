@@ -114,6 +114,9 @@ public interface IDialogService
     /// <summary>Asks a yes/no question.</summary>
     bool Confirm(string title, string message) => false;
 
+    /// <summary>Sends a file to the Recycle Bin; false when it could not.</summary>
+    bool SendToRecycleBin(string path) => false;
+
     /// <summary>Asks whether to save changes before they would be lost: Save, Don't save or Cancel.</summary>
     UnsavedChoice AskUnsavedChanges(string title, string message) => UnsavedChoice.Discard;
 

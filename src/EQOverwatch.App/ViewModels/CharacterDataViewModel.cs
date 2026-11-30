@@ -24,6 +24,21 @@ public sealed record SkillRowView(string Skill, int Value, string Max, string To
 /// <param name="SkillUps">Skill-ups from this recipe; <paramref name="PerSkillUp"/> is combines per skill-up ("4.5"), or a dash.</param>
 public sealed record TradeskillRowView(string Recipe, int Combines, int Made, int Failed, string Success, string Last, int SkillUps = 0, string PerSkillUp = "—");
 
+/// <summary>A part of a day on the Played tab's time-of-day bar, in pixels of a bar <see cref="PlayedRowView.BarWidth"/> wide.</summary>
+public sealed record PlayedBar(double Left, double Width);
+
+/// <summary>A day on the Played tab: the date, time played, when in the day (the bar) and each session's times.</summary>
+public sealed record PlayedRowView(string Date, string Played, IReadOnlyList<PlayedBar> Bars, string Sessions)
+{
+    public const double BarWidth = 240;
+
+    public static PlayedRowView From(EQOverwatch.Core.Session.PlayedDay day, CultureInfo culture) => new(
+        day.Date.ToString("ddd MMM d, yyyy", culture),
+        $"{(int)day.Played.TotalHours}h {day.Played.Minutes:00}m",
+        day.Parts.Select(p => new PlayedBar(p.From * BarWidth, Math.Max(1.5, (p.To - p.From) * BarWidth))).ToList(),
+        string.Join(", ", day.Sessions.Select(s => EQOverwatch.Core.Session.PlaySessionStore.Describe(s, culture))));
+}
+
 /// <summary>A character flag on the Flags tab: the log's words and when it came.</summary>
 public sealed record FlagRowView(string Flag, string Received);
 
@@ -69,7 +84,8 @@ public sealed record CharacterProgressSource(
     Func<IReadOnlyList<ChallengeRowView>>? Challenges = null,
     AaSource? Aas = null,
     Func<bool>? IsLoggedIn = null,
-    Func<EQOverwatch.Core.History.RaidDpsTrend?>? RaidDps = null);
+    Func<EQOverwatch.Core.History.RaidDpsTrend?>? RaidDps = null,
+    Func<Func<CancellationToken, IReadOnlyList<EQOverwatch.Core.Session.PlayedDay>>>? Played = null);
 
 /// <summary>
 /// One character's data window: inventory, spellbook, missing spells and key ring, read from the character's <c>/outputfile</c> files.
@@ -87,6 +103,7 @@ public sealed partial class CharacterDataViewModel : ObservableObject
     public const int FactionTab = 7;
     public const int FlagsTab = 8;
     public const int AchievementsTab = 9;
+    public const int PlayedTab = 12;
 
     /// <summary>The key ring type shown for keys that come from achievements and the log rather than the inventory file.</summary>
     public const string SpecialKeyType = "Special";
@@ -120,6 +137,10 @@ public sealed partial class CharacterDataViewModel : ObservableObject
         _selectedTabIndex = tab;
         LoadPersonas();
         Rebuild();
+        if (tab == PlayedTab)
+        {
+            LoadPlayed();
+        }
     }
 
     public string CharacterName { get; }
@@ -443,7 +464,63 @@ public sealed partial class CharacterDataViewModel : ObservableObject
     partial void OnOnlyUnmaxedSkillsChanged(bool value) => Rebuild();
 
     // The log-based tabs change as the character plays, so they are read again whenever a tab is picked.
-    partial void OnSelectedTabIndexChanged(int value) => Rebuild();
+    partial void OnSelectedTabIndexChanged(int value)
+    {
+        Rebuild();
+        if (value == PlayedTab)
+        {
+            LoadPlayed();
+        }
+    }
+
+    /// <summary>The Played tab's days, newest first.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<PlayedRowView> _playedRows = Array.Empty<PlayedRowView>();
+
+    /// <summary>"Reading the log…", or how many days and hours the list holds.</summary>
+    [ObservableProperty]
+    private string _playedStatus = string.Empty;
+
+    private bool _playedLoading;
+
+    /// <summary>The Played tab's read (for tests).</summary>
+    public Task PlayedTask { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Reads the play sessions (only what the logs gained since last time) in the background, then fills the Played tab.</summary>
+    public void LoadPlayed()
+    {
+        if (_progress?.Played is null || _playedLoading)
+        {
+            return;
+        }
+
+        _playedLoading = true;
+        PlayedStatus = PlayedRows.Count == 0 ? "Reading the log…" : PlayedStatus;
+        Func<CancellationToken, IReadOnlyList<EQOverwatch.Core.Session.PlayedDay>> read = _progress.Played();
+        PlayedTask = FillPlayedAsync(read);
+    }
+
+    private async Task FillPlayedAsync(Func<CancellationToken, IReadOnlyList<EQOverwatch.Core.Session.PlayedDay>> read)
+    {
+        try
+        {
+            IReadOnlyList<EQOverwatch.Core.Session.PlayedDay> days = await Task.Run(() => read(CancellationToken.None));
+            CultureInfo culture = CultureInfo.CurrentCulture;
+            PlayedRows = days.Select(d => PlayedRowView.From(d, culture)).ToList();
+            TimeSpan total = TimeSpan.FromTicks(days.Sum(d => d.Played.Ticks));
+            PlayedStatus = days.Count == 0
+                ? "No play time in the log yet."
+                : $"{days.Count.ToString("N0", culture)} day{(days.Count == 1 ? string.Empty : "s")} played · {((int)total.TotalHours).ToString("N0", culture)}h {total.Minutes:00}m in all";
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            PlayedStatus = "Couldn't read the log.";
+        }
+        finally
+        {
+            _playedLoading = false;
+        }
+    }
 
     /// <summary>Forgets the character's saved /outputfile data (after asking), then refreshes the window.</summary>
     [RelayCommand]
@@ -462,6 +539,10 @@ public sealed partial class CharacterDataViewModel : ObservableObject
         _store.ScanAll(_eqFolder()); // this character's files, and the other characters' (their scrolls are listed too)
         LoadPersonas();
         Rebuild();
+        if (SelectedTabIndex == PlayedTab)
+        {
+            LoadPlayed();
+        }
     }
 
     /// <summary>Shows what is stored now, without reading the game folder (a file was just read for this character).</summary>

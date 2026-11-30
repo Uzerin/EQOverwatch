@@ -31,7 +31,8 @@ as many characters as you play, without touching the game.
 
 **Your characters**
 - Inventory, worn gear, spellbook and missing spells for every character and class persona.
-- Skills with their caps, tradeskill success rates and faction for each character.
+- Skills with their caps, tradeskill success rates and faction for each character, and the days and hours each one played.
+- Duplicate logs are spotted and can be deleted; a log under another name can be linked to the character it really is.
 - Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
 - Phone page: look up shared drops, mobs and Server First, and the items on your own characters, from your phone.
 - Unanswered tells and DZ timers across all your characters, and a search of every character's chat history.
@@ -69,6 +70,12 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
   from my phone** to search your own characters' items too (only your private link can see them).
 
 ## Changelog
+
+### 1.3.0
+- Profile window: a Played tab lists the days each character played, with a time-of-day bar.
+- Characters tab: Same As links a renamed log to its real character; duplicate logs are marked and can be sent to the Recycle Bin.
+- Duplicate lines found in more than one log are counted once, with a note on the Drops tab.
+- The bar at the top shows progress and time left whenever logs are read.
 
 ### 1.2.5
 - Players and pets no longer show up as mobs; your logs are read again once and your shared drops are replaced.

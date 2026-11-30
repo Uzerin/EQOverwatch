@@ -102,6 +102,20 @@ public sealed class WpfDialogService : IDialogService
         return answer == MessageBoxResult.Yes;
     }
 
+    public bool SendToRecycleBin(string path)
+    {
+        try
+        {
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(
+                path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            return !System.IO.File.Exists(path);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
     public UnsavedChoice AskUnsavedChanges(string title, string message)
     {
         string text = message + "\n\nYes saves them, No throws them away, Cancel stays where you are.";

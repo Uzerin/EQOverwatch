@@ -237,11 +237,18 @@ public sealed partial class MainViewModel
         }
 
         _dropsScanning = true;
+        object? job = null;
+        if (!_reloadingAll)
+        {
+            job = StartReadJob("Reading logs for drops", logs.Select(l => l.Path).Concat(archives.Select(a => a.Path)).ToList());
+        }
+
         try
         {
             int done = 0, total = logs.Count + archives.Count;
             foreach ((string path, string character, string server) in logs)
             {
+                ReadJobAt(done, path);
                 DropStatus = $"Reading the log history of {character} for drops ({done + 1} of {total})…";
                 await HistoryThrottle.Run(() => _pipeline.Drops.ScanLog(path, character, server, DropStore.LogKeyFor(character, server), since));
                 LoadStep(path);
@@ -250,6 +257,7 @@ public sealed partial class MainViewModel
 
             foreach ((string path, string character, string server) in archives)
             {
+                ReadJobAt(done, path);
                 DropStatus = $"Reading archived log {Path.GetFileName(path)} for drops ({done + 1} of {total})…";
                 await HistoryThrottle.Run(() => _pipeline.Drops.ScanLog(path, character, server, DropStore.ArchiveKey(path), since));
                 LoadStep(path);
@@ -263,6 +271,7 @@ public sealed partial class MainViewModel
         finally
         {
             _dropsScanning = false;
+            EndReadJob(job);
         }
 
         RebuildDrops(tableToo: true);
@@ -278,6 +287,7 @@ public sealed partial class MainViewModel
         }
 
         RefreshSharedDrops(nowUtc);
+        RefreshDuplicateLogs(nowUtc);
         PruneOldFights(nowUtc);
         UpdateHistoryLoad(nowUtc);
         if (_pipeline.Drops.Version != _dropsVersionShown && nowUtc - _lastDropsRebuild >= DropsRebuildEvery)

@@ -142,6 +142,35 @@ public sealed partial class WatchedLogConfig : ObservableObject
     /// <summary>"Retire", or "Unretire" for a retired character.</summary>
     public string RetireText => IsRetired ? "Unretire" : "Retire";
 
+    /// <summary>The character this log really is (a "Same As" link, on the same server), or empty for itself.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SameAsChoice))]
+    private string _sameAs = string.Empty;
+
+    /// <summary>What the Same As drop-down shows: the linked character, or a dash.</summary>
+    public string SameAsChoice
+    {
+        get => SameAs.Length > 0 ? SameAs : NoSameAs;
+        set => SameAs = value is null || value == NoSameAs ? string.Empty : value;
+    }
+
+    /// <summary>The Same As drop-down's entry for no link.</summary>
+    public const string NoSameAs = "—";
+
+    /// <summary>The Same As drop-down's choices: a dash, then the other characters on this server.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<string> _sameAsChoices = new[] { NoSameAs };
+
+    /// <summary>The character whose log this one copies (95% or more of its lines), or empty when it is not a copy.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDuplicate), nameof(DuplicateText))]
+    private string _duplicateOf = string.Empty;
+
+    public bool IsDuplicate => DuplicateOf.Length > 0;
+
+    /// <summary>"Duplicate of Abundance", or empty.</summary>
+    public string DuplicateText => IsDuplicate ? "Duplicate of " + DuplicateOf : string.Empty;
+
     /// <summary>Highest Complete Heal chain position a character can hold.</summary>
     public const int MaxChChainPosition = 12;
 

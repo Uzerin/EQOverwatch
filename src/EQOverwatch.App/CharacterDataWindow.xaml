@@ -485,6 +485,60 @@
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="Played">
+                <DockPanel Margin="0,6,0,0">
+                    <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding PlayedStatus}"/>
+                    <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource HintText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="Each day this character's log shows play, newest first. The bar runs from midnight to midnight. A session ends when the log is quiet for more than 5 minutes; sessions under 2 minutes are left out. Logs linked to this character with Same As count too."/>
+                    <DataGrid HorizontalAlignment="Left" ItemsSource="{Binding PlayedRows}" AutoGenerateColumns="False" CanUserAddRows="False"
+                              CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              CanUserSortColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Date" Binding="{Binding Date, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Played" Binding="{Binding Played, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                            <DataGridTemplateColumn Width="Auto">
+                                <DataGridTemplateColumn.Header>
+                                    <Canvas Width="240" Height="16">
+                                        <TextBlock Canvas.Left="0" Text="12 AM" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Canvas.Left="47" Text="6 AM" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Canvas.Left="106" Text="12 PM" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Canvas.Left="167" Text="6 PM" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Canvas.Left="212" Text="12 AM" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    </Canvas>
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Grid Width="240" Height="10" Margin="4,0" VerticalAlignment="Center">
+                                            <Border Background="{DynamicResource InputBgBrush}" CornerRadius="2"/>
+                                            <Rectangle Width="1" HorizontalAlignment="Left" Margin="60,0,0,0" Fill="{DynamicResource BorderSoftBrush}"/>
+                                            <Rectangle Width="1" HorizontalAlignment="Left" Margin="120,0,0,0" Fill="{DynamicResource BorderSoftBrush}"/>
+                                            <Rectangle Width="1" HorizontalAlignment="Left" Margin="180,0,0,0" Fill="{DynamicResource BorderSoftBrush}"/>
+                                            <ItemsControl ItemsSource="{Binding Bars}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <Canvas/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemContainerStyle>
+                                                    <Style TargetType="ContentPresenter">
+                                                        <Setter Property="Canvas.Left" Value="{Binding Left}"/>
+                                                    </Style>
+                                                </ItemsControl.ItemContainerStyle>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Width="{Binding Width}" Height="10" CornerRadius="2" Background="{DynamicResource AccentBrush}"/>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Sessions" Binding="{Binding Sessions, Mode=OneWay}" Width="Auto"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

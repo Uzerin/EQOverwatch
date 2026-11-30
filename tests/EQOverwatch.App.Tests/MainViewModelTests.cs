@@ -79,6 +79,15 @@ public partial class MainViewModelTests
             Questions.Add(title);
             return ConfirmAnswer;
         }
+
+        public List<string> Recycled { get; } = new();
+
+        public bool SendToRecycleBin(string path)
+        {
+            Recycled.Add(path);
+            File.Delete(path);
+            return true;
+        }
     }
 
     private sealed class FakeClipboard : IClipboardService
