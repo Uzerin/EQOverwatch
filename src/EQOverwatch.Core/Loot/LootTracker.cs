@@ -393,7 +393,7 @@ public sealed class LootTracker : ITriggerLineSink
             ownerServer = fileServer;
         }
 
-        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var reader = new StreamReader(stream))
         {
             if (from.HasValue && from.Value > DateTime.MinValue.AddHours(2))

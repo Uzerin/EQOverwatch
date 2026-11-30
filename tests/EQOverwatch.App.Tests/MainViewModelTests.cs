@@ -82,8 +82,15 @@ public partial class MainViewModelTests
 
         public List<string> Recycled { get; } = new();
 
+        public bool RecycleFails { get; set; }
+
         public bool SendToRecycleBin(string path)
         {
+            if (RecycleFails)
+            {
+                return false;
+            }
+
             Recycled.Add(path);
             File.Delete(path);
             return true;

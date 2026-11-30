@@ -18,7 +18,7 @@ public static class LogHousekeeper
         string temp = logPath + ".old";
         string keep = logPath + ".keep";
         long offset;
-        using (var source = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (var source = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
             offset = ExactOffset(source, LogSeek.FindOffset(source, keepFrom), keepFrom);
             if (offset <= 0)

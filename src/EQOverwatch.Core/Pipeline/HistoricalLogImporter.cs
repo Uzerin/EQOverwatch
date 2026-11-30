@@ -168,7 +168,7 @@ public sealed class HistoricalLogImporter
             {
                 // bufferSize 1 disables FileStream's buffer; the StreamReader supplies the 64KB read buffer.
                 var stream = new FileStream(
-                    path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 1,
+                    path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1,
                     FileOptions.SequentialScan | FileOptions.Asynchronous);
                 long offset = 0;
                 if (startTime.HasValue && startTime.Value > DateTime.MinValue + EarlyExitSlack)

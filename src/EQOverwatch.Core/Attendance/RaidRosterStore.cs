@@ -133,7 +133,7 @@ public sealed partial class RaidRosterStore
             try
             {
                 string[] lines;
-                using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (var reader = new StreamReader(stream))
                 {
                     lines = reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).ToArray();

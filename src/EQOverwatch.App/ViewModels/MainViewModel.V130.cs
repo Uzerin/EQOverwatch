@@ -242,13 +242,16 @@ public sealed partial class MainViewModel
             return;
         }
 
+        // Stop watching it first, so the app has let go of the file.
+        int at = Logs.IndexOf(log);
+        Logs.Remove(log);
         if (!_dialogs.SendToRecycleBin(log.FilePath))
         {
+            Logs.Insert(Math.Min(at, Logs.Count), log);
             StatusMessage = $"Couldn't delete {name}. Is it open somewhere else?";
             return;
         }
 
-        Logs.Remove(log);
         _duplicates.RemoveAll(d => d.Path.Equals(log.FilePath, StringComparison.OrdinalIgnoreCase));
         ApplyDuplicates(_duplicates.ToList());
         _duplicateSignature = LogsSignature();

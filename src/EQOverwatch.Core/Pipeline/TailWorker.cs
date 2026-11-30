@@ -6,7 +6,7 @@ namespace EQOverwatch.Core.Pipeline;
 
 /// <summary>
 /// Tails one log file. Not thread-safe: <see cref="LogTailService"/> polls every worker from a single loop.
-/// The file is opened <c>FileMode.Open / FileAccess.Read / FileShare.ReadWrite</c> so EverQuest keeps writing freely.
+/// The file is opened <c>FileMode.Open / FileAccess.Read / FileShare.ReadWrite | Delete</c> so EverQuest keeps writing freely and the log can still be moved or deleted.
 /// </summary>
 internal sealed class TailWorker : IDisposable
 {
@@ -143,7 +143,7 @@ internal sealed class TailWorker : IDisposable
         {
             // bufferSize 1 disables FileStream's own buffer; we manage a 64KB buffer ourselves.
             var stream = new FileStream(
-                _config.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 1, FileOptions.None);
+                _config.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.None);
 
             if (_seekToEndOnOpen)
             {

@@ -71,6 +71,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.4.1
+- Delete file works on a duplicate log the app is reading.
+
 ### 1.4.0
 - Double-click a character on the Characters tab to open its profile.
 - Settings shows how much room your logs take and the five biggest, with Open folder and Show in folder.

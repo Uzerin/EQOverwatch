@@ -176,3 +176,39 @@ public partial class MainViewModelTests
         Assert.Equal(1, bamon.SameAsChoices.Count(c => c == "Plethora"));
     }
 }
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void A_log_being_read_can_still_be_deleted()
+    {
+        using var h = new Harness();
+        string path = V130Log(h.Dir, "eqlog_Openlog_oakwynd.txt", 10);
+        using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            File.Delete(path); // what the Recycle Bin needs from every reader
+        }
+
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task A_duplicate_that_cant_be_deleted_goes_back_on_the_list()
+    {
+        using var h = new Harness();
+        string original = V130Log(h.Dir, "eqlog_Abundance_oakwynd.txt", 4000);
+        string copy = Path.Combine(h.Dir, "eqlog_Brakaeth_oakwynd.txt");
+        File.WriteAllLines(copy, File.ReadLines(original).Take(3000));
+        h.Vm.Logs.AddFile(original);
+        WatchedLogConfig dup = h.Vm.Logs.AddFile(copy);
+        await h.Vm.CheckDuplicateLogsAsync();
+
+        h.Dialogs.ConfirmAnswer = true;
+        h.Dialogs.RecycleFails = true;
+        h.Vm.DeleteLogFileCommand.Execute(dup);
+
+        Assert.Contains(dup, h.Vm.Logs);
+        Assert.True(File.Exists(copy));
+        Assert.StartsWith("Couldn't delete", h.Vm.StatusMessage);
+    }
+}
