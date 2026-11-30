@@ -142,3 +142,20 @@ public partial class MainViewModelTests
         Assert.NotEmpty(h.CharacterPresenter.Shown);
     }
 }
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void A_same_as_drop_down_being_refilled_does_not_clear_the_link()
+    {
+        var log = new WatchedLogConfig(Path.Combine(Path.GetTempPath(), "eqlog_Garia_vaniki.txt")) { SameAs = "Reampets" };
+        var changed = new List<string?>();
+        log.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        log.SameAsChoice = null!; // what a ComboBox sends while its list is swapped
+        log.SameAsChoices = new[] { WatchedLogConfig.NoSameAs, "Reampets" };
+
+        Assert.Equal("Reampets", log.SameAs);
+        Assert.Contains(nameof(WatchedLogConfig.SameAsChoice), changed);
+    }
+}

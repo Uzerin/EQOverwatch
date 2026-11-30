@@ -151,7 +151,14 @@ public sealed partial class WatchedLogConfig : ObservableObject
     public string SameAsChoice
     {
         get => SameAs.Length > 0 ? SameAs : NoSameAs;
-        set => SameAs = value is null || value == NoSameAs ? string.Empty : value;
+        set
+        {
+            // A drop-down whose list is being replaced sets null for a moment: that is not a choice.
+            if (value is not null)
+            {
+                SameAs = value == NoSameAs ? string.Empty : value;
+            }
+        }
     }
 
     /// <summary>The Same As drop-down's entry for no link.</summary>
@@ -160,6 +167,9 @@ public sealed partial class WatchedLogConfig : ObservableObject
     /// <summary>The Same As drop-down's choices: a dash, then the other characters on this server.</summary>
     [ObservableProperty]
     private IReadOnlyList<string> _sameAsChoices = new[] { NoSameAs };
+
+    // The drop-down picks its entry again from the new list.
+    partial void OnSameAsChoicesChanged(IReadOnlyList<string> value) => OnPropertyChanged(nameof(SameAsChoice));
 
     /// <summary>The character whose log this one copies (95% or more of its lines), or empty when it is not a copy.</summary>
     [ObservableProperty]
