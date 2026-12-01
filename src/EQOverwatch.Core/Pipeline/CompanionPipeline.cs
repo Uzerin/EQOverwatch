@@ -417,13 +417,13 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
     /// <summary>
     /// Whether an overlay shows a bar about <paramref name="name"/>. A character with a watched log shows while it is logged in (its log had
-    /// a line in the last minute). Anyone else, such as another raid member using a disc or an additional character with a buff, shows
+    /// a line in the last minute, or it has not camped out since its last line: an idle box keeps its bars). Anyone else, such as another raid member using a disc or an additional character with a buff, shows
     /// while any of your characters is logged in, so nothing shows when nobody is.
     /// </summary>
     public bool IsBarShown(string name, DateTime nowUtc) =>
         Logs.Any(l => string.Equals(l.CharacterName, name, StringComparison.OrdinalIgnoreCase))
-            ? Activity.IsActive(name, nowUtc)
-            : Activity.AnyActive(nowUtc);
+            ? Activity.IsActive(name, nowUtc) || TimerPause.IsLoggedIn(name, nowUtc)
+            : Activity.AnyActive(nowUtc) || TimerPause.AnyLoggedIn(nowUtc);
 
     /// <summary>Replaces the additional monitored characters and re-registers everyone.</summary>
     public void SetAdditionalMonitoredCharacters(IEnumerable<string> names)

@@ -383,4 +383,21 @@ public sealed class BuffTrackerServiceTests : IDisposable
         _tracker.OnLine("Stackprime", "newserver", "Ream looks faster.", T0.AddSeconds(2));
         Assert.Equal(2, Timers.Count); // no server: any server counts
     }
+
+    [Fact]
+    public void A_buff_you_cast_on_a_groupmate_gets_a_bar_even_when_they_are_not_on_the_list()
+    {
+        Track(Wolf);
+        _tracker.SetAllowedTargets(new[] { "Oodles" });
+
+        Line("Stackprime", "Randomguy looks faster.", T0); // someone else's cast: ignored
+        Assert.Empty(Timers);
+
+        Line("Stackprime", "You begin casting Spirit of Wolf.", T0.AddSeconds(10));
+        Line("Stackprime", "Groupmate looks faster.", T0.AddSeconds(12));
+        Assert.Equal("Groupmate: Spirit of Wolf", Assert.Single(Timers).Text);
+
+        Line("Stackprime", "Randomguy looks faster.", T0.AddSeconds(20)); // the cast was used up
+        Assert.Single(Timers);
+    }
 }

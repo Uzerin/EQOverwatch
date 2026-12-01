@@ -71,6 +71,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.5.2
+- Buffs you cast on a groupmate get a bar, even if they are not on your character list.
+- Buff bars and overlays stay up while a character stands idle; they hide when it camps out.
+
 ### 1.5.1
 - Clicking a pinned taskbar icon or shortcut brings EQ Overwatch back from the tray.
 

@@ -277,4 +277,21 @@ public sealed class TimerPauseTests : IDisposable
 
         Assert.Empty(_engine.Snapshot.Timers);
     }
+
+    [Fact]
+    public void An_idle_character_stays_logged_in_until_it_camps_or_goes_silent_for_hours()
+    {
+        Assert.False(_pause.IsLoggedIn("Stackprime", T0));
+        Assert.False(_pause.AnyLoggedIn(T0));
+
+        Line("Stackprime", "You feel quick as a wolf.", T0);
+        Assert.True(_pause.IsLoggedIn("stackprime", T0.AddMinutes(10))); // standing idle, no lines
+        Assert.True(_pause.AnyLoggedIn(T0.AddMinutes(10)));
+        Assert.False(_pause.IsLoggedIn("Stackprime", T0 + TimerPauseService.QuietLimit)); // the game was closed without camping
+
+        Line("Stackprime", "It will take you about 30 seconds to prepare your camp.", T0.AddMinutes(20));
+        _pause.Tick(T0.AddMinutes(21));
+        Assert.False(_pause.IsLoggedIn("Stackprime", T0.AddMinutes(21)));
+        Assert.False(_pause.AnyLoggedIn(T0.AddMinutes(21)));
+    }
 }

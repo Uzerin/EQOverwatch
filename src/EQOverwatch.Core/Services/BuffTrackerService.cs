@@ -28,8 +28,8 @@ namespace EQOverwatch.Core.Services;
 /// <para>
 /// <b>Allowed targets.</b> In a 72-person raid almost every "cast on other" line is about a stranger. Once
 /// <see cref="SetAllowedTargets"/> has been called, a landing on someone else only starts a bar when that someone is in the set
-/// (your watched characters plus any extra monitored characters, case-insensitive). Landings on the character whose log saw the line
-/// ("cast on you") always count. Until it has been called, every target is allowed.
+/// (your watched characters plus any extra monitored characters, case-insensitive), or when the character whose log saw the line
+/// just cast that spell (your buff on a groupmate). Landings on the character whose log saw the line ("cast on you") always count. Until it has been called, every target is allowed.
 /// </para>
 /// </summary>
 public sealed partial class BuffTrackerService : ITriggerLineSink
@@ -470,12 +470,16 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
 
                 if (Volatile.Read(ref _allowedTargets) is { } allowed && !IsAllowedTarget(allowed, target, server))
                 {
-                    if (Volatile.Read(ref _bystanderProbe)?.Invoke(target) != true)
+                    if (Volatile.Read(ref _bystanderProbe)?.Invoke(target) == true)
+                    {
+                        bystander = true; // the mob being fought: seen for uptime, but it gets no bar
+                    }
+                    else if (!CastByThisLog(group.Spells, characterName, now))
                     {
                         return; // a bystander, not one of the characters being monitored
                     }
 
-                    bystander = true; // the mob being fought: seen for uptime, but it gets no bar
+                    // else: this log's character just cast it, so whoever it landed on gets a bar
                 }
 
                 break;
@@ -572,6 +576,17 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
         }
 
         return (candidates[0], false, null);
+    }
+
+    /// <summary>True when the character whose log saw the landing began casting one of these spells moments before.</summary>
+    private bool CastByThisLog(SpellInfo[] candidates, string observedBy, DateTime now)
+    {
+        lock (_gate)
+        {
+            PurgeExpiredLocked(now);
+            return _pending.Any(p => string.Equals(p.ObservedBy, observedBy, StringComparison.Ordinal)
+                                     && candidates.Any(c => c.SpellId == p.Spell.SpellId));
+        }
     }
 
     // ───────────────────────── state ─────────────────────────

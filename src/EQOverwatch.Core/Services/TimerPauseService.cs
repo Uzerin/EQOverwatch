@@ -42,8 +42,12 @@ public sealed class TimerPauseService : ITriggerLineSink
     private const string SlainPrefix = "You have been slain by ";
     private static readonly TimeSpan SaveEvery = TimeSpan.FromSeconds(5);
 
+    /// <summary>A character whose log has been silent this long counts as gone even without a camp (the game was closed or crashed).</summary>
+    public static readonly TimeSpan QuietLimit = TimeSpan.FromHours(2);
+
     private sealed class CharacterState
     {
+        public DateTime? LastLineUtc;
         public bool LoggedOut;
         public bool InSafeZone;
         public DateTime? CampStartedUtc;
@@ -105,6 +109,30 @@ public sealed class TimerPauseService : ITriggerLineSink
         }
     }
 
+    /// <summary>
+    /// True while the character is in the game: its log has written since it last camped out, and not too long ago. An idle box
+    /// stays logged in, unlike the 60-second activity window.
+    /// </summary>
+    public bool IsLoggedIn(string character, DateTime nowUtc)
+    {
+        lock (_gate)
+        {
+            return _characters.TryGetValue(character, out CharacterState? state) && LoggedIn(state, nowUtc);
+        }
+    }
+
+    /// <summary>True while any character is in the game (see <see cref="IsLoggedIn"/>).</summary>
+    public bool AnyLoggedIn(DateTime nowUtc)
+    {
+        lock (_gate)
+        {
+            return _characters.Values.Any(s => LoggedIn(s, nowUtc));
+        }
+    }
+
+    private static bool LoggedIn(CharacterState state, DateTime nowUtc) =>
+        !state.LoggedOut && state.LastLineUtc is { } last && nowUtc - last < QuietLimit;
+
     public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
         if (message.IsEmpty || string.IsNullOrWhiteSpace(characterName))
@@ -120,6 +148,7 @@ public sealed class TimerPauseService : ITriggerLineSink
         lock (_gate)
         {
             CharacterState state = StateFor(characterName);
+            state.LastLineUtc = receivedUtc;
 
             // Any line at all means the character is in the game: a log only grows while someone is logged in.
             if (!camp)
@@ -291,6 +320,7 @@ public sealed class TimerPauseService : ITriggerLineSink
                     CharacterState state = StateFor(c.Name);
                     state.LoggedOut = c.LoggedOut;
                     state.InSafeZone = c.InSafeZone;
+                    state.LastLineUtc = saved.SavedUtc; // was in the game when the app closed, if it had not camped
                     state.Applied = Describe(state);
                     if (state.Applied == TimerClockState.LoggedOut)
                     {

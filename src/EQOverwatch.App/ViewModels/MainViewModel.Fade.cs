@@ -134,9 +134,10 @@ public sealed partial class MainViewModel
         CharacterActivityService activity = _pipeline.Activity;
 
         // Only characters that are logged in count: a log that has had no line for a minute belongs to a character who is gone, so its
-        // combat does not keep the DPS overlay up, and with nobody logged in every overlay is hidden.
+        // combat does not keep the DPS overlay up. Every overlay is hidden only once nobody is in the game: a character standing idle
+        // (no lines, but not camped out) keeps its buff bars on screen.
         DateTime? last = activity.LastCombatUtc(now);
-        bool anyActive = activity.AnyActive(now);
+        bool anyActive = activity.AnyActive(now) || _pipeline.TimerPause.AnyLoggedIn(now);
         IsInCombat = OverlayFade.IsInCombat(last, now);
         foreach (OverlayKind kind in OverlayKindExtensions.All)
         {
