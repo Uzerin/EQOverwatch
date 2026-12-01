@@ -120,7 +120,9 @@ public sealed class MapsTests : IDisposable
         Assert.Equal("The Scars of Velious", ZoneDirectory.ExpansionName(3));
         Assert.Equal("Other", ZoneDirectory.ExpansionName(0));
         Assert.Equal("Expansion 40", ZoneDirectory.ExpansionName(40));
-        Assert.Equal(33, ZoneDirectory.ExpansionNames.Count);
+        Assert.Equal(34, ZoneDirectory.ExpansionNames.Count);
+        Assert.Equal("Favors of Fortune", ZoneDirectory.ExpansionName(34));
+        Assert.Equal("polove", ZoneShortNames.ById[888]);
     }
 
     [Fact]

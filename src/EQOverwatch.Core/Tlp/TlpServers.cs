@@ -202,7 +202,7 @@ public static class TlpServers
     {
         new[] { 9, 10 }, new[] { 11 }, new[] { 12 }, new[] { 13 }, new[] { 14 }, new[] { 15 }, new[] { 16 }, new[] { 17 }, new[] { 18 }, new[] { 19 },
         new[] { 20 }, new[] { 21 }, new[] { 22 }, new[] { 23 }, new[] { 24 }, new[] { 25 }, new[] { 26 }, new[] { 27 }, new[] { 28 }, new[] { 29 },
-        new[] { 30 }, new[] { 31 }, new[] { 32 }, new[] { 33 },
+        new[] { 30 }, new[] { 31 }, new[] { 32 }, new[] { 33 }, new[] { 34 },
     };
 
     private static IEnumerable<int[]> Classic() =>

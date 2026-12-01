@@ -120,6 +120,8 @@ public static class ZoneShortNames
             + "859 laurioninn;860 ankexfen;861 pallomen;862 herosforge;863 moorsofnokk;864 unkemptwoods;865 timorousfalls;"
             // The Outer Brood
             + "870 hodstock;871 toe;872 aureatecovert;873 harbingerscradle;874 puissance;875 gildedspire;"
+            // Favors of Fortune
+            + "888 polove;889 podesire;890 pogreed;891 pomad;892 poluck;893 poguile;"
             // Newest
             + "879 candlemakers;882 ruinedrelic;883 vortex;884 spite;886 giftygiver;998 fhalls";
 

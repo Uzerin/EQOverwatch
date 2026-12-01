@@ -19,7 +19,7 @@ public sealed class ZoneDirectory
         "The Serpent's Spine", "The Buried Sea", "Secrets of Faydwer", "Seeds of Destruction", "Underfoot", "House of Thule",
         "Veil of Alaris", "Rain of Fear", "Call of the Forsaken", "The Darkened Sea", "The Broken Mirror", "Empires of Kunark",
         "Ring of Scale", "The Burning Lands", "Torment of Velious", "Claws of Veeshan", "Terror of Luclin", "Night of Shadows",
-        "Laurion's Song", "The Outer Brood", "Shattering of Ro",
+        "Laurion's Song", "The Outer Brood", "Shattering of Ro", "Favors of Fortune",
     };
 
     private readonly Dictionary<string, ZoneInfo> _byShortName = new(StringComparer.OrdinalIgnoreCase);

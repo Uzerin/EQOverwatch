@@ -71,6 +71,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.5.0
+- Favors of Fortune: the new expansion and its six zones are known to Maps, Leveling and TLP.
+
 ### 1.4.3
 - Dividers and scroll bars drag smoothly; more panes can be resized (Characters, Graph, Attendance, Resource Hunter, Spell Stats, Maps).
 - Drop Table lists servers like the phone page: All others, then each server with its own loot rules.
