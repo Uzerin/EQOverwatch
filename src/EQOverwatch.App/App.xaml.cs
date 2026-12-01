@@ -202,6 +202,8 @@ public partial class CompanionApp : Application
             dpsVm.Progress = vm.FightProgressFor; // how far along a fight is, from the recorded kills of the same mob
             dpsVm.Regen = e => vm.RegenFor(e.TargetName); // the mob's estimated regen and hit points (every server)
             dpsVm.FirstPossible = vm.ServerFirstPossible; // a boss nobody on the server has killed yet
+            dpsVm.HpBarColor = vm.MobHpBarHex;
+            vm.MobHpBarColorChanged += hex => dpsVm.HpBarColor = hex;
         }
 
         // Floating combat text: the numbers collected on the tailing thread are shown about twenty times a second.

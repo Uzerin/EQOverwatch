@@ -1624,6 +1624,7 @@ public sealed partial class MainViewModel : ObservableObject
             FctDamageTextSize = settings.FctDamageTextSize;
             FctHealsTextSize = settings.FctHealsTextSize;
             RestoreFloatingColors(settings.FloatingColors);
+            RestoreOverlayColors(settings.MobHpBarColor);
             FctMergeHits = settings.FctMergeHits;
             FctShowMisses = settings.FctShowMisses;
             FctFont = string.IsNullOrWhiteSpace(settings.FctFont) ? "Segoe UI" : settings.FctFont;
@@ -1757,6 +1758,7 @@ public sealed partial class MainViewModel : ObservableObject
         FctDamageTextSize = FctDamageTextSize,
         FctHealsTextSize = FctHealsTextSize,
         FloatingColors = FloatingColors.ToDictionary(c => c.Key, c => c.Hex),
+        MobHpBarColor = MobHpBarHex,
         FctMergeHits = FctMergeHits,
         FctShowMisses = FctShowMisses,
         FctFont = FctFont,

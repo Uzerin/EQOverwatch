@@ -71,6 +71,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.4.2
+- The DPS overlay's mob HP bar is a thick red bar with the HP % and time left inside it; its color is in the Colors window.
+- Loot unlock bars name the mob.
+
 ### 1.4.1
 - Delete file works on a duplicate log the app is reading.
 

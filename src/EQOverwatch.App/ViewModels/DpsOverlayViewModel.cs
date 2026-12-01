@@ -97,6 +97,26 @@ public sealed partial class DpsOverlayViewModel : ObservableObject
     [ObservableProperty]
     private double _progressFraction;
 
+    /// <summary>The mob's estimated hit points left, 0 to 1: the red bar's width.</summary>
+    [ObservableProperty]
+    private double _hpLeftFraction;
+
+    /// <summary>"38% HP", or empty.</summary>
+    [ObservableProperty]
+    private string _hpText = string.Empty;
+
+    /// <summary>"about 1:40 left", "any moment now", or empty.</summary>
+    [ObservableProperty]
+    private string _timeLeftText = string.Empty;
+
+    /// <summary>"From 3 recorded kills", the bar's tooltip.</summary>
+    [ObservableProperty]
+    private string _hpTip = string.Empty;
+
+    /// <summary>The red bar's color (#RRGGBB), from the Colors window.</summary>
+    [ObservableProperty]
+    private string _hpBarColor = MainViewModel.DefaultMobHpBarHex;
+
     /// <summary>When set, classes are looked up on the server of the log that recorded the fight (used instead of the name-only lookup).</summary>
     public Func<string, string, string>? ClassOnServer { get; init; }
     private readonly Func<string, bool>? _isMine;
@@ -184,6 +204,7 @@ public sealed partial class DpsOverlayViewModel : ObservableObject
             IsLive = false;
             ProgressText = string.Empty;
             ProgressFraction = 0;
+            SetHp(null);
             RegenText = string.Empty;
             IsFirstPossible = false;
             RegenWarning = false;
@@ -194,6 +215,7 @@ public sealed partial class DpsOverlayViewModel : ObservableObject
         EQOverwatch.Core.History.FightEstimate? estimate = encounter.IsActive && encounter.Id > 0 ? Progress?.Invoke(encounter) : null;
         ProgressText = estimate?.Describe() ?? string.Empty;
         ProgressFraction = estimate?.Fraction ?? 0;
+        SetHp(estimate);
         EQOverwatch.Core.History.MobRegen? regen = Regen?.Invoke(encounter);
         RegenText = regen?.Describe() ?? string.Empty;
         RegenWarning = regen is { RegenPerSecond: > 0 } r && encounter.IsActive && encounter.DurationSeconds >= 10
@@ -242,5 +264,28 @@ public sealed partial class DpsOverlayViewModel : ObservableObject
         {
             Rows.RemoveAt(Rows.Count - 1);
         }
+    }
+
+    private void SetHp(EQOverwatch.Core.History.FightEstimate? estimate)
+    {
+        if (estimate is null)
+        {
+            HpLeftFraction = 0;
+            HpText = string.Empty;
+            TimeLeftText = string.Empty;
+            HpTip = string.Empty;
+            return;
+        }
+
+        double left = Math.Clamp(1 - estimate.Fraction, 0, 1);
+        HpLeftFraction = left;
+        HpText = $"{Math.Max(1, (int)Math.Ceiling(Math.Round(left * 100, 6)))}% HP";
+        TimeLeftText = estimate.SecondsLeft switch
+        {
+            null => string.Empty,
+            <= 0 => "any moment now",
+            { } seconds => "about " + EQOverwatch.Core.History.BossHistoryStore.FormatDuration(seconds) + " left",
+        };
+        HpTip = $"Estimated from {estimate.Kills} recorded kill{(estimate.Kills == 1 ? string.Empty : "s")} of this mob";
     }
 }

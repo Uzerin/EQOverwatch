@@ -83,9 +83,19 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-                    <ProgressBar Height="5" Minimum="0" Maximum="1" Value="{Binding ProgressFraction, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"
-                                 Background="{DynamicResource RowBackdropBrush}" BorderThickness="0"/>
-                    <TextBlock Margin="0,2,0,0" Text="{Binding ProgressText}" TextTrimming="CharacterEllipsis" Style="{StaticResource OverlayMutedTextStyle}"/>
+                    <!-- The mob's hit points left: a red bar as tall as a damage row, with the HP % and time left in white -->
+                    <Grid Height="20" ToolTip="{Binding HpTip}">
+                        <Border Background="{DynamicResource BarBackBrush}" CornerRadius="3"/>
+                        <Border CornerRadius="3" Background="{Binding HpBarColor}" RenderTransformOrigin="0,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform ScaleX="{Binding HpLeftFraction}"/>
+                            </Border.RenderTransform>
+                        </Border>
+                        <DockPanel Margin="6,0" LastChildFill="True">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding TimeLeftText}" Style="{StaticResource OverlayTextStyle}" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding HpText}" Style="{StaticResource OverlayTextStyle}" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Grid>
                 </StackPanel>
 
                 <!-- Column captions -->

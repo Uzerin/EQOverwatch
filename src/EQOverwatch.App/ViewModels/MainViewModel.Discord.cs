@@ -67,7 +67,8 @@ public sealed partial class MainViewModel
     private ObservableCollection<PostedLootRow> _postedLootRows = new();
 
     private static readonly Guid LootUnlockSourceId = new("b3c1f6a2-8d47-4e0b-9a65-2f1e7c4d9b30");
-    private const string LootUnlockLabel = "Loot unlocks";
+    /// <summary>The loot unlock bar's text: "Loot unlocks: Lord Yelinak".</summary>
+    public static string LootUnlockLabel(string mob) => "Loot unlocks: " + mob;
     private readonly List<(string Mob, string Zone)> _unlockTimers = new();
 
     /// <summary>The Settings sub-tab shown: General, Overlays, Alerts or Sharing.</summary>
@@ -376,7 +377,7 @@ public sealed partial class MainViewModel
             double left = (RaidLootWatch.LootWindow - (utcNow - killedUtc)).TotalSeconds;
             if (left > 0)
             {
-                _pipeline.Triggers.StartTimer(LootUnlockSourceId, "Loot unlock", fight.TargetName, LootUnlockLabel, left, utcNow);
+                _pipeline.Triggers.StartTimer(LootUnlockSourceId, "Loot unlock", fight.TargetName, LootUnlockLabel(fight.TargetName), left, utcNow);
                 _unlockTimers.RemoveAll(t => t.Mob.Equals(fight.TargetName, StringComparison.OrdinalIgnoreCase));
                 _unlockTimers.Add((fight.TargetName, fight.Zone));
             }
@@ -398,7 +399,7 @@ public sealed partial class MainViewModel
             foreach ((string mob, string zone) in _unlockTimers
                          .Where(t => move.Zone is null || (t.Zone.Length > 0 && !t.Zone.Equals(move.Zone, StringComparison.OrdinalIgnoreCase))).ToList())
             {
-                _pipeline.Triggers.CancelTimer(LootUnlockSourceId, mob, LootUnlockLabel);
+                _pipeline.Triggers.CancelTimer(LootUnlockSourceId, mob, LootUnlockLabel(mob));
                 _unlockTimers.Remove((mob, zone));
             }
         }

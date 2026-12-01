@@ -491,6 +491,9 @@ public sealed partial class AppSettings
     /// <summary>Floating combat text colors by kind (Melee, Ranged, Spell, DamageShield, Heal, Taken) as #RRGGBB; missing ones use the defaults.</summary>
     public Dictionary<string, string>? FloatingColors { get; set; }
 
+    /// <summary>The DPS overlay's mob HP bar color as #RRGGBB; empty uses the default red.</summary>
+    public string MobHpBarColor { get; set; } = string.Empty;
+
     /// <summary>A version ("v1.0.12") the user chose to skip: it is not announced again (a newer one still is).</summary>
     public string SkippedUpdateVersion { get; set; } = string.Empty;
 
