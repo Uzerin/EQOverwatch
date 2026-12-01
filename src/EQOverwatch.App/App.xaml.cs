@@ -28,6 +28,7 @@ public partial class CompanionApp : Application
     private AudioNotificationService? _audio;
     private MainViewModel? _viewModel;
     private EQOverwatch.App.Services.TrayIconService? _trayIcon;
+    private ShowSignal? _showSignal;
     private HttpClient? _http;
     private HttpClient? _updateHttp;
     private EQOverwatch.App.Services.TellToastService? _tellToasts;
@@ -332,6 +333,17 @@ public partial class CompanionApp : Application
 
         main.Show();
         _trayIcon = new EQOverwatch.App.Services.TrayIconService(main, _viewModel); // minimize to the tray
+        if (Path.GetDirectoryName(Environment.ProcessPath) is { Length: > 0 } programFolder)
+        {
+            try
+            {
+                _showSignal = new ShowSignal(programFolder, _trayIcon.Restore); // a pinned icon or shortcut clicked while running
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
+            {
+                Debug.WriteLine($"Show signal unavailable: {ex.Message}");
+            }
+        }
         _viewModel.StartWithWindowsChanged += on => StartupRegistration.Set(on, Environment.ProcessPath);
 
         if (e.Args.Contains(UpdateFailedArgument, StringComparer.OrdinalIgnoreCase))
@@ -383,8 +395,18 @@ public partial class CompanionApp : Application
             return true;
         }
 
+        int? updatedFrom = InstanceGate.UpdatedFrom(args);
+        if (updatedFrom is null)
+        {
+            AllowSetForegroundWindow(AnyProcess); // let the running copy come to the front when it shows itself
+            if (ShowSignal.TrySend(folder))
+            {
+                return false; // the running copy (even one hidden in the tray) shows itself
+            }
+        }
+
         (InstanceGateResult result, int otherId) = InstanceGate.Wait(
-            () => OtherCopies(exe, folder), InstanceGate.UpdatedFrom(args), InstanceGate.DefaultTimeout, () => DateTime.UtcNow, Thread.Sleep);
+            () => OtherCopies(exe, folder), updatedFrom, InstanceGate.DefaultTimeout, () => DateTime.UtcNow, Thread.Sleep);
         switch (result)
         {
             case InstanceGateResult.AlreadyRunning:
@@ -472,6 +494,12 @@ public partial class CompanionApp : Application
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(IntPtr hWnd);
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(int processId);
+
+    private const int AnyProcess = -1; // ASFW_ANY
+
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
         Dispatcher.BeginInvoke(new Action(() => _viewModel?.OnDisplayConfigurationChanged()));
 
@@ -479,6 +507,7 @@ public partial class CompanionApp : Application
     {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _tellToasts?.Dispose();
+        _showSignal?.Dispose();
         _trayIcon?.Dispose();
         _pipeline?.Guilds.Flush();
         if (_viewModel is not null)

@@ -71,6 +71,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.5.1
+- Clicking a pinned taskbar icon or shortcut brings EQ Overwatch back from the tray.
+
 ### 1.5.0
 - Favors of Fortune: the new expansion and its six zones are known to Maps, Leveling and TLP.
 
