@@ -441,8 +441,8 @@ public sealed partial class MainViewModel
             double hours = mine.Sum(s => s.Seconds) / 3600;
             string sharedText = !UseSharedLeveling ? "Shared leveling is off, so only your own logs are used."
                 : shared is null ? "Shared leveling: not downloaded yet."
-                : $"Shared leveling: {shared.Players.ToString(culture)} other player(s) on {server}, from {AgoText(DateTime.UtcNow - _sharedLevelingAt.GetValueOrDefault(server, DateTime.UtcNow))}.";
-            LevelingStatus = $"Your logs: {mine.Count.ToString(culture)} stretches on {server} ({hours.ToString("0.0", culture)} h). {sharedText} " +
+                : $"Shared leveling: {shared.Players.ToString(culture)} other player(s) on {EQOverwatch.Core.Tlp.ServerNames.Display(server)}, from {AgoText(DateTime.UtcNow - _sharedLevelingAt.GetValueOrDefault(server, DateTime.UtcNow))}.";
+            LevelingStatus = $"Your logs: {mine.Count.ToString(culture)} stretches on {EQOverwatch.Core.Tlp.ServerNames.Display(server)} ({hours.ToString("0.0", culture)} h). {sharedText} " +
                              $"A zone is ranked once {LevelingRanking.MinPlayers} players and {LevelingRanking.MinHours.ToString(culture)} hours are in.";
         }
         finally

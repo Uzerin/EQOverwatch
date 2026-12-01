@@ -74,7 +74,7 @@ public sealed partial class MainViewModel
         CountMeIn = settings.CountMeIn;
         _allLogsLoadOffered = settings.AllLogsLoadOffered;
         UseSharedDrops = settings.UseSharedDrops;
-        PoolNormalLootDrops = settings.PoolNormalLootDrops;
+        PoolNormalLootDrops = true; // All others always pools the servers with normal loot
         ShareMyDrops = settings.ShareMyDrops;
         UpdateDropSources();
     }

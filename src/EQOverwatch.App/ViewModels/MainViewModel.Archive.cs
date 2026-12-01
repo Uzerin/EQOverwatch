@@ -239,7 +239,7 @@ public sealed partial class MainViewModel
             ? "No finished fights recorded yet. Fights are added as they finish, and from the history you load in Settings."
             : $"{rows.Length:N0} mob{(rows.Length == 1 ? string.Empty : "s")} from {fights.Count:N0} recorded fight{(fights.Count == 1 ? string.Empty : "s")}. " +
               "The mobs and their levels cover every server; the kills, times and DPS are " +
-              (server is null ? "from every server. " : $"from {server}. ") +
+              (server is null ? "from every server. " : $"from {EQOverwatch.Core.Tlp.ServerNames.Display(server)}. ") +
               "An attempt is a fight that ended without the mob dying.";
     }
 

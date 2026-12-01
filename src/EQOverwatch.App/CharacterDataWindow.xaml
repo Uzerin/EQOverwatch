@@ -151,9 +151,6 @@
                     Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="12,4"
                     ToolTip="Forget the inventory, spellbook and missing spells saved for this character (they come back if the files are read again)"
                     Visibility="{Binding CanForget, Converter={StaticResource BoolToVisibility}}"/>
-            <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}"
-                    Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="12,4"
-                    ToolTip="Read this character's /outputfile files from the EverQuest folder again"/>
             <TextBlock DockPanel.Dock="Left" Text="Filter" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <TextBox DockPanel.Dock="Left" Width="240" Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
                      ToolTip="Narrows the table you are looking at" VerticalAlignment="Center"/>

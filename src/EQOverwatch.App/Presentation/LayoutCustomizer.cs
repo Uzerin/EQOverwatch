@@ -321,11 +321,21 @@ public sealed class LayoutCustomizer
 
         bool IsGap(GridLength length) => length.IsAbsolute && length.Value >= 4 && length.Value <= 32;
 
+        // A child that runs across the gap (a header or a table spanning every column) neither fills it nor counts as a side.
+        bool Spans(UIElement child, int index, bool columns)
+        {
+            int start = columns ? Grid.GetColumn(child) : Grid.GetRow(child);
+            int span = Math.Max(1, columns ? Grid.GetColumnSpan(child) : Grid.GetRowSpan(child));
+            return start < index && start + span - 1 > index;
+        }
+
         var gaps = new List<(bool Columns, int Index)>();
         for (int c = 1; c < grid.ColumnDefinitions.Count - 1; c++)
         {
-            if (IsGap(grid.ColumnDefinitions[c].Width) && !children.Any(ch => Occupies(ch, c, true))
-                && children.Any(ch => Occupies(ch, c - 1, true)) && children.Any(ch => Occupies(ch, c + 1, true)))
+            int gap = c;
+            if (IsGap(grid.ColumnDefinitions[c].Width) && !children.Any(ch => Occupies(ch, gap, true) && !Spans(ch, gap, true))
+                && children.Any(ch => Occupies(ch, gap - 1, true) && !Spans(ch, gap, true))
+                && children.Any(ch => Occupies(ch, gap + 1, true) && !Spans(ch, gap, true)))
             {
                 gaps.Add((true, c));
             }
@@ -333,9 +343,10 @@ public sealed class LayoutCustomizer
 
         for (int r = 1; r < grid.RowDefinitions.Count - 1; r++)
         {
-            if (IsGap(grid.RowDefinitions[r].Height) && !children.Any(ch => Occupies(ch, r, false))
-                && children.Where(ch => Occupies(ch, r - 1, false)).Any(HoldsList)
-                && children.Where(ch => Occupies(ch, r + 1, false)).Any(HoldsList))
+            int gap = r;
+            if (IsGap(grid.RowDefinitions[r].Height) && !children.Any(ch => Occupies(ch, gap, false) && !Spans(ch, gap, false))
+                && children.Where(ch => Occupies(ch, gap - 1, false) && !Spans(ch, gap, false)).Any(HoldsList)
+                && children.Where(ch => Occupies(ch, gap + 1, false) && !Spans(ch, gap, false)).Any(HoldsList))
             {
                 gaps.Add((false, r));
             }
@@ -370,17 +381,24 @@ public sealed class LayoutCustomizer
                 Cursor = columns ? Cursors.SizeWE : Cursors.SizeNS,
                 Template = SplitterTemplate(columns),
             };
+            // Across the panes on either side only, so it never covers a header or table that runs across the gap.
+            List<UIElement> sides = children.Where(ch => !Spans(ch, index, columns)
+                && (Occupies(ch, index - 1, columns) || Occupies(ch, index + 1, columns))).ToList();
+            int from = sides.Count == 0 ? 0 : sides.Min(ch => columns ? Grid.GetRow(ch) : Grid.GetColumn(ch));
+            int to = sides.Count == 0 ? 0 : sides.Max(ch => (columns ? Grid.GetRow(ch) + Math.Max(1, Grid.GetRowSpan(ch)) : Grid.GetColumn(ch) + Math.Max(1, Grid.GetColumnSpan(ch))) - 1);
             if (columns)
             {
                 splitter.Width = gap;
                 Grid.SetColumn(splitter, index);
-                Grid.SetRowSpan(splitter, Math.Max(1, grid.RowDefinitions.Count));
+                Grid.SetRow(splitter, from);
+                Grid.SetRowSpan(splitter, Math.Max(1, sides.Count == 0 ? grid.RowDefinitions.Count : to - from + 1));
             }
             else
             {
                 splitter.Height = gap;
                 Grid.SetRow(splitter, index);
-                Grid.SetColumnSpan(splitter, Math.Max(1, grid.ColumnDefinitions.Count));
+                Grid.SetColumn(splitter, from);
+                Grid.SetColumnSpan(splitter, Math.Max(1, sides.Count == 0 ? grid.ColumnDefinitions.Count : to - from + 1));
             }
 
             splitter.DragCompleted += (_, _) => SaveSplit(info);
@@ -391,7 +409,7 @@ public sealed class LayoutCustomizer
 
     private static bool HoldsList(UIElement element)
     {
-        if (element is DataGrid or ScrollViewer or ListBox or GroupBox or TabControl or ItemsControl)
+        if (element is DataGrid or ScrollViewer or ListBox or GroupBox or TabControl or ItemsControl or Controls.DpsGraphControl or Controls.MapCanvas)
         {
             return true;
         }
@@ -969,7 +987,8 @@ public sealed class LayoutCustomizer
                 }
             };
             tab.AllowDrop = true;
-            tab.PreviewMouseLeftButtonDown += (_, e) => _dragStart = (tab, e.GetPosition(tab));
+            // Only from the tab's own header: a drag inside the page (a divider, a scroll bar, a table column) is not a tab move.
+            tab.PreviewMouseLeftButtonDown += (_, e) => _dragStart = IsInHeader(tab, e.OriginalSource as DependencyObject) ? (tab, e.GetPosition(tab)) : null;
             tab.PreviewMouseMove += (_, e) => OnTabMouseMove(tab, e);
             tab.DragOver += (_, e) =>
             {

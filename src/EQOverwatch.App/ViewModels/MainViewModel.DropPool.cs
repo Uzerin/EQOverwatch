@@ -41,9 +41,39 @@ public partial class MainViewModel
     /// <summary>True when drops on <paramref name="server"/> are normal: TLPs by their rules, every other server (Live) always.</summary>
     public static bool HasNormalLoot(string server) => Core.Drops.DropServers.CanShare(server) && (TlpServers.Find(server)?.PlainLoot ?? true);
 
+    /// <summary>The Drop Table's entry for every server whose loot is normal, pooled together (as on the phone page).</summary>
+    public const string AllOtherServers = "others";
+
+    /// <summary>The Drop Table's server list: All others, then each server with its own loot rules, then servers that are never shared.</summary>
+    public static List<string> DropServerList(IEnumerable<string> servers)
+    {
+        List<string> list = servers.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var result = new List<string>();
+        if (list.Any(HasNormalLoot))
+        {
+            result.Add(AllOtherServers);
+        }
+
+        result.AddRange(list.Where(s => Core.Drops.DropServers.CanShare(s) && !HasNormalLoot(s)).OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
+        result.AddRange(list.Where(s => !Core.Drops.DropServers.CanShare(s)).OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
+        return result;
+    }
+
+    /// <summary>The Drop Table entry a server is shown under: All others for a normal-loot server, else itself.</summary>
+    public static string DropServerKey(string server) =>
+        server.Equals(AllOtherServers, StringComparison.OrdinalIgnoreCase) || HasNormalLoot(server) ? AllOtherServers : server;
+
+    private static IReadOnlyList<string> TableServers(string key, IEnumerable<string> all) =>
+        key == AllOtherServers ? all.Where(HasNormalLoot).ToList() : new[] { key };
+
     /// <summary>The other servers whose shared drops are pooled with <paramref name="server"/>'s (none when it has special loot).</summary>
     public IReadOnlyList<string> PoolFor(string server)
     {
+        if (server == AllOtherServers)
+        {
+            return UseSharedDrops ? _mergedServers.Select(m => m.Server).Where(HasNormalLoot).ToList() : Array.Empty<string>();
+        }
+
         if (!UseSharedDrops || !PoolNormalLootDrops || !HasNormalLoot(server))
         {
             return Array.Empty<string>();
@@ -71,6 +101,13 @@ public partial class MainViewModel
         if (server is null || !UseSharedDrops || SelectedDropScope != DropScope.Everyone)
         {
             return string.Empty;
+        }
+
+        if (server == AllOtherServers)
+        {
+            var normal = pool.Concat(_pipeline.Drops.Servers().Where(HasNormalLoot)).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(ServerTitle).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+            return normal.Count > 0 ? $"All others: every server with normal loot ({Join(normal)})." : string.Empty;
         }
 
         if (!Core.Drops.DropServers.CanShare(server))

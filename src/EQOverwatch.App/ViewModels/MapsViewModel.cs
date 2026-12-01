@@ -436,6 +436,7 @@ public sealed partial class MapsViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedPack));
         ReadPack();
         ShowZone();
+        _filesStamp = FilesStamp();
 
         // Where each character was when its log was last written (live lines take over from there).
         var logs = _logs().Select(l => (l.FilePath, l.CharacterName, l.ServerName)).ToList();
@@ -512,6 +513,51 @@ public sealed partial class MapsViewModel : ObservableObject
             ReadPack();
             ShowZone();
         }
+    }
+
+    private DateTime _filesStamp;
+
+    /// <summary>When the map packs or the shown pack's files last changed.</summary>
+    private DateTime FilesStamp()
+    {
+        DateTime newest = DateTime.MinValue;
+        try
+        {
+            foreach (MapPack pack in Packs)
+            {
+                if (Directory.Exists(pack.Folder))
+                {
+                    DateTime t = Directory.GetLastWriteTimeUtc(pack.Folder);
+                    newest = t > newest ? t : newest;
+                }
+            }
+
+            if (SelectedPack is { } shown && Directory.Exists(shown.Folder))
+            {
+                foreach (string file in Directory.EnumerateFiles(shown.Folder, "*.txt"))
+                {
+                    DateTime t = File.GetLastWriteTimeUtc(file);
+                    newest = t > newest ? t : newest;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // a folder being changed right now: the next look catches it
+        }
+
+        return newest;
+    }
+
+    /// <summary>When the Maps tab opens: reads the map packs again if their files changed outside the app (never over unsaved labels).</summary>
+    public void ReloadIfChanged()
+    {
+        if (IsDirty || Packs.Count == 0 || FilesStamp() == _filesStamp)
+        {
+            return;
+        }
+
+        Reload();
     }
 
     private void ReadPack()
@@ -920,6 +966,7 @@ public sealed partial class MapsViewModel : ObservableObject
         {
             string path = MapFiles.Save(pack.Folder, zone, SelectedLayer, layer);
             _layers[SelectedLayer] = layer;
+            _filesStamp = FilesStamp(); // our own save is not a change made outside the app
             string where = pack.IsRoot ? "maps" : $"maps\\{pack.Name}";
             IsDirty = false;
             ErrorText = string.Empty;

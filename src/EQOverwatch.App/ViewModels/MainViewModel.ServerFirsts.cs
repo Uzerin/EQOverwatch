@@ -242,7 +242,7 @@ public sealed partial class MainViewModel
                 {
                     if (_firstsNoticed.Add(server + "|" + mine.Mob) && DateTime.UtcNow - DateTimeOffset.FromUnixTimeSeconds(mine.FirstKill).UtcDateTime < TimeSpan.FromHours(12))
                     {
-                        NoticeRequested?.Invoke(new NoticeInfo("Server First!", $"{mine.Mob} on {server}: no one had killed it before."));
+                        NoticeRequested?.Invoke(new NoticeInfo("Server First!", $"{mine.Mob} on {EQOverwatch.Core.Tlp.ServerNames.Display(server)}: no one had killed it before."));
                     }
                 }
             }

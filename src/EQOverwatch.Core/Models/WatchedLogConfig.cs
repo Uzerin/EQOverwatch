@@ -44,7 +44,7 @@ public sealed partial class WatchedLogConfig : ObservableObject
         set => SetProperty(ref _guildText, value ?? string.Empty);
     }
 
-    public string DisplayName => string.IsNullOrEmpty(ServerName) ? CharacterName : $"{CharacterName} ({ServerName})";
+    public string DisplayName => string.IsNullOrEmpty(ServerName) ? CharacterName : $"{CharacterName} ({EQOverwatch.Core.Tlp.ServerNames.Display(ServerName)})";
 
     /// <summary>The character's level as last seen in a /who line or level-up message, or 0 (shown as a dash).</summary>
     [ObservableProperty]

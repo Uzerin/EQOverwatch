@@ -12,7 +12,7 @@ namespace EQOverwatch.App.ViewModels;
 /// <summary>A character in the Experience by mob drop-down.</summary>
 public sealed record MobExperienceCharacterChoice(string Character, string Server)
 {
-    public string Label => string.IsNullOrEmpty(Server) ? Character : $"{Character} ({Server})";
+    public string Label => string.IsNullOrEmpty(Server) ? Character : $"{Character} ({EQOverwatch.Core.Tlp.ServerNames.Display(Server)})";
 }
 
 /// <summary>One row of the Experience by mob table.</summary>
@@ -188,12 +188,19 @@ public sealed partial class MainViewModel
         _mobExperienceVersionShown = store.Version;
 
         // The character list. The selection is read before the list changes, because a bound drop-down may clear it meanwhile.
+        // Experience bonuses differ by server, so the list follows the Server box at the top of the app.
+        string? serverFilter = ToolsServerFilter;
         List<MobExperienceCharacterChoice> characters = store.Characters()
+            .Where(c => serverFilter is null || c.Server.Equals(serverFilter, StringComparison.OrdinalIgnoreCase))
             .Select(c => new MobExperienceCharacterChoice(c.Character, c.Server))
             .ToList();
         MobExperienceCharacterChoice? keepCharacter = SelectedMobExperienceCharacter;
         bool charactersChanged = ObservableSync.SyncValues(MobExperienceCharacters, characters);
-        MobExperienceCharacterChoice? selected = keepCharacter is not null && characters.Contains(keepCharacter) ? keepCharacter : characters.FirstOrDefault();
+        EQOverwatch.Core.Models.WatchedLogConfig? played = LastPlayedLog();
+        MobExperienceCharacterChoice? selected = keepCharacter is not null && characters.Contains(keepCharacter) ? keepCharacter
+            : characters.FirstOrDefault(c => played is not null && c.Character.Equals(played.CharacterName, StringComparison.OrdinalIgnoreCase)
+                && c.Server.Equals(played.ServerName, StringComparison.OrdinalIgnoreCase))
+            ?? characters.FirstOrDefault();
         if (selected != keepCharacter)
         {
             levelsToo = true; // another character has other levels

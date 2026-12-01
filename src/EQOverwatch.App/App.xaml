@@ -1,6 +1,7 @@
 <Application x:Class="EQOverwatch.App.CompanionApp"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pres="clr-namespace:EQOverwatch.App.Presentation"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
         <ResourceDictionary>
@@ -9,6 +10,11 @@
                 <ResourceDictionary Source="Themes/ModernStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+            <pres:ServerNameConverter x:Key="ServerName"/>
+            <!-- A drop-down of servers shows "Frostreaver" for "frostreaver". -->
+            <DataTemplate x:Key="ServerNameTemplate">
+                <TextBlock Text="{Binding Converter={StaticResource ServerName}}"/>
+            </DataTemplate>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

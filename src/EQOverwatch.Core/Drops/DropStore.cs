@@ -587,25 +587,42 @@ public sealed partial class DropStore : ITriggerLineSink
     /// The drop table for one server, counting the kills and drops in <paramref name="scope"/>. With <see cref="DropScope.Everyone"/>, the
     /// merged tables of <paramref name="pooled"/> (other servers whose loot works the same) are added too.
     /// </summary>
-    public IReadOnlyList<DropMobRow> Table(string server, DropScope scope, IEnumerable<string>? pooled = null)
+    public IReadOnlyList<DropMobRow> Table(string server, DropScope scope, IEnumerable<string>? pooled = null) =>
+        Table(new[] { server }, scope, pooled);
+
+    /// <summary>
+    /// One drop table for several servers together (the Drop Table's "All others": every server whose loot is normal), counting the kills
+    /// and drops in <paramref name="scope"/>; with <see cref="DropScope.Everyone"/> each server's merged table, and those of
+    /// <paramref name="pooled"/>, are added too.
+    /// </summary>
+    public IReadOnlyList<DropMobRow> Table(IEnumerable<string> servers, DropScope scope, IEnumerable<string>? pooled = null)
     {
         lock (_gate)
         {
-            int serverId = _names.FindServer(server);
-            if (serverId < 0)
+            var serverIds = new HashSet<int>(servers.Select(s => _names.FindServer(s)).Where(id => id >= 0));
+            if (serverIds.Count == 0)
             {
                 return Array.Empty<DropMobRow>();
             }
 
-            IEnumerable<Event> events = _events.Where(e => e.Server == serverId
+            IEnumerable<Event> events = _events.Where(e => serverIds.Contains(e.Server)
                 && (e.Source == OwnSource || scope == DropScope.Everyone || (scope == DropScope.ImportedFiles && !_sources[e.Source].Shared)));
 
-            // With the merged table: everyone's counts from the last merge, plus this PC's own events since the upload it holds.
-            Merged? merged = scope == DropScope.Everyone && _merged.TryGetValue(serverId, out Merged? m) ? m : null;
-            if (merged is not null)
+            // With a server's merged table: everyone's counts from the last merge, plus this PC's own events since the upload it holds.
+            var mergedTables = new List<Merged>();
+            if (scope == DropScope.Everyone)
             {
-                long since = OwnSinceLocked(serverId, merged);
-                events = events.Where(e => (e.Source == OwnSource && e.Time > since) || (e.Source != OwnSource && !_sources[e.Source].Shared));
+                foreach (int serverId in serverIds)
+                {
+                    if (_merged.TryGetValue(serverId, out Merged? merged))
+                    {
+                        mergedTables.Add(merged);
+                        long since = OwnSinceLocked(serverId, merged);
+                        int id = serverId;
+                        events = events.Where(e => e.Server != id
+                            || (e.Source == OwnSource && e.Time > since) || (e.Source != OwnSource && !_sources[e.Source].Shared));
+                    }
+                }
             }
 
             var kills = new Dictionary<(int Zone, int Mob), int>();
@@ -635,18 +652,12 @@ public sealed partial class DropStore : ITriggerLineSink
                 }
             }
 
-            var mergedTables = new List<Merged>();
-            if (merged is not null)
-            {
-                mergedTables.Add(merged);
-            }
-
             if (scope == DropScope.Everyone && pooled is not null)
             {
                 foreach (string other in pooled.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     int otherId = _names.FindServer(other);
-                    if (otherId >= 0 && otherId != serverId && _merged.TryGetValue(otherId, out Merged? o))
+                    if (otherId >= 0 && !serverIds.Contains(otherId) && _merged.TryGetValue(otherId, out Merged? o))
                     {
                         mergedTables.Add(o);
                     }

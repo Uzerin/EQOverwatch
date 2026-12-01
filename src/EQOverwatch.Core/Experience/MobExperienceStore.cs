@@ -62,8 +62,70 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
     [GeneratedRegex(@"^You have gained (?:a level|(?<count>\d+) levels)! Welcome to level (?<level>\d+)!$", RegexOptions.CultureInvariant)]
     private static partial Regex LevelLine();
 
-    [GeneratedRegex(@"^\[(?<level>\d+) [^\]]*\] (?<name>[A-Za-z]+)(?: |$)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\[(?<level>\d+) (?<class>[^\]]*)\] (?<name>[A-Za-z]+)(?: |$)", RegexOptions.CultureInvariant)]
     private static partial Regex WhoLine();
+
+    /// <summary>The class a /who line shows ("Myrmidon (Warrior)" → "Warrior"): the persona that is on.</summary>
+    private static string WhoClass(Match who)
+    {
+        string shown = who.Groups["class"].Value.Trim();
+        int open = shown.IndexOf('(');
+        return open >= 0 && shown.EndsWith(')') ? shown[(open + 1)..^1].Trim() : shown;
+    }
+
+    [GeneratedRegex(@"^You (?:successfully loaded|loaded only part of) your (?<persona>.+?) equipment set\.", RegexOptions.CultureInvariant)]
+    private static partial Regex PersonaLoadedLine();
+
+    [GeneratedRegex(@"^Your (?<persona>.+) equipment set has been saved\.$", RegexOptions.CultureInvariant)]
+    private static partial Regex PersonaSavedLine();
+
+    /// <summary>
+    /// The class persona a line switches to ("You successfully loaded your Bard equipment set."), or null. Each persona has its own level,
+    /// so the kills after a switch are counted at that persona's level, not the character's.
+    /// </summary>
+    internal static string? PersonaLoaded(ReadOnlySpan<char> message)
+    {
+        if (message.Length < 30 || message[0] != 'Y' || !message.EndsWith("equipment set.", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        Match match = PersonaLoadedLine().Match(message.ToString());
+        return match.Success ? match.Groups["persona"].Value.Trim() : null;
+    }
+
+    /// <summary>"It will take you about 30 seconds to create a new persona.": a new persona, which starts at level 1, is on its way.</summary>
+    internal static bool PersonaCreated(ReadOnlySpan<char> message) =>
+        message.StartsWith("It will take you about ", StringComparison.Ordinal) && message.Contains("create a new persona", StringComparison.Ordinal);
+
+    /// <summary>The level a new class persona starts at.</summary>
+    internal const int NewPersonaLevel = 1;
+
+    /// <summary>The name a new persona goes by until a "Your X equipment set has been saved." line names it.</summary>
+    internal const string UnnamedPersona = "?";
+
+    /// <summary>The persona a "Your Cleric equipment set has been saved." line names (the one on at that moment), or null.</summary>
+    internal static string? PersonaSaved(ReadOnlySpan<char> message)
+    {
+        if (message.Length < 30 || message[0] != 'Y' || !message.EndsWith("has been saved.", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        Match match = PersonaSavedLine().Match(message.ToString());
+        return match.Success ? match.Groups["persona"].Value.Trim() : null;
+    }
+
+    /// <summary>A character's class personas seen live: the one on, and each one's known level.</summary>
+    private sealed class PersonaState
+    {
+        public string Current { get; set; } = string.Empty;
+        public bool Switched { get; set; }
+        public DateTime? Leaving { get; set; }
+        public Dictionary<string, int> Levels { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private readonly Dictionary<string, PersonaState> _personas = new(StringComparer.OrdinalIgnoreCase);
 
     private sealed record Kill(string Mob, DateTime Time, long Line)
     {
@@ -296,6 +358,11 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
         string server = serverName ?? string.Empty;
         string key = Key(characterName, server);
+        if (TrackPersonaLive(key, characterName, server, message, receivedUtc))
+        {
+            return;
+        }
+
         Line kind = Classify(message, out double percent, out string mob);
         bool changed;
         (double, int, DateTime)[]? kills = null;
@@ -328,9 +395,14 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             {
                 case Line.LevelUp:
                     matcher.LevelUp((int)percent, receivedUtc);
+                    if (_personas.TryGetValue(key, out PersonaState? leveled) && leveled.Switched)
+                    {
+                        leveled.Levels[leveled.Current] = NewLevel(message);
+                    }
+
                     break;
                 case Line.Gain:
-                    matcher.OnGain(percent, _levelProvider?.Invoke(characterName, server) ?? 0, receivedUtc);
+                    matcher.OnGain(percent, LiveLevel(key, characterName, server, receivedUtc), receivedUtc);
                     break;
                 case Line.Kill:
                     matcher.OnKill(mob, receivedUtc);
@@ -555,14 +627,23 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
     {
         lastLineUtc = DateTime.MinValue;
         int level = 0;
-        var waiting = new List<int>(); // indexes in found of gains made before any level was known
-        int firstLevel = 0;              // the level those gains were made at, once a level-up or /who has shown it
+        // Each class persona has its own level. Gains made before a persona's level is known wait for its first level-up or /who.
+        string persona = string.Empty;
+        bool switched = false;
+        var personaLevels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var waiting = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase); // indexes in found, by persona
+        var firstLevel = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);    // the level those gains were made at
         var matcher = new Matcher(TimeSpan.Zero, (gain, mob) =>
         {
-            int gainLevel = gain.Level > 0 ? gain.Level : firstLevel;
+            int gainLevel = gain.Level > 0 ? gain.Level : firstLevel.GetValueOrDefault(persona);
             if (gainLevel == 0)
             {
-                waiting.Add(found.Count);
+                if (!waiting.TryGetValue(persona, out List<int>? list))
+                {
+                    waiting[persona] = list = new List<int>();
+                }
+
+                list.Add(found.Count);
             }
 
             found.Add(new LiveRecord(gainLevel, mob, gain.Percent, DateTime.SpecifyKind(gain.Time, DateTimeKind.Local).ToUniversalTime()));
@@ -570,25 +651,105 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
         void LevelKnown(int levelBefore)
         {
-            if (firstLevel > 0 || levelBefore <= 0)
+            if (firstLevel.ContainsKey(persona) || levelBefore <= 0)
             {
                 return;
             }
 
-            firstLevel = levelBefore;
-            foreach (int index in waiting)
+            firstLevel[persona] = levelBefore;
+            if (waiting.Remove(persona, out List<int>? list))
             {
-                found[index] = found[index] with { Level = levelBefore };
+                foreach (int index in list)
+                {
+                    found[index] = found[index] with { Level = levelBefore };
+                }
+            }
+        }
+
+        void Rename(string name)
+        {
+            if (persona.Length > 0 && persona != UnnamedPersona)
+            {
+                // EQ names another persona than the one thought to be on: it was switched to without a "loaded" line (its set was
+                // empty). The level tracked was the old one's; this one's is what it last was, or unknown.
+                matcher.Resolve();
+                personaLevels[persona] = level;
+                switched = true;
+                persona = name;
+                level = personaLevels.GetValueOrDefault(name);
+                firstLevel.Remove(name);
+                waiting.Remove(name);
+                if (level > 0)
+                {
+                    firstLevel[name] = level;
+                }
+
+                return;
             }
 
-            waiting.Clear();
+            // The persona on until now turns out to be <name>: what was learned about it is its.
+            string from = persona;
+            persona = name;
+            firstLevel.Remove(name); // from an earlier stint on it
+            waiting.Remove(name);
+            if (firstLevel.Remove(from, out int known))
+            {
+                firstLevel[name] = known;
+            }
+
+            if (waiting.Remove(from, out List<int>? before))
+            {
+                waiting[name] = before;
+            }
+
+            if (level == 0 && personaLevels.GetValueOrDefault(name) is > 0 and int had)
+            {
+                level = had;
+                LevelKnown(had);
+            }
+        }
+
+        void SwitchPersona(string next, int nextLevel)
+        {
+            matcher.Resolve();
+            if (next.Equals(persona, StringComparison.OrdinalIgnoreCase) && next != UnnamedPersona)
+            {
+                return; // the same persona loaded again
+            }
+
+            if (persona != UnnamedPersona || level > 0)
+            {
+                personaLevels[persona] = level;
+            }
+
+            switched = true;
+            persona = next;
+            level = nextLevel;
+            firstLevel.Remove(next);
+            waiting.Remove(next);
+            if (nextLevel > 0)
+            {
+                firstLevel[next] = nextLevel;
+            }
+        }
+
+        // "Your Bard equipment set has been saved." is written as a persona is left. A "loaded" line names the next one; without it the
+        // next persona is unknown until its own "saved" line (and a save with no switch at all reads the same way, then names it again).
+        DateTime time = DateTime.MinValue;
+        DateTime? leaving = null;
+        void Settle()
+        {
+            if (leaving is { } since && (time - since).TotalSeconds > 10)
+            {
+                leaving = null;
+                SwitchPersona(UnnamedPersona, 0);
+            }
         }
 
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, bufferSize: 1 << 16);
-            DateTime time = DateTime.MinValue;
             long count = 0;
             while (reader.ReadLine() is { } line)
             {
@@ -604,6 +765,39 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                 }
 
                 ReadOnlySpan<char> message = line.AsSpan(LogLineFormat.MessageOffset);
+                if (PersonaLoaded(message) is { } loadedPersona)
+                {
+                    leaving = null;
+                    SwitchPersona(loadedPersona, personaLevels.GetValueOrDefault(loadedPersona));
+                    matcher.Other(time);
+                    continue;
+                }
+
+                if (PersonaCreated(message))
+                {
+                    leaving = null;
+                    SwitchPersona(UnnamedPersona, NewPersonaLevel);
+                    matcher.Other(time);
+                    continue;
+                }
+
+                if (PersonaSaved(message) is { } savedPersona)
+                {
+                    if (LogLineFormat.TryParseTimestamp(line, out DateTime savedAt))
+                    {
+                        time = savedAt;
+                    }
+
+                    if (!savedPersona.Equals(persona, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Rename(savedPersona);
+                    }
+
+                    leaving = time;
+                    matcher.Other(time);
+                    continue;
+                }
+
                 bool who = message.Length > 4 && message[0] == '[' && char.IsAsciiDigit(message[1]);
                 double value = 0;
                 string mob = string.Empty;
@@ -619,6 +813,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                     time = stamp;
                 }
 
+                Settle();
                 switch (kind)
                 {
                     case Line.LevelUp:
@@ -639,6 +834,22 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         if (match.Success && match.Groups["name"].Value.Equals(character, StringComparison.OrdinalIgnoreCase)
                             && int.TryParse(match.Groups["level"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int whoLevel) && whoLevel > 0)
                         {
+                            // /who shows the class that is on, which names the persona for sure.
+                            string shownClass = WhoClass(match);
+                            if (shownClass.Length > 0 && !shownClass.Equals("ANONYMOUS", StringComparison.OrdinalIgnoreCase)
+                                && !shownClass.Equals(persona, StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (persona.Length == 0 || persona == UnnamedPersona)
+                                {
+                                    Rename(shownClass);
+                                }
+                                else
+                                {
+                                    Rename(shownClass); // on another persona than thought
+                                }
+                            }
+
+                            leaving = null;
                             LevelKnown(whoLevel);
                             level = whoLevel;
                         }
@@ -648,9 +859,9 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             }
 
             matcher.Resolve();
-            if (currentLevel > 0)
+            if (currentLevel > 0 && !switched)
             {
-                LevelKnown(currentLevel);
+                LevelKnown(currentLevel); // with personas, the character's level now may be another persona's
             }
 
             if (time != DateTime.MinValue)
@@ -666,6 +877,98 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         }
     }
 
+    /// <summary>The level a live gain is counted at: the persona's own after a persona switch (0 until it is known), else the character's.</summary>
+    private int LiveLevel(string key, string character, string server, DateTime nowUtc)
+    {
+        if (!_personas.TryGetValue(key, out PersonaState? state))
+        {
+            return _levelProvider?.Invoke(character, server) ?? 0;
+        }
+
+        if (state.Leaving is { } since && (nowUtc - since).TotalSeconds > 10)
+        {
+            // Left a persona with no "loaded" line: on one not named yet.
+            state.Leaving = null;
+            state.Switched = true;
+            state.Current = UnnamedPersona;
+            state.Levels.Remove(UnnamedPersona);
+        }
+
+        return state.Switched ? state.Levels.GetValueOrDefault(state.Current) : _levelProvider?.Invoke(character, server) ?? 0;
+    }
+
+    /// <summary>Persona switches and /who lines of the character seen live. True when the line was a persona line (nothing else to do).</summary>
+    private bool TrackPersonaLive(string key, string character, string server, ReadOnlySpan<char> message, DateTime nowUtc)
+    {
+        if (message.Length > 4 && message[0] == '[' && char.IsAsciiDigit(message[1]))
+        {
+            Match who = WhoLine().Match(message.ToString());
+            if (who.Success && who.Groups["name"].Value.Equals(character, StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(who.Groups["level"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int whoLevel) && whoLevel > 0)
+            {
+                lock (_gate)
+                {
+                    if (_personas.TryGetValue(key, out PersonaState? state) && state.Switched)
+                    {
+                        state.Levels[state.Current] = whoLevel;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        string? loaded = PersonaLoaded(message);
+        string? saved = loaded is null ? PersonaSaved(message) : null;
+        bool created = loaded is null && saved is null && PersonaCreated(message);
+        if (loaded is null && saved is null && !created)
+        {
+            return false;
+        }
+
+        int characterLevel = _levelProvider?.Invoke(character, server) ?? 0;
+        lock (_gate)
+        {
+            if (!_personas.TryGetValue(key, out PersonaState? state))
+            {
+                _personas[key] = state = new PersonaState();
+            }
+
+            if (saved is not null)
+            {
+                // The persona being left: it is the one on until now.
+                if (!state.Switched)
+                {
+                    if (characterLevel > 0)
+                    {
+                        state.Levels[saved] = characterLevel;
+                    }
+                }
+                else if (!saved.Equals(state.Current, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (state.Levels.Remove(state.Current, out int level) && level > 0)
+                    {
+                        state.Levels[saved] = level;
+                    }
+                }
+
+                state.Current = saved;
+                state.Leaving = nowUtc;
+                return true;
+            }
+
+            state.Leaving = null;
+            state.Switched = true;
+            state.Current = created ? UnnamedPersona : loaded!;
+            if (created)
+            {
+                state.Levels[UnnamedPersona] = NewPersonaLevel;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>The level a level-up line welcomes the character to.</summary>
     private static int NewLevel(ReadOnlySpan<char> message)
     {
@@ -679,6 +982,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         lock (_gate)
         {
             _rows.Clear();
+            _personas.Clear();
             _scanned.Clear();
             _dirty = true;
         }

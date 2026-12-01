@@ -93,4 +93,53 @@ public sealed class LayoutCustomizerTests
             Assert.Single(grid.Children.OfType<GridSplitter>());
         });
     }
+
+    [Fact]
+    public void Gaps_that_a_header_or_table_runs_across_still_get_dividers()
+    {
+        OnSta(() =>
+        {
+            // Like Raid, Attendance: buttons across the top, three tables side by side, and a table across the bottom.
+            var grid = new Grid();
+            foreach (GridLength row in new[] { GridLength.Auto, new GridLength(2, GridUnitType.Star), new GridLength(12), new GridLength(1, GridUnitType.Star) })
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = row });
+            }
+
+            foreach (GridLength column in new[] { new GridLength(1, GridUnitType.Star), new GridLength(12), new GridLength(1, GridUnitType.Star), new GridLength(12), new GridLength(1, GridUnitType.Star) })
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = column });
+            }
+
+            var header = new WrapPanel();
+            Grid.SetColumnSpan(header, 5);
+            grid.Children.Add(header);
+            for (int c = 0; c <= 4; c += 2)
+            {
+                var table = new DockPanel();
+                table.Children.Add(new DataGrid());
+                Grid.SetRow(table, 1);
+                Grid.SetColumn(table, c);
+                grid.Children.Add(table);
+            }
+
+            var bottom = new DockPanel();
+            bottom.Children.Add(new DataGrid());
+            Grid.SetRow(bottom, 3);
+            Grid.SetColumnSpan(bottom, 5);
+            grid.Children.Add(bottom);
+
+            var tabs = new TabControl();
+            tabs.Items.Add(new TabItem { Header = "Attendance", Content = grid });
+            var window = new Window { Content = tabs, Width = 800, Height = 600, ShowInTaskbar = false, WindowStyle = WindowStyle.None, Left = -3000 };
+            window.Show();
+            LayoutCustomizer.Attach(window, new EQOverwatch.Core.Settings.UiLayoutStore(), _ => false, _ => null, (_, _) => { });
+            window.Close();
+
+            var splitters = grid.Children.OfType<GridSplitter>().ToList();
+            Assert.Equal(3, splitters.Count);
+            GridSplitter between = splitters.First(s => Grid.GetColumn(s) == 1);
+            Assert.Equal((1, 1), (Grid.GetRow(between), Grid.GetRowSpan(between))); // beside the tables only, not over the header or bottom table
+        });
+    }
 }

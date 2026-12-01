@@ -31,7 +31,7 @@ public partial class MainViewModelTests
         await h.Vm.ScanMobExperienceCommand.ExecuteAsync(null);
 
         MobExperienceCharacterChoice choice = Assert.Single(h.Vm.MobExperienceCharacters);
-        Assert.Equal("Kaelith (frostreaver)", choice.Label);
+        Assert.Equal("Kaelith (Frostreaver)", choice.Label);
         Assert.Equal(choice, h.Vm.SelectedMobExperienceCharacter);
         Assert.Equal(new[] { "All", "25", "24" }, h.Vm.MobExperienceLevels);
         Assert.Equal(

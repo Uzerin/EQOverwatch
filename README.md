@@ -71,6 +71,15 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.4.3
+- Dividers and scroll bars drag smoothly; more panes can be resized (Characters, Graph, Attendance, Resource Hunter, Spell Stats, Maps).
+- Drop Table lists servers like the phone page: All others, then each server with its own loot rules.
+- Server names are capitalized everywhere.
+- Buttons for things the app already does on its own are gone; new files, map changes and new characters are picked up automatically.
+- Guild tab: pick which guild to look at.
+- Attendance: the timeframe sits in the Attendance pane and is remembered.
+- Experience by mob follows the Server box and counts class personas at their own level.
+
 ### 1.4.2
 - The DPS overlay's mob HP bar is a thick red bar with the HP % and time left inside it; its color is in the Colors window.
 - Loot unlock bars name the mob.

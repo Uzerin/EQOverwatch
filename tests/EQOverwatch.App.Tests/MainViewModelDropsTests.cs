@@ -78,7 +78,7 @@ public partial class MainViewModelTests
         string file = Path.Combine(h.Dir, "drops.eqodrops");
         h.Dialogs.DropsExportPath = file;
         h.Vm.ExportDropsCommand.Execute(null);
-        Assert.StartsWith("Saved drops.eqodrops: 6 drops on frostreaver", h.Vm.DropShareStatus, StringComparison.Ordinal);
+        Assert.StartsWith("Saved drops.eqodrops: 6 drops on Frostreaver", h.Vm.DropShareStatus, StringComparison.Ordinal);
 
         h.Dialogs.DropsImportFile = file;
         h.Vm.ImportDropsCommand.Execute(null);
@@ -94,8 +94,8 @@ public partial class MainViewModelTests
         friend.Export("frostreaver", theirs);
         h.Dialogs.DropsImportFile = theirs;
         h.Vm.ImportDropsCommand.Execute(null);
-        Assert.Equal("Imported Kel-91B's drops on frostreaver: 1 drops and 1 kills. A fight you both logged counts once.", h.Vm.DropShareStatus);
-        Assert.StartsWith("Kel-91B on frostreaver: 1 drops, 1 kills", h.Vm.DropImports.Single().Text, StringComparison.Ordinal);
+        Assert.Equal("Imported Kel-91B's drops on Frostreaver: 1 drops and 1 kills. A fight you both logged counts once.", h.Vm.DropShareStatus);
+        Assert.StartsWith("Kel-91B on Frostreaver: 1 drops, 1 kills", h.Vm.DropImports.Single().Text, StringComparison.Ordinal);
 
         h.Vm.SelectedDropSource = MainViewModel.DropSourceAll;
         h.Vm.IsDropsByMob = true;
@@ -325,17 +325,17 @@ public partial class MainViewModelTests
         h.Vm.UseSharedDrops = false;
         h.Vm.UseSharedDrops = true; // picks "You and all players" and syncs
         await h.Vm.SharedDropsTask;
-        h.Vm.SelectedDropServer = "tormax";
+        Assert.Equal(new[] { MainViewModel.AllOtherServers, "teek" }, h.Vm.DropServers); // listed like the phone page
+        h.Vm.SelectedDropServer = "tormax"; // a normal-loot server is shown under All others
+        Assert.Equal(MainViewModel.AllOtherServers, h.Vm.SelectedDropServer);
         Assert.Equal("40", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills); // Tormax and Yelinak; Teek's random loot stays out
-        Assert.Equal("Pooled with Yelinak · 2 more players.", h.Vm.DropPoolText);
+        Assert.Equal("All others: every server with normal loot (Tormax and Yelinak).", h.Vm.DropPoolText);
 
         h.Vm.SelectedDropServer = "teek";
         Assert.Equal("50", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
         Assert.Equal("Teek's loot rules differ from other servers', so its table is never pooled.", h.Vm.DropPoolText);
-
-        h.Vm.SelectedDropServer = "tormax";
-        h.Vm.PoolNormalLootDrops = false;
-        Assert.Equal("10", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
+        Assert.Equal("All others", EQOverwatch.Core.Tlp.ServerNames.Display(MainViewModel.AllOtherServers));
+        Assert.Equal("Teek", EQOverwatch.Core.Tlp.ServerNames.Display("teek"));
     }
 
     [Fact]

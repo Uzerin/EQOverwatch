@@ -1625,6 +1625,8 @@ public sealed partial class MainViewModel : ObservableObject
             FctHealsTextSize = settings.FctHealsTextSize;
             RestoreFloatingColors(settings.FloatingColors);
             RestoreOverlayColors(settings.MobHpBarColor);
+            AttendanceRangeIndex = Math.Clamp(settings.AttendanceRange, 0, 3);
+            _savedGuildChoice = settings.GuildPick ?? string.Empty;
             FctMergeHits = settings.FctMergeHits;
             FctShowMisses = settings.FctShowMisses;
             FctFont = string.IsNullOrWhiteSpace(settings.FctFont) ? "Segoe UI" : settings.FctFont;
@@ -1759,6 +1761,8 @@ public sealed partial class MainViewModel : ObservableObject
         FctHealsTextSize = FctHealsTextSize,
         FloatingColors = FloatingColors.ToDictionary(c => c.Key, c => c.Hex),
         MobHpBarColor = MobHpBarHex,
+        AttendanceRange = AttendanceRangeIndex,
+        GuildPick = _savedGuildChoice,
         FctMergeHits = FctMergeHits,
         FctShowMisses = FctShowMisses,
         FctFont = FctFont,

@@ -35,6 +35,9 @@ public sealed partial class MainViewModel
 
     public ObservableCollection<string> DropServers { get; } = new();
 
+    /// <summary>Every server with drops, one by one, for exporting a drops file.</summary>
+    public ObservableCollection<string> DropExportServers { get; } = new();
+
     public ObservableCollection<string> DropZones { get; } = new() { AllDropZones };
 
     public ObservableCollection<string> DropSources { get; } = new() { DropSourceAll, DropSourceMine };
@@ -288,6 +291,7 @@ public sealed partial class MainViewModel
 
         RefreshSharedDrops(nowUtc);
         RefreshDuplicateLogs(nowUtc);
+        CheckForNewCharacters(nowUtc);
         PruneOldFights(nowUtc);
         UpdateHistoryLoad(nowUtc);
         if (_pipeline.Drops.Version != _dropsVersionShown && nowUtc - _lastDropsRebuild >= DropsRebuildEvery)
@@ -311,26 +315,28 @@ public sealed partial class MainViewModel
             _dropsVersionShown = store.Version;
             _lastDropsRebuild = DateTime.UtcNow;
 
-            List<string> servers = store.Servers().ToList();
-            string? keep = SelectedDropServer;
+            List<string> all = store.Servers().ToList();
+            List<string> servers = DropServerList(all);
+            string? keep = SelectedDropServer is { } kept ? DropServerKey(kept) : null;
             ObservableSync.SyncValues(DropServers, servers);
-            string? primaryServer = LastPlayedLog()?.ServerName;
-            string? server = keep is not null && servers.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep
+            ObservableSync.SyncValues(DropExportServers, all);
+            string? primaryServer = LastPlayedLog()?.ServerName is { } played ? DropServerKey(played) : null;
+            string? server = keep is not null && servers.Contains(keep, StringComparer.OrdinalIgnoreCase) ? servers.First(s => s.Equals(keep, StringComparison.OrdinalIgnoreCase))
                 : servers.FirstOrDefault(s => string.Equals(s, primaryServer, StringComparison.OrdinalIgnoreCase)) ?? servers.FirstOrDefault();
             if (server != SelectedDropServer)
             {
                 SelectedDropServer = server; // the guard stops this from rebuilding again
             }
 
-            if (string.IsNullOrEmpty(DropExportServer) || !servers.Contains(DropExportServer, StringComparer.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(DropExportServer) || !all.Contains(DropExportServer, StringComparer.OrdinalIgnoreCase))
             {
-                DropExportServer = server ?? string.Empty;
+                DropExportServer = all.FirstOrDefault(s => string.Equals(s, LastPlayedLog()?.ServerName, StringComparison.OrdinalIgnoreCase)) ?? all.FirstOrDefault() ?? string.Empty;
             }
 
             if (tableToo)
             {
                 IReadOnlyList<string> pool = server is null || SelectedDropScope != DropScope.Everyone ? Array.Empty<string>() : PoolFor(server);
-                _dropTable = server is null ? Array.Empty<DropMobRow>() : store.Table(server, SelectedDropScope, pool);
+                _dropTable = server is null ? Array.Empty<DropMobRow>() : store.Table(TableServers(server, all), SelectedDropScope, pool);
                 DropPoolText = PoolText(server, pool);
                 List<string> zones = new[] { AllDropZones }
                     .Concat(_dropTable.Select(r => r.Zone).Where(z => z.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -444,7 +450,7 @@ public sealed partial class MainViewModel
         try
         {
             int drops = _pipeline.Drops.Export(server, path);
-            DropShareStatus = $"Saved {Path.GetFileName(path)}: {drops:N0} drops on {server}, as {_pipeline.Drops.Tag}. Others add it with Import drops file.";
+            DropShareStatus = $"Saved {Path.GetFileName(path)}: {drops:N0} drops on {EQOverwatch.Core.Tlp.ServerNames.Display(server)}, as {_pipeline.Drops.Tag}. Others add it with Import drops file.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -463,7 +469,7 @@ public sealed partial class MainViewModel
         try
         {
             DropImportResult result = _pipeline.Drops.Import(path);
-            DropShareStatus = (result.Replaced ? $"Updated {result.Tag}'s drops on {result.Server}: " : $"Imported {result.Tag}'s drops on {result.Server}: ")
+            DropShareStatus = (result.Replaced ? $"Updated {result.Tag}'s drops on {EQOverwatch.Core.Tlp.ServerNames.Display(result.Server)}: " : $"Imported {result.Tag}'s drops on {EQOverwatch.Core.Tlp.ServerNames.Display(result.Server)}: ")
                 + $"{result.Drops:N0} drops and {result.Kills:N0} kills. A fight you both logged counts once.";
             _ = Task.Run(_pipeline.Drops.Flush);
             RefreshDropImports();
@@ -484,7 +490,7 @@ public sealed partial class MainViewModel
         }
 
         _pipeline.Drops.RemoveSource(source.Tag, source.Server);
-        DropShareStatus = $"Took {source.Tag}'s drops on {source.Server} out of your table.";
+        DropShareStatus = $"Took {source.Tag}'s drops on {EQOverwatch.Core.Tlp.ServerNames.Display(source.Server)} out of your table.";
         _ = Task.Run(_pipeline.Drops.Flush);
         RefreshDropImports();
         RebuildDrops(tableToo: true);
@@ -497,7 +503,7 @@ public sealed partial class MainViewModel
     {
         List<DropSourceView> sources = _pipeline.Drops.Sources()
             .Select(s => new DropSourceView(s.Tag, s.Server,
-                $"{s.Tag} on {s.Server}: {s.Drops:N0} drops, {s.Kills:N0} kills, imported {s.ImportedUtc.ToLocalTime().ToString("MMM d", CultureInfo.CurrentCulture)}"))
+                $"{s.Tag} on {EQOverwatch.Core.Tlp.ServerNames.Display(s.Server)}: {s.Drops:N0} drops, {s.Kills:N0} kills, imported {s.ImportedUtc.ToLocalTime().ToString("MMM d", CultureInfo.CurrentCulture)}"))
             .ToList();
         ObservableSync.SyncValues(DropImports, sources);
     }

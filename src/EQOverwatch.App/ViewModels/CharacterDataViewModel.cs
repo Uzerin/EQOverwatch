@@ -160,7 +160,7 @@ public sealed partial class CharacterDataViewModel : ObservableObject
         IReadOnlyList<string> files = OverwatchSocials.FilesFor(folder, CharacterName, ServerName);
         if (files.Count == 0)
         {
-            return $"No settings file for {CharacterName} on {ServerName} was found in the EverQuest folder.";
+            return $"No settings file for {CharacterName} on {EQOverwatch.Core.Tlp.ServerNames.Display(ServerName)} was found in the EverQuest folder.";
         }
 
         IReadOnlyList<SocialsResult> results = OverwatchSocials.AddTo(files);

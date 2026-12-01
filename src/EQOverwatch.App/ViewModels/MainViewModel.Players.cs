@@ -96,7 +96,7 @@ public sealed partial class MainViewModel
         string server = LastPlayedLog()?.ServerName ?? string.Empty;
         if (server.Length > 0 && stats.ServersToday.TryGetValue(server, out int here) && here > 0)
         {
-            text += $" · {here:N0} on {server.ToLowerInvariant()}";
+            text += $" · {here:N0} on {EQOverwatch.Core.Tlp.ServerNames.Display(server)}";
         }
 
         PlayersText = text;

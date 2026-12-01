@@ -198,7 +198,7 @@
                     <ToggleButton Content="Mute audio" IsChecked="{Binding IsAudioMuted}" Margin="0,3,10,3"
                                   ToolTip="Silences every spoken alert and sound."/>
                     <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextMutedBrush}"/>
-                    <ComboBox Width="150" Margin="0,3,14,3" ItemsSource="{Binding ToolsServers}" SelectedItem="{Binding SelectedToolsServer, Mode=TwoWay}"
+                    <ComboBox Width="150" Margin="0,3,14,3" ItemsSource="{Binding ToolsServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedToolsServer, Mode=TwoWay}"
                               ToolTip="Filters the Characters, Loot, Attendance, Items &amp; Scrolls and Mob History tabs and the DPS tab's fights. Starts on the server of the character you played last; pick another server, or All servers."/>
                     <TextBlock Text="{Binding PlayersText}" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="10,0,0,0"
                                ToolTip="EQ Overwatch players today, from the anonymous player count (each copy counts once a day)."/>
@@ -291,6 +291,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="10"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
@@ -318,7 +319,7 @@
                                           CommandParameter="{Binding SelectedItem, ElementName=CharactersGrid}"/>
                         </DataGrid.InputBindings>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Server" Binding="{Binding ServerName}" Width="Auto"/>
+                            <DataGridTextColumn Header="Server" Binding="{Binding ServerName, Converter={StaticResource ServerName}}" SortMemberPath="ServerName" Width="Auto"/>
                             <DataGridTemplateColumn Header="Account" Width="Auto" SortMemberPath="AccountText">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -442,7 +443,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <GroupBox Grid.Row="2" Header="Additional characters to monitor (other PCs, groupmates)" Margin="0,10,0,0">
+                    <GroupBox Grid.Row="3" Header="Additional characters to monitor (other PCs, groupmates)">
                         <StackPanel Margin="4">
                             <TextBlock Style="{StaticResource HintText}" Margin="0,0,0,8"
                                        Text="Buffs landing on these characters start and reset timer bars here, just like your own characters. Strangers in the raid are ignored. Triggers only run on logs this PC can read."/>
@@ -468,6 +469,7 @@
                                             <DataTemplate>
                                                 <ComboBox Margin="2,1" ToolTip="Change the server this character is tracked on"
                                                           ItemsSource="{Binding DataContext.ServerChoices, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                          ItemTemplate="{StaticResource ServerNameTemplate}"
                                                           SelectedItem="{Binding Server, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -1576,14 +1578,16 @@
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="3*" MinHeight="120"/>
-                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="10"/>
                                             <RowDefinition Height="2*" MinHeight="90"/>
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap"
                                                    Text="Damage per second through the fight: the whole group (thick line) and the top five damage dealers. Red lines are deaths; yellow ticks are the boss's casts (hover for the spell); shading marks burns (the group 50% or more above its average); the dashed line is the boss's estimated health, when its hit points are known."/>
                                         <ctl:DpsGraphControl Grid.Row="1" Timeline="{Binding EncounterTimeline}"/>
-                                        <TextBlock Grid.Row="2" FontWeight="SemiBold" Margin="0,10,0,0" Text="Damage taken and healing per second"/>
-                                        <ctl:DpsGraphControl Grid.Row="3" Timeline="{Binding EncounterTimeline}" Incoming="True"/>
+                                        <DockPanel Grid.Row="3">
+                                            <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Text="Damage taken and healing per second"/>
+                                            <ctl:DpsGraphControl Timeline="{Binding EncounterTimeline}" Incoming="True"/>
+                                        </DockPanel>
                                     </Grid>
                                 </TabItem>
 
@@ -1767,8 +1771,6 @@
                                          Text="{Binding LootFilter, UpdateSourceTrigger=PropertyChanged}"/>
                                 <ComboBox Width="130" Margin="0,0,14,6" ItemsSource="{Binding LootRanges}" SelectedIndex="{Binding LootRangeIndex}"
                                           ToolTip="How far back to look."/>
-                                <Button Content="Read All Logs" Margin="0,0,8,6" Command="{Binding ScanLootFromPrimaryLogCommand}"
-                                        ToolTip="Adds the loot from every character's log (the number of days set in Settings). Loot seen in several logs counts once."/>
                                 <Button Content="Read a log file…" Margin="0,0,8,6" Style="{StaticResource SecondaryButton}" Command="{Binding ScanLootLogCommand}"/>
                                 <Button Content="Copy" Margin="0,0,8,6" Style="{StaticResource SecondaryButton}" Command="{Binding CopyLootCommand}"
                                         ToolTip="Copies the list you are looking at as text for Discord."/>
@@ -1971,8 +1973,6 @@
                                 <RadioButton DockPanel.Dock="Left" GroupName="DropViews" Style="{StaticResource DropViewTab}" Content="By Mob" IsChecked="{Binding IsDropsByMob, Mode=TwoWay}"/>
                                 <RadioButton DockPanel.Dock="Left" GroupName="DropViews" Style="{StaticResource DropViewTab}" Content="By Item" IsChecked="{Binding IsDropsByItem, Mode=TwoWay}"/>
                                 <RadioButton DockPanel.Dock="Right" GroupName="DropViews" Style="{StaticResource DropViewTab}" Content="Sharing" IsChecked="{Binding IsDropsSharing, Mode=TwoWay}"/>
-                                <Button DockPanel.Dock="Right" Margin="0,0,10,0" Content="Scan log history" Style="{StaticResource SecondaryButton}" Command="{Binding ScanDropsCommand}"
-                                        ToolTip="Reads every watched log from the start again. Kills and drops seen before are not counted twice."/>
                             </DockPanel>
 
                             <!-- The table -->
@@ -1991,7 +1991,7 @@
                                     </Grid.ColumnDefinitions>
                                     <DockPanel Grid.Column="0" Margin="0,0,12,0">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Server"/>
-                                        <ComboBox ItemsSource="{Binding DropServers}" SelectedItem="{Binding SelectedDropServer, Mode=TwoWay}"
+                                        <ComboBox ItemsSource="{Binding DropServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedDropServer, Mode=TwoWay}"
                                                   ToolTip="Each server's drops are kept apart, except that servers with normal loot can be pooled (below the table)."/>
                                     </DockPanel>
                                     <DockPanel Grid.Column="1" Margin="0,0,12,0">
@@ -2084,9 +2084,7 @@
                                 </DataGrid>
                                 <StackPanel Grid.Row="2" Margin="0,8,0,0">
                                     <StackPanel Orientation="Horizontal" Visibility="{Binding UseSharedDrops, Converter={StaticResource BoolToVisibility}}">
-                                        <CheckBox Content="Include servers with normal loot" IsChecked="{Binding PoolNormalLootDrops, Mode=TwoWay}" VerticalAlignment="Center"
-                                                  ToolTip="On a server whose loot is normal (no loot bonus, Resource Hunter, random, personal or doubled loot), add the shared drops of every other such server, Live servers included."/>
-                                        <TextBlock Style="{StaticResource HintText}" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding DropPoolText}"/>
+                                        <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Text="{Binding DropPoolText}"/>
                                     </StackPanel>
                                     <TextBlock Style="{StaticResource HintText}" Margin="0,4,0,0" Text="{Binding DropStatus}"/>
                                     <TextBlock Style="{StaticResource HintText}" Margin="0,2,0,0" Text="{Binding DuplicateLinesText}"
@@ -2103,8 +2101,7 @@
                                                Text="Pool drops with every EQ Overwatch player on your server. What is sent: each kill and drop's mob, item, zone and time, under a random id. No character names, nothing else. Uploads are merged every 6 hours: a fight several players logged counts once, and a drop only counts when the same player logged the kill."/>
                                     <TextBlock Style="{StaticResource HintText}" Margin="0,0,0,8" Text="The sharing switches are in Settings, under Sharing."/>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                                        <Button Content="Check now" Style="{StaticResource SecondaryButton}" Command="{Binding SyncSharedDropsNowCommand}"/>
-                                        <TextBlock Style="{StaticResource HintText}" Margin="10,0,0,0" VerticalAlignment="Center" MaxWidth="620" Text="{Binding SharedDropsStatus}"/>
+                                        <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" MaxWidth="620" Text="{Binding SharedDropsStatus}"/>
                                     </StackPanel>
 
                                     <TextBlock Style="{StaticResource SectionTitle}" Text="Drops files"/>
@@ -2112,7 +2109,7 @@
                                                Text="Share your drop table by hand, for example in a Discord channel. A file holds one server's kills and drops: item, mob, zone and time. No character names. Importing a file from someone who logged the same fights counts each one once."/>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Style="{StaticResource FieldLabel}" Text="Server"/>
-                                        <ComboBox Width="180" ItemsSource="{Binding DropServers}" SelectedItem="{Binding DropExportServer, Mode=TwoWay}"/>
+                                        <ComboBox Width="180" ItemsSource="{Binding DropExportServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding DropExportServer, Mode=TwoWay}"/>
                                         <Button Margin="10,0,6,0" Content="Export drops file…" Command="{Binding ExportDropsCommand}"/>
                                         <Button Content="Import drops file…" Style="{StaticResource SecondaryButton}" Command="{Binding ImportDropsCommand}"/>
                                     </StackPanel>
@@ -2156,8 +2153,6 @@
 
                             <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,8">
                                 <WrapPanel>
-                                <Button Content="Read new files" Margin="0,0,14,6" Command="{Binding RefreshCharacterToolsCommand}"
-                                        ToolTip="Reads any new /outputfile files for your characters from the EverQuest folder."/>
                                 <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="0,0,0,6" Text="{Binding ScrollPlanStatus}"/>
                             </WrapPanel>
                                 <WrapPanel Margin="0,0,0,4">
@@ -2207,7 +2202,7 @@
                                             <DataGridTextColumn Header="Spell" Binding="{Binding Spell, Mode=OneWay}" Width="Auto"/>
                                             <DataGridTextColumn Header="Needed by" Binding="{Binding NeededBy, Mode=OneWay}" Width="*" MinWidth="100" ElementStyle="{StaticResource WrapCell}"/>
                                             <DataGridTextColumn Header="Carried by" Binding="{Binding HeldBy, Mode=OneWay}" Width="*" MinWidth="100" ElementStyle="{StaticResource WrapCell}"/>
-                                            <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay, Converter={StaticResource ServerName}}" Width="Auto"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </DockPanel>
@@ -2219,7 +2214,7 @@
                                             <DataGridTextColumn Header="Level" Binding="{Binding Level, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                             <DataGridTextColumn Header="Spell" Binding="{Binding Spell, Mode=OneWay}" Width="Auto"/>
                                             <DataGridTextColumn Header="Needed by" Binding="{Binding NeededBy, Mode=OneWay}" Width="*" MinWidth="100" ElementStyle="{StaticResource WrapCell}"/>
-                                            <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay, Converter={StaticResource ServerName}}" Width="Auto"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </DockPanel>
@@ -2254,6 +2249,7 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="2*"/>
+                                <RowDefinition Height="12"/>
                                 <RowDefinition Height="*" MinHeight="110"/>
                             </Grid.RowDefinitions>
 
@@ -2266,7 +2262,7 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <DockPanel Grid.Row="2" Grid.ColumnSpan="5" Margin="0,12,0,0">
+                            <DockPanel Grid.Row="3" Grid.ColumnSpan="5">
                                 <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Margin="0,0,0,6" Text="Idle in boss fights"/>
                                 <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource HintText}" Margin="0,6,0,0" TextWrapping="Wrap"
                                            Text="Boss kills from the Encounter DPS list near the selected raid's dump, with the raid members who did no damage, healing or casting in them."/>
@@ -2282,15 +2278,9 @@
                             </DockPanel>
 
                             <WrapPanel Grid.Row="0" Grid.ColumnSpan="5" Margin="0,0,0,8">
-                                <Button Content="Read new dumps" Margin="0,0,8,6" Command="{Binding RefreshAttendanceCommand}"
-                                        ToolTip="Looks in your EverQuest folder for new RaidRoster_ files (the Raid window's Dump button writes them)."/>
-                                <Button Content="Copy raid" Margin="0,0,8,6" Style="{StaticResource SecondaryButton}" Command="{Binding CopyAttendanceCommand}"
+                                <Button Content="Copy raid" Margin="0,0,8,6" Command="{Binding CopyAttendanceCommand}"
                                         ToolTip="Copies the selected raid's roster as text for Discord."/>
                                 <Button Content="Delete raid" Margin="0,0,14,6" Style="{StaticResource SecondaryButton}" Command="{Binding DeleteAttendanceCommand}"/>
-                                <ComboBox Width="130" Margin="0,0,8,6" ItemsSource="{Binding AttendanceRanges}" SelectedIndex="{Binding AttendanceRangeIndex}"
-                                          ToolTip="Which raids the totals on the right count."/>
-                                <Button Content="Copy totals" Margin="0,0,14,6" Style="{StaticResource SecondaryButton}" Command="{Binding CopyAttendanceTotalsCommand}"
-                                        ToolTip="Copies the totals as tab-separated lines that paste into a spreadsheet."/>
                                 <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="0,0,0,6" Text="{Binding AttendanceStatus}"/>
                             </WrapPanel>
 
@@ -2301,7 +2291,7 @@
                                           HeadersVisibility="Column" GridLinesVisibility="Horizontal">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="When" Binding="{Binding When, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay, Converter={StaticResource ServerName}}" Width="Auto"/>
                                         <DataGridTextColumn Header="Present" Binding="{Binding Members, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
@@ -2362,7 +2352,13 @@
                             </DockPanel>
 
                             <DockPanel Grid.Row="1" Grid.Column="4">
-                                <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Margin="0,0,0,6" Text="Attendance over all raids"/>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right" Content="Copy totals" Style="{StaticResource SecondaryButton}" Command="{Binding CopyAttendanceTotalsCommand}"
+                                            ToolTip="Copies the totals as tab-separated lines that paste into a spreadsheet."/>
+                                    <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="Attendance"/>
+                                    <ComboBox Width="130" Margin="8,0,8,0" HorizontalAlignment="Left" ItemsSource="{Binding AttendanceRanges}" SelectedIndex="{Binding AttendanceRangeIndex}"
+                                              ToolTip="Which raids these totals count."/>
+                                </DockPanel>
                                 <DataGrid ItemsSource="{Binding AttendanceTotals}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
                                           HeadersVisibility="Column" GridLinesVisibility="Horizontal">
                                     <DataGrid.Columns>
@@ -2419,7 +2415,7 @@
                                 </Grid.RowDefinitions>
                                 <WrapPanel Grid.Row="0" Margin="0,0,0,8">
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="Server"/>
-                                    <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding FirstsServers}" SelectedItem="{Binding SelectedFirstsServer}"/>
+                                    <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding FirstsServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedFirstsServer}"/>
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="Guild"/>
                                     <ComboBox Width="220" Margin="0,0,14,6" ItemsSource="{Binding FirstsGuilds}" SelectedItem="{Binding SelectedFirstsGuild}"/>
                                     <Button Content="View fight" Margin="0,0,14,6" Style="{StaticResource SecondaryButton}" Command="{Binding ViewFirstFightCommand}"
@@ -2715,7 +2711,7 @@
                                               HorizontalScrollBarVisibility="Auto">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="Player" Binding="{Binding Name}" Width="Auto"/>
-                                            <DataGridTextColumn Header="Server" Binding="{Binding Server}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay, Converter={StaticResource ServerName}}" Width="Auto"/>
                                             <DataGridTextColumn Header="Level" Binding="{Binding LevelText, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                             <DataGridTextColumn Header="Class" Binding="{Binding Class}" Width="Auto"/>
                                             <DataGridTextColumn Header="Guild" Binding="{Binding GuildText, Mode=OneWay}" Width="Auto"/>
@@ -2740,7 +2736,7 @@
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="Pet" Binding="{Binding Pet}" Width="Auto"/>
                                             <DataGridTextColumn Header="Owner" Binding="{Binding Owner}" Width="Auto"/>
-                                            <DataGridTextColumn Header="Server" Binding="{Binding Server}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay, Converter={StaticResource ServerName}}" Width="Auto"/>
                                             <DataGridTemplateColumn Width="Auto">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
@@ -2760,6 +2756,11 @@
                     <TabItem Header="Guild">
                         <DockPanel Margin="6">
                             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Guild"/>
+                                    <ComboBox MinWidth="260" ItemsSource="{Binding GuildChoices}" SelectedItem="{Binding SelectedGuildChoice, Mode=TwoWay}"
+                                              ToolTip="Every guild you have a /outputfile guild roster for (on the server picked at the top)."/>
+                                </StackPanel>
                                 <TextBlock Text="{Binding GuildTitle}" FontSize="16" FontWeight="SemiBold"/>
                                 <TextBlock Text="{Binding GuildTabStatus}" Style="{StaticResource HintText}" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -2847,8 +2848,6 @@
                             <!-- Experience by mob, per character level -->
                             <DockPanel Grid.Row="4" Margin="0,14,0,8" LastChildFill="False">
                                 <TextBlock DockPanel.Dock="Left" Text="Experience by mob" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <Button DockPanel.Dock="Right" Content="Scan log history" Style="{StaticResource SecondaryButton}" Command="{Binding ScanMobExperienceCommand}"
-                                        ToolTip="Reads every watched log from the start again and rebuilds its table."/>
                                 <ComboBox DockPanel.Dock="Right" Width="80" Margin="6,0,12,0" ItemsSource="{Binding MobExperienceLevels}"
                                           SelectedItem="{Binding SelectedMobExperienceLevel, Mode=TwoWay}"/>
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource HintText}" VerticalAlignment="Center" Text="Level"/>
@@ -3003,7 +3002,7 @@
                             <StackPanel Margin="6">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" SelectedItem="{Binding SelectedLevelingServer}" Margin="0,0,16,0"/>
+                                    <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedLevelingServer}" Margin="0,0,16,0"/>
                                     <TextBlock Text="Level" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <TextBox Width="50" VerticalAlignment="Center" Text="{Binding LevelingLevel, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
                                     <RadioButton Content="Solo" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind"
@@ -3109,14 +3108,12 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox Width="140" ItemsSource="{Binding ResourceServers}" SelectedItem="{Binding SelectedResourceServer}" Margin="0,0,16,0"
+                                    <ComboBox Width="140" ItemsSource="{Binding ResourceServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedResourceServer}" Margin="0,0,16,0"
                                               ToolTip="Only servers with Resource Hunter in their rules."/>
                                     <TextBlock Text="Day" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <ComboBox Width="130" ItemsSource="{Binding ResourceDayChoices}" SelectedItem="{Binding SelectedResourceDay}" Margin="0,0,16,0"
                                               ToolTip="Show the bonuses of a past day."/>
-                                    <Button Content="Refresh" Command="{Binding RefreshResourceBonusesCommand}" Padding="12,4" VerticalAlignment="Center"
-                                            ToolTip="Download today's bonuses (and any missing past days) again now."/>
-                                    <Button Content="Copy picture" Command="{Binding CopyResourcePictureCommand}" Padding="12,4" Margin="8,0,0,0" VerticalAlignment="Center"
+                                    <Button Content="Copy picture" Command="{Binding CopyResourcePictureCommand}" Padding="12,4" Margin="0,0,0,0" VerticalAlignment="Center"
                                             ToolTip="Puts a picture of the bonus tables on the clipboard, to paste into Discord."/>
                                 </StackPanel>
                                 <StackPanel Margin="0,0,0,10">
@@ -3130,6 +3127,7 @@
                                 <Grid.ColumnDefinitions>
                                     <!-- The zone tables take the width they need, so their scrollbar sits right after them. -->
                                     <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="16"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" PreviewMouseWheel="ScrollWholePage">
@@ -3172,7 +3170,7 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </ScrollViewer>
-                                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="16,0,0,0">
+                                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
                                     <StackPanel VerticalAlignment="Top">
                                         <TextBlock FontWeight="SemiBold" Margin="0,0,0,4" Text="{Binding ResourceBreakdownTitle}" TextWrapping="Wrap"/>
                                         <DataGrid ItemsSource="{Binding ResourceBreakdown}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
@@ -3319,7 +3317,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="12"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <WrapPanel Grid.Row="0" Margin="0,0,0,8">
@@ -3342,12 +3340,13 @@
                                     <DataGridTextColumn Header="Blocked by" Binding="{Binding BlockedBy, Mode=OneWay}" Width="Auto"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,6">
+                            <DockPanel Grid.Row="4">
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="Resists"/>
                                 <ComboBox Width="220" Margin="12,0,0,0" ItemsSource="{Binding ResistMobs}" SelectedItem="{Binding ResistMob}" IsTextSearchEnabled="True"
                                           ToolTip="Show how your spells did on one mob."/>
                             </StackPanel>
-                            <DataGrid Grid.Row="4" ItemsSource="{Binding ResistStatRows}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                        <DataGrid ItemsSource="{Binding ResistStatRows}" HorizontalAlignment="Left" VerticalAlignment="Top"
                                       AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
                                       HeadersVisibility="Column" GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
@@ -3359,6 +3358,7 @@
                                     <DataGridTextColumn Header="Resist %" Binding="{Binding ResistPercent, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
+                            </DockPanel>
                         </Grid>
                     </TabItem>
                 </TabControl>
@@ -3539,8 +3539,6 @@
                             <ComboBox ItemsSource="{Binding Packs}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedPack, Mode=TwoWay}"
                                       ToolTip="The map folder under maps in your EverQuest folder. Labels are saved to this pack only."/>
                         </DockPanel>
-                        <Button Grid.Column="3" Margin="10,0,0,0" Content="Reload" Style="{StaticResource SecondaryButton}" Command="{Binding ReloadCommand}"
-                                ToolTip="Reads the map packs and map files again, for changes made outside the app."/>
                     </Grid>
 
                     <DockPanel Style="{StaticResource MapsShowOnMap}" Grid.Row="2" Margin="0,0,0,8" LastChildFill="True">
@@ -3562,9 +3560,10 @@
                     <Grid Grid.Row="3" Style="{StaticResource MapsShowOnMap}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MinWidth="300"/>
+                            <ColumnDefinition Width="12"/>
                             <ColumnDefinition Width="340"/>
                         </Grid.ColumnDefinitions>
-                        <DockPanel Grid.Column="0" Margin="0,0,12,0">
+                        <DockPanel Grid.Column="0">
                             <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource HintText}" Margin="0,4,0,0"
                                        Text="Drag this layer's labels to move them, or click empty map to place a new one. Wheel zooms, right-drag moves the map, right double-click fits it. Gray is the other layers; the yellow ring is your last /loc."/>
                             <Border CornerRadius="6" ClipToBounds="True" BorderThickness="1" BorderBrush="{DynamicResource BorderSoftBrush}">
@@ -3572,7 +3571,7 @@
                             </Border>
                         </DockPanel>
 
-                        <DockPanel Grid.Column="1">
+                        <DockPanel Grid.Column="2">
                             <StackPanel DockPanel.Dock="Bottom">
                                 <TextBlock FontWeight="SemiBold" Margin="0,10,0,4" Text="{Binding FormTitle}"/>
                                 <Grid>
@@ -4169,9 +4168,6 @@
                         <GroupBox Header="EverQuest game folder">
                             <StackPanel Margin="4">
                                 <DockPanel Margin="0,0,0,8">
-                                    <Button DockPanel.Dock="Right" Content="↻ Refresh" Command="{Binding RefreshEqFolderCommand}"
-                                            Style="{StaticResource SecondaryButton}" Margin="10,0,0,0"
-                                            ToolTip="Looks for new character logs and reloads spells_us.txt."/>
                                     <Button DockPanel.Dock="Left" Content="Set EverQuest Folder…" Command="{Binding SetEqFolderCommand}" Margin="0,0,10,0"/>
                                     <TextBox IsReadOnly="True" VerticalAlignment="Center" Text="{Binding EqFolderPath, Mode=OneWay}"/>
                                 </DockPanel>

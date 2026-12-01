@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.4.2", read from this assembly's version.</summary>
+    /// <summary>"v1.4.3", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.4.2": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.4.3": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -370,7 +370,7 @@ public sealed partial class MainViewModel
 
         AddRow(name, server);
         NewAdditionalCharacter = string.Empty;
-        AdditionalCharacterStatus = server.Length > 0 ? $"Now tracking buffs on {name} ({server})." : $"Now tracking buffs on {name}.";
+        AdditionalCharacterStatus = server.Length > 0 ? $"Now tracking buffs on {name} ({EQOverwatch.Core.Tlp.ServerNames.Display(server)})." : $"Now tracking buffs on {name}.";
         ApplyMonitoredCharacters();
     }
 

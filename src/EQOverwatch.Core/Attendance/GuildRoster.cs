@@ -51,8 +51,47 @@ public static partial class GuildRoster
         return result;
     }
 
+    /// <summary>Every guild with a dump in the game folder, as (guild, server), newest dump first.</summary>
+    public static IReadOnlyList<(string Guild, string Server)> Guilds(string? eqFolder)
+    {
+        if (string.IsNullOrWhiteSpace(eqFolder) || !Directory.Exists(eqFolder))
+        {
+            return Array.Empty<(string, string)>();
+        }
+
+        try
+        {
+            var found = new List<(string Guild, string Server, DateTime Taken)>();
+            foreach (string file in Directory.EnumerateFiles(eqFolder, "*_*-*-*.txt"))
+            {
+                if (TryParseFileName(file, out string guild, out string server, out DateTime taken))
+                {
+                    found.Add((guild, server, taken));
+                }
+            }
+
+            return found
+                .GroupBy(g => (g.Guild.ToLowerInvariant(), g.Server))
+                .Select(g => g.OrderByDescending(x => x.Taken).First())
+                .OrderByDescending(g => g.Taken)
+                .Select(g => (g.Guild, g.Server))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Array.Empty<(string, string)>();
+        }
+    }
+
+    /// <summary>The newest dump of <paramref name="guild"/> on <paramref name="server"/>, or null.</summary>
+    public static (string Guild, DateTime Taken, List<GuildMember> Members)? ReadNewest(string? eqFolder, string server, string guild) =>
+        ReadNewest(eqFolder, server, g => g.Equals(guild, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The newest guild dump for <paramref name="server"/> in the game folder, or null.</summary>
-    public static (string Guild, DateTime Taken, List<GuildMember> Members)? ReadNewest(string? eqFolder, string server)
+    public static (string Guild, DateTime Taken, List<GuildMember> Members)? ReadNewest(string? eqFolder, string server) =>
+        ReadNewest(eqFolder, server, _ => true);
+
+    private static (string Guild, DateTime Taken, List<GuildMember> Members)? ReadNewest(string? eqFolder, string server, Func<string, bool> wanted)
     {
         if (string.IsNullOrWhiteSpace(eqFolder) || !Directory.Exists(eqFolder))
         {
@@ -65,7 +104,7 @@ public static partial class GuildRoster
             foreach (string file in Directory.EnumerateFiles(eqFolder, "*_*-*-*.txt"))
             {
                 if (TryParseFileName(file, out string guild, out string s, out DateTime taken)
-                    && s.Equals(server, StringComparison.OrdinalIgnoreCase) && (best is null || taken > best.Value.Taken))
+                    && s.Equals(server, StringComparison.OrdinalIgnoreCase) && wanted(guild) && (best is null || taken > best.Value.Taken))
                 {
                     best = (file, guild, taken);
                 }

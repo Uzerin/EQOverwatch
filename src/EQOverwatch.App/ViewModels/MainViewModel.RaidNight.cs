@@ -138,6 +138,8 @@ public sealed partial class MainViewModel
             RefreshLogSizes();
         }
 
+        OnTabShown();
+
         if (!_restoring)
         {
             RequestSave();
@@ -162,6 +164,7 @@ public sealed partial class MainViewModel
 
     partial void OnSelectedLootTabChanged(int value)
     {
+        OnTabShown();
         if (!_restoring)
         {
             RequestSave();
@@ -745,7 +748,11 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private int _attendanceRangeIndex;
 
-    partial void OnAttendanceRangeIndexChanged(int value) => RebuildAttendance();
+    partial void OnAttendanceRangeIndexChanged(int value)
+    {
+        RebuildAttendance();
+        SaveUnlessRestoring();
+    }
 
     private int AttendanceRangeDays => AttendanceRangeIndex switch { 1 => 30, 2 => 60, 3 => 90, _ => 0 };
 
@@ -913,6 +920,8 @@ public sealed partial class MainViewModel
         RebuildCharacterTools();
         _bossHistoryDirty = true; // Mob History shows the chosen server's fights
         RefilterEncounters();
+        RebuildGuildTab();
+        RebuildMobExperience(levelsToo: true); // Experience by mob lists the chosen server's characters
     }
 
     /// <summary>

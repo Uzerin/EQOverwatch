@@ -491,6 +491,12 @@ public sealed partial class AppSettings
     /// <summary>Floating combat text colors by kind (Melee, Ranged, Spell, DamageShield, Heal, Taken) as #RRGGBB; missing ones use the defaults.</summary>
     public Dictionary<string, string>? FloatingColors { get; set; }
 
+    /// <summary>The Attendance pane's timeframe: 0 all raids, 1 last 30 days, 2 last 60, 3 last 90.</summary>
+    public int AttendanceRange { get; set; }
+
+    /// <summary>The guild shown on the Guild tab ("Guild · Server"); empty picks the last played character's guild.</summary>
+    public string GuildPick { get; set; } = string.Empty;
+
     /// <summary>The DPS overlay's mob HP bar color as #RRGGBB; empty uses the default red.</summary>
     public string MobHpBarColor { get; set; } = string.Empty;
 

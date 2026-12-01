@@ -29,7 +29,7 @@ public sealed partial class MainViewModel
         foreach (WatchedLogConfig log in Logs.Where(l => Has(l.CharacterName)).OrderBy(l => l.CharacterName, StringComparer.OrdinalIgnoreCase).Take(MaxSearchHitsPerKind))
         {
             WatchedLogConfig found = log;
-            hits.Add(new SearchHit("Characters", log.CharacterName, $"{log.ServerName}{(log.ClassName.Length > 0 ? " · " + log.ClassName : string.Empty)}",
+            hits.Add(new SearchHit("Characters", log.CharacterName, $"{EQOverwatch.Core.Tlp.ServerNames.Display(log.ServerName)}{(log.ClassName.Length > 0 ? " · " + log.ClassName : string.Empty)}",
                 () => OpenProfileCommand.Execute(found)));
         }
 
