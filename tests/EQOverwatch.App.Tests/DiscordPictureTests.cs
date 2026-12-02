@@ -13,7 +13,7 @@ public sealed class DiscordPictureTests
     private static readonly DateTime Start = new(2026, 11, 20, 20, 0, 0);
 
     [Theory]
-    [InlineData(40)] // a big raid: tall tables, so the columns widen
+    [InlineData(72)] // a full raid: tall tables, so the columns widen
     [InlineData(2)]  // a small group: a short picture, so the graphs grow
     public void The_discord_picture_is_16_by_9(int players)
     {
@@ -45,6 +45,53 @@ public sealed class DiscordPictureTests
 
         Assert.Null(failure);
         Assert.InRange(width * 9.0 / height, 15.98, 16.02);
+    }
+
+    [Fact]
+    public void A_full_raid_can_be_listed_and_the_picture_is_as_sharp_as_the_size_limit_allows()
+    {
+        Exception? failure = null;
+        double fullScale = 0, tinyScale = 0, shortHeight = 0, fullHeight = 0;
+        int clamped = 0;
+        var thread = new Thread(() =>
+        {
+            int before = EncounterImageRenderer.MaxRows;
+            try
+            {
+                EncounterImageRenderer.MaxRows = 500;
+                clamped = EncounterImageRenderer.MaxRows;
+                EncounterImageRenderer.MaxRows = 25;
+                shortHeight = EncounterImageRenderer.Layout(Fight(72), ThemePresets.ObsidianSlate, "EQ Overwatch").Height;
+                EncounterImageRenderer.MaxRows = 72;
+                var full = EncounterImageRenderer.Layout(Fight(72), ThemePresets.ObsidianSlate, "EQ Overwatch");
+                fullHeight = full.Height;
+                if (Environment.GetEnvironmentVariable("EQO_PICTURE_OUT") is { Length: > 0 } dir)
+                {
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "picture-72-rows.png"), EncounterImageRenderer.BestFit(full).Png);
+                }
+
+                var small = EncounterImageRenderer.Layout(Fight(2), ThemePresets.ObsidianSlate, "EQ Overwatch");
+                fullScale = EncounterImageRenderer.BestFit(small).Scale;
+                tinyScale = EncounterImageRenderer.BestFit(small, maxBytes: 1).Scale;
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                EncounterImageRenderer.MaxRows = before;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(failure);
+        Assert.Equal(EncounterImageRenderer.MostRows, clamped);
+        Assert.True(fullHeight > shortHeight + (40 * 28), $"{fullHeight} vs {shortHeight}");
+        Assert.Equal(4.0, fullScale);
+        Assert.Equal(2.0, tinyScale); // nothing fits: never below today's 2x
     }
 
     private static EncounterSnapshot Fight(int players)

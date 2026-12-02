@@ -4704,6 +4704,12 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
                                            Text="Share automatically sends to every key said in raid chat since your character joined the raid, from logs the app watches live: a kill as soon as the boss dies, loot within 15 minutes of the kill. When it's off, use the Send to Discord buttons on Encounter DPS and Loot."/>
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <TextBlock Text="Players shown in the Discord picture" VerticalAlignment="Center" Margin="0,0,8,0"
+                                               ToolTip="How many players each table of the fight picture lists (5 to 72). The picture grows to fit them."/>
+                                    <TextBox Width="50" Text="{Binding DiscordPictureRows}"/>
+                                    <TextBlock Text="(5 to 72)" VerticalAlignment="Center" Margin="8,0,0,0" Style="{StaticResource HintText}"/>
+                                </StackPanel>
                                 <TextBlock Margin="0,10,0,2" FontWeight="SemiBold" Text="Raid boss kills"/>
                                 <DockPanel Margin="0,2,0,0">
                                     <Button DockPanel.Dock="Right" Content="Save" Margin="6,0,0,0" Padding="10,2" Command="{Binding SaveDiscordKillsCommand}"

@@ -11,11 +11,12 @@ namespace EQOverwatch.App.Services;
 /// <summary>
 /// Draws the "Copy Image for Discord" picture in three columns under the encounter summary and graph: the damage dealt (Total, SDPS,
 /// Max Hit, Max Crit, Crit %) with every attacker, then healing, then tanking (damage taken), and the damage taken over time across the bottom.
-/// Every row is listed, the product footer runs along the bottom, and everything uses the active theme's colors. Rendered at twice the layout size so it
-/// stays sharp when Discord scales it. Call on the UI thread.
+/// The product footer runs along the bottom, and everything uses the active theme's colors. Rendered at the highest scale (4x down to 2x the layout
+/// size) whose PNG still fits under Discord's upload limit, so it stays as sharp as possible. Call on the UI thread.
 /// </summary>
 public static class EncounterImageRenderer
 {
+    /// <summary>The pixels per layout unit text is measured and snapped at (the picture itself is rendered at one of <see cref="Scales"/>).</summary>
     private const double Scale = 2.0;
     private const double MinContentWidth = 540;
     private const double MinSideWidth = 300;
@@ -40,16 +41,72 @@ public static class EncounterImageRenderer
     /// <summary>The picture's width over its height (16:9).</summary>
     private const double AspectRatio = 16.0 / 9.0;
 
-    /// <summary>The most rows each table (DPS, Healing, Tanking) shows.</summary>
-    public const int MaxRows = 25;
+    /// <summary>The most rows each table (DPS, Healing, Tanking) shows unless set otherwise.</summary>
+    public const int DefaultMaxRows = 25;
+
+    /// <summary>The fewest and most rows the setting allows (72 is a full raid).</summary>
+    public const int LeastRows = 5, MostRows = 72;
+
+    /// <summary>The most rows each table (DPS, Healing, Tanking) shows; set from Settings.</summary>
+    public static int MaxRows
+    {
+        get => _maxRows;
+        set => _maxRows = Math.Clamp(value, LeastRows, MostRows);
+    }
+
+    private static int _maxRows = DefaultMaxRows;
+
+    /// <summary>The output scales tried, sharpest first; the last is always used if nothing else fits.</summary>
+    public static readonly double[] Scales = { 4.0, 3.0, 2.5, 2.0 };
+
+    /// <summary>The biggest PNG posted (a little under Discord's 10 MB upload limit).</summary>
+    public const long MaxPngBytes = 9_500_000;
+
+    /// <summary>Scales above the last are skipped when the picture would have more pixels than this (memory and encoding time).</summary>
+    public const long MaxPixels = 40_000_000;
 
     private static readonly Typeface Regular = new("Segoe UI");
     private static readonly Typeface Bold = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
     /// <summary>The picture as PNG bytes (for posting to Discord). Call on the UI thread.</summary>
-    public static byte[] RenderPng(EncounterSnapshot encounter, ThemePalette palette, string footer, int topCount = EncounterExport.AllAttackers, AttackColorScheme? colors = null)
+    public static byte[] RenderPng(EncounterSnapshot encounter, ThemePalette palette, string footer, int topCount = EncounterExport.AllAttackers, AttackColorScheme? colors = null) =>
+        BestFit(Layout(encounter, palette, footer, topCount, colors)).Png;
+
+    /// <summary>The sharpest picture whose PNG fits under <see cref="MaxPngBytes"/>.</summary>
+    public static BitmapSource Render(EncounterSnapshot encounter, ThemePalette palette, string footer, int topCount = EncounterExport.AllAttackers, AttackColorScheme? colors = null) =>
+        BestFit(Layout(encounter, palette, footer, topCount, colors)).Image;
+
+    /// <summary>The picture at a set scale (the Colors window's quick preview).</summary>
+    public static BitmapSource Render(EncounterSnapshot encounter, ThemePalette palette, string footer, double scale, AttackColorScheme? colors = null) =>
+        ToBitmap(Layout(encounter, palette, footer, EncounterExport.AllAttackers, colors), scale);
+
+    /// <summary>Tries each of <see cref="Scales"/> in turn and keeps the first whose PNG is small enough.</summary>
+    public static (BitmapSource Image, byte[] Png, double Scale) BestFit((DrawingVisual Visual, double Width, double Height) picture, long maxBytes = MaxPngBytes)
     {
-        BitmapSource image = Render(encounter, palette, footer, topCount, colors);
+        (BitmapSource Image, byte[] Png, double Scale) last = default;
+        for (int i = 0; i < Scales.Length; i++)
+        {
+            double scale = Scales[i];
+            bool floor = i == Scales.Length - 1;
+            if (!floor && Math.Ceiling(picture.Width * scale) * Math.Ceiling(picture.Height * scale) > MaxPixels)
+            {
+                continue;
+            }
+
+            BitmapSource image = ToBitmap(picture, scale);
+            byte[] png = Encode(image);
+            last = (image, png, scale);
+            if (png.LongLength <= maxBytes)
+            {
+                break;
+            }
+        }
+
+        return last;
+    }
+
+    private static byte[] Encode(BitmapSource image)
+    {
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
         using var stream = new System.IO.MemoryStream();
@@ -57,15 +114,26 @@ public static class EncounterImageRenderer
         return stream.ToArray();
     }
 
-    public static BitmapSource Render(EncounterSnapshot encounter, ThemePalette palette, string footer, int topCount = EncounterExport.AllAttackers, AttackColorScheme? colors = null)
+    private static BitmapSource ToBitmap((DrawingVisual Visual, double Width, double Height) picture, double scale)
+    {
+        var bitmap = new RenderTargetBitmap(
+            (int)Math.Ceiling(picture.Width * scale), (int)Math.Ceiling(picture.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        bitmap.Render(picture.Visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    /// <summary>Lays the picture out and draws it as vectors, ready to be rendered at any scale.</summary>
+    public static (DrawingVisual Visual, double Width, double Height) Layout(EncounterSnapshot encounter, ThemePalette palette, string footer, int topCount = EncounterExport.AllAttackers, AttackColorScheme? colors = null)
     {
         ArgumentNullException.ThrowIfNull(encounter);
         ArgumentNullException.ThrowIfNull(palette);
 
-        // Each table shows its top 25 (characters and pets), so a big raid still fits a 16:9 picture.
-        IReadOnlyList<EncounterExportRow> rows = EncounterExport.BuildRows(encounter, Math.Min(topCount, MaxRows));
-        IReadOnlyList<DamageTakenSnapshot> taken = encounter.TakenRows.Take(MaxRows).ToList();
-        IReadOnlyList<HealingSnapshot> healing = encounter.HealingRows.Take(MaxRows).ToList();
+        // Each table shows its top MaxRows (characters and pets; 25 unless set otherwise), and the picture stays 16:9.
+        int maxRows = MaxRows;
+        IReadOnlyList<EncounterExportRow> rows = EncounterExport.BuildRows(encounter, Math.Min(topCount, maxRows));
+        IReadOnlyList<DamageTakenSnapshot> taken = encounter.TakenRows.Take(maxRows).ToList();
+        IReadOnlyList<HealingSnapshot> healing = encounter.HealingRows.Take(maxRows).ToList();
 
         colors ??= AttackColorScheme.Current;
         IReadOnlyList<AttackType> legend = AttackTypes.All
@@ -81,7 +149,7 @@ public static class EncounterImageRenderer
                 r.Rank.ToString(CultureInfo.InvariantCulture), r.DisplayName, r.Class, r.Total, r.Hits, r.Misses, r.HitRate, r.Sdps, r.MaxHit, r.MaxCrit, r.CritPercent,
             }).ToList());
 
-        long healTotal = encounter.HealingRows.Sum(h => h.Effective); // the whole raid's healing, not only the 25 shown
+        long healTotal = encounter.HealingRows.Sum(h => h.Effective); // the whole raid's healing, not only the rows shown
         Table? takenTable = taken.Count == 0 ? null : new Table(
             new[] { "#", "Name", "Taken", "% of total", "Hits", "Avoid %", "Max Hit" },
             new[] { false, false, true, true, true, true, true }, flexColumn: 1,
@@ -348,11 +416,7 @@ public static class EncounterImageRenderer
             Draw(dc, footer, Regular, 12, muted, Padding, height - FooterHeight + 4, width - (2 * Padding), TextAlignment.Right);
         }
 
-        var bitmap = new RenderTargetBitmap(
-            (int)Math.Ceiling(width * Scale), (int)Math.Ceiling(height * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
+        return (visual, width, height);
     }
 
     private static double MeasureText(string text, Typeface face, double size) =>
@@ -541,7 +605,7 @@ public static class EncounterImageRenderer
         DeathSnapshot[] deaths = { new(start.AddSeconds(134), "Stackprime", "Sample fight", "1,544 punch") };
         var encounter = new EncounterSnapshot(
             0, "Sample fight", start, start.AddSeconds(204), 204, sum, false, participants, taken, null, healing, deaths, true);
-        return Render(encounter, palette, footer, EncounterExport.AllAttackers, colors);
+        return Render(encounter, palette, footer, 2.0, colors);
     }
 
 

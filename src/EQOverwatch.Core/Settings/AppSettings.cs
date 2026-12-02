@@ -225,6 +225,9 @@ public sealed partial class AppSettings
     /// <summary>Hours between checks for a newer version while the app stays open. 0 checks only when the app opens.</summary>
     public int UpdateCheckHours { get; set; } = 4;
 
+    /// <summary>The most players each table of the Discord fight picture shows (5 to 72).</summary>
+    public int DiscordPictureRows { get; set; } = 25;
+
     /// <summary>Rank leveling zones with what other players shared online (on unless switched off).</summary>
     /// <summary>How the Custom triggers list is grouped: "Auto" (expansion, then zone) or "Folders" (your own folders).</summary>
     public string TriggerGrouping { get; set; } = "Auto";

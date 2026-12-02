@@ -206,6 +206,26 @@ public sealed partial class MainViewModel
     private string _announcedVersion = string.Empty;
     private string _latestNotes = string.Empty;
 
+    /// <summary>The most players each table of the Discord fight picture shows.</summary>
+    [ObservableProperty]
+    private int _discordPictureRows = EQOverwatch.App.Services.EncounterImageRenderer.DefaultMaxRows;
+
+    partial void OnDiscordPictureRowsChanged(int value)
+    {
+        int clamped = Math.Clamp(value, EQOverwatch.App.Services.EncounterImageRenderer.LeastRows, EQOverwatch.App.Services.EncounterImageRenderer.MostRows);
+        if (clamped != value)
+        {
+            DiscordPictureRows = clamped;
+            return;
+        }
+
+        EQOverwatch.App.Services.EncounterImageRenderer.MaxRows = value;
+        if (!_restoring)
+        {
+            RequestSave();
+        }
+    }
+
     partial void OnUpdateCheckHoursChanged(int value)
     {
         int clamped = Math.Clamp(value, 0, 168);

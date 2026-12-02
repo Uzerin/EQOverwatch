@@ -1518,6 +1518,7 @@ public sealed partial class MainViewModel : ObservableObject
             _pipeline.Cooldowns.IsEnabled = IsCooldownTrackerEnabled;
             CheckForUpdates = settings.CheckForUpdates;
             UpdateCheckHours = settings.UpdateCheckHours;
+            DiscordPictureRows = settings.DiscordPictureRows;
             RestoreSharedDrops(settings);
             RestoreLeveling(settings);
             RestorePhoneItems(settings);
@@ -1822,6 +1823,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsCooldownTrackerEnabled = IsCooldownTrackerEnabled,
         CheckForUpdates = CheckForUpdates,
         UpdateCheckHours = UpdateCheckHours,
+        DiscordPictureRows = DiscordPictureRows,
         SkippedUpdateVersion = _skippedUpdateVersion,
         UseSharedDrops = UseSharedDrops,
         PoolNormalLootDrops = PoolNormalLootDrops,

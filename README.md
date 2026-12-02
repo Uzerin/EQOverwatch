@@ -71,6 +71,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.5.3
+- Choose how many players the Discord fight picture shows (up to 72) on Settings, Sharing.
+- The Discord fight picture is as sharp as Discord's upload limit allows.
+
 ### 1.5.2
 - Buffs you cast on a groupmate get a bar, even if they are not on your character list.
 - Buff bars and overlays stay up while a character stands idle; they hide when it camps out.
@@ -211,7 +215,7 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ### 1.0.122
 
-- The Discord picture is 16:9, and its DPS, Healing and Tanking tables each show the top 25.
+- The Discord picture is 16:9, and its DPS, Healing and Tanking tables each show the top 25 players, or up to 72 (Settings, Sharing). It is drawn at up to 4x resolution while staying under Discord's upload limit.
 
 ### 1.0.121
 
