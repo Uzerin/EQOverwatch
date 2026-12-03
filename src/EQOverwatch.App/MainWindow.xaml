@@ -1415,7 +1415,26 @@
                                         <DataGridTextColumn Header="#" Binding="{Binding Rank}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Name" Binding="{Binding DisplayName, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource PlayerNameCell}"/>
                                         <DataGridTextColumn Header="Class" Binding="{Binding Class}" Width="Auto"/>
-                                        <DataGridTextColumn Header="Class Rank" Binding="{Binding Benchmark}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Class Rank" Binding="{Binding Benchmark}" Width="Auto">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Padding" Value="5,0"/>
+                                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsTopTen}" Value="True">
+                                                            <Setter Property="Background" Value="#4A6FA5"/>
+                                                            <Setter Property="Foreground" Value="White"/>
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsFirstRank}" Value="True">
+                                                            <Setter Property="Background" Value="#B8860B"/>
+                                                            <Setter Property="Foreground" Value="#111111"/>
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                         <DataGridTemplateColumn Header="Total damage" Width="170" SortMemberPath="TotalDamage">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>

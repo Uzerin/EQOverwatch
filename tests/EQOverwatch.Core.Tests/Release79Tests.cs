@@ -89,4 +89,24 @@ public class Release79Tests
         Assert.True(firsts.Find("Aary")!.IsOpen);
         Assert.Equal(6, firsts.Benchmark("Lord Vyemm", "war")!.Fights);
     }
+
+    [Fact]
+    public void The_ten_best_fights_of_a_class_on_a_boss_show_their_rank()
+    {
+        double[] top = { 2000, 1900, 1800, 1700, 1600, 1500, 1400, 1300, 1200, 1100 };
+        var bench = new ClassBenchmark("Lord Vyemm", "WAR", 30, new double[] { 100, 200, 300, 400, 500, 600, 700, 800, 900 }, 0, 50, top);
+        Assert.Equal("#1 WAR", bench.Badge(2100));
+        Assert.Equal("#1 WAR", bench.Badge(2000.04)); // the fight itself, rounded to 0.1 by the service
+        Assert.Equal("#3 WAR", bench.Badge(1850));
+        Assert.Equal("#10 WAR", bench.Badge(1100));
+        Assert.Equal("Top 10% WAR", bench.Badge(1050));
+
+        var few = bench with { TopDps = new double[] { 900, 600 } };
+        Assert.Equal("#3 WAR", few.Badge(150)); // fewer than 10 fights: every one has a place
+
+        ServerFirsts firsts = HttpServerFirstService.Parse(
+            "{\"firsts\":[],\"benchmarks\":[{\"mob\":\"Lord Vyemm\",\"class\":\"WAR\",\"fights\":6,\"dps\":[1,2,3,4,5,6,7,8,9],\"top\":[50,40],\"hps\":0,\"taken\":12}],\"updated\":1}");
+        Assert.Equal(new double[] { 50, 40 }, firsts.Benchmark("Lord Vyemm", "WAR")!.TopDps);
+        Assert.Equal("#2 WAR", firsts.Benchmark("Lord Vyemm", "WAR")!.Badge(45));
+    }
 }

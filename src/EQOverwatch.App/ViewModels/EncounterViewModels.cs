@@ -95,9 +95,16 @@ public sealed partial class EncounterRowViewModel : ObservableObject
 /// <summary>One row of the participant breakdown grid. Numeric properties so the grid sorts and formats them natively.</summary>
 public sealed partial class ParticipantRowViewModel : ObservableObject
 {
-    /// <summary>"Top 10% WAR" against the server's shared kills of this boss, or empty.</summary>
+    /// <summary>"#3 WAR" or "Top 10% WAR" against the server's shared kills of this boss, or empty.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFirstRank), nameof(IsTopTen))]
     private string _benchmark = string.Empty;
+
+    /// <summary>The best shared fight of this class on this boss (gold badge).</summary>
+    public bool IsFirstRank => Benchmark.StartsWith("#1 ", StringComparison.Ordinal);
+
+    /// <summary>Among the 10 best shared fights of this class on this boss (blue badge for #2 to #10).</summary>
+    public bool IsTopTen => Benchmark.StartsWith('#');
 
     [ObservableProperty]
     private int _rank;

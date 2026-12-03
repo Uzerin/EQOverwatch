@@ -71,6 +71,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.5.4
+- Class Rank shows #1 to #10 when a fight is among the 10 best of its class on that boss on your server.
+
 ### 1.5.3
 - Choose how many players the Discord fight picture shows (up to 72) on Settings, Sharing.
 - The Discord fight picture is as sharp as Discord's upload limit allows.

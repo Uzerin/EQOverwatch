@@ -1557,7 +1557,7 @@ async function firstsDownload(env, server, me) {
 
     for (const [cls, c] of byClass) {
       if (c.dps.length + c.hps.length < 3) continue;
-      benchmarks.push({ mob, class: cls, fights: c.fights, dps: deciles(c.dps), hps: median(c.hps), taken: median(c.taken) });
+      benchmarks.push({ mob, class: cls, fights: c.fights, dps: deciles(c.dps), top: topTen(c.dps), hps: median(c.hps), taken: median(c.taken) });
     }
   }
 
@@ -1570,6 +1570,11 @@ function median(values) {
   const v = [...values].sort((a, b) => a - b);
   const mid = Math.floor(v.length / 2);
   return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+}
+
+/** The 10 highest values, highest first (numbers only: no names). */
+function topTen(values) {
+  return [...values].sort((a, b) => b - a).slice(0, 10).map((v) => Math.round(v * 10) / 10);
 }
 
 /** The 10th, 20th ... 90th percentiles (empty with fewer than 3 values). */

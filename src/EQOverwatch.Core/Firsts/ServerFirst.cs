@@ -48,9 +48,23 @@ public sealed record ServerFirstEntry(string Mob, long FirstKill, bool Verified,
     public DateTime FirstKillLocal => DateTimeOffset.FromUnixTimeSeconds(FirstKill).LocalDateTime;
 }
 
-/// <summary>How one class does on one boss across every shared fight: DPS by tenths (10th to 90th percentile) and medians.</summary>
-public sealed record ClassBenchmark(string Mob, string Class, int Fights, IReadOnlyList<double> DpsDeciles, double MedianHps, double MedianTakenPerSecond)
+/// <summary>How one class does on one boss across every shared fight: DPS by tenths (10th to 90th percentile), the 10 best DPS (highest first) and medians.</summary>
+public sealed record ClassBenchmark(string Mob, string Class, int Fights, IReadOnlyList<double> DpsDeciles, double MedianHps, double MedianTakenPerSecond,
+    IReadOnlyList<double>? TopDps = null)
 {
+    /// <summary>1 to 10 when <paramref name="dps"/> is among this class's 10 best shared fights on this boss, otherwise 0.</summary>
+    public int TopRank(double dps)
+    {
+        IReadOnlyList<double> top = TopDps ?? Array.Empty<double>();
+        if (top.Count == 0 || dps <= 0 || (top.Count >= 10 && dps < top[9] - 0.05))
+        {
+            return 0;
+        }
+
+        int rank = top.Count(v => v > dps + 0.05) + 1; // the fight itself may be among them (rounded to 0.1)
+        return rank <= 10 ? rank : 0;
+    }
+
     /// <summary>The share of players of this class that <paramref name="dps"/> beats, 0 to 99 (between two tenths, in proportion).</summary>
     public double Percentile(double dps)
     {
@@ -78,9 +92,14 @@ public sealed record ClassBenchmark(string Mob, string Class, int Fights, IReadO
         return Math.Min(99, (10 * d.Count) + (last > 0 ? 10 * (dps - d[^1]) / last : 9.9));
     }
 
-    /// <summary>"Top 10% WAR", "Top 25% WAR", "Top 50% WAR", or empty.</summary>
+    /// <summary>"#1 WAR" to "#10 WAR" for the 10 best, else "Top 10% WAR", "Top 25% WAR", "Top 50% WAR", or empty.</summary>
     public string Badge(double dps)
     {
+        if (TopRank(dps) is > 0 and int rank)
+        {
+            return "#" + rank.ToString(CultureInfo.InvariantCulture) + " " + Class;
+        }
+
         double p = Percentile(dps);
         string top = p >= 90 ? "Top 10%" : p >= 75 ? "Top 25%" : p >= 50 ? "Top 50%" : string.Empty;
         return top.Length == 0 ? string.Empty : top + " " + Class;
@@ -256,7 +275,7 @@ public sealed class HttpServerFirstService : IServerFirstService
 
     private sealed record WireEntry(string Mob, long First, bool Verified, int Witnesses, bool Mine, FirstFight? Fight);
 
-    private sealed record WireBench(string Mob, string Class, int Fights, double[] Dps, double Hps, double Taken);
+    private sealed record WireBench(string Mob, string Class, int Fights, double[] Dps, double Hps, double Taken, double[]? Top);
 
     private sealed record Wire(List<WireEntry>? Firsts, List<WireBench>? Benchmarks, long Updated);
 
@@ -271,7 +290,7 @@ public sealed class HttpServerFirstService : IServerFirstService
 
         return new ServerFirsts(
             (wire.Firsts ?? new()).Where(f => !string.IsNullOrEmpty(f.Mob)).Select(f => new ServerFirstEntry(f.Mob, f.First, f.Verified, f.Witnesses, f.Mine, f.Fight)).ToList(),
-            (wire.Benchmarks ?? new()).Where(b => !string.IsNullOrEmpty(b.Mob)).Select(b => new ClassBenchmark(b.Mob, b.Class ?? string.Empty, b.Fights, b.Dps ?? Array.Empty<double>(), b.Hps, b.Taken)).ToList(),
+            (wire.Benchmarks ?? new()).Where(b => !string.IsNullOrEmpty(b.Mob)).Select(b => new ClassBenchmark(b.Mob, b.Class ?? string.Empty, b.Fights, b.Dps ?? Array.Empty<double>(), b.Hps, b.Taken, b.Top ?? Array.Empty<double>())).ToList(),
             wire.Updated);
     }
 
