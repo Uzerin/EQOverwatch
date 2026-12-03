@@ -71,6 +71,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.5.8
+- Class Rank compares SDPS, the same way the shared fights are measured.
+
 ### 1.5.7
 - Buff bars no longer appear for strangers when someone else casts nearby; other bards' songs show only with "Show songs from all bards" on.
 

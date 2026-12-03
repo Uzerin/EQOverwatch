@@ -307,8 +307,8 @@ public sealed partial class MainViewModel
         return $"Server first: {HttpServerFirstService.DateText(entry.FirstKill)}{guild}{(entry.Verified ? string.Empty : " (earliest known)")}";
     }
 
-    /// <summary>"Top 10% WAR" for a player on a boss, from the server's benchmarks (5 or more fights), or empty.</summary>
-    internal string BenchmarkBadge(EncounterSnapshot fight, ParticipantSnapshot player)
+    /// <summary>"#3 WAR" or "Top 10% WAR" for a player's SDPS on a boss, from the server's benchmarks (5 or more fights), or empty.</summary>
+    public string BenchmarkBadge(EncounterSnapshot fight, ParticipantSnapshot player)
     {
         if (string.IsNullOrEmpty(player.Class) || player.TotalDamage <= 0)
         {
@@ -316,7 +316,8 @@ public sealed partial class MainViewModel
         }
 
         ClassBenchmark? bench = FirstsOn(fight.Server).Benchmark(fight.TargetName, player.Class);
-        return bench is { Fights: >= 5 } ? bench.Badge(player.Dps) : string.Empty;
+        // Shared fights are measured over the whole fight (damage ÷ fight length), so this one is too: SDPS, not the player's own active time.
+        return bench is { Fights: >= 5 } ? bench.Badge(player.ScaledDps) : string.Empty;
     }
 
     private void ShowServerFirsts_()
