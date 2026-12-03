@@ -131,7 +131,11 @@ public static class GinaTriggerReader
         }
         else if (timer == "Stopwatch")
         {
-            data.Notes.Add("stopwatches are not supported");
+            // A GINA stopwatch runs until an early-end phrase stops it; ours counts up to its length (an hour unless one is set).
+            double seconds = int.TryParse(Text(t, "TimerDuration"), NumberStyles.None, CultureInfo.InvariantCulture, out int s) && s > 0 ? s : 3600;
+            data.TimerSeconds = seconds;
+            data.TimerLabel = Text(t, "TimerName");
+            data.CountUp = true;
         }
 
         if (data.TimerSeconds > 0)
@@ -143,7 +147,7 @@ public static class GinaTriggerReader
                 data.WarningSpeak = Flag(ending, "UseTextToVoice") ? Text(ending, "TextToVoiceText") : string.Empty;
                 if (Flag(ending, "PlayMediaFile"))
                 {
-                    data.Notes.Add("the warning's sound file is not kept");
+                    data.WarningSound = Text(ending, "MediaFileName");
                 }
             }
 
@@ -153,7 +157,7 @@ public static class GinaTriggerReader
                 data.EndedSpeak = Flag(ended, "UseTextToVoice") ? Text(ended, "TextToVoiceText") : string.Empty;
                 if (Flag(ended, "PlayMediaFile"))
                 {
-                    data.Notes.Add("the ended alert's sound file is not kept");
+                    data.EndedSound = Text(ended, "MediaFileName");
                 }
             }
 
@@ -165,7 +169,7 @@ public static class GinaTriggerReader
 
         if (Flag(t, "CopyToClipboard") && Text(t, "ClipboardText").Length > 0)
         {
-            data.Notes.Add("copy to clipboard is not supported");
+            data.Clipboard = Text(t, "ClipboardText");
         }
 
         return data;

@@ -71,6 +71,12 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.7.2
+- Right-click an overlay alert or bar to dismiss it or snooze its trigger (hold Ctrl on a locked overlay).
+- Undo after removing triggers; pick several with Ctrl or Shift to remove them together.
+- Triggers can wait for an earlier line, check numbers and variables, count up, copy to the clipboard and more.
+- GINA, EQLogParser and NAG imports now keep nearly every setting.
+
 ### 1.7.1
 - Custom triggers get timer warnings, end alerts, early end, repeats and notes.
 - Raid timers get an adjustable warning time.

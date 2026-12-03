@@ -74,6 +74,51 @@ internal sealed class ForeignTriggerData
     public int? RepeatCount { get; set; }
 
     public List<string> Notes { get; } = new();
+
+    /// <summary>A line that must come first, and within how many seconds (0: the default).</summary>
+    public (string Text, bool Regex)? Previous { get; set; }
+
+    public double PreviousSeconds { get; set; }
+
+    /// <summary>The bar counts up (a stopwatch).</summary>
+    public bool CountUp { get; set; }
+
+    /// <summary>Sound files for the warning and the ended alert (paths or names as the other app gave them).</summary>
+    public string WarningSound { get; set; } = string.Empty;
+
+    public string EndedSound { get; set; } = string.Empty;
+
+    /// <summary>Alert when the timer is ended early.</summary>
+    public string EarlyText { get; set; } = string.Empty;
+
+    public string EarlySpeak { get; set; } = string.Empty;
+
+    public string Clipboard { get; set; } = string.Empty;
+
+    /// <summary>A variable change; a Set value of <see cref="FirstGroupValue"/> stores the first captured group (or the line).</summary>
+    public VariableChange? Variable { get; set; }
+
+    public const string FirstGroupValue = "\u0001first";
+
+    /// <summary>Variable conditions in our form ("name = value").</summary>
+    public List<string> Conditions { get; } = new();
+
+    /// <summary>A shallow copy with the same patterns, folder and gates, and no actions (for a second alert of the same kind).</summary>
+    public ForeignTriggerData Sibling(string name)
+    {
+        var copy = new ForeignTriggerData
+        {
+            Name = name,
+            IgnoreCase = IgnoreCase,
+            Enabled = Enabled,
+            Folder = Folder,
+            Previous = Previous,
+            PreviousSeconds = PreviousSeconds,
+        };
+        copy.Patterns.AddRange(Patterns);
+        copy.Conditions.AddRange(Conditions);
+        return copy;
+    }
 }
 
 /// <summary>Turns the other apps' triggers into ours: their <c>{S}</c>, <c>{N}</c>, <c>{C}</c> and <c>{L}</c> tokens become regex groups and <c>${…}</c> text.</summary>
@@ -100,10 +145,11 @@ public static partial class ForeignTriggerConverter
         skipped = null;
         var notes = new List<string>(data.Notes);
         var parts = new List<string>();
+        var checks = new List<string>();
         bool anyRegex = false;
         foreach ((string text, bool regex) in data.Patterns.Where(p => !string.IsNullOrWhiteSpace(p.Text)))
         {
-            (string converted, bool isRegex) = Pattern(text, regex, notes);
+            (string converted, bool isRegex) = Pattern(text, regex, notes, checks);
             parts.Add(isRegex ? converted : Regex.Escape(converted));
             anyRegex |= isRegex;
         }
@@ -163,13 +209,63 @@ public static partial class ForeignTriggerConverter
             AudioText = Clip(speak, MaxTextChars),
             AudioFilePath = string.Empty,
             Folder = string.Join(" / ", new[] { ForeignTriggerSet.AppName(app) }.Concat(data.Folder.Select(f => f.Trim()).Where(f => f.Length > 0))),
+            NumberChecks = string.Join("; ", checks.Distinct(StringComparer.Ordinal)),
         };
+
+        if (data.Previous is { } previous && !string.IsNullOrWhiteSpace(previous.Text))
+        {
+            (string text, bool isRegex) = Pattern(previous.Text.Trim(), previous.Regex, notes, null);
+            if (data.IgnoreCase)
+            {
+                text = "(?i)" + (isRegex ? text : Regex.Escape(text));
+                isRegex = true;
+            }
+
+            if (!isRegex || IsValidRegex(text))
+            {
+                rule.PreviousEnabled = true;
+                rule.PreviousPattern = Clip(text, MaxTextChars);
+                rule.PreviousRegex = isRegex;
+                rule.PreviousWithinSeconds = data.PreviousSeconds > 0 ? (int)Math.Clamp(Math.Round(data.PreviousSeconds), 1, 3600) : TriggerRule.DefaultPreviousWithinSeconds;
+            }
+            else
+            {
+                notes.Add("its earlier line is not a valid regular expression");
+            }
+        }
+
+        if (data.Clipboard.Length > 0)
+        {
+            rule.ClipboardEnabled = true;
+            rule.ClipboardText = Clip(Text(data.Clipboard, compiled, notes), MaxTextChars);
+        }
+
+        if (data.Variable is { } variable && variable.Name.Trim().Length > 0)
+        {
+            string value = variable.Value == ForeignTriggerData.FirstGroupValue
+                ? (compiled.GetGroupNumbers().Length > 1 ? "${" + compiled.GroupNameFromNumber(1) + "}" : "${Line}")
+                : Text(variable.Value, compiled, notes);
+            rule.VariableEnabled = true;
+            rule.VariableName = Clip(variable.Name.Trim(), 100);
+            rule.VariableAction = variable.Action;
+            rule.VariableValue = Clip(value, MaxTextChars);
+        }
+
+        if (data.Conditions.Count > 0)
+        {
+            rule.ConditionEnabled = true;
+            rule.ConditionText = Clip(string.Join("; ", data.Conditions), MaxTextChars);
+        }
 
         if (rule.TimerDurationSeconds > 0)
         {
+            rule.TimerCountUp = data.CountUp;
+            rule.TimerFromLine = compiled.GroupNumberFromName("TS") >= 0;
+            rule.WarningSound = Sound(data.WarningSound, "warning", notes);
+            rule.EndedSound = Sound(data.EndedSound, "ended alert", notes);
             string warnText = Text(data.WarningText, compiled, notes);
             string warnSpeak = Text(data.WarningSpeak, compiled, notes);
-            if (data.WarningSeconds > 0 && (warnText.Length > 0 || warnSpeak.Length > 0))
+            if (data.WarningSeconds > 0 && (warnText.Length > 0 || warnSpeak.Length > 0 || rule.WarningSound.Length > 0))
             {
                 rule.WarningEnabled = true;
                 rule.WarningSeconds = (int)Math.Clamp(Math.Round(data.WarningSeconds), 1, 600);
@@ -179,8 +275,13 @@ public static partial class ForeignTriggerConverter
 
             rule.EndedText = Clip(Text(data.EndedText, compiled, notes), MaxTextChars);
             rule.EndedSpeak = Clip(Text(data.EndedSpeak, compiled, notes), MaxTextChars);
-            rule.EndedEnabled = rule.EndedText.Length > 0 || rule.EndedSpeak.Length > 0;
+            rule.EndedEnabled = rule.EndedText.Length > 0 || rule.EndedSpeak.Length > 0 || rule.EndedSound.Length > 0;
             EndEarly(rule, data, notes);
+            if (rule.EndEarlyEnabled)
+            {
+                rule.EndEarlyText = Clip(Text(data.EarlyText, compiled, notes), MaxTextChars);
+                rule.EndEarlySpeak = Clip(Text(data.EarlySpeak, compiled, notes), MaxTextChars);
+            }
             rule.RestartMode = data.RestartMode;
             if (data.RepeatCount is { } repeat)
             {
@@ -198,12 +299,52 @@ public static partial class ForeignTriggerConverter
         return new ForeignTrigger(rule, kept, data.Sound.Trim());
     }
 
+    /// <summary>A sound file kept as the other app named it; a file that is not on this PC is noted so you can point it to the right one.</summary>
+    private static string Sound(string file, string what, List<string> notes)
+    {
+        file = file.Trim();
+        if (file.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        bool found;
+        try
+        {
+            found = Path.IsPathRooted(file) && File.Exists(file);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
+        {
+            found = false;
+        }
+
+        if (!found)
+        {
+            notes.Add($"the {what}'s sound file \"{Path.GetFileName(file)}\" is not on this PC (pick it in the editor)");
+        }
+
+        return Clip(file, MaxTextChars);
+    }
+
+    private static bool IsValidRegex(string pattern)
+    {
+        try
+        {
+            _ = new Regex(pattern, RegexOptions.CultureInvariant, TriggerEngineService.MatchTimeout);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The early-end phrases: plain text stays plain unless any of them is a regex or the trigger ignores case.</summary>
     private static void EndEarly(TriggerRule rule, ForeignTriggerData data, List<string> notes)
     {
         var converted = data.EndEarly
             .Where(p => !string.IsNullOrWhiteSpace(p.Text))
-            .Select(p => Pattern(p.Text.Trim(), p.Regex, notes))
+            .Select(p => Pattern(p.Text.Trim(), p.Regex, notes, null))
             .ToList();
         if (converted.Count == 0)
         {
@@ -246,7 +387,7 @@ public static partial class ForeignTriggerConverter
     /// One pattern in our terms. Tokens turn a plain-text pattern into a regex (the text around them escaped). Returns the pattern and
     /// whether it is a regex; plain text without tokens stays plain.
     /// </summary>
-    internal static (string Pattern, bool Regex) Pattern(string text, bool regex, List<string> notes)
+    internal static (string Pattern, bool Regex) Pattern(string text, bool regex, List<string> notes, List<string>? checks = null)
     {
         MatchCollection tokens = TokenRegex().Matches(text);
         if (tokens.Count == 0)
@@ -273,13 +414,19 @@ public static partial class ForeignTriggerConverter
                     break;
                 case 'T':
                     sb.Append("(?<TS>\\d+(?::\\d+){0,2})");
-                    notes.Add("a {TS} time in the pattern is captured but does not set the timer");
                     break;
                 case 'N':
                     sb.Append("(?<").Append(token).Append(">\\d+)");
                     if (m.Groups["cmp"].Success)
                     {
-                        notes.Add($"the number check in {m.Value} is not kept (any number matches)");
+                        if (checks is not null)
+                        {
+                            checks.Add(token + m.Groups["cmp"].Value.Replace(" ", string.Empty, StringComparison.Ordinal));
+                        }
+                        else
+                        {
+                            notes.Add($"the number check in {m.Value} is not kept (any number matches)");
+                        }
                     }
 
                     break;
@@ -314,8 +461,7 @@ public static partial class ForeignTriggerConverter
                 case "L":
                     return "${Line}";
                 case "COUNTER":
-                    notes.Add("{COUNTER} (how many times it fired) is not supported");
-                    return m.Value;
+                    return "${Counter}";
                 default:
                     return pattern.GroupNumberFromName(token) >= 0 ? "${" + token + "}" : m.Value;
             }

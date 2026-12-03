@@ -117,6 +117,7 @@ public sealed partial class MainViewModel : ObservableObject
         InitializeRaidDps();
         InitializeRelease82();
         InitializeReleaseFeatures();
+        InitializeTriggerExtras();
         _characterData.SetPersonaResolver(PersonaWhenWritten); // worn gear is filed under the persona that was on
         _characterData.SetAccountResolver(AccountOf); // shared banks are kept per account
         _characterData.ScanAll(EqFolderPath); // output files written while the app was closed
@@ -397,22 +398,6 @@ public sealed partial class MainViewModel : ObservableObject
         TriggerRuleViewModel rule = CreateRule(new TriggerRule { Name = $"Trigger {Rules.Count + 1}" });
         Rules.Add(rule);
         SelectedRule = rule;
-        OnRulesChanged();
-    }
-
-    [RelayCommand]
-    private void RemoveRule()
-    {
-        if (SelectedRule is null)
-        {
-            return;
-        }
-
-        int index = Rules.IndexOf(SelectedRule);
-        SelectedRule.PropertyChanged -= OnRulePropertyChanged;
-        Rules.Remove(SelectedRule);
-        SelectedRule = Rules.Count == 0 ? null : Rules[Math.Min(index, Rules.Count - 1)];
-        TestResultText = string.Empty;
         OnRulesChanged();
     }
 
@@ -1152,6 +1137,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The choices for what a trigger does when it fires again while its timer runs.</summary>
     public IReadOnlyList<RestartModeOption> RestartModeOptions => RestartModeOption.All;
+    public IReadOnlyList<VariableActionOption> VariableActionOptions => VariableActionOption.All;
 
     /// <summary>The boss the new rule applies to. Empty means any boss.</summary>
     [ObservableProperty]

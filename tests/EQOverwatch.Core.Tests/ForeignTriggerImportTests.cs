@@ -225,7 +225,7 @@ public class ForeignTriggerImportTests
         Assert.False(old.Rule.UseRegex);
         Assert.Equal("You feel old.", old.Rule.Pattern);
         Assert.Equal("old", old.Rule.AudioText);
-        Assert.Contains(old.Notes, n => n.Contains("conditions", StringComparison.Ordinal));
+        Assert.Contains(old.Notes, n => n.Contains("condition", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -67,6 +67,12 @@ public static class Win32OverlayHelper
         }
     }
 
+    /// <summary>True while either Ctrl key is held (read from the keyboard itself, so it works while the game has focus).</summary>
+    public static bool IsCtrlDown() => (GetAsyncKeyState(0x11) & 0x8000) != 0;
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
 

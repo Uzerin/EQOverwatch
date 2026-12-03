@@ -438,6 +438,15 @@ public sealed record ActiveTimerSnapshot(
     /// <summary>True for the short green bar that replaces a debuff once a "cured of" line has removed it.</summary>
     public bool Cured { get; init; }
 
+    /// <summary>The trigger rule behind the bar (Guid.Empty when none), for the overlay's Snooze.</summary>
+    public Guid GroupId { get; init; }
+
+    /// <summary>A stopwatch: the bar fills up and shows the time so far.</summary>
+    public bool CountUp { get; init; }
+
+    /// <summary>Seconds since the bar started (stops while paused).</summary>
+    public double ElapsedSeconds(DateTime nowUtc) => Math.Clamp((ClockAt(nowUtc) - StartedUtc).TotalSeconds, 0.0, DurationSeconds);
+
     /// <summary>The moment the bar's clock reads: <paramref name="nowUtc"/>, or the instant it was paused at while it is paused.</summary>
     private DateTime ClockAt(DateTime nowUtc) => PausedUtc is { } paused && paused < nowUtc ? paused : nowUtc;
 

@@ -115,6 +115,7 @@ public static class NagTriggerReader
     private static IEnumerable<ForeignTriggerData> ReadTrigger(JsonElement t, List<string> folder, bool on, IReadOnlyDictionary<string, string> sounds)
     {
         var phrases = new List<(string Id, string Text, bool Regex)>();
+        var follows = new List<(bool RequirePrevious, double Seconds)>();
         bool sequence = false;
         if (t.TryGetProperty("capturePhrases", out JsonElement cp) && cp.ValueKind == JsonValueKind.Array)
         {
@@ -124,7 +125,9 @@ public static class NagTriggerReader
                 bool regex = p.TryGetProperty("useRegEx", out JsonElement r) ? r.ValueKind == JsonValueKind.True
                     : !(t.TryGetProperty("useRegEx", out JsonElement tr) && tr.ValueKind == JsonValueKind.False);
                 phrases.Add((Str(p, "phraseId"), Str(p, "phrase"), regex));
-                sequence |= p.TryGetProperty("requirePreviousPhrase", out JsonElement prev) && prev.ValueKind == JsonValueKind.True;
+                bool requirePrevious = p.TryGetProperty("requirePreviousPhrase", out JsonElement prev) && prev.ValueKind == JsonValueKind.True;
+                follows.Add((requirePrevious, Num(p, "duration")));
+                sequence |= requirePrevious;
             }
         }
 
@@ -146,34 +149,100 @@ public static class NagTriggerReader
         foreach ((string key, List<JsonElement> setActions) in sets)
         {
             var ids = key.Split('|').ToHashSet(StringComparer.Ordinal);
-            var data = new ForeignTriggerData
+            var first = new ForeignTriggerData
             {
                 Name = sets.Count > 1 && part++ > 0 ? $"{name} ({part})" : name,
                 Enabled = on,
                 Folder = folder,
             };
-            foreach ((string id, string text, bool regex) in phrases.Where(p => ids.Contains(p.Id)))
+
+            // A phrase that must follow the one before it: the last such phrase fires, the one before it is the earlier line.
+            int last = sequence ? phrases.FindLastIndex(p => ids.Contains(p.Id) && follows[phrases.IndexOf(p)].RequirePrevious) : -1;
+            if (last > 0)
             {
-                data.Patterns.Add((text, regex));
+                first.Patterns.Add((phrases[last].Text, phrases[last].Regex));
+                first.Previous = (phrases[last - 1].Text, phrases[last - 1].Regex);
+                first.PreviousSeconds = follows[last].Seconds;
+                if (follows.Count(f => f.RequirePrevious) > 1)
+                {
+                    first.Notes.Add("only the last step of its phrase sequence is checked");
+                }
+            }
+            else
+            {
+                foreach ((string id, string text, bool regex) in phrases.Where(p => ids.Contains(p.Id)))
+                {
+                    first.Patterns.Add((text, regex));
+                }
             }
 
-            if (sequence)
+            if (t.TryGetProperty("conditions", out JsonElement cond) && cond.ValueKind == JsonValueKind.Array)
             {
-                data.Notes.Add("phrases that must follow an earlier one fire on their own");
+                foreach (JsonElement c in cond.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.Object))
+                {
+                    if (Condition(c) is { } text)
+                    {
+                        first.Conditions.Add(text);
+                    }
+                    else
+                    {
+                        first.Notes.Add("a condition on a captured value is not supported (it is left out)");
+                    }
+                }
             }
 
-            if (t.TryGetProperty("conditions", out JsonElement cond) && cond.ValueKind == JsonValueKind.Array && cond.GetArrayLength() > 0)
+            // Each extra alert of a kind already used goes to a linked trigger: "Name (2)", "Name (3)"…
+            List<JsonElement> pending = setActions;
+            ForeignTriggerData data = first;
+            int extra = 1;
+            while (true)
             {
-                data.Notes.Add("its conditions are not supported (it fires every time)");
-            }
+                var leftover = new List<JsonElement>();
+                foreach (JsonElement a in pending)
+                {
+                    if (!ReadAction(a, data, sounds))
+                    {
+                        leftover.Add(a);
+                    }
+                }
 
-            foreach (JsonElement a in setActions)
-            {
-                ReadAction(a, data, sounds);
-            }
+                yield return data;
+                if (leftover.Count == 0 || leftover.Count == pending.Count)
+                {
+                    break;
+                }
 
-            yield return data;
+                pending = leftover;
+                data = first.Sibling($"{first.Name} ({++extra})");
+            }
         }
+    }
+
+    /// <summary>A NAG condition in our form, or null when it checks something we do not keep (a captured value).</summary>
+    private static string? Condition(JsonElement c)
+    {
+        int type = Int(c, "conditionType");
+        string name = Str(c, "variableName");
+        if (type is not (1 or 3) || name.Length == 0)
+        {
+            return null;
+        }
+
+        string value = Str(c, "variableValue");
+        if (value.Length == 0 && c.TryGetProperty("variableValue", out JsonElement v) && v.ValueKind == JsonValueKind.Number)
+        {
+            value = v.GetRawText();
+        }
+
+        return Int(c, "operatorType") switch
+        {
+            0 => $"{name} is empty",
+            2 => $"{name} != {value}",
+            4 => $"{name} < {value}",
+            8 => $"{name} > {value}",
+            16 => $"{name} contains {value}",
+            _ => $"{name} = {value}",
+        };
     }
 
     private static List<string> PhraseIds(JsonElement action, List<string> all)
@@ -184,7 +253,8 @@ public static class NagTriggerReader
         return ids.Count > 0 ? ids : all;
     }
 
-    private static void ReadAction(JsonElement a, ForeignTriggerData data, IReadOnlyDictionary<string, string> sounds)
+    /// <summary>Reads one action into <paramref name="data"/>; false when data already has an action of that kind (it goes to a linked trigger).</summary>
+    private static bool ReadAction(JsonElement a, ForeignTriggerData data, IReadOnlyDictionary<string, string> sounds)
     {
         int type = Int(a, "actionType");
         string text = Str(a, "displayText");
@@ -205,17 +275,20 @@ public static class NagTriggerReader
             case 2 when data.Speak.Length == 0: // speech
                 data.Speak = text;
                 break;
-            case 3 or 4 or 6 or 10 when data.TimerSeconds <= 0: // timer, countdown, DoT timer, buff timer
+            case 3 or 4 or 6 or 10 or 14 when data.TimerSeconds <= 0: // timer, countdown, DoT timer, buff timer, stopwatch
                 data.TimerSeconds = Num(a, "duration");
                 data.TimerLabel = text;
-                if (data.TimerSeconds <= 0)
+                if (type == 14)
+                {
+                    data.CountUp = true;
+                    if (data.TimerSeconds <= 0)
+                    {
+                        data.TimerSeconds = 3600; // a stopwatch runs until it is ended early; ours counts up to an hour
+                    }
+                }
+                else if (data.TimerSeconds <= 0)
                 {
                     data.Notes.Add("a timer with no set length is not supported");
-                }
-
-                if (type is 6 or 10)
-                {
-                    data.Notes.Add("a per-target timer runs as one timer");
                 }
 
                 if (Flag(a, "repeatTimer"))
@@ -238,7 +311,7 @@ public static class NagTriggerReader
                     data.WarningSpeak = Flag(a, "endingSoonSpeak") ? Str(a, "endingSoonSpeakPhrase") : string.Empty;
                     if (Flag(a, "endingPlayAudio"))
                     {
-                        data.Notes.Add("the warning's sound file is not kept");
+                        data.WarningSound = SoundFile(a, "endingPlayAudioFileId", sounds, data);
                     }
                 }
 
@@ -246,7 +319,7 @@ public static class NagTriggerReader
                 data.EndedSpeak = Flag(a, "endedSpeak") ? Str(a, "endedSpeakPhrase") : string.Empty;
                 if (Flag(a, "endedPlayAudio"))
                 {
-                    data.Notes.Add("the ended alert's sound file is not kept");
+                    data.EndedSound = SoundFile(a, "endedPlayAudioFileId", sounds, data);
                 }
 
                 // NAG: 0 another timer, 1 restart the same text, 2 restart, 3 do nothing.
@@ -258,21 +331,56 @@ public static class NagTriggerReader
                         3 => TimerRestartMode.Ignore,
                         _ => TimerRestartMode.Restart,
                     };
+                if (type is 6 or 10 && data.RestartMode != TimerRestartMode.StartAnother)
+                {
+                    data.RestartMode = TimerRestartMode.PerTarget; // DoT and buff timers: one bar per target
+                }
 
-                break;
-            case 0 or 1 or 2 or 3 or 4 or 6 or 10:
-                data.Notes.Add("only its first alert of each kind is kept");
-                break;
-            case 5 or 7 or 8:
-                data.Notes.Add("variables and counters are not supported");
-                break;
-            case 9:
-                data.Notes.Add("copy to clipboard is not supported");
-                break;
+                if (Flag(a, "endingClipboard") || Flag(a, "endedClipboard"))
+                {
+                    data.Notes.Add("copying to the clipboard when the timer is ending or ended is not supported");
+                }
+
+                return true;
+            case 0 or 1 or 2 or 3 or 4 or 6 or 10 or 14:
+            case 5 or 7 or 8 when data.Variable is not null:
+            case 9 when data.Clipboard.Length > 0:
+                return false; // a second one of its kind
+            case 5: // store variable: the first captured group (or the line)
+                data.Variable = new VariableChange(Str(a, "variableName"), VariableAction.Set, ForeignTriggerData.FirstGroupValue);
+                if (Str(a, "variableStorageType") == "persistentDictionary")
+                {
+                    data.Notes.Add("its variable is kept only until the app restarts");
+                }
+
+                return true;
+            case 7: // clear variable
+                data.Variable = new VariableChange(Str(a, "variableName"), VariableAction.Clear, string.Empty);
+                return true;
+            case 8: // counter: named by its text
+                data.Variable = new VariableChange(text, VariableAction.Add, string.Empty);
+                return true;
+            case 9: // clipboard
+                data.Clipboard = text;
+                return true;
             default:
                 data.Notes.Add($"NAG action {type} is not supported");
-                break;
+                return true;
         }
+
+        return true;
+    }
+
+    private static string SoundFile(JsonElement a, string property, IReadOnlyDictionary<string, string> sounds, ForeignTriggerData data)
+    {
+        string id = Str(a, property);
+        if (sounds.TryGetValue(id, out string? file) && file.Length > 0)
+        {
+            return file;
+        }
+
+        data.Notes.Add("a sound file was not found");
+        return string.Empty;
     }
 
     private static string Str(JsonElement e, string name) =>

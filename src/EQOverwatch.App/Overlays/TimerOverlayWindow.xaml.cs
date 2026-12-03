@@ -30,7 +30,11 @@ public partial class TimerOverlayWindow : OverlayWindowBase
         DataContext = viewModel;
 
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = RefreshInterval };
-        _timer.Tick += (_, _) => _viewModel.Tick();
+        _timer.Tick += (_, _) =>
+        {
+            _viewModel.Tick();
+            PeekWhileCtrl();
+        };
 
         Loaded += (_, _) =>
         {
@@ -39,4 +43,26 @@ public partial class TimerOverlayWindow : OverlayWindowBase
         };
         Closed += (_, _) => _timer.Stop();
     }
+
+    private bool _peeking;
+
+    /// <summary>A locked overlay lets clicks through; holding Ctrl makes it take clicks (for the right-click menu) until Ctrl is let go.</summary>
+    private void PeekWhileCtrl()
+    {
+        bool want = IsLocked && Interop.Win32OverlayHelper.IsCtrlDown();
+        if (want == _peeking)
+        {
+            return;
+        }
+
+        if (!want && IsAnyMenuOpen())
+        {
+            return; // keep taking clicks while the menu is open
+        }
+
+        _peeking = want;
+        Interop.Win32OverlayHelper.SetClickThrough(this, IsLocked && !want);
+    }
+
+    private static bool IsAnyMenuOpen() => System.Windows.Input.Mouse.Captured is System.Windows.Controls.ContextMenu or System.Windows.Controls.MenuItem;
 }

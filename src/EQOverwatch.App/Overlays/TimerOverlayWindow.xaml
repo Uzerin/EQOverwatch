@@ -9,6 +9,17 @@
                             Left="60" Top="60"
                             Width="320" Height="240"
                             MinWidth="200" MinHeight="90">
+    <overlays:OverlayWindowBase.Resources>
+        <ContextMenu x:Key="OverlayItemMenu" x:Shared="False">
+            <MenuItem Header="Dismiss" Command="{Binding DismissCommand}"/>
+            <MenuItem Header="Snooze this trigger" IsEnabled="{Binding CanSnooze}">
+                <MenuItem Header="5 minutes" Command="{Binding SnoozeCommand}" CommandParameter="5"/>
+                <MenuItem Header="10 minutes" Command="{Binding SnoozeCommand}" CommandParameter="10"/>
+                <MenuItem Header="30 minutes" Command="{Binding SnoozeCommand}" CommandParameter="30"/>
+                <MenuItem Header="Until restart" Command="{Binding SnoozeCommand}" CommandParameter="0"/>
+            </MenuItem>
+        </ContextMenu>
+    </overlays:OverlayWindowBase.Resources>
     <Grid>
         <Border Style="{StaticResource OverlayBackdropStyle}"/>
 
@@ -39,6 +50,8 @@
                             <Border Margin="0,2"
                                     Padding="8,2"
                                     CornerRadius="3"
+                                    ContextMenu="{StaticResource OverlayItemMenu}"
+                                    ToolTip="Right-click to dismiss or snooze (hold Ctrl on a locked overlay)"
                                     Background="{DynamicResource RowBackdropBrush}">
                                 <TextBlock Text="{Binding Text}"
                                            HorizontalAlignment="Center"
@@ -52,7 +65,7 @@
                 <ItemsControl ItemsSource="{Binding Bars}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:TimerBarViewModel}">
-                            <Grid Height="22" Margin="0,2">
+                            <Grid Height="22" Margin="0,2" Background="Transparent" ContextMenu="{StaticResource OverlayItemMenu}">
                                 <Border Background="{DynamicResource BarBackBrush}" CornerRadius="3"/>
                                 <Border Style="{StaticResource TimerFillStyle}"
                                         RenderTransformOrigin="0,0.5">

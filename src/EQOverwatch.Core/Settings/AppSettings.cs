@@ -770,6 +770,58 @@ public sealed class TriggerRule
     /// <summary>Your own notes about this trigger (imports put what could not be carried over here).</summary>
     public string Notes { get; set; } = string.Empty;
 
+    /// <summary>Default for <see cref="PreviousWithinSeconds"/>.</summary>
+    public const int DefaultPreviousWithinSeconds = 10;
+
+    /// <summary>Fires only when <see cref="PreviousPattern"/> was seen in the same log within <see cref="PreviousWithinSeconds"/>.</summary>
+    public bool PreviousEnabled { get; set; }
+
+    public string PreviousPattern { get; set; } = string.Empty;
+    public bool PreviousRegex { get; set; }
+    public int PreviousWithinSeconds { get; set; } = DefaultPreviousWithinSeconds;
+
+    /// <summary>The bar counts up (a stopwatch) to the timer's length.</summary>
+    public bool TimerCountUp { get; set; }
+
+    /// <summary>A time captured by a <c>(?&lt;TS&gt;…)</c> group ("1:30", "90") sets the timer's length for that run.</summary>
+    public bool TimerFromLine { get; set; }
+
+    /// <summary>Number checks on named groups, "N&gt;5; N2&lt;=10" (empty for none).</summary>
+    public string NumberChecks { get; set; } = string.Empty;
+
+    /// <summary>Sound files played with the warning and the ended alert.</summary>
+    public string WarningSound { get; set; } = string.Empty;
+
+    public string EndedSound { get; set; } = string.Empty;
+
+    /// <summary>Flash text and speech when the timer is ended early.</summary>
+    public string EndEarlyText { get; set; } = string.Empty;
+
+    public string EndEarlySpeak { get; set; } = string.Empty;
+
+    /// <summary>Copies <see cref="ClipboardText"/> to the clipboard when it fires.</summary>
+    public bool ClipboardEnabled { get; set; }
+
+    public string ClipboardText { get; set; } = string.Empty;
+
+    /// <summary>Changes the variable <see cref="VariableName"/> when it fires.</summary>
+    public bool VariableEnabled { get; set; }
+
+    public string VariableName { get; set; } = string.Empty;
+    public VariableAction VariableAction { get; set; } = VariableAction.Add;
+    public string VariableValue { get; set; } = string.Empty;
+
+    /// <summary>Fires only while <see cref="ConditionText"/> holds ("count &lt; 3; boss = Vulak").</summary>
+    public bool ConditionEnabled { get; set; }
+
+    public string ConditionText { get; set; } = string.Empty;
+
+    /// <summary>The "only after" line as a regex, or null when it is off.</summary>
+    public string? GetPreviousPattern() =>
+        PreviousEnabled && !string.IsNullOrWhiteSpace(PreviousPattern)
+            ? (PreviousRegex ? PreviousPattern.Trim() : Regex.Escape(PreviousPattern.Trim()))
+            : null;
+
     /// <summary>The early-end phrases as regex patterns (empty when early end is off).</summary>
     public IReadOnlyList<string> GetEndEarlyPatterns()
     {
@@ -805,6 +857,25 @@ public sealed class TriggerRule
         var definitions = new List<TriggerDefinition>(2);
         var alertActions = TriggerActions.None;
 
+        IReadOnlyList<NumberCheck> numbers = NumberCheck.ParseAll(NumberChecks);
+        IReadOnlyList<VariableCondition> conditions = ConditionEnabled ? VariableCondition.ParseAll(ConditionText) : Array.Empty<VariableCondition>();
+        var shared = new TriggerDefinition
+        {
+            GroupId = Id,
+            Name = Name,
+            Pattern = pattern,
+            IsEnabled = IsEnabled,
+            OverlayCategory = OverlayCategory,
+            PreviousPattern = GetPreviousPattern(),
+            PreviousWithinSeconds = Math.Clamp(PreviousWithinSeconds, 1, 3600),
+            NumberChecks = numbers.Count > 0 ? numbers : null,
+            Conditions = conditions.Count > 0 ? conditions : null,
+        };
+        VariableChange? variable = VariableEnabled && !string.IsNullOrWhiteSpace(VariableName)
+            ? new VariableChange(VariableName.Trim(), VariableAction, VariableValue ?? string.Empty)
+            : null;
+        string? clipboard = ClipboardEnabled && !string.IsNullOrWhiteSpace(ClipboardText) ? ClipboardText : null;
+
         if (hasAlert || (!hasAudio && !hasTimer))
         {
             alertActions |= TriggerActions.TextOverlay;
@@ -817,13 +888,11 @@ public sealed class TriggerRule
 
         if (alertActions != TriggerActions.None)
         {
-            definitions.Add(new TriggerDefinition
+            definitions.Add(shared with
             {
                 Id = Id,
-                Name = Name,
-                Pattern = pattern,
-                IsEnabled = IsEnabled,
-                OverlayCategory = OverlayCategory,
+                Variable = variable,
+                ClipboardText = clipboard,
                 Actions = alertActions,
                 DurationSeconds = AlertDurationSeconds,
                 DisplayText = hasAlert ? AlertTextTemplate : DefaultTemplate,
@@ -834,17 +903,21 @@ public sealed class TriggerRule
 
         if (hasTimer)
         {
-            definitions.Add(new TriggerDefinition
+            definitions.Add(shared with
             {
                 Id = DeriveId(Id, "timer"),
-                Name = Name,
-                Pattern = pattern,
-                IsEnabled = IsEnabled,
-                OverlayCategory = OverlayCategory,
+                Variable = definitions.Count == 0 ? variable : null,
+                ClipboardText = definitions.Count == 0 ? clipboard : null,
+                CountUp = TimerCountUp,
+                DurationGroup = TimerFromLine ? "TS" : null,
+                WarningSound = WarningEnabled && !string.IsNullOrWhiteSpace(WarningSound) ? WarningSound : null,
+                EndedSound = EndedEnabled && !string.IsNullOrWhiteSpace(EndedSound) ? EndedSound : null,
+                EarlyText = EndEarlyEnabled && !string.IsNullOrWhiteSpace(EndEarlyText) ? EndEarlyText : null,
+                EarlySpeak = EndEarlyEnabled && !string.IsNullOrWhiteSpace(EndEarlySpeak) ? EndEarlySpeak : null,
                 Actions = TriggerActions.CountdownTimer,
                 DurationSeconds = TimerDurationSeconds,
                 DisplayText = string.IsNullOrWhiteSpace(TimerLabelTemplate) ? DefaultTemplate : TimerLabelTemplate,
-                WarningSeconds = WarningEnabled && (!string.IsNullOrWhiteSpace(WarningText) || !string.IsNullOrWhiteSpace(WarningSpeak))
+                WarningSeconds = WarningEnabled && (!string.IsNullOrWhiteSpace(WarningText) || !string.IsNullOrWhiteSpace(WarningSpeak) || !string.IsNullOrWhiteSpace(WarningSound))
                     ? Math.Clamp(WarningSeconds, 1, 600) : 0,
                 WarningText = WarningEnabled && !string.IsNullOrWhiteSpace(WarningText) ? WarningText : null,
                 WarningSpeak = WarningEnabled && !string.IsNullOrWhiteSpace(WarningSpeak) ? WarningSpeak : null,

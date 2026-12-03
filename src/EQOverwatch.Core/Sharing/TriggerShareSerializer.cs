@@ -134,6 +134,19 @@ public static partial class TriggerShareSerializer
                 EndEarlyRegex = rule.TimerDurationSeconds > 0 && rule.EndEarlyEnabled && rule.EndEarlyRegex ? true : null,
                 Again = rule.TimerDurationSeconds > 0 && rule.RestartMode != TimerRestartMode.Restart ? rule.RestartMode : null,
                 Repeat = rule.TimerDurationSeconds > 0 && rule.RepeatEnabled ? rule.RepeatCount : null,
+                After = rule.PreviousEnabled ? NullIfEmpty(rule.PreviousPattern) : null,
+                AfterRegex = rule.PreviousEnabled && rule.PreviousRegex ? true : null,
+                AfterSeconds = rule.PreviousEnabled && rule.PreviousWithinSeconds != TriggerRule.DefaultPreviousWithinSeconds ? rule.PreviousWithinSeconds : null,
+                CountUp = rule.TimerDurationSeconds > 0 && rule.TimerCountUp ? true : null,
+                FromLine = rule.TimerDurationSeconds > 0 && rule.TimerFromLine ? true : null,
+                Numbers = NullIfEmpty(rule.NumberChecks),
+                EarlyText = rule.TimerDurationSeconds > 0 && rule.EndEarlyEnabled ? NullIfEmpty(rule.EndEarlyText) : null,
+                EarlySpeak = rule.TimerDurationSeconds > 0 && rule.EndEarlyEnabled ? NullIfEmpty(rule.EndEarlySpeak) : null,
+                Clipboard = rule.ClipboardEnabled ? NullIfEmpty(rule.ClipboardText) : null,
+                Variable = rule.VariableEnabled ? NullIfEmpty(rule.VariableName) : null,
+                VariableAction = rule.VariableEnabled && !string.IsNullOrWhiteSpace(rule.VariableName) ? rule.VariableAction : null,
+                VariableValue = rule.VariableEnabled && rule.VariableAction == VariableAction.Set ? NullIfEmpty(rule.VariableValue) : null,
+                Condition = rule.ConditionEnabled ? NullIfEmpty(rule.ConditionText) : null,
             },
         };
 
@@ -441,6 +454,29 @@ public static partial class TriggerShareSerializer
             rule.RepeatCount = (int)Math.Clamp(Math.Round(repeat), 0, 1000);
         }
 
+        rule.PreviousPattern = Clip(GetString(e, "after"), MaxTextChars);
+        rule.PreviousEnabled = rule.PreviousPattern.Length > 0;
+        rule.PreviousRegex = GetBool(e, "afterRegex") ?? false;
+        rule.PreviousWithinSeconds = (int)Math.Clamp(Math.Round(GetNumber(e, "afterSec") ?? TriggerRule.DefaultPreviousWithinSeconds), 1, 3600);
+        if (rule.PreviousRegex && rule.PreviousEnabled && !IsRegex(rule.PreviousPattern))
+        {
+            rule.PreviousEnabled = false;
+        }
+
+        rule.TimerCountUp = GetBool(e, "countUp") ?? false;
+        rule.TimerFromLine = GetBool(e, "fromLine") ?? false;
+        rule.NumberChecks = Clip(GetString(e, "numbers"), MaxTextChars);
+        rule.EndEarlyText = Clip(GetString(e, "earlyText"), MaxTextChars);
+        rule.EndEarlySpeak = Clip(GetString(e, "earlySpeak"), MaxTextChars);
+        rule.ClipboardText = Clip(GetString(e, "clip"), MaxTextChars);
+        rule.ClipboardEnabled = rule.ClipboardText.Length > 0;
+        rule.VariableName = Clip(GetString(e, "var"), 100);
+        rule.VariableEnabled = rule.VariableName.Length > 0;
+        rule.VariableAction = GetEnum(e, VariableAction.Add, "varAction");
+        rule.VariableValue = Clip(GetString(e, "varValue"), MaxTextChars);
+        rule.ConditionText = Clip(GetString(e, "cond"), MaxTextChars);
+        rule.ConditionEnabled = rule.ConditionText.Length > 0;
+
         item = new SharedItem { Kind = SharedItemKind.Trigger, Trigger = rule, Tag = tag };
         error = string.Empty;
         return true;
@@ -528,6 +564,19 @@ public static partial class TriggerShareSerializer
 
     private static bool HasAny(JsonElement obj, params string[] names) =>
         names.Any(n => TryGetProperty(obj, n, out JsonElement v) && v.ValueKind != JsonValueKind.Null);
+
+    private static bool IsRegex(string pattern)
+    {
+        try
+        {
+            _ = new Regex(pattern, RegexOptions.CultureInvariant, TriggerEngineService.MatchTimeout);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
 
     private static string GetString(JsonElement obj, params string[] names)
     {
@@ -643,6 +692,19 @@ public static partial class TriggerShareSerializer
         [JsonPropertyName("endEarlyRegex")] public bool? EndEarlyRegex { get; set; }
         [JsonPropertyName("again")] public TimerRestartMode? Again { get; set; }
         [JsonPropertyName("repeat")] public int? Repeat { get; set; }
+        [JsonPropertyName("after")] public string? After { get; set; }
+        [JsonPropertyName("afterRegex")] public bool? AfterRegex { get; set; }
+        [JsonPropertyName("afterSec")] public int? AfterSeconds { get; set; }
+        [JsonPropertyName("countUp")] public bool? CountUp { get; set; }
+        [JsonPropertyName("fromLine")] public bool? FromLine { get; set; }
+        [JsonPropertyName("numbers")] public string? Numbers { get; set; }
+        [JsonPropertyName("earlyText")] public string? EarlyText { get; set; }
+        [JsonPropertyName("earlySpeak")] public string? EarlySpeak { get; set; }
+        [JsonPropertyName("clip")] public string? Clipboard { get; set; }
+        [JsonPropertyName("var")] public string? Variable { get; set; }
+        [JsonPropertyName("varAction")] public VariableAction? VariableAction { get; set; }
+        [JsonPropertyName("varValue")] public string? VariableValue { get; set; }
+        [JsonPropertyName("cond")] public string? Condition { get; set; }
     }
 
     private sealed class RaidDto

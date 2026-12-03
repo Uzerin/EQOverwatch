@@ -40,6 +40,15 @@ public partial class MainWindow : Window
         }
     }
 
+    // Several custom triggers picked with Ctrl or Shift are removed together.
+    private void OnRulesSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox list)
+        {
+            _viewModel?.SetPickedRules(list.SelectedItems.OfType<TriggerRuleViewModel>().ToList());
+        }
+    }
+
     // The Raid Boss tick belongs to the mob: ticking one fight ticks every fight of it.
     private void RaidBoss_Click(object sender, RoutedEventArgs e)
     {

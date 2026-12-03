@@ -199,7 +199,37 @@ public static class EqlpTriggerReader
         data.Sound = Str(t, "SoundToPlay");
         if (Str(t, "PreviousPattern").Length > 0)
         {
-            data.Notes.Add("the 'previous line' pattern is not supported");
+            data.Previous = (Str(t, "PreviousPattern"), Bool(t, "PreviousUseRegex"));
+        }
+
+        // Variables: the first action is kept; "0 set / 1 clear" of a value or a counter.
+        if (t.TryGetProperty("VariableActions", out JsonElement vars) && vars.ValueKind == JsonValueKind.Array)
+        {
+            List<JsonElement> list = vars.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.Object && Str(v, "VariableName").Length > 0).ToList();
+            if (list.Count > 0)
+            {
+                JsonElement v = list[0];
+                data.Variable = new Models.VariableChange(
+                    Str(v, "VariableName"),
+                    Int(v, "ActionType") == 1 ? Models.VariableAction.Clear : Int(v, "DataType") == 1 ? Models.VariableAction.Add : Models.VariableAction.Set,
+                    Str(v, "Value"));
+                if (list.Count > 1)
+                {
+                    data.Notes.Add("only its first variable change is kept");
+                }
+            }
+        }
+
+        if (Str(t, "MatchVariableCondition") is { Length: > 0 } condition)
+        {
+            if (Models.VariableCondition.ParseAll(condition).Count > 0)
+            {
+                data.Conditions.Add(condition);
+            }
+            else
+            {
+                data.Notes.Add($"its variable condition \"{condition}\" could not be read");
+            }
         }
 
         // TimerType: 0 none, 1 and 2 countdown, 3 progress, 4 repeating; old files only set EnableTimer.
@@ -211,7 +241,7 @@ public static class EqlpTriggerReader
             data.TimerLabel = Str(t, "AltTimerName");
             if (type == 3)
             {
-                data.Notes.Add("a progress timer shows as a countdown");
+                data.CountUp = true; // a progress bar fills up
             }
             else if (type == 4)
             {
@@ -226,10 +256,10 @@ public static class EqlpTriggerReader
             data.EndEarly.Add((Str(t, "EndEarlyPattern"), Bool(t, "EndUseRegex")));
             data.EndEarly.Add((Str(t, "EndEarlyPattern2"), Bool(t, "EndUseRegex2")));
             data.EndEarly.Add((Str(t, "EndEarlyPattern3"), Bool(t, "EndUseRegex3")));
-            if (Str(t, "EndEarlyTextToDisplay").Length + Str(t, "EndEarlyTextToSpeak").Length > 0)
-            {
-                data.Notes.Add("the alert when it is ended early is not supported");
-            }
+            data.EarlyText = Str(t, "EndEarlyTextToDisplay");
+            data.EarlySpeak = Str(t, "EndEarlyTextToSpeak");
+            data.WarningSound = Str(t, "WarningSoundToPlay");
+            data.EndedSound = Str(t, "EndSoundToPlay");
 
             // 0 another timer, 1 and 2 restart, 3 and 4 do nothing while one runs.
             data.RestartMode = Int(t, "TriggerAgainOption") switch

@@ -1,37 +1,68 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using EQOverwatch.App.Presentation;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Services;
 
 namespace EQOverwatch.App.ViewModels;
 
-/// <summary>One text alert in the flash banner.</summary>
-public sealed partial class AlertViewModel : ObservableObject
+/// <summary>The overlay right-click menu: Dismiss any alert or bar, and Snooze the custom trigger behind it.</summary>
+public abstract partial class OverlayItemViewModel : ObservableObject
 {
-    public AlertViewModel(long id, string text)
+    protected OverlayItemViewModel(long id, Guid groupId)
     {
         Id = id;
-        _text = text;
+        GroupId = groupId;
     }
 
     public long Id { get; }
+
+    /// <summary>The trigger rule behind it (Guid.Empty when none).</summary>
+    public Guid GroupId { get; }
+
+    /// <summary>True when a custom trigger is behind it (only those can be snoozed).</summary>
+    public bool CanSnooze => TimerOverlayViewModel.IsCustomTrigger?.Invoke(GroupId) == true;
+
+    [RelayCommand]
+    private void Dismiss() => TimerOverlayViewModel.DismissBar?.Invoke(Id);
+
+    /// <summary>Minutes as text ("5", "10", "30"); "0" snoozes until the app restarts.</summary>
+    [RelayCommand]
+    private void Snooze(string? minutes)
+    {
+        if (!CanSnooze)
+        {
+            return;
+        }
+
+        int m = int.TryParse(minutes, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0;
+        TimerOverlayViewModel.SnoozeTrigger?.Invoke(GroupId, m > 0 ? TimeSpan.FromMinutes(m) : null);
+    }
+}
+
+/// <summary>One text alert in the flash banner.</summary>
+public sealed partial class AlertViewModel : OverlayItemViewModel
+{
+    public AlertViewModel(long id, string text, Guid groupId = default)
+        : base(id, groupId)
+    {
+        _text = text;
+    }
 
     [ObservableProperty]
     private string _text;
 }
 
 /// <summary>One countdown bar. <see cref="Fraction"/> is 1 when it starts and drains to 0.</summary>
-public sealed partial class TimerBarViewModel : ObservableObject
+public sealed partial class TimerBarViewModel : OverlayItemViewModel
 {
     public const double UrgentThresholdSeconds = 3.0;
 
-    public TimerBarViewModel(long id)
+    public TimerBarViewModel(long id, Guid groupId = default)
+        : base(id, groupId)
     {
-        Id = id;
     }
-
-    public long Id { get; }
 
     [ObservableProperty]
     private string _label = string.Empty;
@@ -64,6 +95,15 @@ public sealed partial class TimerBarViewModel : ObservableObject
         Label = snapshot.Text;
         Note = snapshot.Note;
         IsCured = snapshot.Cured;
+        if (snapshot.CountUp)
+        {
+            // A stopwatch: the time so far, and the bar fills up.
+            RemainingText = OverlayFormat.Remaining(snapshot.ElapsedSeconds(nowUtc));
+            Fraction = 1.0 - snapshot.FractionRemaining(nowUtc);
+            IsUrgent = false;
+            return;
+        }
+
         RemainingText = OverlayFormat.Remaining(remaining);
         Fraction = snapshot.FractionRemaining(nowUtc);
         IsUrgent = !snapshot.Cured && remaining <= UrgentThresholdSeconds;
@@ -117,6 +157,15 @@ public sealed class TimerOverlayViewModel : ObservableObject
     /// <summary>Which trigger definitions show in which of your own overlays (definition id to overlay id).</summary>
     public static void SetRoutes(IReadOnlyDictionary<Guid, string> routes) => _routes = routes;
 
+    /// <summary>Set by the main window: removes an alert or bar now.</summary>
+    public static Action<long>? DismissBar { get; set; }
+
+    /// <summary>Set by the main window: true when the id is one of your custom triggers.</summary>
+    public static Func<Guid, bool>? IsCustomTrigger { get; set; }
+
+    /// <summary>Set by the main window: snoozes a custom trigger (null length: until the app restarts).</summary>
+    public static Action<Guid, TimeSpan?>? SnoozeTrigger { get; set; }
+
     /// <summary>Newest alert first.</summary>
     public ObservableCollection<AlertViewModel> Alerts { get; } = new();
 
@@ -164,14 +213,14 @@ public sealed class TimerOverlayViewModel : ObservableObject
             Alerts, alerts,
             snapshotKey: s => s.Id,
             viewModelKey: vm => vm.Id,
-            create: s => new AlertViewModel(s.Id, s.Text),
+            create: s => new AlertViewModel(s.Id, s.Text, s.GroupId),
             update: (vm, s) => vm.Text = s.Text);
 
         ObservableSync.Sync(
             Bars, bars,
             snapshotKey: s => s.Id,
             viewModelKey: vm => vm.Id,
-            create: s => new TimerBarViewModel(s.Id),
+            create: s => new TimerBarViewModel(s.Id, s.GroupId),
             update: (vm, s) => vm.Update(s, now));
     }
 }

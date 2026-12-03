@@ -386,6 +386,19 @@ public sealed class AppSettingsService : IDisposable
             trigger.EndEarlyPhrases ??= string.Empty;
             trigger.Notes ??= string.Empty;
             trigger.RepeatCount = Math.Max(0, trigger.RepeatCount);
+            trigger.PreviousPattern ??= string.Empty;
+            trigger.PreviousWithinSeconds = trigger.PreviousWithinSeconds <= 0
+                ? TriggerRule.DefaultPreviousWithinSeconds
+                : Math.Min(trigger.PreviousWithinSeconds, 3600);
+            trigger.NumberChecks ??= string.Empty;
+            trigger.WarningSound ??= string.Empty;
+            trigger.EndedSound ??= string.Empty;
+            trigger.EndEarlyText ??= string.Empty;
+            trigger.EndEarlySpeak ??= string.Empty;
+            trigger.ClipboardText ??= string.Empty;
+            trigger.VariableName ??= string.Empty;
+            trigger.VariableValue ??= string.Empty;
+            trigger.ConditionText ??= string.Empty;
         }
         settings.BuffsOverlay ??= OverlaySettings.ForCategory(TimerOverlayCategory.Buffs);
         settings.DebuffsOverlay ??= OverlaySettings.ForCategory(TimerOverlayCategory.Debuffs);
