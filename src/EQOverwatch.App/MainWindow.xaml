@@ -3208,6 +3208,12 @@
                     </TabItem>
 
                     <TabItem Header="TLP">
+                        <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource HintText}" Margin="12,6,6,0" TextWrapping="Wrap"
+                                   Visibility="{Binding HasTlpCalendar, Converter={StaticResource BoolToVisibility}}">
+                            <Run Text="{Binding TlpCalendarText, Mode=OneWay}"/>
+                            <Hyperlink Command="{Binding OpenCalendarFolderCommand}" ToolTip="Opens the EverQuest folder, where /calendar saves its exports.">Open folder</Hyperlink>
+                        </TextBlock>
                         <TabControl ItemsSource="{Binding TlpTabs}" SelectedItem="{Binding SelectedTlpTab}" Margin="6">
                             <TabControl.ItemTemplate>
                                 <DataTemplate>
@@ -3265,7 +3271,14 @@
                                                                             <ColumnDefinition Width="Auto" SharedSizeGroup="TlpStatus"/>
                                                                         </Grid.ColumnDefinitions>
                                                                         <TextBlock Grid.Column="0" Text="{Binding Expansion}" MaxWidth="400" TextWrapping="Wrap" HorizontalAlignment="Left" Margin="6,5,18,5"/>
-                                                                        <TextBlock Grid.Column="1" Text="{Binding Date}" Margin="6,5,18,5"/>
+                                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,5,18,5">
+                                                                            <TextBlock Text="{Binding Date}"/>
+                                                                            <Border Background="{DynamicResource BorderSoftBrush}" CornerRadius="3" Padding="5,0" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                                                    ToolTip="From your in-game /calendar export."
+                                                                                    Visibility="{Binding FromCalendar, Converter={StaticResource BoolToVisibility}}">
+                                                                                <TextBlock Text="📅 calendar" FontSize="11" FontWeight="Normal"/>
+                                                                            </Border>
+                                                                        </StackPanel>
                                                                         <TextBlock Grid.Column="2" Text="{Binding LevelCap}" Margin="6,5,18,5"/>
                                                                         <TextBlock Grid.Column="3" Text="{Binding Bonus}" MaxWidth="450" TextWrapping="Wrap" HorizontalAlignment="Left" Margin="6,5,18,5"
                                                                                    Visibility="{Binding DataContext.HasBonuses, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibility}}"/>
@@ -3328,6 +3341,7 @@
                                 </DataTemplate>
                             </TabControl.ContentTemplate>
                         </TabControl>
+                        </DockPanel>
                     </TabItem>
 
                     <TabItem Header="Spell Stats">

@@ -8,7 +8,7 @@ namespace EQOverwatch.Core.Tlp;
 /// server's cadence (<see cref="Estimated"/>; shown with "?"). <see cref="OpenUndated"/>: known to be open, on a day nobody posted.
 /// </summary>
 public sealed record TlpUnlock(IReadOnlyList<int> Expansions, DateOnly? Date, int? LevelCap, string Bonus = "", bool Estimated = false, string Note = "",
-    bool OpenUndated = false)
+    bool OpenUndated = false, bool FromCalendar = false)
 {
     /// <summary>"Planes of Power + The Legacy of Ykesha", or the note alone ("Level 55") when no expansion opens.</summary>
     public string Title => Expansions.Count == 0 ? Note : string.Join(" + ", Expansions.Select(Maps.ZoneDirectory.ExpansionName));
@@ -208,11 +208,64 @@ public static class TlpServers
     private static IEnumerable<int[]> Classic() =>
         new[] { new[] { 1 }, new[] { 2 }, new[] { 3 }, new[] { 4 }, new[] { 5, 6 }, new[] { 7 }, new[] { 8 } }.Concat(FromOmens);
 
-    public static IReadOnlyList<TlpServer> All { get; } = Build();
+    private static readonly IReadOnlyList<TlpServer> BuiltIn = Build();
+
+    /// <summary>Every server's ruleset, with the unlock days from the game's /calendar exports applied (<see cref="ApplyCalendar"/>).</summary>
+    public static IReadOnlyList<TlpServer> All { get; private set; } = BuiltIn;
 
     /// <summary>The ruleset of a server ("frostreaver", any case), or null for servers without one.</summary>
     public static TlpServer? Find(string? server) =>
         server is null ? null : All.FirstOrDefault(s => s.Key.Equals(server.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The built-in ruleset of a server, without calendar days.</summary>
+    public static TlpServer? FindBuiltIn(string? server) =>
+        server is null ? null : BuiltIn.FirstOrDefault(s => s.Key.Equals(server.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Puts the calendar's days on the built-in schedules (replacing any earlier calendar): each event's unlock takes its day and level
+    /// cap, and the worked-out ("?") days after it move by as many days. Returns how many events matched an unlock.
+    /// </summary>
+    public static int ApplyCalendar(IReadOnlyList<TlpCalendarEvent> events)
+    {
+        (IReadOnlyList<TlpServer> servers, int applied) = WithCalendar(events);
+        All = servers;
+        return applied;
+    }
+
+    /// <summary>The built-in schedules with the calendar's days on them, and how many events matched (see <see cref="ApplyCalendar"/>).</summary>
+    public static (IReadOnlyList<TlpServer> Servers, int Applied) WithCalendar(IReadOnlyList<TlpCalendarEvent> events)
+    {
+        int applied = 0;
+        var servers = new List<TlpServer>(BuiltIn.Count);
+        foreach (TlpServer server in BuiltIn)
+        {
+            var unlocks = server.Unlocks.ToList();
+            foreach (TlpCalendarEvent e in events.Where(e => e.Server.Equals(server.Key, StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Date))
+            {
+                int i = unlocks.FindIndex(u => u.Expansions.Contains(e.Expansion));
+                if (i < 0)
+                {
+                    continue;
+                }
+
+                TlpUnlock old = unlocks[i];
+                unlocks[i] = old with { Date = e.Date, Estimated = false, OpenUndated = false, FromCalendar = true, LevelCap = e.LevelCap ?? old.LevelCap };
+                applied++;
+                if (old.Date is { } was)
+                {
+                    int shift = e.Date.DayNumber - was.DayNumber;
+                    for (int j = i + 1; j < unlocks.Count && unlocks[j] is { Estimated: true, Date: { } d }; j++)
+                    {
+                        unlocks[j] = unlocks[j] with { Date = d.AddDays(shift) };
+                    }
+                }
+            }
+
+            servers.Add(server with { Unlocks = unlocks });
+        }
+
+        return (servers, applied);
+    }
 
     /// <summary>The Pacific day of a moment (unlocks and the Resource Hunter day both follow Pacific time).</summary>
     public static DateOnly Today(DateTime utc) => DateOnly.ParseExact(ResourceHunter.ResourceHunterText.Day(utc), "yyyy-MM-dd", CultureInfo.InvariantCulture);

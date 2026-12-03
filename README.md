@@ -26,7 +26,7 @@ as many characters as you play, without touching the game.
 **Leveling and TLP servers**
 - Leveling: the best zones for your level from your logs and other players', with XP, AA and plat per hour.
 - Resource Hunter: every zone's bonus today, its history and how big the bonus is, shared between players.
-- TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock.
+- TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock. Dates you export with /calendar in game are used too.
 - Experience and AA per hour of active play, Legacy bonus, challenge achievements and learned AAs per character.
 
 **Your characters**
@@ -70,6 +70,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
   from my phone** to search your own characters' items too (only your private link can see them).
 
 ## Changelog
+
+### 1.5.6
+- The TLP tab uses the unlock dates from your in-game /calendar exports.
 
 ### 1.5.5
 - A nearby player's disease or poison ticking no longer counts as you being in combat.

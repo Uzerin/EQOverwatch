@@ -12,7 +12,7 @@ using EQOverwatch.Core.Tlp;
 namespace EQOverwatch.App.ViewModels;
 
 /// <summary>A row of a TLP tab's unlock schedule.</summary>
-public sealed record TlpUnlockView(string Expansion, string Date, string LevelCap, string Bonus, string Status, bool IsNext);
+public sealed record TlpUnlockView(string Expansion, string Date, string LevelCap, string Bonus, string Status, bool IsNext, bool FromCalendar = false);
 
 /// <summary>One server's sub-tab on the TLP tab: its rules, what is in effect now, and its unlock schedule.</summary>
 public sealed record TlpServerView(string Key, string Name, IReadOnlyList<string> Rules, string Source, string Now, string Next,
@@ -188,6 +188,13 @@ public sealed partial class MainViewModel
     {
         DateOnly today = TlpServers.Today(nowUtc);
         ApplyResets(nowUtc);
+        if (CheckTlpCalendar(nowUtc))
+        {
+            _tlpBuiltFor = default; // the schedules changed: build the tabs and the ruleset lines again
+            _rulesetDay = default;
+            _remindersChecked = default;
+        }
+
         RemindUnlocks(today);
         string seen = string.Join("|", Logs.Select(l => l.ServerName.ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal));
         if (today != _tlpBuiltFor || seen != _tlpServersSeen)
@@ -224,7 +231,7 @@ public sealed partial class MainViewModel
                 u.LevelCap?.ToString(culture) ?? "—",
                 u.Bonus,
                 open.Contains(u) ? "Open" : ReferenceEquals(u, next) ? NextStatus(u, today) : string.Empty,
-                ReferenceEquals(u, next))).ToList();
+                ReferenceEquals(u, next), u.FromCalendar)).ToList();
             (string nextLine, string nowLine) = RulesetLines(server, today);
             TlpTabs.Add(new TlpServerView(server.Key, server.Name, server.Rules, "Source: " + server.Source, nowLine, nextLine, rows, server.HasBonuses,
                 server.ChallengeList ?? Array.Empty<TlpChallenge>()) { Players = PlayersOnServerText(server) });
