@@ -13,6 +13,12 @@ public sealed record EpicDrop(string Mob, string Zone);
 public sealed record EpicStep(string Id, int Number, string Text, string Npc, string Zone, string Loc, string Item, IReadOnlyList<EpicDrop> Drops)
 {
     public bool HasItem => Item.Length > 0;
+
+    /// <summary>True for a step that only says to farm an item before starting ("Pre-farm 8x Dragorn Blood ...").</summary>
+    public bool IsPreFarm => Text.StartsWith("Pre-farm", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>How many of <see cref="Item"/> the step needs: the "8x" in its text, else 1.</summary>
+    public int Count { get; init; } = 1;
 }
 
 /// <summary>One stage of a class's epic: "1.0", "1.5 pre-quest", "1.5" or "2.0", with the item it ends in.</summary>
@@ -26,7 +32,10 @@ public static partial class EpicCatalog
 {
     private static readonly Lazy<IReadOnlyList<EpicQuest>> Quests = new(Load);
     private static readonly Lazy<HashSet<string>> Items = new(() =>
-        new HashSet<string>(Quests.Value.SelectMany(q => q.Stages).SelectMany(s => s.Steps).Where(s => s.HasItem).Select(s => s.Item), StringComparer.OrdinalIgnoreCase));
+        new HashSet<string>(
+            Quests.Value.SelectMany(q => q.Stages).SelectMany(s => s.Steps).Where(s => s.HasItem).Select(s => s.Item)
+                .Concat(Quests.Value.SelectMany(q => q.Stages).Select(s => s.Reward).Where(r => r.Length > 0)),
+            StringComparer.OrdinalIgnoreCase));
 
     public static IReadOnlyList<EpicQuest> All => Quests.Value;
 
@@ -40,7 +49,7 @@ public static partial class EpicCatalog
         return wanted.Length == 0 ? null : Quests.Value.FirstOrDefault(q => Squash(q.Class) == wanted);
     }
 
-    /// <summary>True when some epic step gets this item.</summary>
+    /// <summary>True when some epic step gets this item, or it is a stage's epic.</summary>
     public static bool IsEpicItem(string item) => Items.Value.Contains(item);
 
     // "--You have looted a Heart of Frost from a goblin wizard's corpse.--", "--You have looted 2 Crushed Nephrite from ...--"
@@ -65,6 +74,10 @@ public static partial class EpicCatalog
         int count = m.Groups["count"].Success && int.TryParse(m.Groups["count"].Value, out int n) && n > 0 ? n : 1;
         return (m.Groups["item"].Value.Trim(), count);
     }
+
+    // "Pre-farm 8x Dragorn Blood from ...", "Collect 4x Crushed Topaz"
+    [GeneratedRegex(@"\b(?<n>\d+)x (?<item>.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex CountRegex();
 
     private static string Squash(string? name) =>
         new string((name ?? string.Empty).Where(char.IsLetter).ToArray()).ToLowerInvariant();
@@ -98,7 +111,11 @@ public static partial class EpicCatalog
                     }
 
                     int number = steps.Count + 1;
-                    steps.Add(new EpicStep(stage + "#" + number, number, Text(st, "t"), Text(st, "n"), Text(st, "z"), Text(st, "l"), Text(st, "i"), drops));
+                    string text = Text(st, "t"), item = Text(st, "i");
+                    Match many = item.Length > 0 ? CountRegex().Match(text) : Match.Empty;
+                    int count = many.Success && many.Groups["item"].Value.Trim().StartsWith(item, StringComparison.OrdinalIgnoreCase)
+                        && int.TryParse(many.Groups["n"].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int c) && c > 1 ? c : 1;
+                    steps.Add(new EpicStep(stage + "#" + number, number, text, Text(st, "n"), Text(st, "z"), Text(st, "l"), item, drops) { Count = count });
                 }
 
                 stages.Add(new EpicStage(stage, s.GetProperty("reward").GetString() ?? string.Empty, steps));
@@ -120,7 +137,16 @@ public enum EpicTick
     Hand,
     Looted,
     Inventory,
+
+    /// <summary>The character has this stage's epic, or a later one.</summary>
+    Epic,
 }
+
+/// <summary>
+/// An item to farm for a stage, with every step that gets it: how many the stage needs, how many the character has had (looted,
+/// foraged or in its inventory), the mobs it drops from and whether all its steps are done.
+/// </summary>
+public sealed record EpicFarmItem(string Item, int Need, int Have, IReadOnlyList<EpicDrop> Drops, bool Done, IReadOnlyList<EpicStep> Steps);
 
 /// <summary>A step and whether it is done, and why.</summary>
 public sealed record EpicStepState(EpicStep Step, EpicTick Tick)
@@ -137,11 +163,21 @@ public static class EpicProgress
     public static IReadOnlyList<EpicStepState> Of(
         EpicQuest quest, IReadOnlyDictionary<string, int> looted, IReadOnlyDictionary<string, int> seen, IReadOnlyDictionary<string, bool> hand)
     {
+        int held = -1;
+        for (int i = 0; i < quest.Stages.Count; i++)
+        {
+            string reward = quest.Stages[i].Reward;
+            if (reward.Length > 0 && (looted.GetValueOrDefault(reward) > 0 || seen.GetValueOrDefault(reward) > 0))
+            {
+                held = i;
+            }
+        }
+
         var left = new Dictionary<string, (int Looted, int Seen)>(StringComparer.OrdinalIgnoreCase);
         var result = new List<EpicStepState>();
-        foreach (EpicStage stage in quest.Stages)
+        for (int i = 0; i < quest.Stages.Count; i++)
         {
-            foreach (EpicStep step in stage.Steps)
+            foreach (EpicStep step in quest.Stages[i].Steps)
             {
                 EpicTick tick = EpicTick.None;
                 if (step.HasItem)
@@ -151,18 +187,23 @@ public static class EpicProgress
                         have = (looted.GetValueOrDefault(step.Item), seen.GetValueOrDefault(step.Item));
                     }
 
-                    if (have.Looted > 0)
+                    if (have.Looted >= step.Count)
                     {
                         tick = EpicTick.Looted;
-                        have = (have.Looted - 1, have.Seen - 1);
+                        have = (have.Looted - step.Count, have.Seen - step.Count);
                     }
-                    else if (have.Seen > 0)
+                    else if (have.Seen >= step.Count)
                     {
                         tick = EpicTick.Inventory;
-                        have = (have.Looted, have.Seen - 1);
+                        have = (have.Looted - step.Count, have.Seen - step.Count);
                     }
 
                     left[step.Item] = have;
+                }
+
+                if (i <= held)
+                {
+                    tick = EpicTick.Epic;
                 }
 
                 if (hand.TryGetValue(Key(quest, step), out bool on))
@@ -175,6 +216,28 @@ public static class EpicProgress
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The items to farm for <paramref name="stage"/>: every item a step gets that drops from mobs, and the "Pre-farm" steps. Items not
+    /// done yet come first.
+    /// </summary>
+    public static IReadOnlyList<EpicFarmItem> Farm(
+        EpicStage stage, IReadOnlyList<EpicStepState> states, IReadOnlyDictionary<string, int> looted, IReadOnlyDictionary<string, int> seen)
+    {
+        var byId = states.ToDictionary(s => s.Step.Id);
+        return stage.Steps
+            .Where(s => s.HasItem && (s.Drops.Count > 0 || s.IsPreFarm))
+            .GroupBy(s => s.Item, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new EpicFarmItem(
+                g.First().Item,
+                g.Sum(s => s.Count),
+                Math.Max(looted.GetValueOrDefault(g.Key), seen.GetValueOrDefault(g.Key)),
+                g.SelectMany(s => s.Drops).Distinct().ToList(),
+                g.All(s => byId.TryGetValue(s.Id, out EpicStepState? st) && st.Done),
+                g.ToList()))
+            .OrderBy(f => f.Done)
+            .ToList();
     }
 
     /// <summary>The key a step's hand tick is saved under: "Warrior|1.5#12".</summary>

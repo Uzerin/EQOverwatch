@@ -106,6 +106,8 @@ public sealed partial class CharacterDataViewModel : ObservableObject
     public const int AchievementsTab = 9;
     public const int PlayedTab = 12;
 
+    public const int GraphsTab = 13;
+
     /// <summary>The key ring type shown for keys that come from achievements and the log rather than the inventory file.</summary>
     public const string SpecialKeyType = "Special";
 
@@ -269,6 +271,9 @@ public sealed partial class CharacterDataViewModel : ObservableObject
     }
 
     public bool HasRaidDpsTrend => RaidDpsTrend is not null;
+
+    /// <summary>True when the Graphs tab has something to show.</summary>
+    public bool HasGraphs => HasLevelHistory || HasRaidDpsTrend;
 
     /// <summary>"Last 4 weeks 780 DPS against 676 the 4 weeks before (+15%) · 53 raid boss fights".</summary>
     public string RaidDpsSummary => RaidDpsTrend?.Describe(System.Globalization.CultureInfo.CurrentCulture) ?? string.Empty;

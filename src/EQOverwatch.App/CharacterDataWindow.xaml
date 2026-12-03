@@ -123,19 +123,6 @@
             <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="14,0,0,0" Text="{Binding AccountMembers}" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
 
-        <!-- The character's level over time, from its log. -->
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasLevelHistory, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Text="Level history" Style="{StaticResource HintText}" Margin="0,0,0,2"/>
-            <ctl:LevelHistoryControl Levels="{Binding LevelHistory, Mode=OneWay}" Height="90" MaxWidth="560" HorizontalAlignment="Left"/>
-        </StackPanel>
-
-        <!-- The character's raid boss DPS week by week (kept on disk, so it reaches past the days the app loads). -->
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasRaidDpsTrend, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Text="Raid boss DPS by week (last 12 weeks)" Style="{StaticResource HintText}" Margin="0,0,0,2"/>
-            <ctl:DpsTrendControl Trend="{Binding RaidDpsTrend, Mode=OneWay}" Height="150" MaxWidth="560" HorizontalAlignment="Left"/>
-            <TextBlock Text="{Binding RaidDpsSummary}" Style="{StaticResource HintText}" Margin="0,2,0,0"/>
-        </StackPanel>
-
         <!-- The class persona the per-persona tabs show. -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasPersonas, Converter={StaticResource BoolToVisibility}}">
             <TextBlock DockPanel.Dock="Left" Text="Persona" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -536,6 +523,21 @@
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="Graphs" Visibility="{Binding HasGraphs, Converter={StaticResource BoolToVisibility}}">
+                <WrapPanel Margin="0,6,0,0" Orientation="Horizontal" VerticalAlignment="Top">
+                    <!-- The character's level over time, from its log. -->
+                    <StackPanel Width="700" Margin="0,0,24,12" Visibility="{Binding HasLevelHistory, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Level history" Style="{StaticResource HintText}" Margin="0,0,0,2"/>
+                        <ctl:LevelHistoryControl Levels="{Binding LevelHistory, Mode=OneWay}" Height="200"/>
+                    </StackPanel>
+                    <!-- The character's raid boss DPS week by week (kept on disk, so it reaches past the days the app loads). -->
+                    <StackPanel Width="700" Margin="0,0,24,12" Visibility="{Binding HasRaidDpsTrend, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Raid boss DPS by week (last 12 weeks)" Style="{StaticResource HintText}" Margin="0,0,0,2"/>
+                        <ctl:DpsTrendControl Trend="{Binding RaidDpsTrend, Mode=OneWay}" Height="200"/>
+                        <TextBlock Text="{Binding RaidDpsSummary}" Style="{StaticResource HintText}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </WrapPanel>
+            </TabItem>
             <TabItem Header="Epic">
                 <DockPanel Margin="0,6,0,0">
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
@@ -565,8 +567,47 @@
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding EpicSummary}"/>
                     <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource HintText}" Margin="0,6,0,0" TextWrapping="Wrap"
-                               Text="Steps that get an item tick when this character loots or forages it, or when it is in this character's /outputfile inventory. Tick or untick any step by hand; your choice stays."/>
+                               Text="Steps that get an item tick when this character loots or forages it, or when it is in this character's /outputfile inventory. Having a stage's epic (or a later one) ticks the whole stage. Tick or untick any step or Pre-farm item by hand; your choice stays."/>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel>
+                        <Border BorderBrush="{DynamicResource BorderSoftBrush}" Background="{DynamicResource CardBgBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,0,10"
+                                HorizontalAlignment="Left" MinWidth="500"
+                                Visibility="{Binding HasEpicFarm, Converter={StaticResource BoolToVisibility}}">
+                            <Expander IsExpanded="{Binding EpicFarmOpen, Mode=TwoWay}">
+                                <Expander.Header>
+                                    <TextBlock Text="{Binding EpicFarmHeader}" FontWeight="SemiBold"/>
+                                </Expander.Header>
+                                <ItemsControl ItemsSource="{Binding EpicFarm}" Margin="0,6,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="28"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox IsChecked="{Binding IsDone, Mode=TwoWay}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                                <StackPanel Grid.Column="1" MaxWidth="820">
+                                                    <TextBlock TextWrapping="Wrap">
+                                                        <Run Text="{Binding Item, Mode=OneWay}" Foreground="#D4A64A"/>
+                                                        <Run Text="{Binding Count, Mode=OneWay}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                    </TextBlock>
+                                                    <ItemsControl ItemsSource="{Binding Drops}" Margin="14,1,0,0"
+                                                                  Visibility="{Binding HasDrops, Converter={StaticResource BoolToVisibility}}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock FontSize="12" Foreground="{DynamicResource TextMutedBrush}">
+                                                                    <Run Text="drops from"/> <Run Text="{Binding Mode=OneWay}"/>
+                                                                </TextBlock>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Expander>
+                        </Border>
                         <ItemsControl ItemsSource="{Binding EpicSteps}" HorizontalAlignment="Left">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -604,6 +645,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                      </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
             </TabItem>

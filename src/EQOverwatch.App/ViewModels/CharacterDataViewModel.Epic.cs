@@ -46,6 +46,7 @@ public sealed partial class EpicStepView : ObservableObject
             EpicTick.Looted => "looted",
             EpicTick.Inventory => "in inventory",
             EpicTick.Hand => "ticked",
+            EpicTick.Epic => "has the epic",
             _ => string.Empty,
         };
     }
@@ -72,8 +73,51 @@ public sealed partial class EpicStepView : ObservableObject
 
     public bool HasDrops => Step.Drops.Count > 0;
 
-    /// <summary>Why the step shows done: "looted", "in inventory" or "ticked".</summary>
+    /// <summary>Why the step shows done: "looted", "in inventory", "has the epic" or "ticked".</summary>
     public string Why { get; }
+
+    [ObservableProperty]
+    private bool _isDone;
+
+    partial void OnIsDoneChanged(bool value)
+    {
+        if (!_loading)
+        {
+            _ticked(this, value);
+        }
+    }
+}
+
+/// <summary>An item on the Epic tab's Pre-farm list, with its tick box (which ticks or unticks every step that gets it).</summary>
+public sealed partial class EpicFarmView : ObservableObject
+{
+    private readonly Action<EpicFarmView, bool> _ticked;
+    private readonly bool _loading;
+
+    public EpicFarmView(EpicFarmItem item, IReadOnlyList<string> keys, Action<EpicFarmView, bool> ticked)
+    {
+        Farm = item;
+        Keys = keys;
+        _ticked = ticked;
+        _loading = true;
+        IsDone = item.Done;
+        _loading = false;
+    }
+
+    public EpicFarmItem Farm { get; }
+
+    /// <summary>The hand-tick keys of the steps that get the item.</summary>
+    public IReadOnlyList<string> Keys { get; }
+
+    public string Item => Farm.Item;
+
+    /// <summary>"3 / 8", or "8 / 8 · have".</summary>
+    public string Count => $"{Math.Min(Farm.Have, Farm.Need).ToString(CultureInfo.CurrentCulture)} / {Farm.Need.ToString(CultureInfo.CurrentCulture)}"
+        + (Farm.Done ? " · done" : string.Empty);
+
+    public IReadOnlyList<string> Drops => Farm.Drops.Select(d => d.Zone.Length > 0 ? $"{d.Mob} — {d.Zone}" : d.Mob).ToList();
+
+    public bool HasDrops => Farm.Drops.Count > 0;
 
     [ObservableProperty]
     private bool _isDone;
@@ -89,7 +133,7 @@ public sealed partial class EpicStepView : ObservableObject
 
 public sealed partial class CharacterDataViewModel
 {
-    public const int EpicTab = 13;
+    public const int EpicTab = 14;
 
     private bool _epicClassPicked;
     private bool _loadingEpic;
@@ -106,6 +150,18 @@ public sealed partial class CharacterDataViewModel
     private EpicStageView? _selectedEpicStage;
 
     public ObservableCollection<EpicStepView> EpicSteps { get; } = new();
+
+    /// <summary>The shown stage's items to farm, not done first.</summary>
+    public ObservableCollection<EpicFarmView> EpicFarm { get; } = new();
+
+    [ObservableProperty]
+    private string _epicFarmHeader = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasEpicFarm;
+
+    [ObservableProperty]
+    private bool _epicFarmOpen = true;
 
     [ObservableProperty]
     private string _epicSummary = string.Empty;
@@ -155,6 +211,8 @@ public sealed partial class CharacterDataViewModel
             string? stageName = keepStage ? SelectedEpicStage?.Name : null;
             EpicStages.Clear();
             EpicSteps.Clear();
+            EpicFarm.Clear();
+            HasEpicFarm = false;
             if (quest is null)
             {
                 SelectedEpicStage = null;
@@ -163,11 +221,9 @@ public sealed partial class CharacterDataViewModel
             }
 
             EpicSource? source = _progress?.Epic;
-            IReadOnlyList<EpicStepState> states = EpicProgress.Of(
-                quest,
-                source?.Looted() ?? new Dictionary<string, int>(),
-                source?.Seen() ?? new Dictionary<string, int>(),
-                source?.Hand() ?? new Dictionary<string, bool>());
+            IReadOnlyDictionary<string, int> looted = source?.Looted() ?? new Dictionary<string, int>();
+            IReadOnlyDictionary<string, int> seen = source?.Seen() ?? new Dictionary<string, int>();
+            IReadOnlyList<EpicStepState> states = EpicProgress.Of(quest, looted, seen, source?.Hand() ?? new Dictionary<string, bool>());
             var byId = states.ToDictionary(s => s.Step.Id);
             foreach (EpicStage stage in quest.Stages)
             {
@@ -180,7 +236,17 @@ public sealed partial class CharacterDataViewModel
                 ?? EpicStages.FirstOrDefault(s => !s.IsDone) ?? EpicStages[^1];
             SelectedEpicStage = pick;
             EpicStage shown = quest.Stages.First(s => s.Name == pick.Name);
-            foreach (EpicStep step in shown.Steps)
+            IReadOnlyList<EpicFarmItem> farm = EpicProgress.Farm(shown, states, looted, seen);
+            foreach (EpicFarmItem item in farm)
+            {
+                EpicFarm.Add(new EpicFarmView(item, item.Steps.Select(s => EpicProgress.Key(quest, s)).ToList(), OnEpicFarmTicked));
+            }
+
+            HasEpicFarm = farm.Count > 0;
+            EpicFarmHeader = $"Pre-farm · {farm.Count(f => f.Done).ToString(CultureInfo.CurrentCulture)} of {farm.Count.ToString(CultureInfo.CurrentCulture)} items";
+
+            // The Pre-farm steps live in the list above, so they are not repeated as numbered steps.
+            foreach (EpicStep step in shown.Steps.Where(s => !s.IsPreFarm))
             {
                 EpicSteps.Add(new EpicStepView(step, EpicProgress.Key(quest, step), byId[step.Id].Tick, OnEpicTicked));
             }
@@ -192,6 +258,16 @@ public sealed partial class CharacterDataViewModel
         {
             _loadingEpic = false;
         }
+    }
+
+    private void OnEpicFarmTicked(EpicFarmView item, bool on)
+    {
+        foreach (string key in item.Keys)
+        {
+            _progress?.Epic?.SetHand(key, on);
+        }
+
+        LoadEpic(keepStage: true);
     }
 
     private void OnEpicTicked(EpicStepView step, bool on)

@@ -71,6 +71,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.6.1
+- Profile window: the level and raid DPS graphs moved to their own Graphs tab; the Epic tab gets a Pre-farm list of the drops each stage needs, and having an epic ticks its whole stage.
+
 ### 1.6.0
 - New Epic tab in the Profile window: every class's 1.0, 1.5 pre-quest, 1.5 and 2.0 steps, with where each item drops; steps tick when you loot the item or have it in your inventory.
 
@@ -130,7 +133,7 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ### 1.3.0
 - Profile window: a Played tab lists the days each character played, with a time-of-day bar.
-- Profile window: an Epic tab with each class's epic quests (1.0 to 2.0), the mobs and zones each item drops from, and ticks from your loot and inventory.
+- Profile window: an Epic tab with each class's epic quests (1.0 to 2.0), the mobs and zones each item drops from, and a Pre-farm list of the drops each stage needs, and ticks from your loot and inventory (having the epic ticks its whole stage).
 - Characters tab: Same As links a renamed log to its real character; duplicate logs are marked and can be sent to the Recycle Bin.
 - Duplicate lines found in more than one log are counted once, with a note on the Drops tab.
 - The bar at the top shows progress and time left whenever logs are read.
@@ -210,7 +213,7 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ### 1.0.128
 
-- The character profile shows raid boss DPS by week for the last 12 weeks.
+- The character profile has a Graphs tab with level history and raid boss DPS by week for the last 12 weeks.
 - Stun and lost control (charm, fear, mind control) alerts flash in the overlay you pick.
 - Damage Taken has a Lost Control list: each charm or fear on your characters, with spell, caster and length.
 - Food and drink alert; the range alert also catches "You can't hit them from here."

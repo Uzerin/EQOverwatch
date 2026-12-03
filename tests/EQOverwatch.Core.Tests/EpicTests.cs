@@ -126,4 +126,47 @@ public class EpicTests
             File.Delete(path);
         }
     }
+
+    private static Dictionary<string, int> Have(params (string Item, int Count)[] items) =>
+        items.ToDictionary(i => i.Item, i => i.Count, StringComparer.OrdinalIgnoreCase);
+
+    [Fact]
+    public void Holding_an_epic_ticks_its_stage_and_the_earlier_ones()
+    {
+        EpicQuest bard = EpicCatalog.For("Bard")!;
+        string blade = bard.Stages[2].Reward;
+        IReadOnlyList<EpicStepState> states = EpicProgress.Of(bard, Have(), Have((blade, 1)), new Dictionary<string, bool> { ["Bard|1.0#1"] = false });
+        var byStage = states.GroupBy(s => s.Step.Id.Split('#')[0]).ToDictionary(g => g.Key, g => g.ToList());
+        Assert.All(byStage["1.0"].Skip(1), s => Assert.Equal(EpicTick.Epic, s.Tick));
+        Assert.False(byStage["1.0"][0].Done);
+        Assert.All(byStage["1.5"], s => Assert.True(s.Done));
+        Assert.DoesNotContain(byStage["2.0"], s => s.Tick == EpicTick.Epic);
+        Assert.True(EpicCatalog.IsEpicItem(blade));
+    }
+
+    [Fact]
+    public void A_step_needing_several_copies_ticks_only_with_all_of_them()
+    {
+        EpicQuest bard = EpicCatalog.For("Bard")!;
+        EpicStep blood = bard.Stages.Single(s => s.Name == "1.5").Steps.First(s => s.Item == "Dragorn Blood" && s.IsPreFarm);
+        Assert.Equal(8, blood.Count);
+        Assert.False(EpicProgress.Of(bard, Have(("Dragorn Blood", 3)), Have(), new Dictionary<string, bool>()).Single(s => s.Step.Id == blood.Id).Done);
+        Assert.True(EpicProgress.Of(bard, Have(), Have(("Dragorn Blood", 8)), new Dictionary<string, bool>()).Single(s => s.Step.Id == blood.Id).Done);
+    }
+
+    [Fact]
+    public void The_farm_list_has_dropped_and_pre_farm_items_not_done_first()
+    {
+        EpicQuest bard = EpicCatalog.For("Bard")!;
+        EpicStage stage = bard.Stages.Single(s => s.Name == "1.5");
+        IReadOnlyDictionary<string, int> seen = Have(("Raw Diamond", 8), ("Dragorn Blood", 3));
+        IReadOnlyList<EpicFarmItem> farm = EpicProgress.Farm(stage, EpicProgress.Of(bard, Have(), seen, new Dictionary<string, bool>()), Have(), seen);
+        EpicFarmItem blood = farm.Single(f => f.Item == "Dragorn Blood");
+        Assert.Equal(3, blood.Have);
+        Assert.True(blood.Need >= 8);
+        Assert.False(blood.Done);
+        Assert.Contains(farm, f => f.Drops.Count > 0 && !f.Steps.Any(s => s.IsPreFarm));
+        Assert.Equal(farm.OrderBy(f => f.Done).Select(f => f.Item), farm.Select(f => f.Item));
+        Assert.Equal(farm.Count, farm.Select(f => f.Item).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
 }
