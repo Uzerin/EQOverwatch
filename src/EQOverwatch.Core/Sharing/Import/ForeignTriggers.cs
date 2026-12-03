@@ -1,0 +1,245 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using EQOverwatch.Core.Services;
+using EQOverwatch.Core.Settings;
+
+namespace EQOverwatch.Core.Sharing.Import;
+
+/// <summary>The other trigger apps whose triggers can be imported.</summary>
+public enum ForeignApp
+{
+    Gina,
+    EqLogParser,
+    Nag,
+}
+
+/// <summary>
+/// One trigger read from another app, already turned into a <see cref="TriggerRule"/> (its <see cref="TriggerRule.Folder"/> holds the
+/// app's group path, "GINA / Raids / Velious"), with what could not be carried over and the sound file it played, if any.
+/// </summary>
+public sealed record ForeignTrigger(TriggerRule Rule, IReadOnlyList<string> Notes, string SoundFile);
+
+/// <summary>Everything read from one source: the triggers, and how many entries were skipped (no pattern, or a broken one).</summary>
+public sealed record ForeignTriggerSet(ForeignApp App, string Source, IReadOnlyList<ForeignTrigger> Triggers, int Skipped)
+{
+    public static string AppName(ForeignApp app) => app switch
+    {
+        ForeignApp.Gina => "GINA",
+        ForeignApp.EqLogParser => "EQLogParser",
+        _ => "NAG",
+    };
+
+    public string Name => AppName(App);
+}
+
+/// <summary>A trigger as the other apps describe it, before it becomes a <see cref="TriggerRule"/>.</summary>
+internal sealed class ForeignTriggerData
+{
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The patterns: one for GINA and EQLogParser, several capture phrases for NAG (any of them fires it).</summary>
+    public List<(string Text, bool Regex)> Patterns { get; } = new();
+
+    public bool IgnoreCase { get; set; }
+
+    public bool Enabled { get; set; } = true;
+
+    public List<string> Folder { get; set; } = new();
+
+    public string Display { get; set; } = string.Empty;
+
+    public string Speak { get; set; } = string.Empty;
+
+    public string Sound { get; set; } = string.Empty;
+
+    public double TimerSeconds { get; set; }
+
+    public string TimerLabel { get; set; } = string.Empty;
+
+    public List<string> Notes { get; } = new();
+}
+
+/// <summary>Turns the other apps' triggers into ours: their <c>{S}</c>, <c>{N}</c>, <c>{C}</c> and <c>{L}</c> tokens become regex groups and <c>${…}</c> text.</summary>
+public static partial class ForeignTriggerConverter
+{
+    /// <summary>The regex group a converted <c>{C}</c> becomes; the trigger engine only fires when it holds the log's own character.</summary>
+    public const string CharacterGroup = "EqoMe";
+
+    private const int MaxNameChars = 100;
+    private const int MaxTextChars = 500;
+    private const int MaxPatternChars = 4000;
+
+    // {C}, {L}, {TS}, {COUNTER}, {S}, {S2}, {N}, {N3}, {N>5}, {n<=1000}, {N=3}
+    [GeneratedRegex(@"\{(?<t>C|L|TS|COUNTER|[SN]\d*)(?<cmp>\s*(?:[<>]=?|=)\s*\d+\s*)?\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TokenRegex();
+
+    // {target} or {1} not already written as ${target}
+    [GeneratedRegex(@"(?<!\$)\{(?<name>[A-Za-z_][A-Za-z0-9_]*|\d+)\}", RegexOptions.CultureInvariant)]
+    private static partial Regex BareGroupRegex();
+
+    /// <summary>Builds the rule, or null (with the reason) when the trigger has no usable pattern.</summary>
+    internal static ForeignTrigger? Build(ForeignApp app, ForeignTriggerData data, out string? skipped)
+    {
+        skipped = null;
+        var notes = new List<string>(data.Notes);
+        var parts = new List<string>();
+        bool anyRegex = false;
+        foreach ((string text, bool regex) in data.Patterns.Where(p => !string.IsNullOrWhiteSpace(p.Text)))
+        {
+            (string converted, bool isRegex) = Pattern(text, regex, notes);
+            parts.Add(isRegex ? converted : Regex.Escape(converted));
+            anyRegex |= isRegex;
+        }
+
+        if (parts.Count == 0)
+        {
+            skipped = "no pattern";
+            return null;
+        }
+
+        bool useRegex = anyRegex || data.IgnoreCase || parts.Count > 1;
+        string pattern;
+        if (!useRegex)
+        {
+            pattern = data.Patterns.First(p => !string.IsNullOrWhiteSpace(p.Text)).Text;
+        }
+        else
+        {
+            pattern = parts.Count == 1 ? parts[0] : string.Join("|", parts.Select(p => "(?:" + p + ")"));
+            if (data.IgnoreCase)
+            {
+                pattern = "(?i)" + pattern;
+            }
+        }
+
+        if (pattern.Length > MaxPatternChars)
+        {
+            skipped = "pattern too long";
+            return null;
+        }
+
+        Regex compiled;
+        try
+        {
+            compiled = new Regex(useRegex ? pattern : Regex.Escape(pattern), RegexOptions.CultureInvariant, TriggerEngineService.MatchTimeout);
+        }
+        catch (ArgumentException)
+        {
+            skipped = "pattern is not a valid regular expression";
+            return null;
+        }
+
+        string display = Text(data.Display, compiled, notes);
+        string speak = Text(data.Speak, compiled, notes);
+        string label = Text(data.TimerLabel, compiled, notes);
+        string name = Clip(data.Name.Trim(), MaxNameChars);
+        var rule = new TriggerRule
+        {
+            Id = Guid.NewGuid(),
+            Name = name.Length > 0 ? name : "Imported trigger",
+            Pattern = pattern,
+            UseRegex = useRegex,
+            IsEnabled = data.Enabled,
+            TimerDurationSeconds = Math.Clamp(data.TimerSeconds, 0, 86400),
+            TimerLabelTemplate = label.Length > 0 ? Clip(label, MaxTextChars) : "${Trigger}",
+            AlertTextTemplate = Clip(display, MaxTextChars),
+            AudioText = Clip(speak, MaxTextChars),
+            AudioFilePath = string.Empty,
+            Folder = string.Join(" / ", new[] { ForeignTriggerSet.AppName(app) }.Concat(data.Folder.Select(f => f.Trim()).Where(f => f.Length > 0))),
+        };
+
+        return new ForeignTrigger(rule, notes.Distinct(StringComparer.Ordinal).ToList(), data.Sound.Trim());
+    }
+
+    /// <summary>
+    /// One pattern in our terms. Tokens turn a plain-text pattern into a regex (the text around them escaped). Returns the pattern and
+    /// whether it is a regex; plain text without tokens stays plain.
+    /// </summary>
+    internal static (string Pattern, bool Regex) Pattern(string text, bool regex, List<string> notes)
+    {
+        MatchCollection tokens = TokenRegex().Matches(text);
+        if (tokens.Count == 0)
+        {
+            return (text, regex);
+        }
+
+        var sb = new StringBuilder(text.Length + 32);
+        int at = 0;
+        foreach (Match m in tokens)
+        {
+            string before = text[at..m.Index];
+            sb.Append(regex ? before : System.Text.RegularExpressions.Regex.Escape(before));
+            string token = m.Groups["t"].Value.ToUpperInvariant();
+            bool last = m.Index + m.Length >= text.Length || text[(m.Index + m.Length)..].TrimStart() is "$" or "";
+            switch (token[0])
+            {
+                case 'C' when token == "C":
+                    sb.Append("(?<").Append(CharacterGroup).Append(">\\w+)");
+                    break;
+                case 'C': // COUNTER: means nothing in a pattern
+                case 'L':
+                    sb.Append(System.Text.RegularExpressions.Regex.Escape(m.Value));
+                    break;
+                case 'T':
+                    sb.Append("(?<TS>\\d+(?::\\d+){0,2})");
+                    notes.Add("a {TS} time in the pattern is captured but does not set the timer");
+                    break;
+                case 'N':
+                    sb.Append("(?<").Append(token).Append(">\\d+)");
+                    if (m.Groups["cmp"].Success)
+                    {
+                        notes.Add($"the number check in {m.Value} is not kept (any number matches)");
+                    }
+
+                    break;
+                default: // S, S1…
+                    sb.Append("(?<").Append(token).Append(last ? ">.+)" : ">.+?)");
+                    break;
+            }
+
+            at = m.Index + m.Length;
+        }
+
+        string rest = text[at..];
+        sb.Append(regex ? rest : System.Text.RegularExpressions.Regex.Escape(rest));
+        return (sb.ToString(), true);
+    }
+
+    /// <summary>Display, speech or timer text in our <c>${…}</c> form.</summary>
+    internal static string Text(string text, Regex pattern, List<string> notes)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        string result = TokenRegex().Replace(text, m =>
+        {
+            string token = m.Groups["t"].Value.ToUpperInvariant();
+            switch (token)
+            {
+                case "C":
+                    return "${Character}";
+                case "L":
+                    return "${Line}";
+                case "COUNTER":
+                    notes.Add("{COUNTER} (how many times it fired) is not supported");
+                    return m.Value;
+                default:
+                    return pattern.GroupNumberFromName(token) >= 0 ? "${" + token + "}" : m.Value;
+            }
+        });
+
+        // NAG and EQLogParser name their groups: "{target}" is the "target" group, "{1}" the first one.
+        return BareGroupRegex().Replace(result, m =>
+        {
+            string name = m.Groups["name"].Value;
+            bool isGroup = char.IsDigit(name[0])
+                ? int.TryParse(name, out int index) && index < pattern.GetGroupNumbers().Length
+                : pattern.GroupNumberFromName(name) >= 0;
+            return isGroup ? "${" + name + "}" : m.Value;
+        });
+    }
+
+    private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
+}

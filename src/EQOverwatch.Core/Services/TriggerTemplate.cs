@@ -8,11 +8,11 @@ namespace EQOverwatch.Core.Services;
 public static class TriggerTemplate
 {
     /// <summary>
-    /// <c>${Character}</c> and <c>${Trigger}</c> are built in and win over same-named regex groups. Any other token is looked
+    /// <c>${Character}</c>, <c>${Trigger}</c> and <c>${Line}</c> (the whole log line, when given) are built in and win over same-named regex groups. Any other token is looked
     /// up as a named or numbered group of <paramref name="regex"/>: a defined group that didn't participate renders as empty, a numeric token resolves by group index (so ${1} works for a named first group),
     /// while an undefined token is left exactly as written.
     /// </summary>
-    public static string Render(string template, Regex regex, Match match, string characterName, string triggerName)
+    public static string Render(string template, Regex regex, Match match, string characterName, string triggerName, string? line = null)
     {
         if (template.IndexOf("${", StringComparison.Ordinal) < 0)
         {
@@ -45,6 +45,12 @@ public static class TriggerTemplate
             if (token.Equals("Character", StringComparison.OrdinalIgnoreCase))
             {
                 value = characterName;
+                return true;
+            }
+
+            if (line is not null && token.Equals("Line", StringComparison.OrdinalIgnoreCase))
+            {
+                value = line;
                 return true;
             }
 

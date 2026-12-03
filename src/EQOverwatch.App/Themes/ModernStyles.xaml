@@ -119,9 +119,13 @@
                         <Border x:Name="Box" Width="18" Height="18" CornerRadius="5" BorderThickness="1"
                                 Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSoftBrush}"
                                 VerticalAlignment="Center">
+                            <Grid>
                             <Path x:Name="Check" Data="M4,9 L7.5,12.5 L14,5" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Stretch="None" Visibility="Collapsed"/>
+                            <Path x:Name="Dash" Data="M5,9 L13,9" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None" Visibility="Collapsed"/>
+                            </Grid>
                         </Border>
                         <ContentPresenter x:Name="Content" Margin="0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                     </StackPanel>
@@ -136,6 +140,10 @@
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}"/>
                             <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                             <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Dash" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45"/>

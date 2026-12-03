@@ -42,7 +42,10 @@ public sealed class PendingSharedTriggerViewModel
     public string Title => $"{Offer.Sender} shared {Item.Description}";
 
     /// <summary>What the trigger looks for: its pattern, or a raid timer's log text.</summary>
-    public string Detail => Item.Kind == SharedItemKind.Trigger
-        ? $"Matches: {Item.Trigger?.Pattern}"
-        : $"Matches: {Item.RaidBossTimer?.MatchText}";
+    public string Detail => Item.Kind switch
+    {
+        SharedItemKind.Trigger => $"Matches: {Item.Trigger?.Pattern}",
+        SharedItemKind.ForeignPack => $"{Item.ForeignKey?.Token}: Accept downloads it from {Item.Tag}'s share server and lets you pick what to import.",
+        _ => $"Matches: {Item.RaidBossTimer?.MatchText}",
+    };
 }

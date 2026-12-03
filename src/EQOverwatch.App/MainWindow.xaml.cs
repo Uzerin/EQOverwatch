@@ -102,6 +102,7 @@ public partial class MainWindow : Window
                 viewModel.SetWindowPlacement(WindowPlacementSetting.Main, placement);
             });
         viewModel.ShowColorsRequested += OpenColorsWindow;
+        viewModel.ImportTriggersRequested += import => new TriggerImportWindow(import) { Owner = this }.ShowDialog();
         OnEditionCreated();
 
         _refreshTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = RefreshInterval };

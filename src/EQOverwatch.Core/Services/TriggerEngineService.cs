@@ -28,7 +28,12 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
             {
                 Characters = new HashSet<string>(characters, StringComparer.OrdinalIgnoreCase);
             }
+
+            MeGroup = regex.GroupNumberFromName(Sharing.Import.ForeignTriggerConverter.CharacterGroup);
         }
+
+        /// <summary>The group an imported GINA-style {C} became (-1 when none): it must hold the log's own character.</summary>
+        public int MeGroup { get; }
 
         public TriggerDefinition Definition { get; }
         public Regex Regex { get; }
@@ -479,12 +484,13 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
 
                 line ??= message.ToString();
                 Match match = trigger.Regex.Match(line);
-                if (!match.Success)
+                if (!match.Success
+                    || (trigger.MeGroup >= 0 && !match.Groups[trigger.MeGroup].Value.Equals(characterName, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }
 
-                (fired ??= new List<TriggerFiredEvent>()).Add(Build(trigger, match, characterName, receivedUtc));
+                (fired ??= new List<TriggerFiredEvent>()).Add(Build(trigger, match, characterName, receivedUtc, line));
             }
             catch (RegexMatchTimeoutException ex)
             {
@@ -542,17 +548,17 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     [GeneratedRegex(@"\b(?:you|your|yours|yourself)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AboutYouRegex();
 
-    private static TriggerFiredEvent Build(CompiledTrigger trigger, Match match, string characterName, DateTime receivedUtc)
+    private static TriggerFiredEvent Build(CompiledTrigger trigger, Match match, string characterName, DateTime receivedUtc, string line)
     {
         TriggerDefinition def = trigger.Definition;
-        string display = TriggerTemplate.Render(def.DisplayText, trigger.Regex, match, characterName, def.Name);
+        string display = TriggerTemplate.Render(def.DisplayText, trigger.Regex, match, characterName, def.Name, line);
 
         string? audioText = null;
         if (def.Actions.HasFlag(TriggerActions.Audio))
         {
             if (def.AudioText is not null)
             {
-                audioText = TriggerTemplate.Render(def.AudioText, trigger.Regex, match, characterName, def.Name);
+                audioText = TriggerTemplate.Render(def.AudioText, trigger.Regex, match, characterName, def.Name, line);
             }
             else if (string.IsNullOrWhiteSpace(def.AudioFilePath))
             {

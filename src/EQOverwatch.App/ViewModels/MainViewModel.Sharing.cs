@@ -84,6 +84,12 @@ public sealed partial class MainViewModel
         }
 
         SharedItem item = pending.Item;
+        if (item.Kind == SharedItemKind.ForeignPack && item.ForeignKey is { } key)
+        {
+            _ = OpenForeignPackAsync(key, pending.Sender);
+            return;
+        }
+
         if (item.Kind == SharedItemKind.Trigger && item.Trigger is { } trigger)
         {
             TriggerRuleViewModel row = CreateRule(trigger);

@@ -28,13 +28,24 @@ public sealed class SharedTriggerScanner : ITriggerLineSink
 
     public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
-        // Almost no line contains "{EQ": decide that without allocating.
-        if (message.Length < 8 || message.IndexOf("{EQ", StringComparison.Ordinal) < 0)
+        // Almost no line contains "{EQ" or "{NAG:": decide that without allocating.
+        if (message.Length < 8 || (message.IndexOf("{EQ", StringComparison.Ordinal) < 0 && !Import.ForeignShareKeys.MayContain(message)))
         {
             return;
         }
 
         string line = message.ToString();
+
+        // NAG and EQLogParser share keys: offered as a pack; nothing is downloaded until the user accepts.
+        foreach (Import.ForeignShareKey key in Import.ForeignShareKeys.Find(line))
+        {
+            if (!IsDuplicate(key.Token, receivedUtc))
+            {
+                var item = new SharedItem { Kind = SharedItemKind.ForeignPack, ForeignKey = key, Tag = Import.ForeignTriggerSet.AppName(key.App) };
+                Offered?.Invoke(new SharedTriggerOffer(item, ExtractSender(line, characterName), key.Token, receivedUtc));
+            }
+        }
+
         foreach ((string tag, string payload) in TriggerShareSerializer.FindTokens(line))
         {
             if (IsDuplicate(payload, receivedUtc))

@@ -13,6 +13,9 @@ public enum SharedItemKind
 {
     Trigger,
     RaidBossTimer,
+
+    /// <summary>Another app's share key (NAG or EQLogParser): accepting downloads its triggers and opens the import window.</summary>
+    ForeignPack,
 }
 
 /// <summary>A trigger or raid boss timer that arrived through chat, already validated and cleaned.</summary>
@@ -22,15 +25,25 @@ public sealed class SharedItem
     public TriggerRule? Trigger { get; init; }
     public RaidBossTimerRule? RaidBossTimer { get; init; }
 
+    public Import.ForeignShareKey? ForeignKey { get; init; }
+
     /// <summary>The chat tag it came with: "EQO", "EQC" or "EQNag".</summary>
     public string Tag { get; init; } = TriggerShareSerializer.Tag;
 
-    public string Name => Kind == SharedItemKind.Trigger ? Trigger?.Name ?? string.Empty : RaidBossTimer?.Label ?? string.Empty;
+    public string Name => Kind switch
+    {
+        SharedItemKind.Trigger => Trigger?.Name ?? string.Empty,
+        SharedItemKind.ForeignPack => ForeignKey is { } key ? Import.ForeignTriggerSet.AppName(key.App) + " triggers" : string.Empty,
+        _ => RaidBossTimer?.Label ?? string.Empty,
+    };
 
     /// <summary>For the approval bar, e.g. <c>trigger "Protective Skin Faded"</c> or <c>raid timer "Tormax: Dragon Roar", every 30s</c>.</summary>
-    public string Description => Kind == SharedItemKind.Trigger
-        ? $"trigger \"{Name}\""
-        : $"raid timer \"{Name}\", every {RaidBossTimer?.RecastSeconds}s";
+    public string Description => Kind switch
+    {
+        SharedItemKind.Trigger => $"trigger \"{Name}\"",
+        SharedItemKind.ForeignPack => Name,
+        _ => $"raid timer \"{Name}\", every {RaidBossTimer?.RecastSeconds}s",
+    };
 }
 
 /// <summary>

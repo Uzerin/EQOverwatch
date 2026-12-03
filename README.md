@@ -12,7 +12,7 @@ as many characters as you play, without touching the game.
 ## What it does
 
 **Timers and alerts**
-- GINA-style triggers: text, sounds, speech and timers from any log line, shareable in chat.
+- GINA-style triggers: text, sounds, speech and timers from any log line, shareable in chat. Import your GINA, EQLogParser and NAG triggers in a few clicks.
 - Buff, debuff and song bars for all your characters, lengthened by your focus items and learned AAs, paused in safe zones and while logged out.
 - Raid boss ability timers, CH chain bars with a late-cast alarm, and AA and discipline cooldowns.
 - Charm break, aggro, range, stun, lost control and food alerts for your boxes, and tells read aloud.
@@ -70,6 +70,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
   from my phone** to search your own characters' items too (only your private link can see them).
 
 ## Changelog
+
+### 1.7.0
+- Import triggers from GINA, EQLogParser and NAG, including their share keys posted in chat.
 
 ### 1.6.1
 - Profile window: the level and raid DPS graphs moved to their own Graphs tab; the Epic tab gets a Pre-farm list of the drops each stage needs, and having an epic ticks its whole stage.
