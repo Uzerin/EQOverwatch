@@ -58,7 +58,8 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
     private const int MaxPendingCasts = 64;
     private const int MinSuffixLength = 3;
 
-    private sealed record PendingCast(SpellInfo Spell, string ObservedBy, DateTime ExpiresUtc, bool IsSinging, string? Caster = null);
+    /// <param name="Own">True when the log's own character cast it ("You begin casting/singing"), not someone seen nearby.</param>
+    private sealed record PendingCast(SpellInfo Spell, string ObservedBy, DateTime ExpiresUtc, bool IsSinging, string? Caster = null, bool Own = false);
 
     private sealed record SuffixGroup(string Suffix, SpellInfo[] Spells);
 
@@ -273,6 +274,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
     {
         ReadOnlySpan<char> spellName;
         bool isSinging = false;
+        bool own = message.StartsWith(YouBeginCasting, StringComparison.Ordinal) || message.StartsWith(YouBeginSinging, StringComparison.Ordinal);
         string? caster = message.StartsWith(YouBeginCasting, StringComparison.Ordinal) ? observedBy : null;
 
         if (message.StartsWith(YouBeginCasting, StringComparison.Ordinal))
@@ -304,7 +306,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
             lock (_gate)
             {
                 PurgeExpiredLocked(now);
-                _pending.Add(new PendingCast(spell, observedBy, now.AddMilliseconds(spell.CastTimeMs) + PendingCastGrace, isSinging, caster));
+                _pending.Add(new PendingCast(spell, observedBy, now.AddMilliseconds(spell.CastTimeMs) + PendingCastGrace, isSinging, caster, own));
                 if (_pending.Count > MaxPendingCasts)
                 {
                     _pending.RemoveAt(0);
@@ -584,7 +586,8 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
         lock (_gate)
         {
             PurgeExpiredLocked(now);
-            return _pending.Any(p => string.Equals(p.ObservedBy, observedBy, StringComparison.Ordinal)
+            // Only this log's own character: someone else casting nearby ("Bloodz begins casting Ant Legs.") gives a stranger no bar.
+            return _pending.Any(p => p.Own && string.Equals(p.ObservedBy, observedBy, StringComparison.Ordinal)
                                      && candidates.Any(c => c.SpellId == p.Spell.SpellId));
         }
     }

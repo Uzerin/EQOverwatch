@@ -400,4 +400,18 @@ public sealed class BuffTrackerServiceTests : IDisposable
         Line("Stackprime", "Randomguy looks faster.", T0.AddSeconds(20)); // the cast was used up
         Assert.Single(Timers);
     }
+
+    [Fact]
+    public void Someone_else_casting_nearby_gives_a_stranger_no_bar()
+    {
+        Track(Wolf);
+        _tracker.SetAllowedTargets(new[] { "Oodles" });
+
+        Line("Stackprime", "Bloodz begins casting Spirit of Wolf.", T0);
+        Line("Stackprime", "Randomguy looks faster.", T0.AddSeconds(2));
+        Line("Stackprime", "Trick begins singing Spirit of Wolf.", T0.AddSeconds(10));
+        Line("Stackprime", "Randomguy looks faster.", T0.AddSeconds(12));
+
+        Assert.Empty(Timers);
+    }
 }
