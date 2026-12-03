@@ -30,7 +30,23 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
             }
 
             MeGroup = regex.GroupNumberFromName(Sharing.Import.ForeignTriggerConverter.CharacterGroup);
+            if (definition.EndEarlyPatterns is { Count: > 0 } enders)
+            {
+                EndEarly = enders.Select(p => new Regex(p, RegexOptions.CultureInvariant, MatchTimeout)).ToArray();
+            }
         }
+
+        /// <summary>Lines that end this trigger's running timers early, or null.</summary>
+        public Regex[]? EndEarly { get; }
+
+        /// <summary>True when firing this trigger needs a timer plan (warning, ended alert or repeat).</summary>
+        public bool NeedsPlan =>
+            Definition.Actions.HasFlag(TriggerActions.CountdownTimer)
+            && (Definition.WarningSeconds > 0 || Definition.EndedText is not null || Definition.EndedSpeak is not null || Definition.RepeatCount >= 0);
+
+        /// <summary>True when firing this trigger needs more than the plain restart of its countdown.</summary>
+        public bool NeedsExtras =>
+            NeedsPlan || (Definition.Actions.HasFlag(TriggerActions.CountdownTimer) && Definition.RestartMode != TimerRestartMode.Restart);
 
         /// <summary>The group an imported GINA-style {C} became (-1 when none): it must hold the log's own character.</summary>
         public int MeGroup { get; }
@@ -43,6 +59,39 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     private readonly record struct TimerKey(Guid TriggerId, string Character, TimerKind Kind, string Text);
 
     private readonly record struct PauseState(DateTime At, bool Hidden, bool IncludeSongs);
+
+    /// <summary>The rendered texts a running trigger countdown needs later (warning, ended alert), and its repeats.</summary>
+    private sealed record TimerExtras(TriggerDefinition Definition, string? WarnText, string? WarnSpeak, string? EndText, string? EndSpeak)
+    {
+        public bool NeedsPlan =>
+            Definition.WarningSeconds > 0 || EndText is not null || EndSpeak is not null || Definition.RepeatCount >= 0;
+    }
+
+    /// <summary>A trigger countdown with a warning, an ended alert or repeats, followed by <see cref="Tick"/>.</summary>
+    private sealed class TimerPlan
+    {
+        public required TimerExtras Extras { get; init; }
+        public required long BarId { get; set; }
+        public required DateTime ExpiresUtc { get; set; }
+        public bool Warned { get; set; }
+
+        /// <summary>-1: none. 0: until ended early. N: N more runs.</summary>
+        public int RepeatsLeft { get; set; }
+    }
+
+    private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
+    private readonly Dictionary<TimerKey, TimerPlan> _plans = new();
+    private readonly Timer? _tickTimer;
+    private long _anotherCounter;
+
+    /// <param name="autoTick">True to run <see cref="Tick"/> about four times a second (the app). Tests call it themselves.</param>
+    public TriggerEngineService(bool autoTick = false)
+    {
+        if (autoTick)
+        {
+            _tickTimer = new Timer(_ => Tick(DateTime.UtcNow), null, TickInterval, TickInterval);
+        }
+    }
 
     private readonly object _gate = new();
     private readonly Dictionary<TimerKey, ActiveTimerSnapshot> _timers = new();
@@ -412,6 +461,7 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         lock (_gate)
         {
             _timers.Clear();
+            _plans.Clear();
             PublishLocked();
         }
     }
@@ -467,9 +517,30 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     {
         string? line = null; // materialized once, and only if some trigger matches
         List<TriggerFiredEvent>? fired = null;
+        List<TimerExtras?>? extras = null;
+        HashSet<Guid>? endedEarly = null;
 
         foreach (CompiledTrigger trigger in triggers)
         {
+            if (trigger.EndEarly is { } enders)
+            {
+                try
+                {
+                    foreach (Regex ender in enders)
+                    {
+                        if (ender.IsMatch(message))
+                        {
+                            (endedEarly ??= new HashSet<Guid>()).Add(trigger.Definition.Id);
+                            break;
+                        }
+                    }
+                }
+                catch (RegexMatchTimeoutException ex)
+                {
+                    Error?.Invoke(ex);
+                }
+            }
+
             if (trigger.Characters is not null && !trigger.Characters.Contains(characterName))
             {
                 continue;
@@ -491,10 +562,22 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
                 }
 
                 (fired ??= new List<TriggerFiredEvent>()).Add(Build(trigger, match, characterName, receivedUtc, line));
+                (extras ??= new List<TimerExtras?>()).Add(trigger.NeedsExtras ? BuildExtras(trigger, match, characterName, line) : null);
             }
             catch (RegexMatchTimeoutException ex)
             {
                 Error?.Invoke(ex);
+            }
+        }
+
+        if (endedEarly is not null)
+        {
+            lock (_gate)
+            {
+                if (EndEarlyLocked(endedEarly))
+                {
+                    PublishLocked();
+                }
             }
         }
 
@@ -509,7 +592,15 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
             // yourself ("Your protective skin fades.") are each character's own and alert for each of them.
             if (!IsAboutYou(line!))
             {
-                fired.RemoveAll(e => _sharedLines.IsRepeat(e.TriggerId + "|" + line, receivedUtc, characterName));
+                for (int i = fired.Count - 1; i >= 0; i--)
+                {
+                    if (_sharedLines.IsRepeat(fired[i].TriggerId + "|" + line, receivedUtc, characterName))
+                    {
+                        fired.RemoveAt(i);
+                        extras!.RemoveAt(i);
+                    }
+                }
+
                 if (fired.Count == 0)
                 {
                     return Array.Empty<TriggerFiredEvent>();
@@ -517,9 +608,9 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
             }
 
             PruneLocked(receivedUtc);
-            foreach (TriggerFiredEvent e in fired)
+            for (int i = 0; i < fired.Count; i++)
             {
-                ApplyLocked(e);
+                ApplyLocked(fired[i], extras![i]);
             }
 
             PublishLocked();
@@ -571,25 +662,214 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
             def.AudioFilePath, def.EffectiveDurationSeconds, receivedUtc, def.OverlayCategory);
     }
 
-    private void ApplyLocked(TriggerFiredEvent e)
+    private static TimerExtras BuildExtras(CompiledTrigger trigger, Match match, string characterName, string line)
+    {
+        TriggerDefinition def = trigger.Definition;
+        string? Render(string? template) =>
+            template is null ? null : TriggerTemplate.Render(template, trigger.Regex, match, characterName, def.Name, line);
+
+        return new TimerExtras(
+            def,
+            def.WarningSeconds > 0 ? Render(def.WarningText) : null,
+            def.WarningSeconds > 0 ? Render(def.WarningSpeak) : null,
+            Render(def.EndedText),
+            Render(def.EndedSpeak));
+    }
+
+    private void ApplyLocked(TriggerFiredEvent e, TimerExtras? extras)
     {
         if (e.Actions.HasFlag(TriggerActions.TextOverlay))
         {
-            Upsert(e, TimerKind.TextAlert);
+            Upsert(new TimerKey(e.TriggerId, e.CharacterName, TimerKind.TextAlert, e.DisplayText), e, TimerKind.TextAlert);
         }
 
         if (e.Actions.HasFlag(TriggerActions.CountdownTimer))
         {
-            Upsert(e, TimerKind.Countdown);
+            var key = new TimerKey(e.TriggerId, e.CharacterName, TimerKind.Countdown, e.DisplayText);
+            TimerRestartMode mode = extras?.Definition.RestartMode ?? TimerRestartMode.Restart;
+            if (mode != TimerRestartMode.Restart && _timers.TryGetValue(key, out ActiveTimerSnapshot? running) && !running.IsExpired(e.ReceivedUtc))
+            {
+                if (mode == TimerRestartMode.Ignore)
+                {
+                    return;
+                }
+
+                key = key with { Text = e.DisplayText + "\u0001" + ++_anotherCounter }; // another bar beside the running one
+            }
+
+            ActiveTimerSnapshot bar = Upsert(key, e, TimerKind.Countdown);
+            if (extras is { NeedsPlan: true })
+            {
+                _plans[key] = new TimerPlan
+                {
+                    Extras = extras,
+                    BarId = bar.Id,
+                    ExpiresUtc = bar.ExpiresUtc,
+                    RepeatsLeft = extras.Definition.RepeatCount,
+                };
+            }
+            else
+            {
+                _plans.Remove(key);
+            }
         }
     }
 
-    private void Upsert(TriggerFiredEvent e, TimerKind kind)
+    private ActiveTimerSnapshot Upsert(TimerKey key, TriggerFiredEvent e, TimerKind kind)
     {
-        var key = new TimerKey(e.TriggerId, e.CharacterName, kind, e.DisplayText);
-        _timers[key] = new ActiveTimerSnapshot(
+        var bar = new ActiveTimerSnapshot(
             ++_nextTimerId, e.TriggerId, e.TriggerName, e.CharacterName, kind, e.DisplayText,
             e.ReceivedUtc, e.ReceivedUtc.AddSeconds(e.DurationSeconds), e.DurationSeconds, e.Category);
+        _timers[key] = bar;
+        return bar;
+    }
+
+    /// <summary>Removes the running countdowns (and their plans) of the triggers whose early-end phrase a line matched.</summary>
+    private bool EndEarlyLocked(HashSet<Guid> triggerIds)
+    {
+        List<TimerKey> keys = _timers.Keys.Where(k => k.Kind == TimerKind.Countdown && triggerIds.Contains(k.TriggerId)).ToList();
+        foreach (TimerKey key in keys)
+        {
+            _timers.Remove(key);
+            _plans.Remove(key);
+        }
+
+        foreach (TimerKey key in _plans.Keys.Where(k => triggerIds.Contains(k.TriggerId)).ToList())
+        {
+            _plans.Remove(key);
+        }
+
+        return keys.Count > 0;
+    }
+
+    /// <summary>
+    /// Gives trigger countdowns their warning and ended alerts and starts repeats when they are due. Called by the internal timer;
+    /// public so tests can drive it.
+    /// </summary>
+    public void Tick(DateTime nowUtc)
+    {
+        List<TriggerFiredEvent>? due = null;
+
+        lock (_gate)
+        {
+            if (_plans.Count == 0)
+            {
+                return;
+            }
+
+            bool changed = false;
+            foreach (KeyValuePair<TimerKey, TimerPlan> pair in _plans.ToList())
+            {
+                TimerKey key = pair.Key;
+                TimerPlan plan = pair.Value;
+                TriggerDefinition def = plan.Extras.Definition;
+
+                if (_timers.TryGetValue(key, out ActiveTimerSnapshot? bar) && bar.Id == plan.BarId)
+                {
+                    if (bar.IsPaused)
+                    {
+                        continue;
+                    }
+
+                    plan.ExpiresUtc = bar.ExpiresUtc;
+                }
+                else if (plan.ExpiresUtc > nowUtc)
+                {
+                    _plans.Remove(key); // removed before its end (cancelled or replaced)
+                    continue;
+                }
+                else
+                {
+                    bar = null; // ran out and was already pruned
+                }
+
+                if (!plan.Warned && def.WarningSeconds > 0 && def.EffectiveDurationSeconds > def.WarningSeconds
+                    && nowUtc >= plan.ExpiresUtc.AddSeconds(-def.WarningSeconds))
+                {
+                    plan.Warned = true;
+                    if (nowUtc < plan.ExpiresUtc)
+                    {
+                        AddAlert(ref due, key, def, plan.Extras.WarnText, plan.Extras.WarnSpeak, nowUtc);
+                    }
+                }
+
+                if (nowUtc < plan.ExpiresUtc)
+                {
+                    continue;
+                }
+
+                AddAlert(ref due, key, def, plan.Extras.EndText, plan.Extras.EndSpeak, nowUtc);
+                _timers.Remove(key);
+                changed = true;
+
+                if (plan.RepeatsLeft >= 0)
+                {
+                    DateTime start = nowUtc - plan.ExpiresUtc > TimeSpan.FromSeconds(2) ? nowUtc : plan.ExpiresUtc;
+                    ActiveTimerSnapshot next = new(
+                        ++_nextTimerId, key.TriggerId, def.Name, key.Character, TimerKind.Countdown, bar?.Text ?? key.Text,
+                        start, start.AddSeconds(def.EffectiveDurationSeconds), def.EffectiveDurationSeconds, def.OverlayCategory);
+                    _timers[key] = next;
+                    plan.BarId = next.Id;
+                    plan.ExpiresUtc = next.ExpiresUtc;
+                    plan.Warned = false;
+                    if (plan.RepeatsLeft == 1)
+                    {
+                        plan.RepeatsLeft = -1; // this is the last run
+                    }
+                    else if (plan.RepeatsLeft > 1)
+                    {
+                        plan.RepeatsLeft--;
+                    }
+                }
+                else
+                {
+                    _plans.Remove(key);
+                }
+            }
+
+            if (due is not null)
+            {
+                foreach (TriggerFiredEvent e in due.Where(e => e.Actions.HasFlag(TriggerActions.TextOverlay)))
+                {
+                    Upsert(new TimerKey(e.TriggerId, e.CharacterName, TimerKind.TextAlert, e.DisplayText), e, TimerKind.TextAlert);
+                }
+            }
+
+            if (changed || due is not null)
+            {
+                PublishLocked();
+            }
+        }
+
+        if (due is null)
+        {
+            return;
+        }
+
+        foreach (TriggerFiredEvent e in due)
+        {
+            try
+            {
+                TriggerFired?.Invoke(e);
+            }
+            catch (Exception ex)
+            {
+                Error?.Invoke(ex);
+            }
+        }
+    }
+
+    private static void AddAlert(ref List<TriggerFiredEvent>? due, TimerKey key, TriggerDefinition def, string? text, string? speak, DateTime nowUtc)
+    {
+        if (text is null && speak is null)
+        {
+            return;
+        }
+
+        TriggerActions actions = (text is null ? TriggerActions.None : TriggerActions.TextOverlay) | (speak is null ? TriggerActions.None : TriggerActions.Audio);
+        (due ??= new List<TriggerFiredEvent>()).Add(new TriggerFiredEvent(
+            key.TriggerId, def.Name, key.Character, actions, text ?? speak!, speak, null,
+            Settings.TriggerRule.AlertDurationSeconds, nowUtc, def.OverlayCategory));
     }
 
     private void PruneLocked(DateTime nowUtc)

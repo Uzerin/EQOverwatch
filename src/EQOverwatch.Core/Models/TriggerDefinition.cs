@@ -45,9 +45,47 @@ public sealed record TriggerDefinition
     /// <summary>Only fire for these characters (case-insensitive). Null or empty means every watched character.</summary>
     public IReadOnlyCollection<string>? Characters { get; init; }
 
+    // ── Countdown extras (only used with CountdownTimer) ──
+
+    /// <summary>Seconds before the end the warning comes; 0 for no warning.</summary>
+    public double WarningSeconds { get; init; }
+
+    /// <summary>Warning flash text (template), or null.</summary>
+    public string? WarningText { get; init; }
+
+    /// <summary>Warning speech (template), or null.</summary>
+    public string? WarningSpeak { get; init; }
+
+    /// <summary>Flash text (template) when the timer runs out, or null.</summary>
+    public string? EndedText { get; init; }
+
+    /// <summary>Speech (template) when the timer runs out, or null.</summary>
+    public string? EndedSpeak { get; init; }
+
+    /// <summary>Regex patterns; a line matching any of them removes this trigger's running timers.</summary>
+    public IReadOnlyList<string>? EndEarlyPatterns { get; init; }
+
+    public TimerRestartMode RestartMode { get; init; } = TimerRestartMode.Restart;
+
+    /// <summary>-1: no repeat. 0: repeat until ended early. N: start again N more times after it ends.</summary>
+    public int RepeatCount { get; init; } = -1;
+
     public const double DefaultDurationSeconds = 5.0;
 
     public double EffectiveDurationSeconds => DurationSeconds > 0 ? DurationSeconds : DefaultDurationSeconds;
+}
+
+/// <summary>What a trigger does when it fires again while its timer is still running.</summary>
+public enum TimerRestartMode
+{
+    /// <summary>Start the timer over.</summary>
+    Restart,
+
+    /// <summary>Leave the running timer and start another one next to it.</summary>
+    StartAnother,
+
+    /// <summary>Leave the running timer alone.</summary>
+    Ignore,
 }
 
 public sealed record TriggerCompileError(TriggerDefinition Trigger, string Message);

@@ -40,6 +40,8 @@ public class ForeignTriggerImportTests
                       <TimerDuration>30</TimerDuration>
                       <TimerMillisecondDuration>0</TimerMillisecondDuration>
                       <UseTimerEnding>True</UseTimerEnding>
+                      <TimerEndingTime>5</TimerEndingTime>
+                      <TimerStartBehavior>IgnoreIfRunning</TimerStartBehavior>
                       <TimerEndingTrigger><UseText>True</UseText><DisplayText>soon</DisplayText><UseTextToVoice>False</UseTextToVoice></TimerEndingTrigger>
                       <TimerEarlyEnders><EarlyEnder><EarlyEndText>has been slain</EarlyEndText><EnableRegex>False</EnableRegex></EarlyEnder></TimerEarlyEnders>
                     </Trigger>
@@ -105,8 +107,15 @@ public class ForeignTriggerImportTests
         Assert.Equal("Rampage on ${S}", rampage.Rule.AlertTextTemplate);
         Assert.Equal(30, rampage.Rule.TimerDurationSeconds);
         Assert.Equal("Rampage ${S}", rampage.Rule.TimerLabelTemplate);
-        Assert.Contains(rampage.Notes, n => n.Contains("early-end", StringComparison.Ordinal));
-        Assert.Contains(rampage.Notes, n => n.Contains("ending warning", StringComparison.Ordinal));
+        Assert.True(rampage.Rule.WarningEnabled);
+        Assert.Equal(5, rampage.Rule.WarningSeconds);
+        Assert.Equal("soon", rampage.Rule.WarningText);
+        Assert.False(rampage.Rule.EndedEnabled);
+        Assert.True(rampage.Rule.EndEarlyEnabled);
+        Assert.True(rampage.Rule.EndEarlyRegex); // GINA ignores case
+        Assert.Equal(@"(?i)has\ been\ slain", rampage.Rule.EndEarlyPhrases);
+        Assert.Equal(TimerRestartMode.Ignore, rampage.Rule.RestartMode);
+        Assert.Empty(rampage.Notes);
 
         ForeignTrigger invis = set.Triggers.Single(t => t.Rule.Name == "Invis fading");
         Assert.Equal("GINA / Raids", invis.Rule.Folder);
@@ -171,7 +180,9 @@ public class ForeignTriggerImportTests
               ],
               "actions": [
                 { "actionType": 0, "phrases": ["p1"], "displayText": "Breath from {target}" },
-                { "actionType": 4, "phrases": ["p2"], "displayText": "Breath recast", "duration": 12, "endEarlyPhrases": [ { "phrase": "x" } ] }
+                { "actionType": 4, "phrases": ["p2"], "displayText": "Breath recast", "duration": 12, "restartBehavior": 0, "repeatTimer": true, "repeatCount": 3,
+                  "endEarlyPhrases": [ { "phrase": "x" } ], "ifEndingSoon": true, "endingDuration": 4, "endingSoonSpeak": true,
+                  "endingSoonSpeakPhrase": "Breath soon", "endedDisplayText": true, "endedText": "Breath now" }
               ]
             },
             {
@@ -201,7 +212,13 @@ public class ForeignTriggerImportTests
         Assert.Equal("Frost Breath (2)", timer.Rule.Name);
         Assert.Equal(12, timer.Rule.TimerDurationSeconds);
         Assert.Equal("Breath recast", timer.Rule.TimerLabelTemplate);
-        Assert.Contains(timer.Notes, n => n.Contains("early-end", StringComparison.Ordinal));
+        Assert.Equal(4, timer.Rule.WarningSeconds);
+        Assert.Equal("Breath soon", timer.Rule.WarningSpeak);
+        Assert.Equal("Breath now", timer.Rule.EndedText);
+        Assert.Equal("x", timer.Rule.EndEarlyPhrases);
+        Assert.Equal(TimerRestartMode.StartAnother, timer.Rule.RestartMode);
+        Assert.True(timer.Rule.RepeatEnabled);
+        Assert.Equal(3, timer.Rule.RepeatCount);
 
         ForeignTrigger old = set.Triggers.Single(t => t.Rule.Name == "Old one");
         Assert.False(old.Rule.IsEnabled); // its folder is off
@@ -237,7 +254,8 @@ public class ForeignTriggerImportTests
         [ { "Name": "Triggers", "Nodes": [
             { "Name": "Raids", "Nodes": [
               { "Name": "Gaze", "TriggerData": { "Pattern": "{s} gazes at {c}", "UseRegex": false, "TextToDisplay": "Gaze from {s}",
-                "TextToSpeak": "", "TimerType": 1, "DurationSeconds": 20.0, "AltTimerName": "Gaze", "EndEarlyPattern": "dies" } } ] } ] } ]
+                "TextToSpeak": "", "TimerType": 4, "DurationSeconds": 20.0, "AltTimerName": "Gaze", "EndEarlyPattern": "dies",
+                "WarningSeconds": 7, "WarningTextToDisplay": "Gaze soon", "TriggerAgainOption": 1, "TimesToLoop": 3 } } ] } ] } ]
         """;
 
     [Fact]
@@ -259,7 +277,11 @@ public class ForeignTriggerImportTests
             Assert.Equal(20, gaze.Rule.TimerDurationSeconds);
             Assert.Equal("Gaze", gaze.Rule.TimerLabelTemplate);
             Assert.True(gaze.Rule.IsEnabled);
-            Assert.Contains(gaze.Notes, n => n.Contains("early-end", StringComparison.Ordinal));
+            Assert.Equal(@"(?i)dies", gaze.Rule.EndEarlyPhrases);
+            Assert.Equal(7, gaze.Rule.WarningSeconds);
+            Assert.Equal("Gaze soon", gaze.Rule.WarningText);
+            Assert.Equal(TimerRestartMode.Restart, gaze.Rule.RestartMode);
+            Assert.Equal(2, gaze.Rule.RepeatCount); // three runs in all
         }
     }
 

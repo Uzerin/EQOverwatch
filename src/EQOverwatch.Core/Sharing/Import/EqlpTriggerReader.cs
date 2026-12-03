@@ -1,3 +1,4 @@
+using EQOverwatch.Core.Models;
 using System.IO.Compression;
 using System.Text.Json;
 using LiteDB;
@@ -214,23 +215,29 @@ public static class EqlpTriggerReader
             }
             else if (type == 4)
             {
-                data.Notes.Add("a repeating timer runs once");
+                data.RepeatCount = Math.Max(0, Int(t, "TimesToLoop") - 1); // EQLogParser counts every run, we count the runs after the first
             }
 
-            if (Str(t, "WarningTextToDisplay").Length + Str(t, "WarningTextToSpeak").Length > 0)
+            data.WarningSeconds = Num(t, "WarningSeconds");
+            data.WarningText = Str(t, "WarningTextToDisplay");
+            data.WarningSpeak = Str(t, "WarningTextToSpeak");
+            data.EndedText = Str(t, "EndTextToDisplay");
+            data.EndedSpeak = Str(t, "EndTextToSpeak");
+            data.EndEarly.Add((Str(t, "EndEarlyPattern"), Bool(t, "EndUseRegex")));
+            data.EndEarly.Add((Str(t, "EndEarlyPattern2"), Bool(t, "EndUseRegex2")));
+            data.EndEarly.Add((Str(t, "EndEarlyPattern3"), Bool(t, "EndUseRegex3")));
+            if (Str(t, "EndEarlyTextToDisplay").Length + Str(t, "EndEarlyTextToSpeak").Length > 0)
             {
-                data.Notes.Add("the timer-ending warning is not supported");
+                data.Notes.Add("the alert when it is ended early is not supported");
             }
 
-            if (Str(t, "EndTextToDisplay").Length + Str(t, "EndTextToSpeak").Length > 0)
+            // 0 another timer, 1 and 2 restart, 3 and 4 do nothing while one runs.
+            data.RestartMode = Int(t, "TriggerAgainOption") switch
             {
-                data.Notes.Add("the timer-ended alert is not supported");
-            }
-
-            if (Str(t, "EndEarlyPattern").Length + Str(t, "EndEarlyPattern2").Length + Str(t, "EndEarlyPattern3").Length > 0)
-            {
-                data.Notes.Add("early-end phrases are not supported (the timer runs its full time)");
-            }
+                0 => TimerRestartMode.StartAnother,
+                3 or 4 => TimerRestartMode.Ignore,
+                _ => TimerRestartMode.Restart,
+            };
         }
 
         return data;

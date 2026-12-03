@@ -125,6 +125,15 @@ public static partial class TriggerShareSerializer
                 Alert = NullIfEmpty(rule.AlertTextTemplate),
                 Speak = NullIfEmpty(rule.AudioText),
                 Overlay = rule.OverlayCategory,
+                WarnSeconds = rule.TimerDurationSeconds > 0 && rule.WarningEnabled ? rule.WarningSeconds : null,
+                WarnText = rule.TimerDurationSeconds > 0 && rule.WarningEnabled ? NullIfEmpty(rule.WarningText) : null,
+                WarnSpeak = rule.TimerDurationSeconds > 0 && rule.WarningEnabled ? NullIfEmpty(rule.WarningSpeak) : null,
+                EndText = rule.TimerDurationSeconds > 0 && rule.EndedEnabled ? NullIfEmpty(rule.EndedText) : null,
+                EndSpeak = rule.TimerDurationSeconds > 0 && rule.EndedEnabled ? NullIfEmpty(rule.EndedSpeak) : null,
+                EndEarly = rule.TimerDurationSeconds > 0 && rule.EndEarlyEnabled ? NullIfEmpty(rule.EndEarlyPhrases) : null,
+                EndEarlyRegex = rule.TimerDurationSeconds > 0 && rule.EndEarlyEnabled && rule.EndEarlyRegex ? true : null,
+                Again = rule.TimerDurationSeconds > 0 && rule.RestartMode != TimerRestartMode.Restart ? rule.RestartMode : null,
+                Repeat = rule.TimerDurationSeconds > 0 && rule.RepeatEnabled ? rule.RepeatCount : null,
             },
         };
 
@@ -153,6 +162,7 @@ public static partial class TriggerShareSerializer
                 Overlay = rule.OverlayCategory,
                 Start = NullIfEmpty(exported.StartTtsText),
                 Warn = NullIfEmpty(exported.WarningTtsText),
+                WarnSeconds = rule.WarningSeconds != RaidBossTimerRule.WarningLeadSeconds ? rule.WarningSeconds : null,
             },
         };
 
@@ -410,6 +420,27 @@ public static partial class TriggerShareSerializer
             OverlayCategory = GetEnum(e, TimerOverlayCategory.RaidTriggers, "overlay", "overlayCategory"),
         };
 
+        if (GetNumber(e, "warnSec") is { } warnSeconds)
+        {
+            rule.WarningEnabled = true;
+            rule.WarningSeconds = (int)Math.Clamp(Math.Round(warnSeconds), 1, 600);
+            rule.WarningText = Clip(GetString(e, "warnText"), MaxTextChars);
+            rule.WarningSpeak = Clip(GetString(e, "warnSpeak"), MaxTextChars);
+        }
+
+        rule.EndedText = Clip(GetString(e, "endText"), MaxTextChars);
+        rule.EndedSpeak = Clip(GetString(e, "endSpeak"), MaxTextChars);
+        rule.EndedEnabled = rule.EndedText.Length > 0 || rule.EndedSpeak.Length > 0;
+        rule.EndEarlyPhrases = Clip(GetString(e, "endEarly"), MaxTextChars);
+        rule.EndEarlyEnabled = rule.EndEarlyPhrases.Length > 0;
+        rule.EndEarlyRegex = GetBool(e, "endEarlyRegex") ?? false;
+        rule.RestartMode = GetEnum(e, TimerRestartMode.Restart, "again");
+        if (GetNumber(e, "repeat") is { } repeat)
+        {
+            rule.RepeatEnabled = true;
+            rule.RepeatCount = (int)Math.Clamp(Math.Round(repeat), 0, 1000);
+        }
+
         item = new SharedItem { Kind = SharedItemKind.Trigger, Trigger = rule, Tag = tag };
         error = string.Empty;
         return true;
@@ -440,6 +471,7 @@ public static partial class TriggerShareSerializer
             OverlayCategory = GetEnum(e, TimerOverlayCategory.RaidTriggers, "overlay", "overlayCategory"),
             StartTtsText = Clip(GetString(e, "start", "startTtsText"), MaxTextChars),
             WarningTtsText = Clip(GetString(e, "warn", "warningTtsText"), MaxTextChars),
+            WarningSeconds = (int)Math.Clamp(Math.Round(GetNumber(e, "warnSec", "warningSeconds") ?? RaidBossTimerRule.WarningLeadSeconds), 1, 600),
         };
 
         // Tokens made before the start and 10-second announcements were separated carry one text plus a "warnWhen" setting.
@@ -602,6 +634,15 @@ public static partial class TriggerShareSerializer
         [JsonPropertyName("alert")] public string? Alert { get; set; }
         [JsonPropertyName("speak")] public string? Speak { get; set; }
         [JsonPropertyName("overlay")] public TimerOverlayCategory Overlay { get; set; }
+        [JsonPropertyName("warnSec")] public int? WarnSeconds { get; set; }
+        [JsonPropertyName("warnText")] public string? WarnText { get; set; }
+        [JsonPropertyName("warnSpeak")] public string? WarnSpeak { get; set; }
+        [JsonPropertyName("endText")] public string? EndText { get; set; }
+        [JsonPropertyName("endSpeak")] public string? EndSpeak { get; set; }
+        [JsonPropertyName("endEarly")] public string? EndEarly { get; set; }
+        [JsonPropertyName("endEarlyRegex")] public bool? EndEarlyRegex { get; set; }
+        [JsonPropertyName("again")] public TimerRestartMode? Again { get; set; }
+        [JsonPropertyName("repeat")] public int? Repeat { get; set; }
     }
 
     private sealed class RaidDto
@@ -614,5 +655,6 @@ public static partial class TriggerShareSerializer
         [JsonPropertyName("overlay")] public TimerOverlayCategory Overlay { get; set; }
         [JsonPropertyName("start")] public string? Start { get; set; }
         [JsonPropertyName("warn")] public string? Warn { get; set; }
+        [JsonPropertyName("warnSec")] public int? WarnSeconds { get; set; }
     }
 }

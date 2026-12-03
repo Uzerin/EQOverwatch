@@ -733,6 +733,58 @@ public sealed class TriggerRule
     /// <summary>The zone the trigger is for (empty for any zone), used when triggers are grouped by expansion and zone.</summary>
     public string Zone { get; set; } = string.Empty;
 
+    /// <summary>Default for <see cref="WarningSeconds"/>.</summary>
+    public const int DefaultWarningSeconds = 10;
+
+    /// <summary>Shows and/or speaks a warning when <see cref="WarningSeconds"/> remain on the timer.</summary>
+    public bool WarningEnabled { get; set; }
+
+    /// <summary>How many seconds before the timer ends the warning comes (1 to 600).</summary>
+    public int WarningSeconds { get; set; } = DefaultWarningSeconds;
+
+    public string WarningText { get; set; } = string.Empty;
+    public string WarningSpeak { get; set; } = string.Empty;
+
+    /// <summary>Shows and/or speaks an alert when the timer runs out.</summary>
+    public bool EndedEnabled { get; set; }
+
+    public string EndedText { get; set; } = string.Empty;
+    public string EndedSpeak { get; set; } = string.Empty;
+
+    /// <summary>Removes the running timer when a line matches one of <see cref="EndEarlyPhrases"/>.</summary>
+    public bool EndEarlyEnabled { get; set; }
+
+    /// <summary>One phrase per line: literal text, or regexes when <see cref="EndEarlyRegex"/>.</summary>
+    public string EndEarlyPhrases { get; set; } = string.Empty;
+
+    public bool EndEarlyRegex { get; set; }
+
+    /// <summary>What happens when the trigger fires again while its timer is still running.</summary>
+    public TimerRestartMode RestartMode { get; set; } = TimerRestartMode.Restart;
+
+    /// <summary>Starts the timer again each time it ends, <see cref="RepeatCount"/> more times (0: until it is ended early).</summary>
+    public bool RepeatEnabled { get; set; }
+
+    public int RepeatCount { get; set; } = 1;
+
+    /// <summary>Your own notes about this trigger (imports put what could not be carried over here).</summary>
+    public string Notes { get; set; } = string.Empty;
+
+    /// <summary>The early-end phrases as regex patterns (empty when early end is off).</summary>
+    public IReadOnlyList<string> GetEndEarlyPatterns()
+    {
+        if (!EndEarlyEnabled || string.IsNullOrWhiteSpace(EndEarlyPhrases))
+        {
+            return Array.Empty<string>();
+        }
+
+        return EndEarlyPhrases.Split('\n')
+            .Select(p => p.Trim('\r'))
+            .Where(p => p.Trim().Length > 0)
+            .Select(p => EndEarlyRegex ? p : Regex.Escape(p))
+            .ToArray();
+    }
+
     public TriggerRule Clone() => (TriggerRule)MemberwiseClone();
 
     /// <summary>The regex pattern the engine will use.</summary>
@@ -792,6 +844,15 @@ public sealed class TriggerRule
                 Actions = TriggerActions.CountdownTimer,
                 DurationSeconds = TimerDurationSeconds,
                 DisplayText = string.IsNullOrWhiteSpace(TimerLabelTemplate) ? DefaultTemplate : TimerLabelTemplate,
+                WarningSeconds = WarningEnabled && (!string.IsNullOrWhiteSpace(WarningText) || !string.IsNullOrWhiteSpace(WarningSpeak))
+                    ? Math.Clamp(WarningSeconds, 1, 600) : 0,
+                WarningText = WarningEnabled && !string.IsNullOrWhiteSpace(WarningText) ? WarningText : null,
+                WarningSpeak = WarningEnabled && !string.IsNullOrWhiteSpace(WarningSpeak) ? WarningSpeak : null,
+                EndedText = EndedEnabled && !string.IsNullOrWhiteSpace(EndedText) ? EndedText : null,
+                EndedSpeak = EndedEnabled && !string.IsNullOrWhiteSpace(EndedSpeak) ? EndedSpeak : null,
+                EndEarlyPatterns = GetEndEarlyPatterns(),
+                RestartMode = RestartMode,
+                RepeatCount = RepeatEnabled ? Math.Max(0, RepeatCount) : -1,
             });
         }
 

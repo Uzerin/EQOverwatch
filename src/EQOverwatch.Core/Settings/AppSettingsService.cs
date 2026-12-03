@@ -376,6 +376,17 @@ public sealed class AppSettingsService : IDisposable
         settings.WatchedLogs.RemoveAll(l => l is null || string.IsNullOrWhiteSpace(l.FilePath));
         settings.Triggers ??= new List<TriggerRule>();
         settings.Triggers.RemoveAll(t => t is null);
+        foreach (TriggerRule trigger in settings.Triggers)
+        {
+            trigger.WarningSeconds = trigger.WarningSeconds <= 0 ? TriggerRule.DefaultWarningSeconds : Math.Min(trigger.WarningSeconds, 600);
+            trigger.WarningText ??= string.Empty;
+            trigger.WarningSpeak ??= string.Empty;
+            trigger.EndedText ??= string.Empty;
+            trigger.EndedSpeak ??= string.Empty;
+            trigger.EndEarlyPhrases ??= string.Empty;
+            trigger.Notes ??= string.Empty;
+            trigger.RepeatCount = Math.Max(0, trigger.RepeatCount);
+        }
         settings.BuffsOverlay ??= OverlaySettings.ForCategory(TimerOverlayCategory.Buffs);
         settings.DebuffsOverlay ??= OverlaySettings.ForCategory(TimerOverlayCategory.Debuffs);
         settings.SongsOverlay ??= OverlaySettings.ForCategory(TimerOverlayCategory.Songs);
@@ -416,6 +427,7 @@ public sealed class AppSettingsService : IDisposable
             rule.WarningTtsText ??= string.Empty;
             rule.ApplyLegacyTiming();
             rule.RecastSeconds = Math.Clamp(rule.RecastSeconds, 1, 86400);
+            rule.WarningSeconds = rule.WarningSeconds <= 0 ? RaidBossTimerRule.WarningLeadSeconds : Math.Min(rule.WarningSeconds, 600);
         }
 
         settings.Theme = ThemePresets.Sanitize(settings.Theme ?? new ThemeConfig());

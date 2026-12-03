@@ -25,8 +25,11 @@ public enum RaidWarningTiming
 /// </summary>
 public sealed class RaidBossTimerRule
 {
-    /// <summary>How long before the next cast the second announcement (<see cref="WarningTtsText"/>) is spoken.</summary>
+    /// <summary>The default for <see cref="WarningSeconds"/>.</summary>
     public const int WarningLeadSeconds = 10;
+
+    /// <summary>How long before the next cast the second announcement (<see cref="WarningTtsText"/>) is spoken (1 to 600).</summary>
+    public int WarningSeconds { get; set; } = WarningLeadSeconds;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public bool IsEnabled { get; set; } = true;
@@ -47,7 +50,7 @@ public sealed class RaidBossTimerRule
     public string StartTtsText { get; set; } = string.Empty;
 
     /// <summary>
-    /// Optional text to speak when <see cref="WarningLeadSeconds"/> seconds remain before the next cast. May use ${MobName} and
+    /// Optional text to speak when <see cref="WarningSeconds"/> seconds remain before the next cast. May use ${MobName} and
     /// ${SpellName}. Not spoken when the recast time is that short or shorter.
     /// </summary>
     public string WarningTtsText { get; set; } = string.Empty;

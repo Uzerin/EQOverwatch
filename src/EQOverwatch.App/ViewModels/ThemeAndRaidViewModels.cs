@@ -103,7 +103,7 @@ public sealed partial class RaidTimerRuleViewModel : ObservableObject
     public int RecastSeconds => _rule.RecastSeconds;
     public string CategoryText => _rule.OverlayCategory.DisplayName();
     public string StartText => string.IsNullOrWhiteSpace(_rule.StartTtsText) ? string.Empty : _rule.StartTtsText;
-    public string WarningText => string.IsNullOrWhiteSpace(_rule.WarningTtsText) ? string.Empty : _rule.WarningTtsText;
+    public string WarningText => string.IsNullOrWhiteSpace(_rule.WarningTtsText) ? string.Empty : $"{_rule.WarningSeconds} s: {_rule.WarningTtsText}";
 
     [ObservableProperty]
     private bool _isEnabled;

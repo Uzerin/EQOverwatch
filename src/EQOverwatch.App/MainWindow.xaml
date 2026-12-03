@@ -599,6 +599,12 @@
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
                                             <Grid.Resources>
                                                 <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
@@ -665,18 +671,74 @@
                                                           ToolTip="Show this trigger in one of your own overlays (Settings, Overlays) instead."/>
                                             </StackPanel>
 
-                                            <TextBlock Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,8" Style="{StaticResource HintText}"
+                                            <!-- Timer extras: only with a timer -->
+                                            <TextBlock Grid.Row="10" Style="{StaticResource FieldLabel}" Text="Warning" IsEnabled="{Binding SelectedRule.HasTimer}"/>
+                                            <WrapPanel Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,3" IsEnabled="{Binding SelectedRule.HasTimer}">
+                                                <CheckBox Content="Warn when" IsChecked="{Binding SelectedRule.WarningEnabled}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBox Width="50" Margin="0" Text="{Binding SelectedRule.WarningSeconds, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding SelectedRule.WarningEnabled}"
+                                                         ToolTip="Seconds left on the timer when the warning comes (1 to 600)"/>
+                                                <TextBlock Text="seconds remain" VerticalAlignment="Center" Margin="6,0,14,0"/>
+                                                <TextBlock Text="Text" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBox Width="190" Margin="0,0,14,0" Text="{Binding SelectedRule.WarningText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding SelectedRule.WarningEnabled}"
+                                                         ToolTip="Flash text for the warning; empty for none"/>
+                                                <TextBlock Text="Speak" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBox Width="190" Margin="0" Text="{Binding SelectedRule.WarningSpeak, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding SelectedRule.WarningEnabled}"
+                                                         ToolTip="Speech for the warning; empty for none"/>
+                                            </WrapPanel>
+
+                                            <TextBlock Grid.Row="11" Style="{StaticResource FieldLabel}" Text="When it ends" IsEnabled="{Binding SelectedRule.HasTimer}"/>
+                                            <WrapPanel Grid.Row="11" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,3" IsEnabled="{Binding SelectedRule.HasTimer}">
+                                                <CheckBox Content="Alert" IsChecked="{Binding SelectedRule.EndedEnabled}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                                <TextBlock Text="Text" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBox Width="190" Margin="0,0,14,0" Text="{Binding SelectedRule.EndedText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding SelectedRule.EndedEnabled}"
+                                                         ToolTip="Flash text when the timer runs out; empty for none"/>
+                                                <TextBlock Text="Speak" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBox Width="190" Margin="0" Text="{Binding SelectedRule.EndedSpeak, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding SelectedRule.EndedEnabled}"
+                                                         ToolTip="Speech when the timer runs out; empty for none"/>
+                                            </WrapPanel>
+
+                                            <TextBlock Grid.Row="12" Style="{StaticResource FieldLabel}" Text="End early" VerticalAlignment="Top" Margin="0,6,0,0" IsEnabled="{Binding SelectedRule.HasTimer}"/>
+                                            <StackPanel Grid.Row="12" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,3" IsEnabled="{Binding SelectedRule.HasTimer}">
+                                                <WrapPanel>
+                                                    <CheckBox Content="Stop the timer when one of these lines appears (one per line)" IsChecked="{Binding SelectedRule.EndEarlyEnabled}" VerticalAlignment="Center" Margin="0,0,18,0"/>
+                                                    <CheckBox Content="Regular expressions" IsChecked="{Binding SelectedRule.EndEarlyRegex}" VerticalAlignment="Center" IsEnabled="{Binding SelectedRule.EndEarlyEnabled}"/>
+                                                </WrapPanel>
+                                                <TextBox AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="48" MaxHeight="120" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+                                                         Text="{Binding SelectedRule.EndEarlyPhrases, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding SelectedRule.EndEarlyEnabled}"
+                                                         ToolTip="e.g. You have been slain by"/>
+                                            </StackPanel>
+
+                                            <TextBlock Grid.Row="13" Style="{StaticResource FieldLabel}" Text="Fires again" IsEnabled="{Binding SelectedRule.HasTimer}"/>
+                                            <StackPanel Grid.Row="13" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,3" IsEnabled="{Binding SelectedRule.HasTimer}">
+                                                <TextBlock Text="While its timer is running:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <ComboBox Width="190" ItemsSource="{Binding RestartModeOptions}" DisplayMemberPath="Display" SelectedValuePath="Value"
+                                                          SelectedValue="{Binding SelectedRule.RestartMode}"/>
+                                            </StackPanel>
+
+                                            <TextBlock Grid.Row="14" Style="{StaticResource FieldLabel}" Text="Repeat" IsEnabled="{Binding SelectedRule.HasTimer}"/>
+                                            <StackPanel Grid.Row="14" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,3" IsEnabled="{Binding SelectedRule.HasTimer}">
+                                                <CheckBox Content="Start it again" IsChecked="{Binding SelectedRule.RepeatEnabled}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBox Width="50" Margin="0" Text="{Binding SelectedRule.RepeatCount, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding SelectedRule.RepeatEnabled}"/>
+                                                <TextBlock Text="more times when it ends (0 = until it is ended early)" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            </StackPanel>
+
+                                            <TextBlock Grid.Row="15" Style="{StaticResource FieldLabel}" Text="Notes" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                                            <TextBox Grid.Row="15" Grid.Column="1" Grid.ColumnSpan="2" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxHeight="120"
+                                                     VerticalScrollBarVisibility="Auto" Text="{Binding SelectedRule.Notes, UpdateSourceTrigger=LostFocus}"
+                                                     ToolTip="Your own notes about this trigger"/>
+
+                                            <TextBlock Grid.Row="16" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,8" Style="{StaticResource HintText}"
                                                        Text="Tokens: ${Character} (the character whose log matched), ${Trigger} (this trigger's name) and any regex group, e.g. ${caster}. Patterns are matched against the text after the timestamp."/>
 
-                                            <TextBlock Grid.Row="11" Style="{StaticResource FieldLabel}" Text="Test line"/>
-                                            <DockPanel Grid.Row="11" Grid.Column="1" Grid.ColumnSpan="2">
+                                            <TextBlock Grid.Row="17" Style="{StaticResource FieldLabel}" Text="Test line"/>
+                                            <DockPanel Grid.Row="17" Grid.Column="1" Grid.ColumnSpan="2">
                                                 <Button DockPanel.Dock="Right" Content="Test / Fire trigger" Margin="8,3,0,3"
                                                         Command="{Binding FireSelectedRuleCommand}"/>
                                                 <TextBox Text="{Binding TestLine, UpdateSourceTrigger=PropertyChanged}"
                                                          ToolTip="e.g. Ream begins to cast a spell. &lt;Complete Heal&gt;"/>
                                             </DockPanel>
 
-                                            <TextBlock Grid.Row="12" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0"
+                                            <TextBlock Grid.Row="18" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0"
                                                        Style="{StaticResource HintText}" Text="{Binding TestResultText}"/>
                                         </Grid>
                                     </ScrollViewer>
@@ -827,10 +889,15 @@
                                                  ToolTip="Optional. Spoken the moment the trigger starts. May use ${MobName} and ${SpellName}"
                                                  Text="{Binding RaidStartTtsText, UpdateSourceTrigger=PropertyChanged}"/>
 
-                                        <TextBlock Grid.Row="5" Style="{StaticResource FieldLabel}" Text="Announce at 10 s left (TTS)"/>
-                                        <TextBox Grid.Row="5" Grid.Column="1"
-                                                 ToolTip="Optional. Spoken when 10 seconds remain before the next cast (not used when the recast time is 10 seconds or less). May use ${MobName} and ${SpellName}"
-                                                 Text="{Binding RaidWarningTtsText, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <TextBlock Grid.Row="5" Style="{StaticResource FieldLabel}" Text="Announce early (TTS)"/>
+                                        <DockPanel Grid.Row="5" Grid.Column="1">
+                                            <TextBlock DockPanel.Dock="Left" Text="at" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBox DockPanel.Dock="Left" Width="50" Text="{Binding RaidWarningSeconds, UpdateSourceTrigger=LostFocus}"
+                                                     ToolTip="Seconds left before the next cast when the warning is spoken (1 to 600)"/>
+                                            <TextBlock DockPanel.Dock="Left" Text="s left" VerticalAlignment="Center" Margin="6,0,10,0"/>
+                                            <TextBox ToolTip="Optional. Spoken when that many seconds remain before the next cast (not used when the recast time is that short or shorter). May use ${MobName} and ${SpellName}"
+                                                     Text="{Binding RaidWarningTtsText, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </DockPanel>
 
                                         <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Margin="0,10,0,0" VerticalAlignment="Bottom">
                                             <Button Content="{Binding RaidSaveButtonText}" Command="{Binding AddRaidTriggerCommand}" Margin="0,0,10,0"/>
@@ -917,7 +984,7 @@
                                     <DataGridTextColumn Header="Recast (s)" Binding="{Binding RecastSeconds}" Width="84" ElementStyle="{StaticResource NumericCell}"/>
                                     <DataGridTextColumn Header="Overlay" Binding="{Binding CategoryText}" Width="110"/>
                                     <DataGridTextColumn Header="On start" Binding="{Binding StartText}" Width="130"/>
-                                    <DataGridTextColumn Header="At 10 s left" Binding="{Binding WarningText}" Width="130"/>
+                                    <DataGridTextColumn Header="Early warning" Binding="{Binding WarningText}" Width="150"/>
                                     <DataGridTemplateColumn Width="300">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>

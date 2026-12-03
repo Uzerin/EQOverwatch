@@ -1150,6 +1150,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public IReadOnlyList<OverlayCategoryOption> CategoryOptions => OverlayCategoryOption.All;
 
+    /// <summary>The choices for what a trigger does when it fires again while its timer runs.</summary>
+    public IReadOnlyList<RestartModeOption> RestartModeOptions => RestartModeOption.All;
+
     /// <summary>The boss the new rule applies to. Empty means any boss.</summary>
     [ObservableProperty]
     private string _raidMobName = string.Empty;
@@ -1184,9 +1187,13 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string _raidStartTtsText = string.Empty;
 
-    /// <summary>Spoken when 10 seconds remain before the next cast.</summary>
+    /// <summary>Spoken when <see cref="RaidWarningSeconds"/> remain before the next cast.</summary>
     [ObservableProperty]
     private string _raidWarningTtsText = string.Empty;
+
+    /// <summary>How many seconds before the next cast the warning is spoken.</summary>
+    [ObservableProperty]
+    private int _raidWarningSeconds = RaidBossTimerRule.WarningLeadSeconds;
 
     [ObservableProperty]
     private string _raidBuilderStatus = string.Empty;
@@ -1251,6 +1258,7 @@ public sealed partial class MainViewModel : ObservableObject
             OverlayCategory = RaidCategory,
             StartTtsText = RaidStartTtsText?.Trim() ?? string.Empty,
             WarningTtsText = RaidWarningTtsText?.Trim() ?? string.Empty,
+            WarningSeconds = Math.Clamp(RaidWarningSeconds, 1, 600),
         };
 
         return true;
@@ -1302,6 +1310,7 @@ public sealed partial class MainViewModel : ObservableObject
         RaidMatchText = string.Empty;
         RaidStartTtsText = string.Empty;
         RaidWarningTtsText = string.Empty;
+        RaidWarningSeconds = RaidBossTimerRule.WarningLeadSeconds;
         _editingRaidSpellId = 0;
     }
 
@@ -1325,6 +1334,7 @@ public sealed partial class MainViewModel : ObservableObject
         RaidCategory = rule.OverlayCategory;
         RaidStartTtsText = rule.StartTtsText;
         RaidWarningTtsText = rule.WarningTtsText;
+        RaidWarningSeconds = rule.WarningSeconds;
         EditingRaidRule = row;
         RaidBuilderStatus = $"Editing {rule.Label}. Change what you need, then click Save Changes.";
     }

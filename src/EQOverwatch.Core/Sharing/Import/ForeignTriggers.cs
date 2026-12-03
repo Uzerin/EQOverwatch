@@ -1,3 +1,4 @@
+using EQOverwatch.Core.Models;
 using System.Text;
 using System.Text.RegularExpressions;
 using EQOverwatch.Core.Services;
@@ -55,6 +56,22 @@ internal sealed class ForeignTriggerData
     public double TimerSeconds { get; set; }
 
     public string TimerLabel { get; set; } = string.Empty;
+
+    /// <summary>Seconds before the end for the warning (0: no warning).</summary>
+    public double WarningSeconds { get; set; }
+
+    public string WarningText { get; set; } = string.Empty;
+    public string WarningSpeak { get; set; } = string.Empty;
+    public string EndedText { get; set; } = string.Empty;
+    public string EndedSpeak { get; set; } = string.Empty;
+
+    /// <summary>Lines that end the timer early.</summary>
+    public List<(string Text, bool Regex)> EndEarly { get; } = new();
+
+    public TimerRestartMode RestartMode { get; set; } = TimerRestartMode.Restart;
+
+    /// <summary>Null: no repeat. 0: until ended early. N: N more runs.</summary>
+    public int? RepeatCount { get; set; }
 
     public List<string> Notes { get; } = new();
 }
@@ -148,7 +165,81 @@ public static partial class ForeignTriggerConverter
             Folder = string.Join(" / ", new[] { ForeignTriggerSet.AppName(app) }.Concat(data.Folder.Select(f => f.Trim()).Where(f => f.Length > 0))),
         };
 
-        return new ForeignTrigger(rule, notes.Distinct(StringComparer.Ordinal).ToList(), data.Sound.Trim());
+        if (rule.TimerDurationSeconds > 0)
+        {
+            string warnText = Text(data.WarningText, compiled, notes);
+            string warnSpeak = Text(data.WarningSpeak, compiled, notes);
+            if (data.WarningSeconds > 0 && (warnText.Length > 0 || warnSpeak.Length > 0))
+            {
+                rule.WarningEnabled = true;
+                rule.WarningSeconds = (int)Math.Clamp(Math.Round(data.WarningSeconds), 1, 600);
+                rule.WarningText = Clip(warnText, MaxTextChars);
+                rule.WarningSpeak = Clip(warnSpeak, MaxTextChars);
+            }
+
+            rule.EndedText = Clip(Text(data.EndedText, compiled, notes), MaxTextChars);
+            rule.EndedSpeak = Clip(Text(data.EndedSpeak, compiled, notes), MaxTextChars);
+            rule.EndedEnabled = rule.EndedText.Length > 0 || rule.EndedSpeak.Length > 0;
+            EndEarly(rule, data, notes);
+            rule.RestartMode = data.RestartMode;
+            if (data.RepeatCount is { } repeat)
+            {
+                rule.RepeatEnabled = true;
+                rule.RepeatCount = Math.Clamp(repeat, 0, 1000);
+            }
+        }
+
+        List<string> kept = notes.Distinct(StringComparer.Ordinal).ToList();
+        if (kept.Count > 0)
+        {
+            rule.Notes = $"Imported from {ForeignTriggerSet.AppName(app)}: " + string.Join("; ", kept) + ".";
+        }
+
+        return new ForeignTrigger(rule, kept, data.Sound.Trim());
+    }
+
+    /// <summary>The early-end phrases: plain text stays plain unless any of them is a regex or the trigger ignores case.</summary>
+    private static void EndEarly(TriggerRule rule, ForeignTriggerData data, List<string> notes)
+    {
+        var converted = data.EndEarly
+            .Where(p => !string.IsNullOrWhiteSpace(p.Text))
+            .Select(p => Pattern(p.Text.Trim(), p.Regex, notes))
+            .ToList();
+        if (converted.Count == 0)
+        {
+            return;
+        }
+
+        bool regex = data.IgnoreCase || converted.Any(p => p.Regex);
+        var lines = new List<string>();
+        foreach ((string text, bool isRegex) in converted)
+        {
+            string line = !regex ? text : (data.IgnoreCase ? "(?i)" : string.Empty) + (isRegex ? text : Regex.Escape(text));
+            if (regex)
+            {
+                try
+                {
+                    _ = new Regex(line, RegexOptions.CultureInvariant, TriggerEngineService.MatchTimeout);
+                }
+                catch (ArgumentException)
+                {
+                    notes.Add("an early-end phrase is not a valid regular expression");
+                    continue;
+                }
+            }
+
+            if (!line.Contains('\n', StringComparison.Ordinal))
+            {
+                lines.Add(line);
+            }
+        }
+
+        if (lines.Count > 0)
+        {
+            rule.EndEarlyEnabled = true;
+            rule.EndEarlyRegex = regex;
+            rule.EndEarlyPhrases = string.Join("\n", lines.Distinct(StringComparer.Ordinal));
+        }
     }
 
     /// <summary>

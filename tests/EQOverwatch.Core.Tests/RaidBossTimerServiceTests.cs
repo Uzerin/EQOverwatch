@@ -435,3 +435,26 @@ public sealed class RaidBossPipelineTests : IDisposable
         }
     }
 }
+
+public sealed class RaidWarningSecondsTests
+{
+    [Fact]
+    public void The_warning_comes_when_the_rules_own_seconds_remain()
+    {
+        var t0 = new DateTime(2026, 10, 21, 18, 0, 0, DateTimeKind.Utc);
+        var engine = new TriggerEngineService();
+        var spoken = new List<string>();
+        engine.TriggerFired += e => spoken.Add(e.AudioText ?? string.Empty);
+        using var service = new RaidBossTimerService(engine, () => DpsSnapshot.Empty, autoTick: false);
+        service.SetRules(new[]
+        {
+            new RaidBossTimerRule { SpellName = "Dragon Roar", MatchText = "roars", RecastSeconds = 60, WarningTtsText = "Roar soon", WarningSeconds = 25 },
+        });
+
+        service.OnLine("Stackprime", "Tormax roars", t0);
+        service.Tick(t0.AddSeconds(34));
+        Assert.Empty(spoken);
+        service.Tick(t0.AddSeconds(35));
+        Assert.Equal(new[] { "Roar soon" }, spoken);
+    }
+}

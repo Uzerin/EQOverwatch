@@ -12,7 +12,7 @@ namespace EQOverwatch.Core.Services;
 /// overlay category and is reset each time the ability is seen again.
 /// <para>
 /// Warning speech (<c>WarningTtsText</c>) is published through the trigger engine's audio event when the timer starts
-/// (<see cref="RaidBossTimerRule.StartTtsText"/>) and, separately, when 10 seconds remain. The 10-second warnings are due-times checked by
+/// (<see cref="RaidBossTimerRule.StartTtsText"/>) and, separately, when the rule's warning seconds remain. The warnings are due-times checked by
 /// <see cref="Tick"/>, which an internal timer calls about four times a second.
 /// </para>
 /// Two watched characters seeing the same boss line within <see cref="DuplicateWindow"/> count as one cast.
@@ -179,10 +179,10 @@ public sealed class RaidBossTimerService : ITriggerLineSink, IDisposable
                 speakNow = rule.RenderStart();
             }
 
-            if (!string.IsNullOrWhiteSpace(rule.WarningTtsText) && rule.RecastSeconds > RaidBossTimerRule.WarningLeadSeconds)
+            int lead = Math.Clamp(rule.WarningSeconds, 1, 600);
+            if (!string.IsNullOrWhiteSpace(rule.WarningTtsText) && rule.RecastSeconds > lead)
             {
-                _warnings[rule.Id] = new PendingWarning(
-                    nowUtc.AddSeconds(rule.RecastSeconds - RaidBossTimerRule.WarningLeadSeconds), rule.RenderWarning(), subject);
+                _warnings[rule.Id] = new PendingWarning(nowUtc.AddSeconds(rule.RecastSeconds - lead), rule.RenderWarning(), subject);
             }
         }
 

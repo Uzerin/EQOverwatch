@@ -1,3 +1,4 @@
+using EQOverwatch.Core.Models;
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml;
@@ -118,8 +119,15 @@ public static class GinaTriggerReader
             data.TimerLabel = Text(t, "TimerName");
             if (timer == "RepeatingTimer")
             {
-                data.Notes.Add("a repeating timer runs once");
+                data.RepeatCount = 0; // GINA repeats until an early-end phrase stops it
             }
+
+            data.RestartMode = Text(t, "TimerStartBehavior") switch
+            {
+                "StartNewTimer" => TimerRestartMode.StartAnother,
+                "IgnoreIfRunning" => TimerRestartMode.Ignore,
+                _ => TimerRestartMode.Restart,
+            };
         }
         else if (timer == "Stopwatch")
         {
@@ -128,19 +136,30 @@ public static class GinaTriggerReader
 
         if (data.TimerSeconds > 0)
         {
-            if (Flag(t, "UseTimerEnding") && t.Element("TimerEndingTrigger") is { } ending && (Flag(ending, "UseText") || Flag(ending, "UseTextToVoice")))
+            if (Flag(t, "UseTimerEnding") && t.Element("TimerEndingTrigger") is { } ending)
             {
-                data.Notes.Add("the timer-ending warning is not supported");
+                data.WarningSeconds = int.TryParse(Text(t, "TimerEndingTime"), NumberStyles.None, CultureInfo.InvariantCulture, out int lead) ? lead : 0;
+                data.WarningText = Flag(ending, "UseText") ? Text(ending, "DisplayText") : string.Empty;
+                data.WarningSpeak = Flag(ending, "UseTextToVoice") ? Text(ending, "TextToVoiceText") : string.Empty;
+                if (Flag(ending, "PlayMediaFile"))
+                {
+                    data.Notes.Add("the warning's sound file is not kept");
+                }
             }
 
-            if (Flag(t, "UseTimerEnded") && t.Element("TimerEndedTrigger") is { } ended && (Flag(ended, "UseText") || Flag(ended, "UseTextToVoice")))
+            if (Flag(t, "UseTimerEnded") && t.Element("TimerEndedTrigger") is { } ended)
             {
-                data.Notes.Add("the timer-ended alert is not supported");
+                data.EndedText = Flag(ended, "UseText") ? Text(ended, "DisplayText") : string.Empty;
+                data.EndedSpeak = Flag(ended, "UseTextToVoice") ? Text(ended, "TextToVoiceText") : string.Empty;
+                if (Flag(ended, "PlayMediaFile"))
+                {
+                    data.Notes.Add("the ended alert's sound file is not kept");
+                }
             }
 
-            if (t.Element("TimerEarlyEnders")?.Elements("EarlyEnder").Any() == true)
+            foreach (XElement ender in t.Element("TimerEarlyEnders")?.Elements("EarlyEnder") ?? Enumerable.Empty<XElement>())
             {
-                data.Notes.Add("early-end phrases are not supported (the timer runs its full time)");
+                data.EndEarly.Add((Text(ender, "EarlyEndText"), Flag(ender, "EnableRegex")));
             }
         }
 

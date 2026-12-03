@@ -29,7 +29,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
     public CompanionPipeline(TimeSpan? inactivityTimeout = null)
     {
         Logs = new WatchedLogCollection();
-        Triggers = new TriggerEngineService();
+        Triggers = new TriggerEngineService(autoTick: true);
         Spells = new SpellDatabaseService();
         Buffs = new BuffTrackerService(Spells, Triggers);
         Uptime = new BuffUptimeTracker(Buffs);

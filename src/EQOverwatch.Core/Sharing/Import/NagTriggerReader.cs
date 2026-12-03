@@ -1,3 +1,4 @@
+using EQOverwatch.Core.Models;
 using System.Text.Json;
 
 namespace EQOverwatch.Core.Sharing.Import;
@@ -217,25 +218,46 @@ public static class NagTriggerReader
                     data.Notes.Add("a per-target timer runs as one timer");
                 }
 
-                if (a.TryGetProperty("repeatTimer", out JsonElement rep) && rep.ValueKind == JsonValueKind.True)
+                if (Flag(a, "repeatTimer"))
                 {
-                    data.Notes.Add("a repeating timer runs once");
+                    data.RepeatCount = Math.Max(0, Int(a, "repeatCount"));
                 }
 
-                if (a.TryGetProperty("endEarlyPhrases", out JsonElement ee) && ee.ValueKind == JsonValueKind.Array && ee.GetArrayLength() > 0)
+                if (a.TryGetProperty("endEarlyPhrases", out JsonElement ee) && ee.ValueKind == JsonValueKind.Array)
                 {
-                    data.Notes.Add("early-end phrases are not supported (the timer runs its full time)");
+                    foreach (JsonElement p in ee.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.Object))
+                    {
+                        data.EndEarly.Add((Str(p, "phrase"), Flag(p, "useRegEx")));
+                    }
                 }
 
-                if (Flag(a, "ifEndingSoon") && (Flag(a, "endingSoonDisplayText") || Flag(a, "endingSoonSpeak") || Flag(a, "endingPlayAudio")))
+                if (Flag(a, "ifEndingSoon"))
                 {
-                    data.Notes.Add("the timer-ending warning is not supported");
+                    data.WarningSeconds = Num(a, "endingDuration");
+                    data.WarningText = Flag(a, "endingSoonDisplayText") ? Str(a, "endingSoonText") : string.Empty;
+                    data.WarningSpeak = Flag(a, "endingSoonSpeak") ? Str(a, "endingSoonSpeakPhrase") : string.Empty;
+                    if (Flag(a, "endingPlayAudio"))
+                    {
+                        data.Notes.Add("the warning's sound file is not kept");
+                    }
                 }
 
-                if (Flag(a, "endedDisplayText") || Flag(a, "endedSpeak") || Flag(a, "endedPlayAudio"))
+                data.EndedText = Flag(a, "endedDisplayText") ? Str(a, "endedText") : string.Empty;
+                data.EndedSpeak = Flag(a, "endedSpeak") ? Str(a, "endedSpeakPhrase") : string.Empty;
+                if (Flag(a, "endedPlayAudio"))
                 {
-                    data.Notes.Add("the timer-ended alert is not supported");
+                    data.Notes.Add("the ended alert's sound file is not kept");
                 }
+
+                // NAG: 0 another timer, 1 restart the same text, 2 restart, 3 do nothing.
+                data.RestartMode = !a.TryGetProperty("restartBehavior", out JsonElement rb) || rb.ValueKind != JsonValueKind.Number
+                    ? TimerRestartMode.Restart
+                    : Int(a, "restartBehavior") switch
+                    {
+                        0 => TimerRestartMode.StartAnother,
+                        3 => TimerRestartMode.Ignore,
+                        _ => TimerRestartMode.Restart,
+                    };
 
                 break;
             case 0 or 1 or 2 or 3 or 4 or 6 or 10:

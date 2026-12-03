@@ -71,6 +71,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.7.1
+- Custom triggers get timer warnings, end alerts, early end, repeats and notes.
+- Raid timers get an adjustable warning time.
+
 ### 1.7.0
 - Import triggers from GINA, EQLogParser and NAG, including their share keys posted in chat.
 
