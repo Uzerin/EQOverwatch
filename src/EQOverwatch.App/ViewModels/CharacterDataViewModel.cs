@@ -85,7 +85,8 @@ public sealed record CharacterProgressSource(
     AaSource? Aas = null,
     Func<bool>? IsLoggedIn = null,
     Func<EQOverwatch.Core.History.RaidDpsTrend?>? RaidDps = null,
-    Func<Func<CancellationToken, IReadOnlyList<EQOverwatch.Core.Session.PlayedDay>>>? Played = null);
+    Func<Func<CancellationToken, IReadOnlyList<EQOverwatch.Core.Session.PlayedDay>>>? Played = null,
+    EpicSource? Epic = null);
 
 /// <summary>
 /// One character's data window: inventory, spellbook, missing spells and key ring, read from the character's <c>/outputfile</c> files.
@@ -624,6 +625,8 @@ public sealed partial class CharacterDataViewModel : ObservableObject
             .Where(i => Match(i.Name) || Match(i.Where))
             .Select(i => new InventoryRow(i.Where, i.Name, i.ItemId, i.Count))
             .ToList();
+        NoteEpicInventory(data);
+        LoadEpic();
 
         // Achievements the log has completed since the achievements file was written count as done.
         var doneInLog = new HashSet<string>(_progress?.AchievementsDone?.Invoke() ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);

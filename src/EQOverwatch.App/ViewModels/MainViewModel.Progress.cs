@@ -349,7 +349,13 @@ public sealed partial class MainViewModel
             () => AaCatalogFor().Select(a => a.Name).ToList()),
         () => _pipeline.Activity.IsActive(character, server, DateTime.UtcNow),
         () => RaidDpsTrendFor(character, server),
-        () => PlayedReaderFor(character, server));
+        () => PlayedReaderFor(character, server),
+        new EpicSource(
+            () => _pipeline.Progress.EpicLooted(character, server),
+            () => _pipeline.Progress.EpicSeen(character, server),
+            () => _pipeline.Progress.EpicHand(character, server),
+            (key, on) => { _pipeline.Progress.SetEpicHand(character, server, key, on); _ = Task.Run(_pipeline.Progress.Flush); },
+            rows => { if (_pipeline.Progress.NoteEpicInventory(character, server, rows)) { _ = Task.Run(_pipeline.Progress.Flush); } }));
 
     private IReadOnlyList<EQOverwatch.Core.Spells.AaInfo>? _aaCatalog;
     private string? _aaCatalogFolder;

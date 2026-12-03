@@ -71,6 +71,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.6.0
+- New Epic tab in the Profile window: every class's 1.0, 1.5 pre-quest, 1.5 and 2.0 steps, with where each item drops; steps tick when you loot the item or have it in your inventory.
+
 ### 1.5.9
 - The Discord fight picture has a Class Rank column.
 - A guild dump updates the Characters tab's guild, level and class right away, for every guild you dump.
@@ -127,6 +130,7 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ### 1.3.0
 - Profile window: a Played tab lists the days each character played, with a time-of-day bar.
+- Profile window: an Epic tab with each class's epic quests (1.0 to 2.0), the mobs and zones each item drops from, and ticks from your loot and inventory.
 - Characters tab: Same As links a renamed log to its real character; duplicate logs are marked and can be sent to the Recycle Bin.
 - Duplicate lines found in more than one log are counted once, with a note on the Drops tab.
 - The bar at the top shows progress and time left whenever logs are read.

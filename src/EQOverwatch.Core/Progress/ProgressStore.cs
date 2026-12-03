@@ -85,7 +85,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
     {
         "Alchemy", "Baking", "Blacksmithing", "Brewing", "Fletching", "Jewelry Making", "Make Poison", "Pottery", "Research", "Tailoring", "Tinkering",
     };
-    private const int FileFormat = 9; // 9: item focus messages; 8: alternate abilities; 3: the persona timeline; 4: character flags; 5: key ring and achievement lines; 6: /played and recent faction hits; 7: legacy bonus and birthdate (the logs are read again for them)
+    private const int FileFormat = 10; // 10: epic items looted or foraged; 9: item focus messages; 8: alternate abilities; 3: the persona timeline; 4: character flags; 5: key ring and achievement lines; 6: /played and recent faction hits; 7: legacy bonus and birthdate (the logs are read again for them)
 
     private readonly object _gate = new();
     private readonly Dictionary<string, CharacterState> _characters = new(StringComparer.OrdinalIgnoreCase);
@@ -130,6 +130,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
         || message.EndsWith(KeyRingSuffix, StringComparison.Ordinal)
         || message.StartsWith(AchievementPrefix, StringComparison.Ordinal)
         || WantedAa(message)
+        || WantedEpic(message)
         || ItemFocusLine(message) is not null
         || message.StartsWith(PlayedPrefix, StringComparison.Ordinal)
         || message.StartsWith(LegacyPrefix, StringComparison.Ordinal)
@@ -256,6 +257,11 @@ public sealed partial class ProgressStore : ITriggerLineSink
         }
 
         CharacterState state = State(states, key);
+        if (WantedEpic(text))
+        {
+            return ReadEpic(state, text);
+        }
+
         if (ItemFocusLine(text) is { } fired)
         {
             state.FocusFires ??= new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -894,6 +900,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
                 // An older file (before personas) is not read: the logs are read again instead, which takes seconds.
                 StoreFile? file = File.Exists(path) ? JsonSerializer.Deserialize<StoreFile>(File.ReadAllText(path)) : null;
                 LoadAaEdits(file?.AaEdits); // your own edits survive a new file format; the logs are read again for the rest
+                LoadEpics(file?.Epics);
                 if (file is { Format: FileFormat } saved)
                 {
                     foreach (string key in saved.Scanned)
@@ -938,6 +945,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
                 Scanned = _scanned.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList(),
                 Characters = new Dictionary<string, CharacterState>(_characters, StringComparer.OrdinalIgnoreCase),
                 AaEdits = _aaEdits.Count == 0 ? null : JsonSerializer.SerializeToElement(_aaEdits),
+                Epics = _epics.Count == 0 ? null : new Dictionary<string, EpicSaved>(_epics, StringComparer.OrdinalIgnoreCase),
             });
         }
 
@@ -985,6 +993,9 @@ public sealed partial class ProgressStore : ITriggerLineSink
 
         /// <summary>Alternate abilities added or changed by hand (kept whatever <see cref="Format"/> is).</summary>
         public JsonElement? AaEdits { get; set; }
+
+        /// <summary>Epic items seen in inventory files and steps ticked by hand (kept whatever <see cref="Format"/> is).</summary>
+        public Dictionary<string, EpicSaved>? Epics { get; set; }
     }
 
     public sealed class CharacterState
@@ -1033,6 +1044,9 @@ public sealed partial class ProgressStore : ITriggerLineSink
 
         /// <summary>Achievements completed, by name (the first time each was seen).</summary>
         public List<FlagMark>? Achievements { get; set; }
+
+        /// <summary>Epic quest items the log saw looted or foraged, with how many.</summary>
+        public Dictionary<string, int>? EpicLoot { get; set; }
     }
 
     public sealed class FlagMark
