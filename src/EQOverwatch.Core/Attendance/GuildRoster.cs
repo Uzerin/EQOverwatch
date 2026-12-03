@@ -122,7 +122,7 @@ public static partial class GuildRoster
 /// <summary>Puts the class and level from guild and raid roster dumps into the player roster, so the Class column and labels know them.</summary>
 public static class DumpRosterImport
 {
-    /// <summary>Learns the newest raid dump of each server, then the newest guild dump of each server. Returns how many entries changed.</summary>
+    /// <summary>Learns the newest raid dump of each server, then the newest dump of each guild. Returns how many entries changed.</summary>
     public static int Learn(EQOverwatch.Core.Roster.PlayerRoster roster, string? eqFolder, IEnumerable<RaidAttendance> raids)
     {
         int changed = 0;
@@ -132,9 +132,10 @@ public static class DumpRosterImport
             changed += roster.LearnFromDump(raid.Members.Select(m => (m.Name, m.Class, m.Level)), raid.Server);
         }
 
-        foreach (string server in GuildServers(eqFolder))
+        // The newest dump of every guild (several of your characters can be in different guilds on one server).
+        foreach ((string guildName, string server) in GuildRoster.Guilds(eqFolder))
         {
-            if (GuildRoster.ReadNewest(eqFolder, server) is { } guild)
+            if (GuildRoster.ReadNewest(eqFolder, server, guildName) is { } guild)
             {
                 changed += roster.LearnFromDump(guild.Members.Select(m => (m.Name, m.Class, m.Level)), server);
             }

@@ -76,10 +76,11 @@ public sealed partial class MainViewModel
             {
                 raids = true;
             }
-            else if (GuildRoster.TryParseFileName(fileName, out _, out string server, out _))
+            else if (GuildRoster.TryParseFileName(fileName, out string guildName, out string server, out _))
             {
                 _guilds.Remove(server);
                 raids = true;
+                LearnGuildFromDump(path, guildName, server);
             }
         }
 
@@ -100,6 +101,27 @@ public sealed partial class MainViewModel
         {
             RefreshAttendanceCommand.Execute(null);
             LearnDumpedPlayers();
+        }
+    }
+
+    /// <summary>
+    /// A guild dump just written: everyone in it is in that guild now (the Characters tab's Guild column). Only fresh dumps count, so an
+    /// old file never overrides a newer /who.
+    /// </summary>
+    private void LearnGuildFromDump(string path, string guildName, string server)
+    {
+        try
+        {
+            foreach (GuildMember member in GuildRoster.Parse(File.ReadLines(path)))
+            {
+                _pipeline.Guilds.Learn(member.Name, server, guildName);
+            }
+
+            _lastPlayedRefresh = DateTime.MinValue; // the Characters tab shows the new guilds on this tick
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // still being written or gone: the next /who fills it in
         }
     }
 

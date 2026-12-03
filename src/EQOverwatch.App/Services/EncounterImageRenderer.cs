@@ -56,6 +56,22 @@ public static class EncounterImageRenderer
 
     private static int _maxRows = DefaultMaxRows;
 
+    /// <summary>
+    /// A player's Class Rank on this fight's boss without the class ("#4", "Top 25%"), or empty; set by the app from the server's shared
+    /// fights. Arguments: the fight, the player's name, the player's class.
+    /// </summary>
+    public static Func<EncounterSnapshot, string, string, string>? ClassRank { get; set; }
+
+    private static readonly Brush GoldChip = Frozen(new SolidColorBrush(Color.FromRgb(0xB8, 0x86, 0x0B)));
+    private static readonly Brush BlueChip = Frozen(new SolidColorBrush(Color.FromRgb(0x4A, 0x6F, 0xA5)));
+    private static readonly Brush ChipDarkText = Frozen(new SolidColorBrush(Color.FromRgb(0x11, 0x11, 0x11)));
+
+    private static Brush Frozen(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
     /// <summary>The output scales tried, sharpest first; the last is always used if nothing else fits.</summary>
     public static readonly double[] Scales = { 4.0, 3.0, 2.5, 2.0 };
 
@@ -141,13 +157,26 @@ public static class EncounterImageRenderer
             .ToList();
 
         // ── the tables, with every column as wide as its widest cell ──
+        // Class Rank (from the server's shared fights) shows only when someone in the fight has one.
+        Func<EncounterSnapshot, string, string, string>? classRank = ClassRank;
+        string[] ranks = rows.Select(r => classRank?.Invoke(encounter, r.Name, r.Class) ?? string.Empty).ToArray();
+        bool showRanks = ranks.Any(x => x.Length > 0);
         var dpsTable = new Table(
-            new[] { "#", "Name", "Class", "Total", "Hits", "Misses", "Hit Rate", "SDPS", "Max Hit", "Max Crit", "Crit %" },
-            new[] { false, false, false, true, true, true, true, true, true, true, true }, flexColumn: 1,
-            rows.Select(r => new[]
-            {
-                r.Rank.ToString(CultureInfo.InvariantCulture), r.DisplayName, r.Class, r.Total, r.Hits, r.Misses, r.HitRate, r.Sdps, r.MaxHit, r.MaxCrit, r.CritPercent,
-            }).ToList());
+            showRanks
+                ? new[] { "#", "Name", "Class", "Class Rank", "Total", "Hits", "Misses", "Hit Rate", "SDPS", "Max Hit", "Max Crit", "Crit %" }
+                : new[] { "#", "Name", "Class", "Total", "Hits", "Misses", "Hit Rate", "SDPS", "Max Hit", "Max Crit", "Crit %" },
+            showRanks
+                ? new[] { false, false, false, false, true, true, true, true, true, true, true, true }
+                : new[] { false, false, false, true, true, true, true, true, true, true, true }, flexColumn: 1,
+            rows.Select((r, i) => showRanks
+                ? new[]
+                {
+                    r.Rank.ToString(CultureInfo.InvariantCulture), r.DisplayName, r.Class, ranks[i], r.Total, r.Hits, r.Misses, r.HitRate, r.Sdps, r.MaxHit, r.MaxCrit, r.CritPercent,
+                }
+                : new[]
+                {
+                    r.Rank.ToString(CultureInfo.InvariantCulture), r.DisplayName, r.Class, r.Total, r.Hits, r.Misses, r.HitRate, r.Sdps, r.MaxHit, r.MaxCrit, r.CritPercent,
+                }).ToList());
 
         long healTotal = encounter.HealingRows.Sum(h => h.Effective); // the whole raid's healing, not only the rows shown
         Table? takenTable = taken.Count == 0 ? null : new Table(
@@ -313,7 +342,20 @@ public static class EncounterImageRenderer
                     DrawDamageBar(dc, new Rect(Padding, y + 2, barWidth, RowHeight - 4), row.Attacks, colors, barFill);
                 }
 
-                dpsTable.DrawRow(dc, i, y, text);
+                if (showRanks && ranks[i].StartsWith('#'))
+                {
+                    // #1 on a gold chip, #2 to #10 on blue, like the app's Class Rank column
+                    bool first = ranks[i] == "#1";
+                    (double left, _) = dpsTable.Cell(3);
+                    double chipWidth = MeasureText(ranks[i], Bold, 14) + 10;
+                    dc.DrawRoundedRectangle(first ? GoldChip : BlueChip, null, new Rect(left - 5, y + 4, chipWidth, RowHeight - 8), 4, 4);
+                    dpsTable.DrawRow(dc, i, y, text, column => column == 3 ? (first ? ChipDarkText : Brushes.White) : null);
+                }
+                else
+                {
+                    dpsTable.DrawRow(dc, i, y, text);
+                }
+
                 y += RowHeight;
             }
 
@@ -495,14 +537,19 @@ public static class EncounterImageRenderer
 
         public void DrawHeader(DrawingContext dc, double y, Brush brush) => DrawCells(dc, _headers, y, Bold, 12, brush);
 
-        public void DrawRow(DrawingContext dc, int index, double y, Brush brush) => DrawCells(dc, _rows[index], y, Regular, 14, brush);
+        public void DrawRow(DrawingContext dc, int index, double y, Brush brush, Func<int, Brush?>? cellBrush = null) =>
+            DrawCells(dc, _rows[index], y, Regular, 14, brush, cellBrush);
 
-        private void DrawCells(DrawingContext dc, string[] cells, double y, Typeface face, double size, Brush brush)
+        /// <summary>A column's left edge and width.</summary>
+        public (double Left, double Width) Cell(int column) => (_lefts[column], _widths[column]);
+
+        private void DrawCells(DrawingContext dc, string[] cells, double y, Typeface face, double size, Brush brush, Func<int, Brush?>? cellBrush = null)
         {
             for (int c = 0; c < cells.Length; c++)
             {
                 bool right = _rightAligned[c] || c == 0;
-                Draw(dc, cells[c], face, size, brush, _lefts[c], y + 4, _widths[c], right ? TextAlignment.Right : TextAlignment.Left);
+                Brush? own = cellBrush?.Invoke(c);
+                Draw(dc, cells[c], own is null ? face : Bold, size, own ?? brush, _lefts[c], y + 4, _widths[c], right ? TextAlignment.Right : TextAlignment.Left);
             }
         }
     }

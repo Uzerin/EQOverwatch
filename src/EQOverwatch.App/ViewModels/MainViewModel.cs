@@ -89,6 +89,7 @@ public sealed partial class MainViewModel : ObservableObject
         _pipeline = pipeline ?? throw new ArgumentNullException(nameof(pipeline));
         Core.Pipeline.LiveCombatClock combat = _pipeline.CombatClock;
         Core.Pipeline.HistoryThrottle.Busy = () => combat.InCombat(FightPause); // overlays, DPS and triggers come first
+        Services.EncounterImageRenderer.ClassRank = PictureClassRank; // the Discord picture's Class Rank column
         _pipeline.Clock.Set += () => Interlocked.Exchange(ref _clockSetPending, 1); // saved on the next tick
         Presentation.PlayerTipConverter.Lookup = name => Core.Roster.PlayerTip.Text(_pipeline.Roster, _pipeline.Guilds, name);
         _pipeline.Buffs.SetDurationProvider(CasterDurationFor);

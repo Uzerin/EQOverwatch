@@ -94,6 +94,44 @@ public sealed class DiscordPictureTests
         Assert.Equal(2.0, tinyScale); // nothing fits: never below today's 2x
     }
 
+    [Fact]
+    public void The_class_rank_column_shows_only_when_someone_has_a_rank()
+    {
+        Exception? failure = null;
+        double plain = 0, ranked = 0;
+        var thread = new Thread(() =>
+        {
+            var before = EncounterImageRenderer.ClassRank;
+            try
+            {
+                EncounterSnapshot fight = Fight(6);
+                EncounterImageRenderer.ClassRank = null;
+                plain = EncounterImageRenderer.Layout(fight, ThemePresets.ObsidianSlate, "EQ Overwatch").Height;
+                EncounterImageRenderer.ClassRank = (_, name, _) => name.EndsWith("aa", StringComparison.Ordinal) ? "#1" : name.EndsWith("ba", StringComparison.Ordinal) ? "#4" : name.EndsWith("ca", StringComparison.Ordinal) ? "Top 25%" : string.Empty;
+                var picture = EncounterImageRenderer.Layout(fight, ThemePresets.ObsidianSlate, "EQ Overwatch");
+                ranked = picture.Height;
+                if (Environment.GetEnvironmentVariable("EQO_PICTURE_OUT") is { Length: > 0 } dir)
+                {
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "picture-ranks.png"), EncounterImageRenderer.BestFit(picture).Png);
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                EncounterImageRenderer.ClassRank = before;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(failure);
+        Assert.True(plain > 0 && ranked > 0);
+    }
+
     private static EncounterSnapshot Fight(int players)
     {
         var tracker = new LiveDpsTracker();

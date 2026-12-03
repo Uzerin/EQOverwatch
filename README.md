@@ -71,6 +71,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.5.9
+- The Discord fight picture has a Class Rank column.
+- A guild dump updates the Characters tab's guild, level and class right away, for every guild you dump.
+
 ### 1.5.8
 - Class Rank compares SDPS, the same way the shared fights are measured.
 

@@ -308,6 +308,19 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>"#3 WAR" or "Top 10% WAR" for a player's SDPS on a boss, from the server's benchmarks (5 or more fights), or empty.</summary>
+    /// <summary>The Discord picture's Class Rank cell: <see cref="BenchmarkBadge"/> without the class ("#4", "Top 25%").</summary>
+    public string PictureClassRank(EncounterSnapshot fight, string name, string cls)
+    {
+        ParticipantSnapshot? player = fight.Participants.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (player is null)
+        {
+            return string.Empty;
+        }
+
+        string badge = BenchmarkBadge(fight, player);
+        return badge.EndsWith(" " + player.Class, StringComparison.Ordinal) ? badge[..^(player.Class.Length + 1)] : badge;
+    }
+
     public string BenchmarkBadge(EncounterSnapshot fight, ParticipantSnapshot player)
     {
         if (string.IsNullOrEmpty(player.Class) || player.TotalDamage <= 0)
@@ -422,14 +435,9 @@ public sealed partial class MainViewModel
             return;
         }
 
+        // The picture's Class Rank column shows each player's rank (EncounterImageRenderer.ClassRank).
         EncounterSnapshot snapshot = ServerFirstRules.ToSnapshot(fight);
-        var withBadges = snapshot with
-        {
-            Participants = snapshot.Participants.Select(p => BenchmarkBadge(snapshot with { Server = SelectedFirstsServer ?? string.Empty }, p) is { Length: > 0 } badge
-                ? p with { Class = p.Class + " · " + badge.Replace(" " + p.Class, string.Empty, StringComparison.Ordinal) }
-                : p).ToList(),
-        };
-        ShowFightPictureRequested?.Invoke(withBadges with { Server = SelectedFirstsServer ?? string.Empty });
+        ShowFightPictureRequested?.Invoke(snapshot with { Server = SelectedFirstsServer ?? string.Empty });
     }
 
     // ───────────── the Sharing section of Settings ─────────────
