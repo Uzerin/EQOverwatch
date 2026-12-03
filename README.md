@@ -71,6 +71,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.5.5
+- A nearby player's disease or poison ticking no longer counts as you being in combat.
+
 ### 1.5.4
 - Class Rank shows #1 to #10 when a fight is among the 10 best of its class on that boss on your server.
 

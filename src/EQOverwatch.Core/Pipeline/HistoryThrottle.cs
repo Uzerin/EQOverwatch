@@ -64,7 +64,18 @@ public sealed class LiveCombatClock : IDpsEventSink
     {
     }
 
-    public void OnCombatEvent(in Models.CombatEvent combatEvent) => Interlocked.Exchange(ref _lastTicks, DateTime.UtcNow.Ticks);
+    private string _owner = string.Empty;
+
+    public void OnLogOwner(string characterName) => _owner = characterName;
+
+    public void OnCombatEvent(in Models.CombatEvent combatEvent)
+    {
+        // A bystander's disease ticking nearby is not a fight.
+        if (!Parsing.CombatLineParser.IsBystanderTick(in combatEvent, _owner))
+        {
+            Interlocked.Exchange(ref _lastTicks, DateTime.UtcNow.Ticks);
+        }
+    }
 
     public void EndBatch()
     {

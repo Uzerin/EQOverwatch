@@ -68,7 +68,11 @@ public static class LogEventProcessor
 
                 if (CombatLineParser.TryParse(evt.Line, timestamp, evt.CharacterName, out CombatEvent combatEvent))
                 {
-                    activity?.OnCombatLine(evt.CharacterName, evt.ReceivedUtc);
+                    if (!CombatLineParser.IsBystanderTick(in combatEvent, evt.CharacterName))
+                    {
+                        activity?.OnCombatLine(evt.CharacterName, evt.ReceivedUtc);
+                    }
+
                     dpsSink.OnCombatEvent(in combatEvent);
                 }
                 else

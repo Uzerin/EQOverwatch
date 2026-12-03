@@ -311,6 +311,15 @@ public static partial class CombatLineParser
     /// <summary>The source of a DoT tick whose caster the line does not name.</summary>
     public const string UnknownDotSource = "Unknown (DoTs)";
 
+    /// <summary>
+    /// True for a damage-over-time tick whose caster the line does not name, on someone other than the log's own character
+    /// ("Veesh has taken 1 damage by Rabies."): a bystander's disease or poison, which does not mean this character is fighting.
+    /// </summary>
+    public static bool IsBystanderTick(in CombatEvent combatEvent, string owner) =>
+        combatEvent.Source == UnknownDotSource
+        && !combatEvent.Target.Equals(owner, StringComparison.OrdinalIgnoreCase)
+        && !combatEvent.Target.Equals("You", StringComparison.OrdinalIgnoreCase);
+
     [GeneratedRegex(
         @"^(?<target>.+?) has taken (?<amount>\d+) damage by (?<spell>.+?)\.(?: \((?<tag>.+)\))?$",
         RegexOptions.CultureInvariant)]
