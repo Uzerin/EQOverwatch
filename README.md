@@ -72,6 +72,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.8.2
+- Feign Death failures count under the class that has it.
+
 ### 1.8.1
 - Gate and Feign Death numbers follow the persona you are on, including the spell versions.
 

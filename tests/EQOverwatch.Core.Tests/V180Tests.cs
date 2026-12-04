@@ -56,8 +56,8 @@ public sealed class V180Tests
     public void Gate_and_feign_are_kept_per_persona_and_the_spell_counts_its_casts()
     {
         var store = new LogTallyStore();
-        // Monk until 10:30, then Necromancer (local times of the lines below).
-        store.SetPersonaResolver((_, _, utc) => utc.ToLocalTime().TimeOfDay < TimeSpan.FromHours(10.5) ? "Monk" : "Necromancer");
+        // The log says Warrior until 10:30, then Bard: the ability is still the monk's and the spell the necromancer's.
+        store.SetPersonaResolver((_, _, utc) => utc.ToLocalTime().TimeOfDay < TimeSpan.FromHours(10.5) ? "Warrior" : "Bard");
         store.ReadLines("Kickz", "frostreaver", new[]
         {
             L("10:00:00", "You have become better at Feign Death! (25)"),
@@ -71,8 +71,9 @@ public sealed class V180Tests
             L("11:05:05", "LOADING, PLEASE WAIT..."),
         });
 
-        Assert.Equal((0, 0), store.Gate("Kickz", "frostreaver", "Monk"));
-        Assert.Equal((1, 0), store.Gate("Kickz", "frostreaver", "necromancer"));
+        Assert.Equal((0, 0), store.Gate("Kickz", "frostreaver", "Warrior"));
+        Assert.Equal((1, 0), store.Gate("Kickz", "frostreaver", "bard"));
+        Assert.Empty(store.Feign("Kickz", "frostreaver", "Warrior"));
         Assert.Equal((1, 0), store.Gate("Kickz", "frostreaver"));
         FeignBracket monk = Assert.Single(store.Feign("Kickz", "frostreaver", "Monk"));
         Assert.Equal((21, 1, 1), (monk.From, monk.Fails, monk.SkillUps));

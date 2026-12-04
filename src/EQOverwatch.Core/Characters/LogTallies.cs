@@ -69,7 +69,7 @@ public sealed partial class LogTallyStore
 
     private sealed class SavedFile
     {
-        /// <summary>2: totals are kept per persona (character|server|persona).</summary>
+        /// <summary>3: totals are kept per persona (character|server|persona), Feign Death by the class that has it.</summary>
         public int Format { get; set; }
 
         public Dictionary<string, long> Logs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -273,7 +273,7 @@ public sealed partial class LogTallyStore
             reading.FeignCast = null;
             if (Stamp(line) is { } at && at - cast <= FeignWait)
             {
-                Change(character, server, cast, t => t.SpellFeigns = Math.Max(0, t.SpellFeigns - 1)); // it never landed
+                Change(character, server, cast, FeignCaster, t => t.SpellFeigns = Math.Max(0, t.SpellFeigns - 1)); // it never landed
             }
 
             return;
@@ -290,7 +290,7 @@ public sealed partial class LogTallyStore
                 else if (FeignCastRegex().IsMatch(m) && Stamp(line) is { } began)
                 {
                     reading.FeignCast = began;
-                    Change(character, server, began, t => t.SpellFeigns++);
+                    Change(character, server, began, FeignCaster, t => t.SpellFeigns++);
                 }
 
                 return;
@@ -301,7 +301,7 @@ public sealed partial class LogTallyStore
                 if (FeignUpRegex().Match(m.ToString()) is { Success: true } up
                     && int.TryParse(up.Groups["n"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int skill))
                 {
-                    Change(character, server, Stamp(line), t =>
+                    Change(character, server, Stamp(line), Monk, t =>
                     {
                         t.FeignSkill = skill;
                         t.FeignSkillUps[Bracket(skill)] = t.FeignSkillUps.GetValueOrDefault(Bracket(skill)) + 1;
@@ -384,11 +384,11 @@ public sealed partial class LogTallyStore
                 if (reading.FeignCast is { } spell && at is { } when && when - spell <= FeignWait)
                 {
                     reading.FeignCast = null;
-                    Change(character, server, spell, t => t.SpellFeignFails++);
+                    Change(character, server, spell, FeignCaster, t => t.SpellFeignFails++);
                 }
                 else
                 {
-                    Change(character, server, at, t => t.FeignFails[Bracket(t.FeignSkill)] = t.FeignFails.GetValueOrDefault(Bracket(t.FeignSkill)) + 1);
+                    Change(character, server, at, Monk, t => t.FeignFails[Bracket(t.FeignSkill)] = t.FeignFails.GetValueOrDefault(Bracket(t.FeignSkill)) + 1);
                 }
             }
 
@@ -491,11 +491,23 @@ public sealed partial class LogTallyStore
         Interlocked.Increment(ref _version);
     }
 
-    private void Change(string character, string server, DateTime? localTime, Action<Tally> change)
+    // The Feign Death ability is the monk's: without a Feign Death spell the character was a monk, whatever persona the log says.
+    private static string Monk(string persona) => "Monk";
+
+    // The Feign Death spells are the necromancer's and the shadow knight's: any other persona is taken to be a necromancer.
+    private static string FeignCaster(string persona) =>
+        persona.Equals("Shadow Knight", StringComparison.OrdinalIgnoreCase) || persona.Equals("Necromancer", StringComparison.OrdinalIgnoreCase)
+            ? persona
+            : "Necromancer";
+
+    private void Change(string character, string server, DateTime? localTime, Action<Tally> change) =>
+        Change(character, server, localTime, p => p, change);
+
+    private void Change(string character, string server, DateTime? localTime, Func<string, string> pick, Action<Tally> change)
     {
-        string persona = localTime is { } t0 && _personaAt is { } personaAt
+        string persona = pick(localTime is { } t0 && _personaAt is { } personaAt
             ? personaAt(character, server, DateTime.SpecifyKind(t0, DateTimeKind.Local).ToUniversalTime()) ?? string.Empty
-            : string.Empty;
+            : string.Empty);
         string key = Key(character, server, persona);
         lock (_gate)
         {
@@ -591,7 +603,7 @@ public sealed partial class LogTallyStore
 
     private void Load()
     {
-        _file = new SavedFile { Format = 2 };
+        _file = new SavedFile { Format = 3 };
         if (_path is null || !File.Exists(_path))
         {
             return;
@@ -600,11 +612,11 @@ public sealed partial class LogTallyStore
         try
         {
             SavedFile? file = JsonSerializer.Deserialize<SavedFile>(File.ReadAllText(_path));
-            if (file is not null && file.Format == 2)
+            if (file is not null && file.Format == 3)
             {
                 _file = new SavedFile
                 {
-                    Format = 2,
+                    Format = 3,
                     Logs = new Dictionary<string, long>(file.Logs ?? new(), StringComparer.OrdinalIgnoreCase),
                     Tallies = new Dictionary<string, Tally>(file.Tallies ?? new(), StringComparer.OrdinalIgnoreCase),
                     Coin = file.Coin ?? new(),
