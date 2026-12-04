@@ -71,6 +71,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.7.4
+- Players moved out of your group inside a raid stay in the DPS parse until they leave the raid.
+
 ### 1.7.3
 - The DPS parse leaves out players who aren't in your group or raid (a setting under Players & Pets).
 - Buffs you cast on players you don't monitor no longer get timers, unless you tick the new setting.

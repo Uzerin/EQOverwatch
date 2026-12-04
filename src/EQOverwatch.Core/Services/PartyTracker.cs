@@ -112,6 +112,11 @@ public sealed partial class PartyTracker
                 return SetGroup(p, true);
             case "You have been removed from the group.":
             case "Your group has been disbanded.":
+                if (InRaidNow(p, logTime))
+                {
+                    p.Raid.UnionWith(p.Group); // moved to another group of the raid: the old group is still in the raid
+                }
+
                 p.Group.Clear();
                 return SetGroup(p, false) | true;
             case "You have joined the raid.":
@@ -144,12 +149,12 @@ public sealed partial class PartyTracker
 
         if (JoinedRegex().Match(m) is { Success: true } joined)
         {
-            return Add(p, joined.Groups["kind"].Value, joined.Groups["name"].Value);
+            return Add(p, joined.Groups["kind"].Value, joined.Groups["name"].Value, logTime);
         }
 
         if (MemberRegex().Match(m) is { Success: true } member)
         {
-            return Add(p, member.Groups["kind"].Value, member.Groups["name"].Value);
+            return Add(p, member.Groups["kind"].Value, member.Groups["name"].Value, logTime);
         }
 
         if (RemovedRegex().Match(m) is { Success: true } removed)
@@ -163,17 +168,37 @@ public sealed partial class PartyTracker
         foreach (Match left in LeftRegex().Matches(m))
         {
             _known = true;
-            any |= (left.Groups["kind"].Value == "group" ? p.Group : p.Raid).Remove(left.Groups["name"].Value);
+            string name = left.Groups["name"].Value;
+            if (left.Groups["kind"].Value == "raid")
+            {
+                any |= p.Raid.Remove(name);
+            }
+            else
+            {
+                // Moved out of your group inside a raid: still in the raid until "has left the raid."
+                any |= p.Group.Remove(name);
+                if (InRaidNow(p, logTime))
+                {
+                    any |= p.Raid.Add(name);
+                }
+            }
         }
 
         return any;
     }
 
-    private bool Add(Party p, string kind, string name)
+    private bool Add(Party p, string kind, string name, DateTime logTime)
     {
         bool changed = kind == "group" ? SetGroup(p, true) : SetRaid(p, true);
+        if (kind == "group" && InRaidNow(p, logTime))
+        {
+            changed |= p.Raid.Add(name); // your group inside a raid is part of the raid
+        }
+
         return (kind == "group" ? p.Group : p.Raid).Add(name) | changed;
     }
+
+    private static bool InRaidNow(Party p, DateTime logTime) => p.InRaid && logTime - p.RaidSeen <= RaidIdle;
 
     private bool SetGroup(Party p, bool value)
     {
@@ -209,7 +234,7 @@ public sealed partial class PartyTracker
         {
             foreach (Party p in _byOwner.Values)
             {
-                bool inRaid = p.InRaid && logTime - p.RaidSeen <= RaidIdle;
+                bool inRaid = InRaidNow(p, logTime);
                 if ((p.InGroup && p.Group.Contains(name)) || (inRaid && p.Raid.Contains(name)))
                 {
                     return true;

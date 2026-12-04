@@ -51,6 +51,9 @@ public class PartyFilterTests
         Assert.False(party.IsMember("Kaelra", T0));
 
         party.Observe("Stackprime", "You have been removed from the group.", T0);
+        Assert.True(party.IsMember("Oodles", T0)); // moved to another group of the raid: still in the raid
+
+        party.Observe("Stackprime", "Your raid was disbanded.", T0);
         Assert.False(party.IsMember("Oodles", T0));
     }
 
@@ -67,6 +70,24 @@ public class PartyFilterTests
 
         party.Observe("Stackprime", "Your raid was disbanded.", T0.AddMinutes(20));
         Assert.False(party.IsMember("Bandaids", T0.AddMinutes(30)));
+    }
+
+    [Fact]
+    public void A_player_moved_out_of_your_group_inside_a_raid_stays_until_they_leave_the_raid()
+    {
+        var party = new PartyTracker();
+        party.Observe("Stackprime", "You have joined the raid.", T0);
+        party.Observe("Stackprime", "Throwin has joined the group.", T0.AddMinutes(1));
+        party.Observe("Stackprime", "Throwin has left the group.", T0.AddMinutes(2));
+        Assert.True(party.IsMember("Throwin", T0.AddMinutes(3)));
+
+        party.Observe("Stackprime", "Throwin has left the raid.", T0.AddMinutes(4));
+        Assert.False(party.IsMember("Throwin", T0.AddMinutes(5)));
+
+        var solo = new PartyTracker(); // outside a raid, leaving the group means gone
+        solo.Observe("Stackprime", "Throwin has joined the group.", T0);
+        solo.Observe("Stackprime", "Throwin has left the group.", T0.AddMinutes(1));
+        Assert.False(solo.IsMember("Throwin", T0.AddMinutes(2)));
     }
 
     [Fact]
