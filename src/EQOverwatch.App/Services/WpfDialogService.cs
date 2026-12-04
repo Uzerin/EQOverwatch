@@ -94,6 +94,12 @@ public sealed class WpfDialogService : IDialogService
         return dialog.ShowDialog(Owner()) == true ? dialog.FileName : null;
     }
 
+    public void ShowBonusAlert(string title, IReadOnlyList<BonusAlertZone> zones, Action<string> open) =>
+        SmallWindows.ShowBonusAlert(title, zones, open);
+
+    public void ShowTable(string title, string intro, IReadOnlyList<string> headers, IReadOnlyList<string[]> rows) =>
+        SmallWindows.ShowTable(title, intro, headers, rows);
+
     public bool Confirm(string title, string message)
     {
         MessageBoxResult answer = Owner() is { } owner

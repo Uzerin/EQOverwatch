@@ -250,3 +250,12 @@ CREATE TABLE IF NOT EXISTS not_mobs (
   reported INTEGER NOT NULL,
   PRIMARY KEY (server, hash)
 );
+
+-- Gate totals: one install's completed Gate casts and collapses on a server (all its characters together; no names).
+CREATE TABLE IF NOT EXISTS gate_totals (
+  server TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  gated INTEGER NOT NULL,
+  collapsed INTEGER NOT NULL,
+  PRIMARY KEY (server, contributor)
+);

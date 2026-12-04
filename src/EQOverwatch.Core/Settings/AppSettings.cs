@@ -479,6 +479,15 @@ public sealed partial class AppSettings
     /// <summary>Leave players outside your characters' groups and raids out of the DPS parse (damage, damage taken and heals).</summary>
     public bool OnlyPartyInParse { get; set; } = true;
 
+    /// <summary>When a character logs in, show today's Resource Hunter bonus zones that fit its level (once a day).</summary>
+    public bool BonusLoginAlert { get; set; } = true;
+
+    /// <summary>The Pacific day each character ("name|server") last got the bonus pop-up.</summary>
+    public Dictionary<string, string> BonusAlerted { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The Pacific day this install last shared its Gate totals, per server.</summary>
+    public Dictionary<string, string> GatesShared { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Each of your characters' group and raid as last seen in the logs.</summary>
     public List<EQOverwatch.Core.Services.PartyState> PartyStates { get; set; } = new();
 

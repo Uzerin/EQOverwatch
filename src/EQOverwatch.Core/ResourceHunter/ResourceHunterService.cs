@@ -26,6 +26,14 @@ public interface IResourceHunterService
     /// <summary>Everyone's median bonus sizes: every zone on <paramref name="day"/>, or (with <paramref name="zone"/>) one zone on every day.</summary>
     Task<IReadOnlyList<ResourceSize>> SizesAsync(string server, string? day, string? zone, CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<ResourceSize>>(Array.Empty<ResourceSize>());
+
+    /// <summary>Shares this install's Gate totals on the server (completed casts, collapses included, and collapses; no names).</summary>
+    Task UploadGatesAsync(string server, string id, string key, int completed, int collapsed, CancellationToken cancellation = default) =>
+        Task.CompletedTask;
+
+    /// <summary>Everyone's Gate totals on the server, or null when unknown.</summary>
+    Task<(int Completed, int Collapsed)?> GatesAsync(string server, CancellationToken cancellation = default) =>
+        Task.FromResult<(int, int)?>(null);
 }
 
 /// <summary>
@@ -71,6 +79,36 @@ public sealed class HttpResourceHunterService : IResourceHunterService
         }
 
         return true;
+    }
+
+    private Uri GatesAddress(string server, string? id = null) =>
+        new(_base, $"v1/gates/{Uri.EscapeDataString(server.ToLowerInvariant())}" + (id is null ? string.Empty : "/" + Uri.EscapeDataString(id)));
+
+    public async Task UploadGatesAsync(string server, string id, string key, int completed, int collapsed, CancellationToken cancellation = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, GatesAddress(server, id));
+        request.Headers.Add("X-Install-Key", key);
+        request.Content = new StringContent(JsonSerializer.Serialize(new { g = completed, c = collapsed }), Encoding.UTF8, "application/json");
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Forbidden)
+        {
+            throw new HttpRequestException($"The gate service answered {(int)response.StatusCode}.", null, response.StatusCode);
+        }
+    }
+
+    public async Task<(int Completed, int Collapsed)?> GatesAsync(string server, CancellationToken cancellation = default)
+    {
+        using HttpResponseMessage response = await _http.GetAsync(GatesAddress(server), cancellation).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        using JsonDocument doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
+        JsonElement root = doc.RootElement;
+        return root.TryGetProperty("g", out JsonElement g) && root.TryGetProperty("c", out JsonElement c) && g.TryGetInt32(out int gi) && c.TryGetInt32(out int ci)
+            ? (gi, ci)
+            : null;
     }
 
     private Uri SizesAddress(string server, string? id = null) =>

@@ -32,6 +32,7 @@ as many characters as you play, without touching the game.
 **Your characters**
 - Inventory, worn gear, spellbook and missing spells for every character and class persona.
 - Skills with their caps, tradeskill success rates and faction for each character, and the days and hours each one played.
+- Gate collapse and Feign Death failure rates, coin from trades, and in-game data buttons on hotbar 6.
 - Duplicate logs are spotted and can be deleted; a log under another name can be linked to the character it really is.
 - Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
 - Phone page: look up shared drops, mobs and Server First, and the items on your own characters, from your phone.
@@ -70,6 +71,12 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
   from my phone** to search your own characters' items too (only your private link can see them).
 
 ## Changelog
+
+### 1.8.0
+- Characters tab checks each character's Overwatch buttons on hotbar 6 and adds missing ones.
+- A pop-up at login lists today's bonus zones that fit the character.
+- Gate collapse rates per character and per server, and Feign Death failures by skill.
+- Coin from trades, corpses and splits on the Loot Log.
 
 ### 1.7.4
 - Players moved out of your group inside a raid stay in the DPS parse until they leave the raid.

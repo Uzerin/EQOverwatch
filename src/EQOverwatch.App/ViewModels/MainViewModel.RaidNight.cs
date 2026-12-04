@@ -429,7 +429,7 @@ public sealed partial class MainViewModel
 
     // ───────────────────────── loot ─────────────────────────
 
-    public IReadOnlyList<string> LootViews { get; } = new[] { "Line by line", "Grouped by mob", "Summary", "By character", "Money by mob", "Money by character" };
+    public IReadOnlyList<string> LootViews { get; } = new[] { "Line by line", "Grouped by mob", "Summary", "By character", "Money by mob", "Money by character", "Coin by source" };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLootLinesView))]
@@ -569,6 +569,7 @@ public sealed partial class MainViewModel
             ? "No loot seen yet. It is collected from every watched log that has triggers turned on."
             : $"{entries.Count:N0} of {all.Count:N0} item{(all.Count == 1 ? string.Empty : "s")} looted.{moneyNote}" +
               (LootSearch.LastLootedLine(entries) is { Length: > 0 } lastLine && terms.Count > 0 ? " " + lastLine : string.Empty);
+        RebuildCoin();
     }
 
     /// <summary>"Nasti, Warshield (2)": who looted the items, with a count when someone got more than one.</summary>

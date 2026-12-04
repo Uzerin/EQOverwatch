@@ -27,6 +27,8 @@
 //   PUT    /v1/bonus-sizes/{server}/{id} share measured bonus sizes: { sizes: [{ d, z, k, s }] } (k: xp/aa/coin, s: percent) (X-Install-Key)
 //   GET    /v1/bonus-sizes/{server}?day=D   every zone's median size that day: { day, sizes: [{ z, k, m, n }] }
 //   GET    /v1/bonus-sizes/{server}?zone=Z  a zone's median size per day: { zone, sizes: [{ d, k, m, n }] }
+//   PUT    /v1/gates/{server}/{id}       your characters' Gate totals on the server: { g, c } (completed casts incl. collapses, collapses; no names)
+//   GET    /v1/gates/{server}            everyone's Gate totals: { g, c, n } (n: installs)
 //   GET    /v1/itemfocus?name=N | ?id=I  an item's focus effects { items: [{ id, name, foci: [{ s, n }] }] } (s: spell id, n: spell
 //                                        name), looked up once from the item source (ITEM_SOURCE) and remembered for everyone
 //   PUT    /v1/hooks/{key}               register a Discord webhook behind a raid key: { id, kind, url } (X-Install-Key); the owner only
@@ -279,6 +281,16 @@ async function route(request, env) {
     if (parts.length === 3 && method === "GET" && url.searchParams.get("top") === "1") return topBonuses(env, server);
     if (parts.length === 3 && method === "GET") return bonusesDownload(request, env, server, url.searchParams.get("day") || "");
     if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return bonusesUpload(request, env, server, parts[3]);
+  }
+
+  if (parts[1] === "gates" && parts.length >= 3) {
+    const server = parts[2].toLowerCase();
+    if (!SERVER.test(server)) {
+      return json({ error: "Bad server." }, 400);
+    }
+
+    if (parts.length === 3 && method === "GET") return gatesDownload(env, server);
+    if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return gatesUpload(request, env, server, parts[3]);
   }
 
   if (parts[1] === "bonus-sizes" && parts.length >= 3) {
@@ -1350,6 +1362,52 @@ async function topBonuses(env, server) {
   zones.sort((a, b) => (a.b === b.b ? a.z.localeCompare(b.z) : a.b === "experience" ? -1 : 1));
 
   const response = json({ day, cap, zones }, 200, { "Cache-Control": "public, max-age=300" });
+  await cache.put(cacheKey, response.clone());
+  return response;
+}
+
+/** An install's Gate totals on a server (completed casts and collapses of all its characters there), replacing its earlier totals. */
+async function gatesUpload(request, env, server, id) {
+  const key = request.headers.get("X-Install-Key") || "";
+  if (!KEY.test(key)) {
+    return json({ error: "Missing install key." }, 401);
+  }
+
+  const install = await env.DB.prepare("SELECT key_hash, blocked FROM installs WHERE id = ?").bind(id).first();
+  if (!install) return json({ error: "Share something else first." }, 403);
+  if (!equal(install.key_hash, await sha256(key))) return json({ error: "That id belongs to another install." }, 403);
+  if (install.blocked) return json({ error: "This install's uploads are turned off." }, 403);
+
+  let file;
+  try {
+    file = JSON.parse(await request.text());
+  } catch {
+    file = null;
+  }
+
+  const g = file && Number.isInteger(file.g) ? file.g : -1;
+  const c = file && Number.isInteger(file.c) ? file.c : -1;
+  if (g < 0 || c < 0 || g > 1000000 || c > g) {
+    return json({ error: "Those aren't Gate totals." }, 400);
+  }
+
+  await env.DB.prepare("INSERT INTO gate_totals (server, contributor, gated, collapsed) VALUES (?, ?, ?, ?) " +
+    "ON CONFLICT(server, contributor) DO UPDATE SET gated = excluded.gated, collapsed = excluded.collapsed").bind(server, id, g, c).run();
+  return json({ ok: true });
+}
+
+/** Everyone's Gate totals on a server. Kept at the edge for an hour. */
+async function gatesDownload(env, server) {
+  const cache = caches.default;
+  const cacheKey = new Request(`https://cache.eqoverwatch/gates/${server}`);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const row = await env.DB.prepare(
+    `SELECT COALESCE(SUM(gated), 0) AS g, COALESCE(SUM(collapsed), 0) AS c, COUNT(*) AS n FROM gate_totals WHERE server = ? AND contributor NOT IN (${blocked})`)
+    .bind(server).first();
+  const response = json({ g: row ? row.g : 0, c: row ? row.c : 0, n: row ? row.n : 0 }, 200, { "Cache-Control": "public, max-age=3600" });
   await cache.put(cacheKey, response.clone());
   return response;
 }

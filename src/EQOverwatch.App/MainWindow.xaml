@@ -382,6 +382,59 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Data from" Binding="{Binding DataText, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTemplateColumn Header="Data Buttons" Width="Auto" SortMemberPath="DataButtonsText">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0"
+                                                    ToolTip="EQ Overwatch's buttons on hotbar 6: Data 1, Data 2 and Data 3 (every command the app reads), and No Rods for warriors, monks, rogues and berserkers.">
+                                            <TextBlock Text="{Binding DataButtonsText}" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding CanAddButtons}" Value="True">
+                                                                <Setter Property="Foreground" Value="#E0A050"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <Button Content="Add" Style="{StaticResource SecondaryButton}" Margin="8,1,0,1" Padding="10,2"
+                                                    Visibility="{Binding CanAddButtons, Converter={StaticResource BoolToVisibility}}"
+                                                    Command="{Binding DataContext.AddHotbarButtonsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip="Adds the missing buttons to this character's settings files (a copy of each is kept as .ini.bak). The character has to be logged out."/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Gate Collapses" Binding="{Binding GateText, Mode=OneWay}" Width="Auto">
+                                <DataGridTextColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="ToolTip" Value="Gate casts that collapsed (&quot;Your gate is too unstable&quot;) of those that finished casting, from every line of the log."/>
+                                    </Style>
+                                </DataGridTextColumn.HeaderStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Server Rate" Binding="{Binding ServerGateText, Mode=OneWay}" Width="Auto">
+                                <DataGridTextColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="ToolTip" Value="Everyone's Gate collapse rate on this server (shared with mob stats; counts only, no names)."/>
+                                    </Style>
+                                </DataGridTextColumn.HeaderStyle>
+                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="Feign Fails" Width="Auto" SortMemberPath="FeignText">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock VerticalAlignment="Center" Margin="4,0"
+                                                   Visibility="{Binding HasFeignFails, Converter={StaticResource BoolToVisibility}}"
+                                                   ToolTip="Feign Death failures. Click for them by skill.">
+                                            <Hyperlink Command="{Binding DataContext.ShowFeignCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                       CommandParameter="{Binding}">
+                                                <Run Text="{Binding FeignText, Mode=OneWay}"/>
+                                            </Hyperlink>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Same As" Width="Auto" SortMemberPath="SameAs">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -2089,6 +2142,35 @@
                                         <DataGridTextColumn Header="Mobs" Binding="{Binding Detail, Mode=OneWay}" Width="Auto"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
+
+                                <Grid Visibility="{Binding IsCoinView, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <DataGrid ItemsSource="{Binding CoinSourceRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Source" Binding="{Binding Source, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Received Today" Binding="{Binding TodayReceived, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Given Today" Binding="{Binding TodayGiven, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Received" Binding="{Binding Received, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Given" Binding="{Binding Given, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <TextBlock Grid.Row="1" FontWeight="SemiBold" Margin="0,14,0,4" Text="Trades"/>
+                                    <DataGrid Grid.Row="2" ItemsSource="{Binding CoinTradeRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Time" Binding="{Binding Time, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Character" Binding="{Binding Character, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="With" Binding="{Binding With, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Received" Binding="{Binding Received, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Given" Binding="{Binding Given, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Grid>
                             </Grid>
                         </Grid>
                     </TabItem>
@@ -4476,6 +4558,8 @@
                                               ToolTip="Shows /random rolls and players gone linkdead on the Tells overlay for 30 seconds."/>
                                     <CheckBox Content="Zone bonuses on Tells" IsChecked="{Binding ResourceHunterNotices}" Margin="0,0,20,6"
                                               ToolTip="Shows &quot;Karnor's Castle: AA bonus&quot; on the Tells overlay when one of your characters enters a Resource Hunter bonus zone."/>
+                                    <CheckBox Content="Bonus zones at login" IsChecked="{Binding BonusLoginAlert}" Margin="0,0,20,6"
+                                              ToolTip="Once a day, when a character logs in on a Resource Hunter server, a pop-up lists today's bonus zones that fit its level."/>
                                     <CheckBox Content="Personal best notifications" IsChecked="{Binding PersonalBestToast}" Margin="0,0,20,6"
                                               ToolTip="A Windows notification when one of your characters beats its best DPS, overall or against a mob. Those fights show in gold."/>
                                     <CheckBox Content="Mob Card" IsChecked="{Binding IsMobCardOverlayVisible}" Margin="0,0,20,6"

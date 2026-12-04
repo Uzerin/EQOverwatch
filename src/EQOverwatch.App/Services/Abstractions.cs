@@ -129,6 +129,16 @@ public interface IDialogService
     /// Asks what to do with map files the player edited (keep, overwrite or merge each); null when cancelled, which keeps them all.
     /// </summary>
     IReadOnlyDictionary<string, EQOverwatch.Core.Maps.MapEditChoice>? ChooseEditedMaps(IReadOnlyList<string> fileNames) => null;
+
+    /// <summary>Shows today's bonus zones for a character who just logged in; clicking a zone calls <paramref name="open"/> with it.</summary>
+    void ShowBonusAlert(string title, IReadOnlyList<BonusAlertZone> zones, Action<string> open)
+    {
+    }
+
+    /// <summary>Shows a plain table in a small window.</summary>
+    void ShowTable(string title, string intro, IReadOnlyList<string> headers, IReadOnlyList<string[]> rows)
+    {
+    }
 }
 
 /// <summary>The answer to "save your changes first?".</summary>

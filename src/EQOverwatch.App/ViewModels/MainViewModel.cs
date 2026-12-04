@@ -119,6 +119,7 @@ public sealed partial class MainViewModel : ObservableObject
         InitializeReleaseFeatures();
         InitializeTriggerExtras();
         InitializeParty();
+        InitializeV180();
         _characterData.SetPersonaResolver(PersonaWhenWritten); // worn gear is filed under the persona that was on
         _characterData.SetAccountResolver(AccountOf); // shared banks are kept per account
         _characterData.ScanAll(EqFolderPath); // output files written while the app was closed
@@ -877,6 +878,7 @@ public sealed partial class MainViewModel : ObservableObject
         DrainRosterChanges();
         RefreshEdition();
         RefreshRelease82(DateTime.UtcNow);
+        TickV180(DateTime.UtcNow);
         _pipeline.TimerPause.Tick(DateTime.UtcNow);
         RefreshRaidNight();
         RefreshReleaseFeatures();
@@ -1638,6 +1640,7 @@ public sealed partial class MainViewModel : ObservableObject
             PetBuffAlert = settings.PetBuffAlert;
             TimeOwnBuffsOnAnyone = settings.TimeOwnBuffsOnAnyone;
             OnlyPartyInParse = settings.OnlyPartyInParse;
+            RestoreV180(settings);
             _pipeline.LiveDps.Party.Load(settings.PartyStates);
             TellsOverlayNotices = settings.TellsOverlayNotices;
             RestoreRelease82(settings);
@@ -1777,6 +1780,9 @@ public sealed partial class MainViewModel : ObservableObject
         PetBuffAlert = PetBuffAlert,
         TimeOwnBuffsOnAnyone = TimeOwnBuffsOnAnyone,
         OnlyPartyInParse = OnlyPartyInParse,
+        BonusLoginAlert = BonusLoginAlert,
+        BonusAlerted = new Dictionary<string, string>(_bonusAlerted, StringComparer.OrdinalIgnoreCase),
+        GatesShared = new Dictionary<string, string>(_gatesShared, StringComparer.OrdinalIgnoreCase),
         PartyStates = _pipeline.LiveDps.Party.Save().ToList(),
         TellsOverlayNotices = TellsOverlayNotices,
         AggroAlert = AggroAlert,

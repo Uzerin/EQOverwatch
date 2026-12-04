@@ -97,6 +97,29 @@ public sealed partial class WatchedLogConfig : ObservableObject
     [ObservableProperty]
     private string _dataText = "No data yet";
 
+    /// <summary>"All", "Missing Data 3" (EQ Overwatch's buttons on hotbar 6), or a dash when the character has no settings file.</summary>
+    [ObservableProperty]
+    private string _dataButtonsText = "—";
+
+    /// <summary>True when buttons are missing, so the Add button shows.</summary>
+    [ObservableProperty]
+    private bool _canAddButtons;
+
+    /// <summary>"3 / 46 (6.5%)": collapsed Gate casts of those completed, or a dash.</summary>
+    [ObservableProperty]
+    private string _gateText = "—";
+
+    /// <summary>Everyone's collapse rate on the character's server ("2.7%"), or a dash.</summary>
+    [ObservableProperty]
+    private string _serverGateText = "—";
+
+    /// <summary>How many times Feign Death failed ("116"), or empty when it never did.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFeignFails))]
+    private string _feignText = string.Empty;
+
+    public bool HasFeignFails => FeignText.Length > 0;
+
     /// <summary>The character's total time played from the last /played ("13d 22h 59m"), or a dash.</summary>
     [ObservableProperty]
     private string _playedText = "—";
