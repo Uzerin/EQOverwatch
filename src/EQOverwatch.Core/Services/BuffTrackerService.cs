@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Pipeline;
+using EQOverwatch.Core.Settings;
 using EQOverwatch.Core.Spells;
 
 namespace EQOverwatch.Core.Services;
@@ -115,16 +116,50 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
     /// </summary>
     public IReadOnlyCollection<string>? AllowedTargets => Volatile.Read(ref _allowedTargets);
 
-    private volatile bool _ownBuffsOnAnyone = true;
+    private IReadOnlyDictionary<int, TrackTargets> _trackOn = new Dictionary<int, TrackTargets>();
+    private HashSet<string> _oog = new(StringComparer.OrdinalIgnoreCase);
+    private Func<string, (bool Group, bool Raid)>? _partyProbe;
 
-    /// <summary>
-    /// True (the default): a buff this log's character just cast starts a bar on whoever it lands on. False: only on allowed targets;
-    /// your own debuffs on mobs still start bars.
-    /// </summary>
-    public bool OwnBuffsOnAnyone
+    /// <summary>Who each tracked spell's bars are for (spells not listed: your characters only).</summary>
+    public void SetTrackTargets(IEnumerable<KeyValuePair<int, TrackTargets>> spells)
     {
-        get => _ownBuffsOnAnyone;
-        set => _ownBuffsOnAnyone = value;
+        ArgumentNullException.ThrowIfNull(spells);
+        var map = new Dictionary<int, TrackTargets>();
+        foreach (KeyValuePair<int, TrackTargets> pair in spells)
+        {
+            map[pair.Key] = pair.Value;
+        }
+
+        Volatile.Write(ref _trackOn, map);
+    }
+
+    /// <summary>The extra characters marked OOG, each on its server (empty: any server): their bars follow the spells' OOG choice.</summary>
+    public void SetOogTargets(IEnumerable<(string Name, string Server)> characters)
+    {
+        ArgumentNullException.ThrowIfNull(characters);
+        Volatile.Write(ref _oog, new HashSet<string>(characters.Where(c => !string.IsNullOrWhiteSpace(c.Name)).Select(c => ServerKey(c.Server, c.Name)),
+            StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Whether a player is in one of your characters' groups and raids now.</summary>
+    public void SetPartyProbe(Func<string, (bool Group, bool Raid)>? probe) => Volatile.Write(ref _partyProbe, probe);
+
+    private TrackTargets TrackOn(SpellInfo[] spells)
+    {
+        IReadOnlyDictionary<int, TrackTargets> map = Volatile.Read(ref _trackOn);
+        TrackTargets on = TrackTargets.None;
+        foreach (SpellInfo spell in spells)
+        {
+            on |= map.TryGetValue(spell.SpellId, out TrackTargets t) ? t : TrackTargets.MyCharacters;
+        }
+
+        return on;
+    }
+
+    private bool IsOog(string target, string server)
+    {
+        HashSet<string> oog = Volatile.Read(ref _oog);
+        return oog.Count > 0 && (oog.Contains(ServerKey(server, target)) || oog.Contains(ServerKey(string.Empty, target)));
     }
 
     /// <summary>
@@ -461,6 +496,11 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
         if (state.YouLengths.Contains(message.Length))
         {
             state.ByCastOnYou.TryGetValue(message.ToString(), out candidates);
+            if (candidates is { Length: > 0 } && (TrackOn(candidates) & TrackTargets.MyCharacters) == 0
+                && candidates.Any(s => s.Category != TimerOverlayCategory.Debuffs))
+            {
+                return; // not timed on your characters
+            }
         }
 
         if (candidates is null)
@@ -482,19 +522,37 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
                 candidates = group.Spells;
                 target = who.ToString();
 
-                if (Volatile.Read(ref _allowedTargets) is { } allowed && !IsAllowedTarget(allowed, target, server))
+                if (Volatile.Read(ref _allowedTargets) is { } allowed)
                 {
-                    if (Volatile.Read(ref _bystanderProbe)?.Invoke(target) == true)
+                    bool debuffs = group.Spells.All(s => s.Category == TimerOverlayCategory.Debuffs);
+                    TrackTargets on = TrackOn(group.Spells);
+                    TrackTargets who2 = TrackTargets.None;
+                    if (IsAllowedTarget(allowed, target, server))
+                    {
+                        who2 = IsOog(target, server) ? TrackTargets.Oog : TrackTargets.MyCharacters;
+                    }
+                    else if (Volatile.Read(ref _partyProbe)?.Invoke(target) is { } party)
+                    {
+                        who2 = (party.Group ? TrackTargets.Group : TrackTargets.None) | (party.Raid ? TrackTargets.Raid : TrackTargets.None);
+                    }
+
+                    if (who2 != TrackTargets.None)
+                    {
+                        if ((on & who2) == 0 && !(debuffs && CastByThisLog(group.Spells, characterName, now)))
+                        {
+                            return; // the spell isn't timed on them
+                        }
+                    }
+                    else if (Volatile.Read(ref _bystanderProbe)?.Invoke(target) == true)
                     {
                         bystander = true; // the mob being fought: seen for uptime, but it gets no bar
                     }
-                    else if (!CastByThisLog(group.Spells, characterName, now)
-                             || (!_ownBuffsOnAnyone && group.Spells.Any(s => s.Category != TimerOverlayCategory.Debuffs)))
+                    else if (!debuffs || !CastByThisLog(group.Spells, characterName, now))
                     {
-                        return; // a bystander, not one of the characters being monitored
+                        return; // a stranger: only your own debuffs (on a mob) get a bar
                     }
 
-                    // else: this log's character just cast it, so whoever it landed on gets a bar
+                    // else: this log's character just cast it (a debuff on a mob), so its target gets a bar
                 }
 
                 break;

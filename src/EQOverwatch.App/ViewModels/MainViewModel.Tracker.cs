@@ -184,6 +184,7 @@ public sealed partial class MainViewModel
     {
         _pipeline.Buffs.SetTrackedSpellOverlays(
             TrackedSpells.Where(r => r.IsEnabled).Select(r => new KeyValuePair<int, TimerOverlayCategory>(r.SpellId, r.Overlay)));
+        _pipeline.Buffs.SetTrackTargets(TrackedSpells.Select(r => new KeyValuePair<int, TrackTargets>(r.SpellId, r.TrackOn)));
 
         int enabled = TrackedSpells.Count(r => r.IsEnabled);
         TrackedSummary = TrackedSpells.Count == 1

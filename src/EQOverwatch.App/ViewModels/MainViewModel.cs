@@ -1638,7 +1638,6 @@ public sealed partial class MainViewModel : ObservableObject
             LevelUpToast = settings.LevelUpToast;
             FollowAlert = settings.FollowAlert;
             PetBuffAlert = settings.PetBuffAlert;
-            TimeOwnBuffsOnAnyone = settings.TimeOwnBuffsOnAnyone;
             OnlyPartyInParse = settings.OnlyPartyInParse;
             RestoreV180(settings);
             _pipeline.LiveDps.Party.Load(settings.PartyStates);
@@ -1778,7 +1777,6 @@ public sealed partial class MainViewModel : ObservableObject
         LevelUpToast = LevelUpToast,
         FollowAlert = FollowAlert,
         PetBuffAlert = PetBuffAlert,
-        TimeOwnBuffsOnAnyone = TimeOwnBuffsOnAnyone,
         OnlyPartyInParse = OnlyPartyInParse,
         BonusLoginAlert = BonusLoginAlert,
         BonusAlerted = new Dictionary<string, string>(_bonusAlerted, StringComparer.OrdinalIgnoreCase),
@@ -1811,7 +1809,7 @@ public sealed partial class MainViewModel : ObservableObject
         Roster = _pipeline.Roster.ToSettings(),
         EqFolderPath = EqFolderPath,
         AdditionalMonitoredCharacters = AdditionalCharacters.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-        AdditionalCharacterServers = AdditionalCharacterRows.Select(r => new AdditionalCharacterSetting { Name = r.Name, Server = r.Server }).ToList(),
+        AdditionalCharacterServers = AdditionalCharacterRows.Select(r => new AdditionalCharacterSetting { Name = r.Name, Server = r.Server, Oog = r.IsOog }).ToList(),
         WindowPlacements = new Dictionary<string, WindowPlacementSetting>(_windowPlacements, StringComparer.OrdinalIgnoreCase),
         HistoricalDaysLimit = HistoricalDaysLimit,
         LogHousekeeping = LogHousekeeping,

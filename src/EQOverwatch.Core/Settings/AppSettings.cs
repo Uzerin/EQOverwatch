@@ -473,9 +473,6 @@ public sealed partial class AppSettings
     /// <summary>Speak "pet X faded" when a buff on one of your pets wears off.</summary>
     public bool PetBuffAlert { get; set; }
 
-    /// <summary>Time buffs your characters cast on players who are neither your characters nor listed as additional characters.</summary>
-    public bool TimeOwnBuffsOnAnyone { get; set; }
-
     /// <summary>Leave players outside your characters' groups and raids out of the DPS parse (damage, damage taken and heals).</summary>
     public bool OnlyPartyInParse { get; set; } = true;
 
@@ -959,6 +956,9 @@ public sealed class AdditionalCharacterSetting
 {
     public string Name { get; set; } = string.Empty;
     public string Server { get; set; } = string.Empty;
+
+    /// <summary>Treated as out of group (OOG) rather than one of your characters.</summary>
+    public bool Oog { get; set; }
 }
 
 /// <summary>One loot list linked to raid chat: the boss, who linked it, the items ("Thorny Chain Helm x2 · ...") and when (UTC).</summary>

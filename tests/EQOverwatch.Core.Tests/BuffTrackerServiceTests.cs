@@ -1,3 +1,4 @@
+using EQOverwatch.Core.Settings;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Services;
 using EQOverwatch.Core.Spells;
@@ -385,28 +386,10 @@ public sealed class BuffTrackerServiceTests : IDisposable
     }
 
     [Fact]
-    public void A_buff_you_cast_on_a_groupmate_gets_a_bar_even_when_they_are_not_on_the_list()
+    public void A_buff_you_cast_on_a_stranger_gets_no_bar_but_one_on_your_character_does()
     {
         Track(Wolf);
         _tracker.SetAllowedTargets(new[] { "Oodles" });
-
-        Line("Stackprime", "Randomguy looks faster.", T0); // someone else's cast: ignored
-        Assert.Empty(Timers);
-
-        Line("Stackprime", "You begin casting Spirit of Wolf.", T0.AddSeconds(10));
-        Line("Stackprime", "Groupmate looks faster.", T0.AddSeconds(12));
-        Assert.Equal("Groupmate: Spirit of Wolf", Assert.Single(Timers).Text);
-
-        Line("Stackprime", "Randomguy looks faster.", T0.AddSeconds(20)); // the cast was used up
-        Assert.Single(Timers);
-    }
-
-    [Fact]
-    public void With_own_buffs_on_anyone_off_a_buff_you_cast_on_an_unlisted_player_gets_no_bar()
-    {
-        Track(Wolf);
-        _tracker.SetAllowedTargets(new[] { "Oodles" });
-        _tracker.OwnBuffsOnAnyone = false;
 
         Line("Stackprime", "You begin casting Spirit of Wolf.", T0);
         Line("Stackprime", "Throwin looks faster.", T0.AddSeconds(2));
@@ -415,6 +398,38 @@ public sealed class BuffTrackerServiceTests : IDisposable
         Line("Stackprime", "You begin casting Spirit of Wolf.", T0.AddSeconds(10));
         Line("Stackprime", "Oodles looks faster.", T0.AddSeconds(12));
         Assert.Equal("Oodles: Spirit of Wolf", Assert.Single(Timers).Text);
+    }
+
+    [Fact]
+    public void Track_on_picks_my_characters_oog_group_and_raid_per_spell()
+    {
+        Track(Wolf);
+        _tracker.SetAllowedTargetsOnServers(new[] { ("Oodles", string.Empty), ("Friendo", string.Empty) });
+        _tracker.SetOogTargets(new[] { ("Friendo", string.Empty) });
+        _tracker.SetPartyProbe(name => (name == "Groupie", name is "Groupie" or "Raider"));
+
+        // Default: My Characters only.
+        foreach (string who in new[] { "Friendo", "Groupie", "Raider", "Oodles" })
+        {
+            Line("Stackprime", $"{who} looks faster.", T0);
+        }
+
+        Assert.Equal("Oodles: Spirit of Wolf", Assert.Single(Timers).Text);
+
+        _tracker.SetTrackTargets(new[] { new KeyValuePair<int, TrackTargets>(Wolf, TrackTargets.Oog | TrackTargets.Group) });
+        foreach (string who in new[] { "Friendo", "Groupie", "Raider", "Stranger" })
+        {
+            Line("Stackprime", $"{who} looks faster.", T0.AddSeconds(5));
+        }
+
+        Assert.Equal(new[] { "Friendo: Spirit of Wolf", "Groupie: Spirit of Wolf", "Oodles: Spirit of Wolf" },
+            Timers.Select(t => t.Text).OrderBy(x => x, StringComparer.Ordinal));
+
+        _tracker.SetTrackTargets(new[] { new KeyValuePair<int, TrackTargets>(Wolf, TrackTargets.Raid) });
+        Line("Stackprime", "Raider looks faster.", T0.AddSeconds(8));
+        Line("Stackprime", "You feel quick as a wolf.", T0.AddSeconds(9)); // My Characters is off: no bar on you
+        Assert.Contains(Timers, t => t.Text == "Raider: Spirit of Wolf");
+        Assert.DoesNotContain(Timers, t => t.Text == "Stackprime: Spirit of Wolf");
     }
 
     [Fact]

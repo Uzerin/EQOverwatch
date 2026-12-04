@@ -72,6 +72,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.8.3
+- Each tracked spell picks who it is timed on: My Characters, Group, Raid or OOG; extra characters can be marked OOG.
+- The server picker on the Characters tab shows server names.
+
 ### 1.8.2
 - Feign Death failures count under the class that has it.
 

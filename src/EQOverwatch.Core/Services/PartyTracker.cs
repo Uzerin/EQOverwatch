@@ -257,6 +257,27 @@ public sealed partial class PartyTracker
         }
     }
 
+    /// <summary>Whether <paramref name="name"/> is in any of the owners' groups, and in any of their raids, at log time <paramref name="logTime"/>.</summary>
+    public (bool Group, bool Raid) Membership(string name, DateTime logTime)
+    {
+        bool group = false, raid = false;
+        lock (_gate)
+        {
+            foreach (Party p in _byOwner.Values)
+            {
+                group |= p.InGroup && p.Group.Contains(name);
+                if (InRaidNow(p, logTime))
+                {
+                    raid |= p.Raid.Contains(name)
+                            || _rosters.Any(r => r.Taken <= logTime && logTime - r.Taken <= RosterLifetime
+                                                 && (p.RaidJoined is null || r.Taken >= p.RaidJoined.Value.AddMinutes(-1)) && r.Names.Contains(name));
+                }
+            }
+        }
+
+        return (group, raid);
+    }
+
     /// <summary>The raid roster dumps (/outputfile raid): when each was taken (local time, like the log clock) and who was in it.</summary>
     public void SetRosters(IEnumerable<(DateTime Taken, IEnumerable<string> Names)> rosters)
     {

@@ -41,7 +41,46 @@ public sealed partial class TrackedSpellRowViewModel : ObservableObject
         _info = info;
         _overlay = setting.Overlay;
         _isEnabled = setting.IsEnabled;
+        _trackOn = setting.TrackOn == TrackTargets.None ? TrackTargets.MyCharacters : setting.TrackOn;
         IsMigrated = isMigrated;
+    }
+
+    private TrackTargets _trackOn;
+
+    /// <summary>Who the spell's bars are for: your characters, your group, your raid and the extra characters marked OOG.</summary>
+    public TrackTargets TrackOn => _trackOn;
+
+    public bool TrackMine { get => Has(TrackTargets.MyCharacters); set => SetTrack(TrackTargets.MyCharacters, value); }
+
+    public bool TrackGroup { get => Has(TrackTargets.Group); set => SetTrack(TrackTargets.Group, value); }
+
+    public bool TrackRaid { get => Has(TrackTargets.Raid); set => SetTrack(TrackTargets.Raid, value); }
+
+    public bool TrackOog { get => Has(TrackTargets.Oog); set => SetTrack(TrackTargets.Oog, value); }
+
+    private bool Has(TrackTargets t) => (_trackOn & t) != 0;
+
+    private void SetTrack(TrackTargets t, bool on)
+    {
+        TrackTargets next = on ? _trackOn | t : _trackOn & ~t;
+        if (next == _trackOn)
+        {
+            return;
+        }
+
+        _trackOn = next;
+        OnPropertyChanged(nameof(TrackOn));
+        OnPropertyChanged(t switch
+        {
+            TrackTargets.MyCharacters => nameof(TrackMine),
+            TrackTargets.Group => nameof(TrackGroup),
+            TrackTargets.Raid => nameof(TrackRaid),
+            _ => nameof(TrackOog),
+        });
+        if (!_quiet)
+        {
+            _changed(this);
+        }
     }
 
     public int SpellId { get; }
@@ -128,5 +167,6 @@ public sealed partial class TrackedSpellRowViewModel : ObservableObject
         SpellName = _info?.Name ?? _savedName,
         Overlay = Overlay,
         IsEnabled = IsEnabled,
+        TrackOn = TrackOn,
     };
 }

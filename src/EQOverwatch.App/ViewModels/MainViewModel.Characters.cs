@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.8.2", read from this assembly's version.</summary>
+    /// <summary>"v1.8.3", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.8.2": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.8.3": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -318,7 +318,7 @@ public sealed partial class MainViewModel
         {
             foreach (AdditionalCharacterSetting entry in saved)
             {
-                AddRow(entry.Name, entry.Server ?? string.Empty);
+                AddRow(entry.Name, entry.Server ?? string.Empty).IsOog = entry.Oog;
             }
         }
         else
@@ -331,12 +331,22 @@ public sealed partial class MainViewModel
         }
 
         _pipeline.SetAdditionalMonitoredCharacters(AdditionalCharacterRows.Select(r => (r.Name, r.Server)));
+        PushOog();
         RefreshCharacterInfo();
+    }
+
+    /// <summary>Tells the buff tracker which extra characters are OOG friends rather than your own.</summary>
+    private void PushOog() => _pipeline.Buffs.SetOogTargets(AdditionalCharacterRows.Where(r => r.IsOog).Select(r => (r.Name, r.Server)));
+
+    private void OnAdditionalTreatChanged(CharacterInfoRow row)
+    {
+        PushOog();
+        RequestSave();
     }
 
     private CharacterInfoRow AddRow(string name, string server)
     {
-        var row = new CharacterInfoRow(name, server, OnAdditionalServerChanging, OnAdditionalServerChanged);
+        var row = new CharacterInfoRow(name, server, OnAdditionalServerChanging, OnAdditionalServerChanged, OnAdditionalTreatChanged);
         AdditionalCharacterRows.Add(row);
         AdditionalCharacters.Add(name);
         return row;
@@ -420,6 +430,7 @@ public sealed partial class MainViewModel
     private void ApplyMonitoredCharacters()
     {
         _pipeline.SetAdditionalMonitoredCharacters(AdditionalCharacterRows.Select(r => (r.Name, r.Server)));
+        PushOog();
         RefreshCharacterInfo();
         RequestSave();
     }
@@ -710,13 +721,17 @@ public sealed class CharacterInfoRow : ObservableObject
 {
     private readonly Func<CharacterInfoRow, string, bool>? _serverChanging;
     private readonly Action<CharacterInfoRow>? _serverChanged;
+    private readonly Action<CharacterInfoRow>? _treatChanged;
     private string _server;
+    private bool _isOog;
     private int _level;
     private string _className = string.Empty;
 
     public CharacterInfoRow(
-        string name, string server, Func<CharacterInfoRow, string, bool>? serverChanging = null, Action<CharacterInfoRow>? serverChanged = null)
+        string name, string server, Func<CharacterInfoRow, string, bool>? serverChanging = null, Action<CharacterInfoRow>? serverChanged = null,
+        Action<CharacterInfoRow>? treatChanged = null)
     {
+        _treatChanged = treatChanged;
         Name = name;
         _server = server ?? string.Empty;
         _serverChanging = serverChanging;
@@ -724,6 +739,29 @@ public sealed class CharacterInfoRow : ObservableObject
     }
 
     public string Name { get; }
+
+    /// <summary>The "Treat as" choices: a character of yours, or a friend outside your group (OOG).</summary>
+    public static IReadOnlyList<string> TreatAsChoices { get; } = new[] { "My Characters", "OOG" };
+
+    /// <summary>True for an OOG friend: buffs on them are timed only for spells with OOG ticked.</summary>
+    public bool IsOog
+    {
+        get => _isOog;
+        set
+        {
+            if (SetProperty(ref _isOog, value))
+            {
+                OnPropertyChanged(nameof(TreatAs));
+                _treatChanged?.Invoke(this);
+            }
+        }
+    }
+
+    public string TreatAs
+    {
+        get => IsOog ? TreatAsChoices[1] : TreatAsChoices[0];
+        set => IsOog = string.Equals(value, TreatAsChoices[1], StringComparison.Ordinal);
+    }
 
     /// <summary>The server the character is on (empty for any server). A change the list refuses leaves it as it was.</summary>
     public string Server

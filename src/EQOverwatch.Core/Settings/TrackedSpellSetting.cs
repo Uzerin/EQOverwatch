@@ -18,4 +18,26 @@ public sealed class TrackedSpellSetting
     public TimerOverlayCategory Overlay { get; set; } = TimerOverlayCategory.Buffs;
 
     public bool IsEnabled { get; set; } = true;
+
+    /// <summary>Whose bars the spell gets: your characters, your group, your raid and the characters marked OOG.</summary>
+    public TrackTargets TrackOn { get; set; } = TrackTargets.MyCharacters;
+}
+
+/// <summary>Who a tracked spell's bars are for.</summary>
+[Flags]
+public enum TrackTargets
+{
+    None = 0,
+
+    /// <summary>Your characters and the extra characters marked My Characters.</summary>
+    MyCharacters = 1,
+
+    /// <summary>Players seen in your characters' groups.</summary>
+    Group = 2,
+
+    /// <summary>Players seen in your characters' raids.</summary>
+    Raid = 4,
+
+    /// <summary>The extra characters marked OOG (out of group).</summary>
+    Oog = 8,
 }

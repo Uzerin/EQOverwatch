@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.Core.Experience;
 using EQOverwatch.Core.Parsing;
+using EQOverwatch.Core.Services;
 
 namespace EQOverwatch.App.ViewModels;
 
@@ -45,16 +46,6 @@ public partial class MainViewModel
 
     partial void OnPetBuffAlertChanged(bool value) => SaveUnlessRestoring();
 
-    /// <summary>Time buffs your characters cast on players you don't monitor (off: only your characters and additional characters).</summary>
-    [ObservableProperty]
-    private bool _timeOwnBuffsOnAnyone;
-
-    partial void OnTimeOwnBuffsOnAnyoneChanged(bool value)
-    {
-        _pipeline.Buffs.OwnBuffsOnAnyone = value;
-        SaveUnlessRestoring();
-    }
-
     /// <summary>Leave players outside your groups and raids out of the DPS parse.</summary>
     [ObservableProperty]
     private bool _onlyPartyInParse = true;
@@ -87,7 +78,8 @@ public partial class MainViewModel
 
     private void InitializeParty()
     {
-        _pipeline.Buffs.OwnBuffsOnAnyone = TimeOwnBuffsOnAnyone;
+        PartyTracker party = _pipeline.LiveDps.Party;
+        _pipeline.Buffs.SetPartyProbe(name => party.Membership(name, DateTime.Now));
         _pipeline.LiveDps.OnlyParty = OnlyPartyInParse;
         _pipeline.HistoricalDps.OnlyParty = OnlyPartyInParse;
         _pipeline.LiveDps.Party.Changed += () => Interlocked.Exchange(ref _partyDirty, 1);
