@@ -126,7 +126,7 @@ a{color:#58a6ff}
     sub.appendChild(pick);
   }
 
-  // The header stats and today's zone bonuses for the server.
+  // The header stats and today's XP/AA zones at the server's level cap.
   function serverInfo() {
     if (!server) return;
     var asked = server;
@@ -143,10 +143,10 @@ a{color:#58a6ff}
       if (s.u) stats.appendChild(el("i", null, "Updated " + when(s.u)));
     }).catch(function () {});
     if (server === "others") { bonus.hidden = true; return; } // zone bonuses are per server (Resource Hunter servers only)
-    get("/v1/bonuses/" + encodeURIComponent(server)).then(function (b) {
+    get("/v1/bonuses/" + encodeURIComponent(server) + "?top=1").then(function (b) {
       if (asked !== server || tab === "mine") return;
       var zones = (b.zones || []).map(function (z) { return z.z + " (" + (BONUS[z.b] || z.b) + ")"; });
-      bonus.textContent = zones.length ? "Today's bonuses: " + zones.join(", ") : "";
+      bonus.textContent = zones.length ? "Today's XP/AA zones: " + zones.join(", ") : "";
       bonus.hidden = !zones.length;
     }).catch(function () { bonus.hidden = true; });
   }

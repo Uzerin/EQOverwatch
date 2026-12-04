@@ -23,6 +23,7 @@
 //   DELETE /v1/firsts/{server}/{id}      take your Server First fights down (X-Install-Key)
 //   PUT    /v1/bonuses/{server}/{id}     share Resource Hunter zone bonuses your logs showed: { bonuses: [{ d, z, b }] } (X-Install-Key)
 //   GET    /v1/bonuses/{server}?day=D    today's zone bonuses: { day, zones: [{ z, b, n }] } (n: installs that reported it)
+//   GET    /v1/bonuses/{server}?top=1    the phone page's XP/AA zones at the level cap (players' reports plus the tracking website)
 //   PUT    /v1/bonus-sizes/{server}/{id} share measured bonus sizes: { sizes: [{ d, z, k, s }] } (k: xp/aa/coin, s: percent) (X-Install-Key)
 //   GET    /v1/bonus-sizes/{server}?day=D   every zone's median size that day: { day, sizes: [{ z, k, m, n }] }
 //   GET    /v1/bonus-sizes/{server}?zone=Z  a zone's median size per day: { zone, sizes: [{ d, k, m, n }] }
@@ -275,6 +276,7 @@ async function route(request, env) {
       return json({ error: "Bad server." }, 400);
     }
 
+    if (parts.length === 3 && method === "GET" && url.searchParams.get("top") === "1") return topBonuses(env, server);
     if (parts.length === 3 && method === "GET") return bonusesDownload(request, env, server, url.searchParams.get("day") || "");
     if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return bonusesUpload(request, env, server, parts[3]);
   }
@@ -1262,17 +1264,92 @@ async function bonusesDownload(request, env, server, wanted) {
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
+  const best = await playerBonuses(env, server, theDay);
+  const response = json({ day: theDay, zones: [...best.values()] }, 200, { "Cache-Control": "public, max-age=300" });
+  await cache.put(cacheKey, response.clone());
+  return response;
+}
+
+/** For each zone (by zone key) the bonus most installs reported that day: { z, b, n }. Blocked installs don't count. */
+async function playerBonuses(env, server, day) {
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const counted = (await env.DB.prepare(
     `SELECT zone_key, MIN(zone) AS zone, bonus, COUNT(*) AS n FROM zone_bonuses WHERE server = ? AND day = ? AND contributor NOT IN (${blocked}) ` +
-    "GROUP BY zone_key, bonus").bind(server, theDay).all()).results || [];
+    "GROUP BY zone_key, bonus").bind(server, day).all()).results || [];
   const best = new Map();
   for (const r of counted) {
     const now = best.get(r.zone_key);
     if (!now || r.n > now.n) best.set(r.zone_key, { z: r.zone, b: r.bonus, n: r.n });
   }
+  return best;
+}
 
-  const response = json({ day: theDay, zones: [...best.values()] }, 200, { "Cache-Control": "public, max-age=300" });
+// The websites that track each Resource Hunter server's bonuses, with every zone's level range.
+const BONUS_SITES = { frostreaver: "https://frostreaver.zone", fangbreaker: "https://fangbreaker.zone" };
+
+// Each Resource Hunter server's level cap from a day on (Pacific), as in the app's TLP table (original cap of the newest expansion).
+const LEVEL_CAPS = {
+  frostreaver: [["2026-05-27", 60], ["2027-02-04", 65], ["2027-06-24", 70], ["2027-10-14", 75], ["2028-02-03", 80], ["2028-03-30", 85],
+    ["2028-07-20", 90], ["2028-09-14", 95], ["2028-11-09", 100], ["2029-03-01", 105], ["2029-08-16", 110], ["2029-12-06", 115],
+    ["2030-03-28", 120], ["2030-07-18", 125]],
+  fangbreaker: [["2025-05-28", 50], ["2025-07-24", 51], ["2025-09-18", 55], ["2025-11-13", 60], ["2026-02-05", 65], ["2026-07-23", 70],
+    ["2027-02-04", 75], ["2027-06-24", 80], ["2027-09-16", 85], ["2028-02-03", 90], ["2028-04-27", 95], ["2028-07-20", 100],
+    ["2028-12-07", 105], ["2029-06-21", 110], ["2029-11-08", 115], ["2030-03-28", 120], ["2030-08-15", 125]],
+};
+
+function levelCap(server, day) {
+  let cap = null;
+  for (const [from, c] of LEVEL_CAPS[server] || []) if (from <= day) cap = c;
+  return cap;
+}
+
+/** Today's zones on the server's tracking website: zone key -> { z, b, min, max } (b is null when nobody confirmed it). Empty when it can't be read. */
+async function siteBonuses(server, day) {
+  const site = BONUS_SITES[server];
+  const zones = new Map();
+  if (!site) return zones;
+  try {
+    const r = await fetch(`${site}/api/servers/${server}/bonuses/today`, { cf: { cacheTtl: 300, cacheEverything: true }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return zones;
+    const data = (await r.json()).data;
+    for (const x of Array.isArray(data) ? data : []) {
+      if (!x || typeof x.name !== "string" || !x.name || x.bonusDate !== day) continue;
+      const key = String(x.bonus || "").toLowerCase();
+      const b = String(x.state || "").toUpperCase() === "ACTIVE" ? (key === "tradeskill" ? "skill" : key) : null;
+      zones.set(zoneKey(x.name), { z: x.name, b, min: Number(x.minLevel) || 0, max: Number(x.maxLevel) || 0 });
+    }
+  } catch {
+    // the website is down or changed: players' reports only
+  }
+  return zones;
+}
+
+/**
+ * The phone page's line: today's XP and AA zones for a character at the server's level cap. Players' reports win; the website fills in
+ * zones nobody reported and gives the level ranges (without the website, players' XP/AA zones show unfiltered). Kept at the edge for 5 minutes.
+ */
+async function topBonuses(env, server) {
+  const day = [...pacificDays()].sort()[1];
+  const cache = caches.default;
+  const cacheKey = new Request(`https://cache.eqoverwatch/bonuses-top/${server}/${day}`);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  const [players, site] = await Promise.all([playerBonuses(env, server, day), siteBonuses(server, day)]);
+  const cap = levelCap(server, day);
+  const fits = (key) => {
+    if (site.size === 0 || cap === null) return true;
+    const s = site.get(key);
+    return !!s && s.min <= cap && s.max >= cap;
+  };
+  const wanted = (b) => b === "experience" || b === "aa";
+
+  const zones = [];
+  for (const [key, p] of players) if (wanted(p.b) && fits(key)) zones.push(p);
+  for (const [key, s] of site) if (!players.has(key) && wanted(s.b) && fits(key)) zones.push({ z: s.z, b: s.b, n: 0 });
+  zones.sort((a, b) => (a.b === b.b ? a.z.localeCompare(b.z) : a.b === "experience" ? -1 : 1));
+
+  const response = json({ day, cap, zones }, 200, { "Cache-Control": "public, max-age=300" });
   await cache.put(cacheKey, response.clone());
   return response;
 }
