@@ -496,6 +496,8 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock Style="{StaticResource HintText}" Text="{Binding AdditionalCharacterStatus}"/>
+                            <CheckBox Content="Also time buffs my characters cast on anyone else" Margin="0,8,0,0" IsChecked="{Binding TimeOwnBuffsOnAnyone}"
+                                      ToolTip="Off: buff timers only for your characters and the ones listed here. Your debuffs on mobs are timed either way."/>
                         </StackPanel>
                     </GroupBox>
                 </Grid>
@@ -2855,8 +2857,12 @@
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" TextWrapping="Wrap" Style="{StaticResource HintText}" Margin="0,0,0,8"
                                        Text="Classes come from /who. To link a pet to its owner, target the pet and type /pet leader; the pet answers &quot;My leader is Name.&quot; and the app remembers it."/>
-                            <CheckBox Grid.Row="1" Content="Count a pet's damage under its owner" IsChecked="{Binding MergePetDamage}" Margin="0,0,0,8"
-                                      ToolTip="Applies to fights parsed from now on. Off lists each pet on its own row."/>
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+                                <CheckBox Content="Count a pet's damage under its owner" IsChecked="{Binding MergePetDamage}"
+                                          ToolTip="Applies to fights parsed from now on. Off lists each pet on its own row."/>
+                                <CheckBox Content="Only my group and raid in the parse" IsChecked="{Binding OnlyPartyInParse}" Margin="24,0,0,0"
+                                          ToolTip="Leaves players outside your characters' groups and raids out of damage, damage taken and heals. Members are learnt from joins, leaves, group and raid chat and /outputfile raid. Applies to fights parsed from now on."/>
+                            </StackPanel>
                             <TextBlock Grid.Row="2" Text="{Binding RosterSummary}" Style="{StaticResource HintText}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <Grid Grid.Row="3">
                                 <Grid.ColumnDefinitions>

@@ -213,6 +213,39 @@ public partial class DpsTrackerService : IDpsEventSink
         }
     }
 
+    /// <summary>Each of your characters' group and raid, learnt from the log (not cleared by <see cref="Reset"/>).</summary>
+    public PartyTracker Party { get; } = new();
+
+    private volatile bool _onlyParty;
+
+    /// <summary>
+    /// When true (and the group or raid is known), a player who is neither one of the monitored characters nor in their group or raid
+    /// is left out: no damage, misses, damage taken or heals.
+    /// </summary>
+    public bool OnlyParty
+    {
+        get => _onlyParty;
+        set => _onlyParty = value;
+    }
+
+    /// <summary>Whether a player (or pet) counts in the parse under <see cref="OnlyParty"/>. Call under <c>_gate</c>.</summary>
+    private bool CountsLocked(string name)
+    {
+        if (!_onlyParty || !Party.IsKnown || name.Length == 0)
+        {
+            return true;
+        }
+
+        if (_roster is not null && _roster.TryGetOwner(name, _server, out string owner))
+        {
+            name = owner; // a pet counts when its owner does
+        }
+
+        return name.Equals(_logOwner, StringComparison.OrdinalIgnoreCase)
+               || _seedPlayers.Any(s => s.Equals(name, StringComparison.OrdinalIgnoreCase))
+               || Party.IsMember(name, _logClock);
+    }
+
     /// <summary>Marks a name as a player permanently (it survives <see cref="Reset"/> and new batches).</summary>
     public void AddKnownPlayer(string name)
     {
@@ -390,6 +423,11 @@ public partial class DpsTrackerService : IDpsEventSink
                     // instead tags the damage line itself: "... points of damage. (Critical)".
                     bool isCritical = ConsumeCrit(combatEvent) || combatEvent.IsCritical;
                     bool isAttack = IsAttack(combatEvent);
+                    if (isAttack && !CountsLocked(combatEvent.Source))
+                    {
+                        break; // a player outside your group and raid
+                    }
+
                     if (!isAttack && Classify(combatEvent.Target) != NameKind.Npc && Classify(FoeName(combatEvent.Source)) == NameKind.Npc)
                     {
                         RememberHitOnPlayer(combatEvent);
@@ -406,7 +444,7 @@ public partial class DpsTrackerService : IDpsEventSink
                         changed = true;
                     }
                     else if (_active.TryGetValue(FoeName(combatEvent.Source), out CombatEncounter? foe)
-                             && Classify(combatEvent.Target) != NameKind.Npc)
+                             && Classify(combatEvent.Target) != NameKind.Npc && CountsLocked(combatEvent.Target))
                     {
                         // The fight's target hurt a player or pet: that is damage taken in this fight.
                         foe.AddWitness(_logOwner);
@@ -438,13 +476,19 @@ public partial class DpsTrackerService : IDpsEventSink
                     break;
 
                 case CombatEventKind.Miss when IsAttack(combatEvent):
+                    if (!CountsLocked(combatEvent.Source))
+                    {
+                        break;
+                    }
+
+
                     GetOrStart(combatEvent.Target, combatEvent.Timestamp)
                         .AddMiss(combatEvent.Timestamp, Attacker(combatEvent.Source), MergedPet(combatEvent.Source));
                     changed = true;
                     break;
 
                 case CombatEventKind.Miss when _active.TryGetValue(FoeName(combatEvent.Source), out CombatEncounter? missingFoe)
-                                               && Classify(combatEvent.Target) != NameKind.Npc:
+                                               && Classify(combatEvent.Target) != NameKind.Npc && CountsLocked(combatEvent.Target):
                     // The fight's target swung at a player or pet and missed: the player avoided the attack.
                     missingFoe.AddWitness(_logOwner);
                     missingFoe.AddAvoided(combatEvent.Target, combatEvent.Avoid, combatEvent.IsRampage);
@@ -512,12 +556,17 @@ public partial class DpsTrackerService : IDpsEventSink
     public void OnNonCombatMessage(ReadOnlySpan<char> message)
     {
         string server;
+        string owner;
+        DateTime clock;
         lock (_gate)
         {
             server = _server;
+            owner = _logOwner;
+            clock = _logClock;
         }
 
         _roster?.Observe(message, server);
+        Party.Observe(owner, message, clock);
         if (message.Length > 0 && message[0] == '[')
         {
             PlayerLine?.Invoke(server, message.ToString());
@@ -854,7 +903,7 @@ public partial class DpsTrackerService : IDpsEventSink
                 healer = _logOwner;
             }
 
-            if (_active.Count == 0 || Classify(healer) == NameKind.Npc)
+            if (_active.Count == 0 || Classify(healer) == NameKind.Npc || !CountsLocked(healer))
             {
                 return;
             }

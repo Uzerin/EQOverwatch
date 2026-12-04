@@ -45,6 +45,56 @@ public partial class MainViewModel
 
     partial void OnPetBuffAlertChanged(bool value) => SaveUnlessRestoring();
 
+    /// <summary>Time buffs your characters cast on players you don't monitor (off: only your characters and additional characters).</summary>
+    [ObservableProperty]
+    private bool _timeOwnBuffsOnAnyone;
+
+    partial void OnTimeOwnBuffsOnAnyoneChanged(bool value)
+    {
+        _pipeline.Buffs.OwnBuffsOnAnyone = value;
+        SaveUnlessRestoring();
+    }
+
+    /// <summary>Leave players outside your groups and raids out of the DPS parse.</summary>
+    [ObservableProperty]
+    private bool _onlyPartyInParse = true;
+
+    partial void OnOnlyPartyInParseChanged(bool value)
+    {
+        _pipeline.LiveDps.OnlyParty = value;
+        _pipeline.HistoricalDps.OnlyParty = value;
+        SaveUnlessRestoring();
+    }
+
+    private int _partyDirty;
+
+    /// <summary>Saves the groups and raids when they changed (the logs' lines arrive on the tailing thread).</summary>
+    private void SavePartyIfChanged()
+    {
+        if (Interlocked.Exchange(ref _partyDirty, 0) == 1)
+        {
+            SaveUnlessRestoring();
+        }
+    }
+
+    /// <summary>The raid roster dumps go to both parses, so a raid you joined is known in full once you /outputfile raid.</summary>
+    private void PushRaidRosters()
+    {
+        var rosters = _raidRoster.Records().Select(r => (r.Taken, r.Members.Select(m => m.Name))).ToList();
+        _pipeline.LiveDps.Party.SetRosters(rosters);
+        _pipeline.HistoricalDps.Party.SetRosters(rosters);
+    }
+
+    private void InitializeParty()
+    {
+        _pipeline.Buffs.OwnBuffsOnAnyone = TimeOwnBuffsOnAnyone;
+        _pipeline.LiveDps.OnlyParty = OnlyPartyInParse;
+        _pipeline.HistoricalDps.OnlyParty = OnlyPartyInParse;
+        _pipeline.LiveDps.Party.Changed += () => Interlocked.Exchange(ref _partyDirty, 1);
+        _raidRoster.Changed += PushRaidRosters;
+        PushRaidRosters();
+    }
+
     partial void OnTellsOverlayNoticesChanged(bool value) => SaveUnlessRestoring();
 
     private void InitializeNotices()

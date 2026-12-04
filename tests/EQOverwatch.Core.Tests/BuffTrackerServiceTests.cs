@@ -402,6 +402,22 @@ public sealed class BuffTrackerServiceTests : IDisposable
     }
 
     [Fact]
+    public void With_own_buffs_on_anyone_off_a_buff_you_cast_on_an_unlisted_player_gets_no_bar()
+    {
+        Track(Wolf);
+        _tracker.SetAllowedTargets(new[] { "Oodles" });
+        _tracker.OwnBuffsOnAnyone = false;
+
+        Line("Stackprime", "You begin casting Spirit of Wolf.", T0);
+        Line("Stackprime", "Throwin looks faster.", T0.AddSeconds(2));
+        Assert.Empty(Timers);
+
+        Line("Stackprime", "You begin casting Spirit of Wolf.", T0.AddSeconds(10));
+        Line("Stackprime", "Oodles looks faster.", T0.AddSeconds(12));
+        Assert.Equal("Oodles: Spirit of Wolf", Assert.Single(Timers).Text);
+    }
+
+    [Fact]
     public void Someone_else_casting_nearby_gives_a_stranger_no_bar()
     {
         Track(Wolf);

@@ -118,6 +118,7 @@ public sealed partial class MainViewModel : ObservableObject
         InitializeRelease82();
         InitializeReleaseFeatures();
         InitializeTriggerExtras();
+        InitializeParty();
         _characterData.SetPersonaResolver(PersonaWhenWritten); // worn gear is filed under the persona that was on
         _characterData.SetAccountResolver(AccountOf); // shared banks are kept per account
         _characterData.ScanAll(EqFolderPath); // output files written while the app was closed
@@ -1635,6 +1636,9 @@ public sealed partial class MainViewModel : ObservableObject
             LevelUpToast = settings.LevelUpToast;
             FollowAlert = settings.FollowAlert;
             PetBuffAlert = settings.PetBuffAlert;
+            TimeOwnBuffsOnAnyone = settings.TimeOwnBuffsOnAnyone;
+            OnlyPartyInParse = settings.OnlyPartyInParse;
+            _pipeline.LiveDps.Party.Load(settings.PartyStates);
             TellsOverlayNotices = settings.TellsOverlayNotices;
             RestoreRelease82(settings);
             RebuildAccountColors();
@@ -1771,6 +1775,9 @@ public sealed partial class MainViewModel : ObservableObject
         LevelUpToast = LevelUpToast,
         FollowAlert = FollowAlert,
         PetBuffAlert = PetBuffAlert,
+        TimeOwnBuffsOnAnyone = TimeOwnBuffsOnAnyone,
+        OnlyPartyInParse = OnlyPartyInParse,
+        PartyStates = _pipeline.LiveDps.Party.Save().ToList(),
         TellsOverlayNotices = TellsOverlayNotices,
         AggroAlert = AggroAlert,
         RangeAlert = RangeAlert,

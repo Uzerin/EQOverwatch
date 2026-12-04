@@ -18,7 +18,7 @@ as many characters as you play, without touching the game.
 - Charm break, aggro, range, stun, lost control and food alerts for your boxes, and tells read aloud.
 
 **Damage and raids**
-- Live DPS meter from all your characters' logs, combined parses of fights you pick, a fight graph, tanking, healing, deaths, spell casts and boss abilities.
+- Live DPS meter from all your characters' logs (your group and raid only), combined parses of fights you pick, a fight graph, tanking, healing, deaths, spell casts and boss abilities.
 - One-click Discord picture of any fight, or automatic posts when a boss dies.
 - Mob History with kill times, mob levels and resists shared by the raid.
 - Loot, money and raid attendance tracking.
@@ -70,6 +70,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
   from my phone** to search your own characters' items too (only your private link can see them).
 
 ## Changelog
+
+### 1.7.3
+- The DPS parse leaves out players who aren't in your group or raid (a setting under Players & Pets).
+- Buffs you cast on players you don't monitor no longer get timers, unless you tick the new setting.
 
 ### 1.7.2
 - Right-click an overlay alert or bar to dismiss it or snooze its trigger (hold Ctrl on a locked overlay).

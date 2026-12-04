@@ -66,6 +66,7 @@ public sealed partial class MainViewModel
         }
 
         RefreshSnoozeText();
+        SavePartyIfChanged();
     }
 
     private void OnTriggerFiredClipboard(TriggerFiredEvent e)

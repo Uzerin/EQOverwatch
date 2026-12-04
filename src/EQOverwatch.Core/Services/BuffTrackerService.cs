@@ -115,6 +115,18 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
     /// </summary>
     public IReadOnlyCollection<string>? AllowedTargets => Volatile.Read(ref _allowedTargets);
 
+    private volatile bool _ownBuffsOnAnyone = true;
+
+    /// <summary>
+    /// True (the default): a buff this log's character just cast starts a bar on whoever it lands on. False: only on allowed targets;
+    /// your own debuffs on mobs still start bars.
+    /// </summary>
+    public bool OwnBuffsOnAnyone
+    {
+        get => _ownBuffsOnAnyone;
+        set => _ownBuffsOnAnyone = value;
+    }
+
     /// <summary>
     /// Restricts "cast on other" bars to these characters (case-insensitive). Pass null to allow every target again.
     /// An empty set allows nobody but the characters whose own logs report the landing.
@@ -476,7 +488,8 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
                     {
                         bystander = true; // the mob being fought: seen for uptime, but it gets no bar
                     }
-                    else if (!CastByThisLog(group.Spells, characterName, now))
+                    else if (!CastByThisLog(group.Spells, characterName, now)
+                             || (!_ownBuffsOnAnyone && group.Spells.Any(s => s.Category != TimerOverlayCategory.Debuffs)))
                     {
                         return; // a bystander, not one of the characters being monitored
                     }

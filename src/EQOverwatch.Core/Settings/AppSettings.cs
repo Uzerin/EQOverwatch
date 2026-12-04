@@ -473,6 +473,15 @@ public sealed partial class AppSettings
     /// <summary>Speak "pet X faded" when a buff on one of your pets wears off.</summary>
     public bool PetBuffAlert { get; set; }
 
+    /// <summary>Time buffs your characters cast on players who are neither your characters nor listed as additional characters.</summary>
+    public bool TimeOwnBuffsOnAnyone { get; set; }
+
+    /// <summary>Leave players outside your characters' groups and raids out of the DPS parse (damage, damage taken and heals).</summary>
+    public bool OnlyPartyInParse { get; set; } = true;
+
+    /// <summary>Each of your characters' group and raid as last seen in the logs.</summary>
+    public List<EQOverwatch.Core.Services.PartyState> PartyStates { get; set; } = new();
+
     /// <summary>Show /random rolls and players gone linkdead on the Tells overlay for 30 seconds.</summary>
     public bool TellsOverlayNotices { get; set; } = true;
 
