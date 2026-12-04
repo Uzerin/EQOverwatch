@@ -20,10 +20,15 @@ public enum CoinSource
 /// </summary>
 public sealed record CoinEntry(DateTime Time, string Character, string Server, CoinSource Source, long Copper, string With = "");
 
-/// <summary>Feign Death failures and skill-ups while the skill was <see cref="From"/> to <see cref="From"/> + 9 (0: skill not known yet).</summary>
-public sealed record FeignBracket(int From, int Fails, int SkillUps)
+/// <summary>
+/// Feign Death failures and skill-ups of one persona while the skill was <see cref="From"/> to <see cref="From"/> + 9 (0: skill not
+/// known yet; -1: the spell version, with <see cref="Casts"/>).
+/// </summary>
+public sealed record FeignBracket(int From, int Fails, int SkillUps, string Persona = "", int Casts = 0)
 {
-    public string Range => From == 0 ? "Skill not known" : string.Create(CultureInfo.InvariantCulture, $"{From}–{From + 9}");
+    public const int Spell = -1;
+
+    public string Range => From == Spell ? "Spell" : From == 0 ? "Skill not known" : string.Create(CultureInfo.InvariantCulture, $"{From}–{From + 9}");
 }
 
 /// <summary>
@@ -38,6 +43,9 @@ public sealed partial class LogTallyStore
     /// <summary>A Gate cast with no result this long after it began is left out.</summary>
     private static readonly TimeSpan GateWait = TimeSpan.FromSeconds(30);
 
+    /// <summary>A fall this soon after a Feign Death spell began is that spell failing.</summary>
+    private static readonly TimeSpan FeignWait = TimeSpan.FromSeconds(15);
+
     private sealed class Tally
     {
         public int Gated { get; set; }
@@ -45,6 +53,8 @@ public sealed partial class LogTallyStore
         public int FeignSkill { get; set; }
         public Dictionary<int, int> FeignFails { get; set; } = new();
         public Dictionary<int, int> FeignSkillUps { get; set; } = new();
+        public int SpellFeigns { get; set; }
+        public int SpellFeignFails { get; set; }
     }
 
     private sealed class SavedCoin
@@ -59,6 +69,9 @@ public sealed partial class LogTallyStore
 
     private sealed class SavedFile
     {
+        /// <summary>2: totals are kept per persona (character|server|persona).</summary>
+        public int Format { get; set; }
+
         public Dictionary<string, long> Logs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, Tally> Tallies { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public List<SavedCoin> Coin { get; set; } = new();
@@ -68,12 +81,14 @@ public sealed partial class LogTallyStore
     private sealed class Reading
     {
         public DateTime? GateBegan;
+        public DateTime? FeignCast;
         public readonly Dictionary<string, long> Offered = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, long> Giving = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private readonly object _gate = new();
     private string? _path;
+    private Func<string, string, DateTime, string>? _personaAt;
     private SavedFile _file = new();
     private long _version;
 
@@ -82,6 +97,11 @@ public sealed partial class LogTallyStore
         _path = path;
         Load();
     }
+
+    /// <summary>
+    /// The persona (class name) that was on for a character and server at a UTC time, or empty: each total is kept under that persona.
+    /// </summary>
+    public void SetPersonaResolver(Func<string, string, DateTime, string> personaAt) => _personaAt = personaAt;
 
     /// <summary>Goes up whenever a total changes.</summary>
     public long Version => Interlocked.Read(ref _version);
@@ -97,6 +117,9 @@ public sealed partial class LogTallyStore
 
     [GeneratedRegex(@"^You begin casting (?:Greater |Group )?Gate(?: (?:I|II|III|IV|V))?\.$", RegexOptions.CultureInvariant)]
     private static partial Regex GateCastRegex();
+
+    [GeneratedRegex(@"^You begin casting (?:Feign Death|Death Peace|Comatose)\.$", RegexOptions.CultureInvariant)]
+    private static partial Regex FeignCastRegex();
 
     [GeneratedRegex(@"^You have become better at Feign Death! \((?<n>\d+)\)$", RegexOptions.CultureInvariant)]
     private static partial Regex FeignUpRegex();
@@ -244,6 +267,18 @@ public sealed partial class LogTallyStore
             }
         }
 
+        if (reading.FeignCast is { } cast && first == 'Y'
+            && (m.StartsWith("Your spell fizzles", StringComparison.Ordinal) || m.StartsWith("Your spell is interrupted", StringComparison.Ordinal)))
+        {
+            reading.FeignCast = null;
+            if (Stamp(line) is { } at && at - cast <= FeignWait)
+            {
+                Change(character, server, cast, t => t.SpellFeigns = Math.Max(0, t.SpellFeigns - 1)); // it never landed
+            }
+
+            return;
+        }
+
         if (first == 'Y')
         {
             if (m.StartsWith("You begin casting ", StringComparison.Ordinal))
@@ -251,6 +286,11 @@ public sealed partial class LogTallyStore
                 if (m.Contains("Gate", StringComparison.Ordinal) && GateCastRegex().IsMatch(m))
                 {
                     reading.GateBegan = Stamp(line);
+                }
+                else if (FeignCastRegex().IsMatch(m) && Stamp(line) is { } began)
+                {
+                    reading.FeignCast = began;
+                    Change(character, server, began, t => t.SpellFeigns++);
                 }
 
                 return;
@@ -261,7 +301,7 @@ public sealed partial class LogTallyStore
                 if (FeignUpRegex().Match(m.ToString()) is { Success: true } up
                     && int.TryParse(up.Groups["n"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int skill))
                 {
-                    Change(character, server, t =>
+                    Change(character, server, Stamp(line), t =>
                     {
                         t.FeignSkill = skill;
                         t.FeignSkillUps[Bracket(skill)] = t.FeignSkillUps.GetValueOrDefault(Bracket(skill)) + 1;
@@ -340,7 +380,16 @@ public sealed partial class LogTallyStore
         {
             if (m.Length == character.Length + " has fallen to the ground.".Length && m.StartsWith(character, StringComparison.OrdinalIgnoreCase))
             {
-                Change(character, server, t => t.FeignFails[Bracket(t.FeignSkill)] = t.FeignFails.GetValueOrDefault(Bracket(t.FeignSkill)) + 1);
+                DateTime? at = Stamp(line);
+                if (reading.FeignCast is { } spell && at is { } when && when - spell <= FeignWait)
+                {
+                    reading.FeignCast = null;
+                    Change(character, server, spell, t => t.SpellFeignFails++);
+                }
+                else
+                {
+                    Change(character, server, at, t => t.FeignFails[Bracket(t.FeignSkill)] = t.FeignFails.GetValueOrDefault(Bracket(t.FeignSkill)) + 1);
+                }
             }
 
             return;
@@ -373,7 +422,7 @@ public sealed partial class LogTallyStore
             return;
         }
 
-        Change(character, server, t =>
+        Change(character, server, began, t =>
         {
             t.Gated++;
             if (collapsed)
@@ -442,9 +491,12 @@ public sealed partial class LogTallyStore
         Interlocked.Increment(ref _version);
     }
 
-    private void Change(string character, string server, Action<Tally> change)
+    private void Change(string character, string server, DateTime? localTime, Action<Tally> change)
     {
-        string key = Key(character, server);
+        string persona = localTime is { } t0 && _personaAt is { } personaAt
+            ? personaAt(character, server, DateTime.SpecifyKind(t0, DateTimeKind.Local).ToUniversalTime()) ?? string.Empty
+            : string.Empty;
+        string key = Key(character, server, persona);
         lock (_gate)
         {
             if (!_file.Tallies.TryGetValue(key, out Tally? t))
@@ -459,24 +511,35 @@ public sealed partial class LogTallyStore
         Interlocked.Increment(ref _version);
     }
 
-    private static string Key(string character, string server) => (character + "|" + server).ToLowerInvariant();
+    private static string Key(string character, string server, string persona) => (character + "|" + server + "|" + persona).ToLowerInvariant();
 
-    /// <summary>A character's completed Gate casts (collapses included) and collapses.</summary>
-    public (int Completed, int Collapsed) Gate(string character, string server)
+    // The tallies of one character (every persona) as (persona, tally); call under the gate.
+    private IEnumerable<(string Persona, Tally Tally)> Of(string character, string server)
+    {
+        string prefix = (character + "|" + server + "|").ToLowerInvariant();
+        return _file.Tallies.Where(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal)).Select(kv => (kv.Key[prefix.Length..], kv.Value));
+    }
+
+    /// <summary>
+    /// A character's completed Gate casts (collapses included) and collapses: of one persona ("Cleric", matched without case), or of
+    /// every persona when <paramref name="persona"/> is null.
+    /// </summary>
+    public (int Completed, int Collapsed) Gate(string character, string server, string? persona = null)
     {
         lock (_gate)
         {
-            return _file.Tallies.TryGetValue(Key(character, server), out Tally? t) ? (t.Gated, t.Collapsed) : (0, 0);
+            var on = Of(character, server).Where(p => persona is null || p.Persona.Equals(persona, StringComparison.OrdinalIgnoreCase)).ToList();
+            return (on.Sum(p => p.Tally.Gated), on.Sum(p => p.Tally.Collapsed));
         }
     }
 
     /// <summary>All characters' completed Gate casts and collapses on a server.</summary>
     public (int Completed, int Collapsed) GateOnServer(string server)
     {
-        string suffix = "|" + server.ToLowerInvariant();
+        string s = server.ToLowerInvariant();
         lock (_gate)
         {
-            var on = _file.Tallies.Where(kv => kv.Key.EndsWith(suffix, StringComparison.Ordinal)).Select(kv => kv.Value).ToList();
+            var on = _file.Tallies.Where(kv => kv.Key.Split('|') is { Length: 3 } parts && parts[1] == s).Select(kv => kv.Value).ToList();
             return (on.Sum(t => t.Gated), on.Sum(t => t.Collapsed));
         }
     }
@@ -486,24 +549,34 @@ public sealed partial class LogTallyStore
     {
         lock (_gate)
         {
-            return _file.Tallies.Where(kv => kv.Value.Gated > 0).Select(kv => kv.Key[(kv.Key.IndexOf('|') + 1)..]).Where(s => s.Length > 0)
-                .Distinct().ToList();
+            return _file.Tallies.Where(kv => kv.Value.Gated > 0).Select(kv => kv.Key.Split('|')).Where(p => p.Length == 3 && p[1].Length > 0)
+                .Select(p => p[1]).Distinct().ToList();
         }
     }
 
-    /// <summary>A character's Feign Death failures and skill-ups by 10 points of skill (lowest first; "skill not known" first of all).</summary>
-    public IReadOnlyList<FeignBracket> Feign(string character, string server)
+    /// <summary>
+    /// A character's Feign Death failures: the spell version, then by 10 points of skill (lowest first; "skill not known" first), of one
+    /// persona or (with null) of every persona, persona by persona.
+    /// </summary>
+    public IReadOnlyList<FeignBracket> Feign(string character, string server, string? persona = null)
     {
         lock (_gate)
         {
-            if (!_file.Tallies.TryGetValue(Key(character, server), out Tally? t))
+            var rows = new List<FeignBracket>();
+            foreach ((string p, Tally t) in Of(character, server).Where(p => persona is null || p.Persona.Equals(persona, StringComparison.OrdinalIgnoreCase))
+                         .OrderBy(p => p.Persona, StringComparer.OrdinalIgnoreCase))
             {
-                return Array.Empty<FeignBracket>();
+                string name = p.Length > 0 ? char.ToUpperInvariant(p[0]) + p[1..] : string.Empty;
+                if (t.SpellFeigns > 0 || t.SpellFeignFails > 0)
+                {
+                    rows.Add(new FeignBracket(FeignBracket.Spell, t.SpellFeignFails, 0, name, t.SpellFeigns));
+                }
+
+                rows.AddRange(t.FeignFails.Keys.Concat(t.FeignSkillUps.Keys).Distinct().OrderBy(b => b)
+                    .Select(b => new FeignBracket(b, t.FeignFails.GetValueOrDefault(b), t.FeignSkillUps.GetValueOrDefault(b), name)));
             }
 
-            return t.FeignFails.Keys.Concat(t.FeignSkillUps.Keys).Distinct().OrderBy(b => b)
-                .Select(b => new FeignBracket(b, t.FeignFails.GetValueOrDefault(b), t.FeignSkillUps.GetValueOrDefault(b)))
-                .ToList();
+            return rows;
         }
     }
 
@@ -518,7 +591,7 @@ public sealed partial class LogTallyStore
 
     private void Load()
     {
-        _file = new SavedFile();
+        _file = new SavedFile { Format = 2 };
         if (_path is null || !File.Exists(_path))
         {
             return;
@@ -527,10 +600,11 @@ public sealed partial class LogTallyStore
         try
         {
             SavedFile? file = JsonSerializer.Deserialize<SavedFile>(File.ReadAllText(_path));
-            if (file is not null)
+            if (file is not null && file.Format == 2)
             {
                 _file = new SavedFile
                 {
+                    Format = 2,
                     Logs = new Dictionary<string, long>(file.Logs ?? new(), StringComparer.OrdinalIgnoreCase),
                     Tallies = new Dictionary<string, Tally>(file.Tallies ?? new(), StringComparer.OrdinalIgnoreCase),
                     Coin = file.Coin ?? new(),

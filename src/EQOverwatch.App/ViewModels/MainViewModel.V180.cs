@@ -82,6 +82,8 @@ public partial class MainViewModel
         {
             _tallies.SetStoragePath(Path.Combine(_dataDirectory, "tallies.json"));
         }
+
+        _tallies.SetPersonaResolver((character, server, utc) => _pipeline.Progress.PersonaAt(character, server, utc));
     }
 
     private void TickV180(DateTime nowUtc)
@@ -89,7 +91,9 @@ public partial class MainViewModel
         if (!_talliesBusy && nowUtc >= _nextTallyScan)
         {
             _nextTallyScan = nowUtc + TallyScanEvery;
-            var logs = Logs.Where(l => !string.IsNullOrEmpty(l.FilePath)).Select(l => (l.FilePath, l.CharacterName, l.ServerName)).ToList();
+            // Only logs whose persona history is read, so each line is counted under the persona that was on.
+            var logs = Logs.Where(l => !string.IsNullOrEmpty(l.FilePath) && _pipeline.Progress.IsScanned(l.CharacterName, l.ServerName))
+                .Select(l => (l.FilePath, l.CharacterName, l.ServerName)).ToList();
             TallyTask = ScanTalliesAsync(logs);
         }
 
@@ -131,11 +135,16 @@ public partial class MainViewModel
     private void ShowTallies()
     {
         _talliesShown = _tallies.Version;
+        CultureInfo culture = CultureInfo.CurrentCulture;
         foreach (WatchedLogConfig log in Logs)
         {
             ShowGate(log);
-            int fails = _tallies.Feign(log.CharacterName, log.ServerName).Sum(b => b.Fails);
-            log.FeignText = fails > 0 ? fails.ToString("N0", CultureInfo.CurrentCulture) : string.Empty;
+            IReadOnlyList<FeignBracket> feign = _tallies.Feign(log.CharacterName, log.ServerName, PersonaNow(log));
+            int fails = feign.Sum(b => b.Fails);
+            int casts = feign.Where(b => b.From == FeignBracket.Spell).Sum(b => b.Casts);
+            log.FeignText = casts > 0 && fails == feign.Where(b => b.From == FeignBracket.Spell).Sum(b => b.Fails)
+                ? GateRate(casts, fails, withCounts: true)
+                : fails > 0 ? fails.ToString("N0", culture) : string.Empty;
         }
 
         RebuildCoin();
@@ -143,11 +152,18 @@ public partial class MainViewModel
 
     private void ShowGate(WatchedLogConfig log)
     {
-        (int completed, int collapsed) = _tallies.Gate(log.CharacterName, log.ServerName);
+        (int completed, int collapsed) = _tallies.Gate(log.CharacterName, log.ServerName, PersonaNow(log));
         log.GateText = GateRate(completed, collapsed, withCounts: true);
         log.ServerGateText = _serverGates.TryGetValue(log.ServerName, out (int Completed, int Collapsed) all) && all.Completed > 0
             ? GateRate(all.Completed, all.Collapsed, withCounts: false)
             : "—";
+    }
+
+    /// <summary>The persona that is on ("Bard"), or the class /who showed when the log hasn't named one.</summary>
+    private string PersonaNow(WatchedLogConfig log)
+    {
+        string persona = _pipeline.Progress.CurrentPersona(log.CharacterName, log.ServerName);
+        return persona.Length > 0 ? persona : log.ClassName;
     }
 
     /// <summary>"3 / 46 (6.5%)", or just "6.5%"; a dash with no completed casts.</summary>
@@ -214,11 +230,16 @@ public partial class MainViewModel
 
         CultureInfo culture = CultureInfo.CurrentCulture;
         var rows = _tallies.Feign(log.CharacterName, log.ServerName)
-            .Select(b => new[] { b.Range, b.Fails.ToString("N0", culture), b.SkillUps.ToString("N0", culture) })
+            .Select(b => new[]
+            {
+                b.Persona.Length > 0 ? b.Persona : "—", b.Range, b.Fails.ToString("N0", culture),
+                b.From == FeignBracket.Spell ? b.Casts.ToString("N0", culture) + " casts" : b.SkillUps.ToString("N0", culture),
+            })
             .ToList();
         _dialogs.ShowTable($"Feign Death: {log.CharacterName}",
-            "Failures (\"has fallen to the ground\") by your Feign Death skill at the time. Successful feigns don't show in the log, so this counts failures only.",
-            new[] { "Skill", "Failures", "Skill-ups" }, rows);
+            "Failures (\"has fallen to the ground\") for each persona: the monk ability by its skill at the time, which only counts failures because a "
+            + "successful feign doesn't show in the log, and the necromancer and shadow knight spells against their casts.",
+            new[] { "Persona", "Skill", "Failures", "Skill-ups / casts" }, rows);
     }
 
     // ───────────────────────── hotbar 6 buttons ─────────────────────────

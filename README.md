@@ -72,6 +72,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.8.1
+- Gate and Feign Death numbers follow the persona you are on, including the spell versions.
+
 ### 1.8.0
 - Characters tab checks each character's Overwatch buttons on hotbar 6 and adds missing ones.
 - A pop-up at login lists today's bonus zones that fit the character.

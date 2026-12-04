@@ -53,6 +53,35 @@ public sealed class V180Tests
     }
 
     [Fact]
+    public void Gate_and_feign_are_kept_per_persona_and_the_spell_counts_its_casts()
+    {
+        var store = new LogTallyStore();
+        // Monk until 10:30, then Necromancer (local times of the lines below).
+        store.SetPersonaResolver((_, _, utc) => utc.ToLocalTime().TimeOfDay < TimeSpan.FromHours(10.5) ? "Monk" : "Necromancer");
+        store.ReadLines("Kickz", "frostreaver", new[]
+        {
+            L("10:00:00", "You have become better at Feign Death! (25)"),
+            L("10:00:10", "Kickz has fallen to the ground."),
+            L("11:00:00", "You begin casting Feign Death."),
+            L("11:00:03", "Kickz has fallen to the ground."),
+            L("11:01:00", "You begin casting Death Peace."),
+            L("11:02:00", "You begin casting Feign Death."),
+            L("11:02:01", "Your spell is interrupted."),
+            L("11:05:00", "You begin casting Gate."),
+            L("11:05:05", "LOADING, PLEASE WAIT..."),
+        });
+
+        Assert.Equal((0, 0), store.Gate("Kickz", "frostreaver", "Monk"));
+        Assert.Equal((1, 0), store.Gate("Kickz", "frostreaver", "necromancer"));
+        Assert.Equal((1, 0), store.Gate("Kickz", "frostreaver"));
+        FeignBracket monk = Assert.Single(store.Feign("Kickz", "frostreaver", "Monk"));
+        Assert.Equal((21, 1, 1), (monk.From, monk.Fails, monk.SkillUps));
+        FeignBracket spell = Assert.Single(store.Feign("Kickz", "frostreaver", "Necromancer"));
+        Assert.Equal((FeignBracket.Spell, 1, 2, "Spell"), (spell.From, spell.Fails, spell.Casts, spell.Range));
+        Assert.Equal(new[] { "Monk", "Necromancer" }, store.Feign("Kickz", "frostreaver").Select(b => b.Persona));
+    }
+
+    [Fact]
     public void Coin_counts_completed_trades_both_ways_and_daily_corpse_and_split()
     {
         var store = new LogTallyStore();
