@@ -22,7 +22,8 @@ public sealed class PartyState
 /// Who is in each of your characters' groups and raids, learnt from the log: "X has joined the group.", "X joined the raid.", "X has left
 /// the raid.", "You have been removed from the group.", "Your raid was disbanded.", group and raid chat, and new leaders. Joining a group
 /// or raid that already exists lists nobody, so the people already in it are added as they talk, join, leave or lead; a raid roster dump
-/// (/outputfile raid) taken after you joined adds the whole raid. Thread-safe.
+/// (/outputfile raid) taken after you joined adds the whole raid. Outside a raid, the group is also filled in from the player who invited
+/// you, group loot and role lines, and from players who fight two or more of the group's mobs or heal someone in the group. Thread-safe.
 /// </summary>
 public sealed partial class PartyTracker
 {
@@ -31,6 +32,22 @@ public sealed partial class PartyTracker
 
     /// <summary>A raid with no raid line for this long is treated as over (leaving a raid by logging off shows no line).</summary>
     public static readonly TimeSpan RaidIdle = TimeSpan.FromHours(6);
+
+    /// <summary>A mob name with no hit for this long starts a new fight.</summary>
+    public static readonly TimeSpan FightGap = TimeSpan.FromSeconds(30);
+
+    /// <summary>Two fights shared with the group count only when they are this close together.</summary>
+    public static readonly TimeSpan ShareWindow = TimeSpan.FromMinutes(15);
+
+    private readonly Dictionary<string, Fight> _fights = new(StringComparer.OrdinalIgnoreCase);
+    private int _nextFight;
+
+    private sealed class Fight
+    {
+        public int Id;
+        public DateTime Last;
+        public readonly HashSet<string> Hitters = new(StringComparer.OrdinalIgnoreCase);
+    }
 
     private readonly object _gate = new();
     private readonly Dictionary<string, Party> _byOwner = new(StringComparer.OrdinalIgnoreCase);
@@ -45,6 +62,8 @@ public sealed partial class PartyTracker
         public readonly HashSet<string> Raid = new(StringComparer.OrdinalIgnoreCase);
         public DateTime? RaidJoined;
         public DateTime RaidSeen;
+        public string? Inviter;
+        public readonly Dictionary<string, List<(int Fight, DateTime At)>> Shared = new(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Raised (on the caller's thread) when a group or raid changed.</summary>
@@ -74,6 +93,12 @@ public sealed partial class PartyTracker
     [GeneratedRegex(@"^You remove (?<name>[A-Za-z`'-]+) from the party\.$", RegexOptions.CultureInvariant)]
     private static partial Regex RemovedRegex();
 
+    [GeneratedRegex(@"^(?:(?<name>[A-Za-z`'-]+) invites you to join a group\.|You notify (?<name>[A-Za-z`'-]+) that you agree to join the group\.)$", RegexOptions.CultureInvariant)]
+    private static partial Regex InviteRegex();
+
+    [GeneratedRegex(@"^(?:--(?<name>[A-Za-z`'-]+) has looted .+--|The master looter, (?<name>[A-Za-z`'-]+), looted .+|(?<name>[A-Za-z`'-]+) is now group (?:Main Assist|Main Tank|Puller|Mark NPC|Master Looter)\b.*)$", RegexOptions.CultureInvariant)]
+    private static partial Regex GroupClueRegex();
+
     /// <summary>Reads one line of <paramref name="owner"/>'s log (the message after the timestamp) at log time <paramref name="logTime"/>.</summary>
     public void Observe(string owner, ReadOnlySpan<char> message, DateTime logTime)
     {
@@ -95,7 +120,8 @@ public sealed partial class PartyTracker
     }
 
     private static bool LooksLikeParty(ReadOnlySpan<char> m) =>
-        m.Contains(" group", StringComparison.Ordinal) || m.Contains(" raid", StringComparison.Ordinal) || m.Contains(" party", StringComparison.Ordinal);
+        m.Contains(" group", StringComparison.Ordinal) || m.Contains(" raid", StringComparison.Ordinal) || m.Contains(" party", StringComparison.Ordinal)
+        || m.StartsWith("--", StringComparison.Ordinal) || m.StartsWith("The master looter, ", StringComparison.Ordinal);
 
     private bool ObserveLocked(string owner, string m, DateTime logTime)
     {
@@ -109,7 +135,14 @@ public sealed partial class PartyTracker
         {
             case "You have joined the group.":
                 p.Group.Clear();
-                return SetGroup(p, true);
+                p.Shared.Clear();
+                if (p.Inviter is { } inviter)
+                {
+                    p.Group.Add(inviter); // the player who invited you is in the group you joined
+                    p.Inviter = null;
+                }
+
+                return SetGroup(p, true) | true;
             case "You have been removed from the group.":
             case "Your group has been disbanded.":
                 if (InRaidNow(p, logTime))
@@ -118,6 +151,7 @@ public sealed partial class PartyTracker
                 }
 
                 p.Group.Clear();
+                p.Shared.Clear();
                 return SetGroup(p, false) | true;
             case "You have joined the raid.":
                 p.Raid.Clear();
@@ -145,6 +179,23 @@ public sealed partial class PartyTracker
         if (m.StartsWith("You tell your raid, '", StringComparison.Ordinal))
         {
             return SetRaid(p, true);
+        }
+
+        if (InviteRegex().Match(m) is { Success: true } invite)
+        {
+            p.Inviter = invite.Groups["name"].Value;
+            return false;
+        }
+
+        if (GroupClueRegex().Match(m) is { Success: true } clue)
+        {
+            string name = clue.Groups["name"].Value;
+            if (!p.InGroup || InRaidNow(p, logTime) || name is "You" or "you" || name.Equals(owner, StringComparison.OrdinalIgnoreCase))
+            {
+                return false; // solo or in a raid: these lines say nothing about the group
+            }
+
+            return p.Group.Add(name);
         }
 
         if (JoinedRegex().Match(m) is { Success: true } joined)
@@ -225,6 +276,122 @@ public sealed partial class PartyTracker
         }
 
         return p;
+    }
+
+    /// <summary>
+    /// A player (a pet's owner, not the pet) hit or swung at <paramref name="mob"/>. Outside a raid, a player who fought two different
+    /// fights alongside a group within <see cref="ShareWindow"/> joins that group; one shared fight is only an assist.
+    /// </summary>
+    public void ObserveAttack(string attacker, string mob, DateTime logTime)
+    {
+        if (string.IsNullOrEmpty(attacker) || string.IsNullOrEmpty(mob))
+        {
+            return;
+        }
+
+        bool changed = false;
+        lock (_gate)
+        {
+            if (!_fights.TryGetValue(mob, out Fight? fight) || logTime - fight.Last > FightGap || logTime < fight.Last - FightGap)
+            {
+                if (_fights.Count > 2000)
+                {
+                    foreach (string old in _fights.Where(f => logTime - f.Value.Last > FightGap).Select(f => f.Key).ToList())
+                    {
+                        _fights.Remove(old);
+                    }
+                }
+
+                fight = new Fight { Id = ++_nextFight };
+                _fights[mob] = fight;
+            }
+
+            if (logTime > fight.Last)
+            {
+                fight.Last = logTime;
+            }
+
+            if (!fight.Hitters.Add(attacker))
+            {
+                return;
+            }
+
+            foreach ((string owner, Party p) in _byOwner)
+            {
+                if (!p.InGroup || InRaidNow(p, logTime))
+                {
+                    continue;
+                }
+
+                bool Inside(string n) => n.Equals(owner, StringComparison.OrdinalIgnoreCase) || p.Group.Contains(n);
+                if (Inside(attacker))
+                {
+                    foreach (string other in fight.Hitters.Where(h => !Inside(h)).ToList())
+                    {
+                        changed |= Share(p, other, fight.Id, logTime);
+                    }
+                }
+                else if (fight.Hitters.Any(Inside))
+                {
+                    changed |= Share(p, attacker, fight.Id, logTime);
+                }
+            }
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    private static bool Share(Party p, string name, int fight, DateTime logTime)
+    {
+        if (!p.Shared.TryGetValue(name, out List<(int Fight, DateTime At)>? list))
+        {
+            list = new List<(int Fight, DateTime At)>();
+            p.Shared[name] = list;
+        }
+
+        list.RemoveAll(s => logTime - s.At > ShareWindow);
+        if (!list.Any(s => s.Fight == fight))
+        {
+            list.Add((fight, logTime));
+        }
+
+        if (list.Count < 2)
+        {
+            return false;
+        }
+
+        p.Shared.Remove(name);
+        return p.Group.Add(name);
+    }
+
+    /// <summary>A player healed <paramref name="target"/>: outside a raid, healing someone in a group puts the healer in that group.</summary>
+    public void ObserveHeal(string healer, string target, DateTime logTime)
+    {
+        if (string.IsNullOrEmpty(healer) || string.IsNullOrEmpty(target) || healer.Equals(target, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        bool changed = false;
+        lock (_gate)
+        {
+            foreach ((string owner, Party p) in _byOwner)
+            {
+                if (p.InGroup && !InRaidNow(p, logTime) && !healer.Equals(owner, StringComparison.OrdinalIgnoreCase)
+                    && (target.Equals(owner, StringComparison.OrdinalIgnoreCase) || p.Group.Contains(target)))
+                {
+                    changed |= p.Group.Add(healer);
+                }
+            }
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
     }
 
     /// <summary>True when <paramref name="name"/> is in any of the owners' groups or raids at log time <paramref name="logTime"/>.</summary>

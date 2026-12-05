@@ -72,6 +72,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.8.4
+- Joining a group last now fills in who is in it, so the parse and Group spell timers include them.
+
 ### 1.8.3
 - Each tracked spell picks who it is timed on: My Characters, Group, Raid or OOG; extra characters can be marked OOG.
 - The server picker on the Characters tab shows server names.

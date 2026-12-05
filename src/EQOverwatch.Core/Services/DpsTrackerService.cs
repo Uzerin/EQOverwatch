@@ -423,6 +423,11 @@ public partial class DpsTrackerService : IDpsEventSink
                     // instead tags the damage line itself: "... points of damage. (Critical)".
                     bool isCritical = ConsumeCrit(combatEvent) || combatEvent.IsCritical;
                     bool isAttack = IsAttack(combatEvent);
+                    if (isAttack)
+                    {
+                        Party.ObserveAttack(PartyName(combatEvent.Source), combatEvent.Target, combatEvent.Timestamp);
+                    }
+
                     if (isAttack && !CountsLocked(combatEvent.Source))
                     {
                         break; // a player outside your group and raid
@@ -476,6 +481,7 @@ public partial class DpsTrackerService : IDpsEventSink
                     break;
 
                 case CombatEventKind.Miss when IsAttack(combatEvent):
+                    Party.ObserveAttack(PartyName(combatEvent.Source), combatEvent.Target, combatEvent.Timestamp);
                     if (!CountsLocked(combatEvent.Source))
                     {
                         break;
@@ -903,16 +909,22 @@ public partial class DpsTrackerService : IDpsEventSink
                 healer = _logOwner;
             }
 
-            if (_active.Count == 0 || Classify(healer) == NameKind.Npc || !CountsLocked(healer))
-            {
-                return;
-            }
-
             string target = match.Groups["target"].Value;
             bool overTime = match.Groups["over"].Success;
             if (target.Equals("you", StringComparison.OrdinalIgnoreCase) || target.Equals("yourself", StringComparison.OrdinalIgnoreCase))
             {
                 target = _logOwner;
+            }
+
+            if (Classify(healer) == NameKind.Npc)
+            {
+                return;
+            }
+
+            Party.ObserveHeal(PartyName(healer), target, _logClock);
+            if (_active.Count == 0 || !CountsLocked(healer))
+            {
+                return;
             }
 
             if (_repeats.IsRepeat(string.Create(CultureInfo.InvariantCulture, $"h|{healer}|{target}|{actual}|{match.Groups["spell"].Value}"), _logClock, _logOwner))
@@ -1117,6 +1129,10 @@ public partial class DpsTrackerService : IDpsEventSink
     }
 
     /// <summary>The row a hit is credited to: the owner when the attacker is a known pet and merging is on.</summary>
+    /// <summary>The player behind a name: a pet's owner, otherwise the name itself.</summary>
+    private string PartyName(string source) =>
+        _roster is { } roster && roster.TryGetOwner(source, _server, out string owner) ? owner : source;
+
     private string Attacker(string source) =>
         _roster is { MergePetDamage: true } roster && roster.TryGetOwner(source, _server, out string owner) ? owner : source;
 
