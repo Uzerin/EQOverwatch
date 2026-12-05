@@ -76,6 +76,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.9.1
+- Plat Per Hour prices loot from each server's own merchant sales and reads merchant quotes, so one odd sale no longer inflates a zone.
+
 ### 1.9.0
 - New Plat Per Hour on Progress and in the phone view's Loot tab: each zone's plat per hour outside raids, with the best rate other players have seen.
 

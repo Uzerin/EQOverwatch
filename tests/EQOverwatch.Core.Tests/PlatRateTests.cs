@@ -35,9 +35,9 @@ public class PlatRateTests
         Assert.Equal(6000 + 1500, rate.CoinCopper); // 2p split among 3, plus a whole corpse
         Assert.Equal(2 * 300, rate.LootCopper); // the sale was for both
         Assert.Equal((30 * 60 + 1 + 60) / 3600.0, rate.Hours, 4); // 10:01:00 to 10:31:01, plus a minute for the first kill
-        Assert.Equal(300, store.Price("Crystal Shard"));
-        Assert.Equal(2000, store.Price("Ice Gem")); // a merchant's quote is the price of one
-        Assert.Null(store.Price("Spider Silk"));
+        Assert.Equal(300, store.Price("frostreaver", "Crystal Shard"));
+        Assert.Equal(2000, store.Price("frostreaver", "Ice Gem")); // a merchant's quote is the price of one
+        Assert.Null(store.Price("frostreaver", "Spider Silk"));
     }
 
     [Fact]
@@ -67,6 +67,27 @@ public class PlatRateTests
         Assert.Equal((41 * 60 + 5) / 3600.0, divide.Hours, 4); // 09:00 to 09:39 and 11:00:00 to 11:00:05, a minute more for each
         Assert.Equal(2, store.Rates(null, null, null, listedOnly: false).Count);
         Assert.Single(store.BestDays("frostreaver"));
+    }
+
+    [Fact]
+    public void Prices_are_kept_per_server_read_per_item_quotes_and_use_the_median_sale()
+    {
+        var store = new PlatRateStore();
+        store.ReadLines("Tester", "test", new[]
+        {
+            L("09:00:00", "Minstrel Eoweril told you, 'I'll give you 238 platinum 9 silver 5 copper per Blue Diamond'"),
+            L("09:00:01", "You receive 238095 platinum from Minstrel Eoweril for the Blue Diamond(s)."),
+        });
+        store.ReadLines("Tankie", "frostreaver", new[]
+        {
+            L("10:00:00", "You receive 1 platinum from Merchant Pella for the Ruby(s)."),
+            L("10:01:00", "You receive 3 platinum from Merchant Pella for the Ruby(s)."),
+            L("10:02:00", "You receive 900 platinum from Merchant Pella for the Ruby(s)."),
+        });
+
+        Assert.Equal(238095, store.Price("test", "Blue Diamond")); // the quote, not the stack's total
+        Assert.Null(store.Price("frostreaver", "Blue Diamond")); // another server's sale doesn't price it
+        Assert.Equal(3000, store.Price("frostreaver", "Ruby")); // the median, so one odd sale can't skew it
     }
 
     [Fact]

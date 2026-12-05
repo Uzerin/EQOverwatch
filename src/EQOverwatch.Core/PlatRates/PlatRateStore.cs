@@ -20,9 +20,9 @@ public sealed record PlatZoneRate(string Zone, double Hours, long CoinCopper, lo
 /// <summary>
 /// Plat per hour by zone, read from the logs, outside raids only. Hunting time is the time between kills, coin and loot on one zone visit
 /// (plus <see cref="FirstKill"/> for each stretch), with gaps over <see cref="IdleGap"/> left out. Coin from a group split counts for the whole kill: the split times the known group
-/// size. Loot counts at the price a merchant pays for one of that item: the merchant's quote ("I'll give you … for the …") when there
-/// is one, else what sales paid divided by how many the character had looted since its last sale of it (a stack is sold whole). Loot
-/// never sold to a merchant adds nothing. Thread-safe.
+/// size. Loot counts at the price a merchant pays for one of that item on the same server: the merchant's quote ("I'll give you … for
+/// the …" or "… per …") when there is one, else the median of its sales, each divided by how many the character had looted since its last
+/// sale of it (a stack is sold whole). Loot never sold to a merchant adds nothing. Thread-safe.
 /// </summary>
 public sealed partial class PlatRateStore
 {
@@ -70,14 +70,15 @@ public sealed partial class PlatRateStore
 
     private sealed class SavedFile
     {
-        /// <summary>2: prices are sale totals and counts, plus quotes.</summary>
-        public int Format { get; set; } = 2;
+        /// <summary>3: prices are kept per server ("server|item"), as each sale's price of one, plus quotes.</summary>
+        public int Format { get; set; } = CurrentFormat;
         public Dictionary<string, LogState> Logs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public List<Bucket> Buckets { get; set; } = new();
-        public Dictionary<string, long> Paid { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-        public Dictionary<string, int> Sold { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, List<long>> Sales { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, long> Quotes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
+
+    private const int CurrentFormat = 3;
 
     private readonly object _gate = new();
     private string? _path;
@@ -112,7 +113,7 @@ public sealed partial class PlatRateStore
     [GeneratedRegex(@"^You receive (?<amount>.+?) from .+? for the (?<item>.+?)\(s\)\.$", RegexOptions.CultureInvariant)]
     private static partial Regex SaleRegex();
 
-    [GeneratedRegex(@"^.+? told you, 'I'll give you (?<amount>.+?) for the (?<item>.+?)\.'$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^.+? told you, 'I'll give you (?<amount>.+?) (?:for the|per) (?<item>.+?)\.?'$", RegexOptions.CultureInvariant)]
     private static partial Regex QuoteRegex();
 
     [GeneratedRegex(@"^--You have looted (?:(?<n>\d+)|an?|the) (?<item>.+?) from .+?'s corpse\.--$", RegexOptions.CultureInvariant)]
@@ -246,21 +247,36 @@ public sealed partial class PlatRateStore
         }
     }
 
-    /// <summary>The price a merchant paid for one of an item (copper), or null when none was ever sold.</summary>
-    public long? Price(string item)
+    /// <summary>The price a merchant on a server pays for one of an item (copper), or null when none was ever sold there.</summary>
+    public long? Price(string server, string item)
     {
         lock (_gate)
         {
-            return PriceLocked(item);
+            return PriceLocked(server, item);
         }
     }
 
-    private long? PriceLocked(string item) =>
-        _file.Quotes.TryGetValue(item, out long quote) ? quote
-        : _file.Paid.TryGetValue(item, out long paid) && _file.Sold.GetValueOrDefault(item) is > 0 and int sold ? (long)Math.Round((double)paid / sold)
-        : null;
+    private static string PriceKey(string server, string item) => server.ToLowerInvariant() + "|" + item;
 
-    private long LootValue(Bucket b) => b.Loot.Sum(kv => (PriceLocked(kv.Key) ?? 0) * kv.Value);
+    private long? PriceLocked(string server, string item)
+    {
+        string key = PriceKey(server, item);
+        if (_file.Quotes.TryGetValue(key, out long quote))
+        {
+            return quote;
+        }
+
+        if (!_file.Sales.TryGetValue(key, out List<long>? sales) || sales.Count == 0)
+        {
+            return null;
+        }
+
+        var sorted = sales.Order().ToList();
+        int mid = sorted.Count / 2;
+        return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+
+    private long LootValue(Bucket b) => b.Loot.Sum(kv => (PriceLocked(b.S, kv.Key) ?? 0) * kv.Value);
 
     private Bucket BucketFor(string character, string server, string zone, DateTime time)
     {
@@ -410,7 +426,7 @@ public sealed partial class PlatRateStore
                 {
                     lock (_store._gate)
                     {
-                        _store._file.Quotes[quote.Groups["item"].Value] = each;
+                        _store._file.Quotes[PriceKey(_server, quote.Groups["item"].Value.Trim())] = each;
                     }
 
                     _store.Changed();
@@ -445,8 +461,14 @@ public sealed partial class PlatRateStore
                 _state.Held.Remove(item);
                 lock (_store._gate)
                 {
-                    _store._file.Paid[item] = _store._file.Paid.GetValueOrDefault(item) + paid;
-                    _store._file.Sold[item] = _store._file.Sold.GetValueOrDefault(item) + count;
+                    string key = PriceKey(_server, item);
+                    if (!_store._file.Sales.TryGetValue(key, out List<long>? sales))
+                    {
+                        sales = new List<long>();
+                        _store._file.Sales[key] = sales;
+                    }
+
+                    sales.Add((long)Math.Round((double)paid / count));
                 }
 
                 _store.Changed();
@@ -538,9 +560,13 @@ public sealed partial class PlatRateStore
             _file = new SavedFile();
         }
 
+        if (_file.Format < CurrentFormat)
+        {
+            _file = new SavedFile(); // prices weren't kept per server: read every log again
+        }
+
         _file.Logs = new Dictionary<string, LogState>(_file.Logs ?? new(), StringComparer.OrdinalIgnoreCase);
-        _file.Paid = new Dictionary<string, long>(_file.Paid ?? new(), StringComparer.OrdinalIgnoreCase);
-        _file.Sold = new Dictionary<string, int>(_file.Sold ?? new(), StringComparer.OrdinalIgnoreCase);
+        _file.Sales = new Dictionary<string, List<long>>(_file.Sales ?? new(), StringComparer.OrdinalIgnoreCase);
         _file.Quotes = new Dictionary<string, long>(_file.Quotes ?? new(), StringComparer.OrdinalIgnoreCase);
         foreach (LogState log in _file.Logs.Values)
         {
