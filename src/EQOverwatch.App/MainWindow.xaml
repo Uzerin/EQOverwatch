@@ -5018,6 +5018,37 @@
                                     </StackPanel>
                                 </DockPanel>
 
+                                <TextBlock FontWeight="SemiBold" Text="Phone view"/>
+                                <DockPanel Margin="0,4,0,12" LastChildFill="True">
+                                    <Border DockPanel.Dock="Left" Background="White" Padding="4" Margin="0,0,12,0" VerticalAlignment="Top"
+                                            ToolTip="Scan with your phone's camera while it is on the same Wi-Fi as this PC.">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PhoneViewLink}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <ctl:QrCodeImage Text="{Binding PhoneViewLink}" Width="132" Height="132"/>
+                                    </Border>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                                   Text="Browse the app on your phone over your home Wi-Fi: Live DPS and timers, Fights, Raid, Loot, Characters and Chat with log search. Nothing is uploaded."/>
+                                        <CheckBox Content="Phone view on my home Wi-Fi" IsChecked="{Binding PhoneView}" Margin="0,0,0,4"
+                                                  ToolTip="The app serves read-only pages to phones on your home network. Only someone with the code can open them."/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
+                                            <Button Content="Copy link" Padding="10,2" Style="{StaticResource SecondaryButton}" Command="{Binding CopyPhoneViewLinkCommand}"
+                                                    IsEnabled="{Binding PhoneView}"/>
+                                            <Button Content="New link" Margin="6,0,0,0" Padding="10,2" Style="{StaticResource SecondaryButton}"
+                                                    Command="{Binding NewPhoneViewLinkCommand}" IsEnabled="{Binding PhoneView}"
+                                                    ToolTip="Makes a new private link; the old link and code stop working."/>
+                                        </StackPanel>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding PhoneViewStatus}"/>
+                                    </StackPanel>
+                                </DockPanel>
+
                                 <TextBlock FontWeight="SemiBold" Text="Player count"/>
                                 <CheckBox Content="Count me in the anonymous player count" IsChecked="{Binding CountMeIn}" Margin="0,4,0,2"
                                           ToolTip="Once a day the app sends a random id, its version number and the names of the servers you played on, so we know how many people use EQ Overwatch and where. No character names, no IP addresses, nothing else."/>

@@ -36,6 +36,7 @@ as many characters as you play, without touching the game.
 - Duplicate logs are spotted and can be deleted; a log under another name can be linked to the character it really is.
 - Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
 - Phone page: look up shared drops, mobs and Server First, and the items on your own characters, from your phone.
+- Phone view: browse Live DPS and timers, Fights, Raid, Loot, Characters and Chat (with log search) on your phone over your home Wi-Fi.
 - Unanswered tells and DZ timers across all your characters, and a search of every character's chat history.
 - Maps: the Overwatch map pack, your own labels on the in-game maps, and where each zone's mobs can spawn.
 
@@ -69,12 +70,17 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 - To post raid kills and loot to your Discord, paste a channel webhook on Settings, then say its raid key in /rsay.
 - To search items on your phone, scan the QR code on Settings, Sharing. It searches everyone's shared drops; tick **Search my items
   from my phone** to search your own characters' items too (only your private link can see them).
+- To browse the app on your phone, tick **Phone view on my home Wi-Fi** on Settings, Sharing and scan its code with a phone on the
+  same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
 
+### 1.8.7
+- Phone view: tick it on Settings, Sharing and scan the code to browse Live DPS and timers, Fights, Raid, Loot, Characters and Chat on your phone over home Wi-Fi.
+
 ### 1.8.6
 - The parse shows every player's class again: the known-player list has no size limit, and players unseen for 60 days are dropped (never your own characters).
-- Your own /who at level 51 and up sets your class.
+- /who lines with level 51+ titles ("Illusionist (Enchanter)") now set the class.
 
 ### 1.8.5
 - CH chain cues can name the cleric ("Grumpie GO NOW!"), and chains in auction, guild and other channels now work.

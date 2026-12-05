@@ -293,6 +293,12 @@ public sealed partial class AppSettings
     /// <summary>The fingerprint of the item list last uploaded for the phone page.</summary>
     public string PhoneItemsFingerprint { get; set; } = string.Empty;
 
+    /// <summary>Serve the phone view on the home network (read-only, needs the private key in its QR code). Off by default.</summary>
+    public bool PhoneView { get; set; }
+
+    /// <summary>The private key in the phone view's link.</summary>
+    public string PhoneViewKey { get; set; } = string.Empty;
+
     /// <summary>The Leveling tab's expansions per server, when changed by hand (expansion numbers; missing: found from zones seen).</summary>
     public Dictionary<string, List<int>> LevelingExpansions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

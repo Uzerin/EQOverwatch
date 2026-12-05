@@ -147,6 +147,7 @@ public sealed partial class MainViewModel
         RefreshRelease70(nowUtc);
         RefreshLeveling(nowUtc);
         RefreshPhoneItems(nowUtc);
+        RefreshPhoneView(nowUtc);
         RefreshServerFirsts(nowUtc);
         RefreshMobStats(nowUtc);
         FollowPlayedCharacter(nowUtc);

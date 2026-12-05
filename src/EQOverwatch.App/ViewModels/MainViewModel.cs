@@ -1522,6 +1522,7 @@ public sealed partial class MainViewModel : ObservableObject
             RestoreSharedDrops(settings);
             RestoreLeveling(settings);
             RestorePhoneItems(settings);
+            RestorePhoneView(settings);
             RestoreRelease80(settings);
             RestoreTells(settings);
             _skippedUpdateVersion = settings.SkippedUpdateVersion ?? string.Empty;
@@ -1700,6 +1701,7 @@ public sealed partial class MainViewModel : ObservableObject
         SaveRelease82(settings);
         SaveDiscord(settings);
         SavePhoneItems(settings);
+        SavePhoneView(settings);
         SaveEdition(settings);
         return settings;
     }

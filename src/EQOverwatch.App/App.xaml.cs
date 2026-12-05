@@ -506,6 +506,7 @@ public partial class CompanionApp : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        _viewModel?.StopPhoneView();
         _tellToasts?.Dispose();
         _showSignal?.Dispose();
         _trayIcon?.Dispose();
