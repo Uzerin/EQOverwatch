@@ -299,6 +299,9 @@ public sealed partial class AppSettings
     /// <summary>The private key in the phone view's link.</summary>
     public string PhoneViewKey { get; set; } = string.Empty;
 
+    /// <summary>True once a phone has opened the phone view (until then Settings shows a Wi-Fi and firewall tip).</summary>
+    public bool PhoneViewConnected { get; set; }
+
     /// <summary>The Leveling tab's expansions per server, when changed by hand (expansion numbers; missing: found from zones seen).</summary>
     public Dictionary<string, List<int>> LevelingExpansions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

@@ -32,3 +32,15 @@ public partial class MainViewModelTests
         Assert.Equal(string.Empty, h.Vm.PhoneViewLink);
     }
 }
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void Phone_view_status_gives_a_firewall_tip_until_a_phone_connects()
+    {
+        Assert.Contains("No phone has connected yet", EQOverwatch.App.ViewModels.MainViewModel.PhoneViewStatusText(true, false), StringComparison.Ordinal);
+        Assert.Contains("Firewall", EQOverwatch.App.ViewModels.MainViewModel.PhoneViewStatusText(true, false), StringComparison.Ordinal);
+        Assert.DoesNotContain("No phone", EQOverwatch.App.ViewModels.MainViewModel.PhoneViewStatusText(true, true), StringComparison.Ordinal);
+        Assert.Contains("isn't on a home network", EQOverwatch.App.ViewModels.MainViewModel.PhoneViewStatusText(false, false), StringComparison.Ordinal);
+    }
+}

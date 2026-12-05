@@ -344,9 +344,27 @@ public sealed class PlayerRoster : ITriggerLineSink
 
     void ITriggerLineSink.OnLine(string characterName, string serverName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
-        if (!Observe(message, serverName) && RosterLineParser.TryParseLevelUp(message, out int level))
+        if (Observe(message, serverName))
+        {
+            return;
+        }
+
+        if (RosterLineParser.TryParseLevelUp(message, out int level))
         {
             LearnPlayer(characterName, null, level, serverName);
+        }
+        else if (RosterLineParser.TryParseLevelLoss(message, out int lowered))
+        {
+            bool changed;
+            lock (_gate)
+            {
+                changed = LearnPlayerLocked(characterName, null, lowered, serverName, lostLevel: true);
+            }
+
+            if (changed)
+            {
+                Changed?.Invoke();
+            }
         }
     }
 
@@ -595,7 +613,8 @@ public sealed class PlayerRoster : ITriggerLineSink
         return false;
     }
 
-    private bool LearnPlayerLocked(string? name, string? className, int level, string? server, long seen = 0, DateTime? day = null)
+    /// <param name="lostLevel">True only for "You LOST a level!": the one line that may lower a known level.</param>
+    private bool LearnPlayerLocked(string? name, string? className, int level, string? server, long seen = 0, DateTime? day = null, bool lostLevel = false)
     {
         name = name?.Trim() ?? string.Empty;
         server = Clean(server);
@@ -610,8 +629,10 @@ public sealed class PlayerRoster : ITriggerLineSink
         long stamp = NextSeen(seen);
         if (_players.TryGetValue(key, out PlayerInfo existing))
         {
-            // A sighting without a class or level never wipes what is known.
-            var merged = new PlayerInfo(normalized.Length > 0 ? normalized : existing.Class, level > 0 ? level : existing.Level, existing.Seen, existing.Day);
+            // A sighting without a class or level never wipes what is known, and levels only go up (old dings and /who lines are read
+            // again, in any order, when logs are reloaded) unless the character lost a level after a death.
+            int kept = level > 0 && (lostLevel || level > existing.Level) ? level : existing.Level;
+            var merged = new PlayerInfo(normalized.Length > 0 ? normalized : existing.Class, kept, existing.Seen, existing.Day);
             bool changed = merged != existing;
             _players[key] = merged with { Seen = stamp, Day = Later(existing.Day, day ?? Today) };
             MarkLatestPlayer(name, server);

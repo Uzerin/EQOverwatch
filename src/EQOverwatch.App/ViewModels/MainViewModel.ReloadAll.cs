@@ -141,6 +141,24 @@ public sealed partial class MainViewModel
 
     private void StartReloadAll(DateTime? fightsUntil) => ReloadAllTask = ReloadAllAsync(fightsUntil);
 
+    private bool _reloadRestart;
+
+    /// <summary>Stops a load that is running (it would finish with the old setting) and starts a new one; or just starts one.</summary>
+    private void RestartReloadAll()
+    {
+        if (!_reloadingAll)
+        {
+            StartReloadAll(fightsUntil: _liveFrom);
+            return;
+        }
+
+        _reloadRestart = true;
+        CancelImport();
+    }
+
+    /// <summary>True when a newer load was asked for: the running one stops between its parts.</summary>
+    private bool ReloadSuperseded => _reloadRestart;
+
     /// <summary>
     /// Reads the window again for every kind of data. <paramref name="fightsUntil"/>: fights after it are already in the live meter
     /// (the start-up catch-up), so the background read of fights stops there.
@@ -198,6 +216,10 @@ public sealed partial class MainViewModel
             }
 
             _loadDone += _fightBytes;
+            if (ReloadSuperseded)
+            {
+                return;
+            }
 
             // Loot Log
             _loadPart = "loot";
@@ -219,12 +241,22 @@ public sealed partial class MainViewModel
             RebuildLoot();
             LootStatus = $"Reloaded {window} of loot from {LogsText(paths.Count)}: {added:N0} new.";
 
+            if (ReloadSuperseded)
+            {
+                return;
+            }
+
             // Drop Table: the window of each log, and archived logs written to within it
             _loadPart = "drops";
             await WaitWhile(() => _dropsScanning);
             await ScanDropsAsync(logs, archives, start);
 
             // Experience per mob, and skill-ups, factions, tradeskills and tells (these tables are built from a log's whole history)
+            if (ReloadSuperseded)
+            {
+                return;
+            }
+
             _loadPart = "experience";
             await WaitWhile(() => _mobExperienceScanning);
             await ScanMobExperienceAsync(characters);
@@ -259,6 +291,11 @@ public sealed partial class MainViewModel
             _reloadingAll = false;
             _loadTotal = 0;
             IsHistoryLoading = false;
+            if (_reloadRestart)
+            {
+                _reloadRestart = false;
+                StartReloadAll(fightsUntil: _liveFrom);
+            }
         }
     }
 

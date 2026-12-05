@@ -118,9 +118,14 @@ public sealed partial class MainViewModel
             ChatSearchStatus = string.Empty;
         }
 
-        for (int i = all.Count - 1; i >= 0 && rows.Count < ChatShownMax; i--)
+        foreach (MergedChatLine merged in ChatMerge.NewestFirst(all))
         {
-            ChatLine line = all[i];
+            if (rows.Count >= ChatShownMax)
+            {
+                break;
+            }
+
+            ChatLine line = merged.Line;
             if ((channel is { } c && line.Channel != c) || (player.Length > 0 && !line.Speaker.Equals(player, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
@@ -135,12 +140,12 @@ public sealed partial class MainViewModel
 
             rows.Add(new ChatRowView(
                 line.Utc.ToLocalTime().ToString("MMM d HH:mm:ss", culture),
-                line.Character,
+                merged.SeenText,
                 ChannelLabel(line),
                 line.Speaker,
                 line.Text,
-                !line.IsYou && mention is not null && mention.IsMatch(line.Text),
-                line.IsYou,
+                !merged.IsYou && mention is not null && mention.IsMatch(line.Text),
+                merged.IsYou,
                 searchHit));
         }
 

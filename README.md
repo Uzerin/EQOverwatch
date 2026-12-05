@@ -75,6 +75,12 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.8.9
+- Chat shows each message once, with every character that saw it, in the app and on the phone.
+- Levels no longer drop to an old ding or /who when logs are reloaded; only "You LOST a level!" lowers one.
+- Changing Auto-detect stops a load that is running and starts a new one.
+- Phone view: kill times on Fights, AAs and discs on character pages, character chips on Live and Chat, and a Wi-Fi and firewall tip until a phone connects.
+
 ### 1.8.8
 - The parse shows everybody again. **Auto-detect my group and raid** on Encounter DPS (off to start) filters it, and changing it reloads every fight.
 - Entering a restricted instance through the Agent of Change counts everyone seen there, pets included, as the raid until you leave it or camp out.

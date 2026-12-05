@@ -27,6 +27,9 @@ public sealed class PhoneViewServer : IDisposable
 
     public Func<string, IReadOnlyDictionary<string, string>, Task<object?>> Handler => _handler;
 
+    /// <summary>Raised (on a network thread) for each request that carried the right key: a phone reached this PC.</summary>
+    public event Action? Connected;
+
     /// <summary>The port it listens on while running (0 when stopped).</summary>
     public int Port { get; private set; }
 
@@ -193,6 +196,7 @@ public sealed class PhoneViewServer : IDisposable
                 Encoding.UTF8.GetBytes("This link is not valid. Scan the QR code on EQ Overwatch's Settings, Sharing tab again."));
         }
 
+        Connected?.Invoke();
         if (path == "/manifest.json")
         {
             return (200, "application/manifest+json", Encoding.UTF8.GetBytes(PhoneViewPage.Manifest(_key)));

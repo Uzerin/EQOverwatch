@@ -58,21 +58,23 @@ loot:'<circle cx="9" cy="9" r="5"/><circle cx="15" cy="15" r="5"/>',
 chars:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6"/>',
 chat:'<path d="M4 5h16v11H9l-5 4z"/>'};
 const names={live:'Live',fights:'Fights',raid:'Raid',loot:'Loot',chars:'Chars',chat:'Chat'};
-let st={tab:'live',fight:null,fightView:'dps',loot:'log',chat:'all',char:null,q:'',search:null,searching:false};
+let st={who:'',tab:'live',fight:null,fightView:'dps',loot:'log',chat:'all',char:null,q:'',search:null,searching:false};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=v=>Math.round(v||0).toLocaleString();
 const secs=s=>{s=Math.round(s||0);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0');};
 const row=(a,b,cls,attr)=>`<div class="r${cls?' '+cls:''}"${attr||''}><span>${a}</span><span>${b}</span></div>`;
 const chips=(items,cur,act)=>`<div class="chips">${items.map(([k,l])=>`<button class="chip${k==cur?' on':''}" data-act="${act}" data-v="${k}">${l}</button>`).join('')}</div>`;
 const empty=t=>`<div class="empty">${t}</div>`;
+const whoChips=list=>{if(st.who&&!list.includes(st.who))list=list.concat([st.who]);return list.length>1||st.who?chips([['','All characters']].concat(list.map(n=>[n,n])),st.who,'who'):'';};
 async function get(path){const r=await fetch('/api/'+path+(path.includes('?')?'&':'?')+'k='+encodeURIComponent(key),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json();}
 const views={
-async live(){const d=await get('live');let h='';
+async live(){const d=await get('live');let h=whoChips(d.characters);
  if(d.fight){h+=`<div class="h">${esc(d.fight.name)} · ${secs(d.fight.seconds)}</div><div class="t" style="margin:0 4px 6px">DPS ${n0(d.fight.dps)} · ${d.fight.rows.length} players</div>`;
   h+=d.fight.rows.map(p=>`<div class="bar${p.mine?' me':''}"><i style="width:${Math.max(2,p.pct)}%"></i><span>${esc(p.name)} <span class="t">${esc(p.cls)}</span></span><span>${n0(p.dps)}</span></div>`).join('');}
  else h+=empty('No fight right now.');
  h+='<div class="h">Timers and buffs</div>';
- h+=d.timers.length?d.timers.map(t=>row(esc(t.text)+(t.who?` <span class="t">${esc(t.who)}</span>`:''),`<span class="${t.urgent?'amber':t.left>600?'t':''}">${esc(t.leftText)}</span>`)).join(''):empty('No timers running.');
+ const tms=d.timers.filter(t=>!st.who||t.who.toLowerCase()==st.who.toLowerCase());
+ h+=tms.length?tms.map(t=>row(esc(t.text)+(t.who?` <span class="t">${esc(t.who)}</span>`:''),`<span class="${t.urgent?'amber':t.left>600?'t':''}">${esc(t.leftText)}</span>`)).join(''):empty('No timers running.');
  return h;},
 async fights(){
  if(st.fight!==null){const d=await get('fight?id='+st.fight);let h=`<span class="back" data-act="unfight">&#8249; Fights</span><div class="h">${esc(d.name)}</div><div class="t" style="margin:0 4px">${esc(d.zone)} · ${esc(d.when)} · ${secs(d.seconds)}</div>`;
@@ -98,6 +100,7 @@ async loot(){const d=await get('loot');let h=chips([['log','Loot Log'],['posted'
 async chars(){
  if(st.char){const d=await get('char?name='+encodeURIComponent(st.char));let h=`<span class="back" data-act="unchar">&#8249; Characters</span><div class="h">${esc(d.name)}</div><div class="t" style="margin:0 4px">${esc(d.summary)}</div>`;
   h+=d.experience.map(x=>row(esc(x[0]),esc(x[1]))).join('');
+  if(d.abilities.length)h+='<div class="h">AAs and discs</div>'+d.abilities.map(a=>row(esc(a.name),`<span class="${a.state=='active'?'blue':a.state=='ready'?'green':'t'}">${esc(a.text)}</span>`)).join('');
   if(d.missing.length)h+=`<div class="h">Missing spells (${d.missing.length})</div>`+d.missing.map(m=>row(esc(m.name),`<span class="t">${m.level}</span>`)).join('');
   return h;}
  const d=await get('chars');
@@ -106,9 +109,9 @@ async chat(){let h=chips([['all','All'],['tells','Tells'],['group','Group'],['ra
  if(st.chat=='search'){h+=`<form data-act="search"><input id="q" type="search" placeholder="Search your logs (last 30 days)" value="${esc(st.q)}" enterkeyhint="search"></form>`;
   if(st.searching)h+=empty('Searching…');else if(st.search){h+=`<div class="t" style="margin:4px">${esc(st.search.status)}</div>`+st.search.rows.map(l=>`<div class="m"><span class="t">${esc(l.time)} · ${esc(l.character)} · ${esc(l.channel)}</span><br>${esc(l.line)}</div>`).join('');}
   return h;}
- const d=await get('chat?ch='+st.chat);
+ const d=await get('chat?ch='+st.chat+(st.who?'&who='+encodeURIComponent(st.who):''));h+=whoChips(d.characters);
  if(st.chat=='tells')return h+(d.rows.length?d.rows.map(t=>`<div class="m"><span class="t">${esc(t.when)} · ${esc(t.from)} to ${esc(t.to)}${t.answered?'':' · <span class="amber">unanswered</span>'}</span><br>${esc(t.text)}</div>`).join(''):empty('No tells.'));
- return h+(d.rows.length?d.rows.map(l=>`<div class="m"><span class="t">${esc(l.when)} · ${esc(l.channel)}</span><br><span class="${l.you?'green':'blue'}">${esc(l.who)}</span> ${esc(l.text)}</div>`).join(''):empty('No chat here yet.'));}
+ return h+(d.rows.length?d.rows.map(l=>`<div class="m"><span class="t">${esc(l.when)} · ${esc(l.channel)}${l.seen.includes(',')?' · seen by '+esc(l.seen):''}</span><br><span class="${l.you?'green':'blue'}">${esc(l.who)}</span> ${esc(l.text)}</div>`).join(''):empty('No chat here yet.'));}
 };
 const bd=document.getElementById('bd'),stateEl=document.getElementById('state');
 function nav(){document.getElementById('nav').innerHTML=Object.keys(views).map(k=>`<a href="#" data-tab="${k}" class="${k==st.tab?'on':''}"><svg viewBox="0 0 24 24">${icons[k]}</svg>${names[k]}</a>`).join('');}
@@ -121,8 +124,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data
  if(t.dataset.tab){st.tab=t.dataset.tab;nav();draw(true);return;}
  const a=t.dataset.act,v=t.dataset.v;
  if(a=='fight')st.fight=+v;if(a=='unfight')st.fight=null;if(a=='fv')st.fightView=v;if(a=='loot')st.loot=v;
- if(a=='char')st.char=v;if(a=='unchar')st.char=null;if(a=='chat')st.chat=v;
- if(a=='search')return;draw(a!='fv'&&a!='loot');});
+ if(a=='char')st.char=v;if(a=='who')st.who=v;if(a=='unchar')st.char=null;if(a=='chat')st.chat=v;
+ if(a=='search')return;draw(a!='fv'&&a!='loot'&&a!='who');});
 document.addEventListener('submit',async e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(!q)return;st.q=q;st.searching=true;document.getElementById('q').blur();draw();
  try{st.search=await get('search?q='+encodeURIComponent(q));}catch(_){st.search={status:'The search did not finish.',rows:[]};}st.searching=false;busy=false;draw();});
 nav();draw(true);

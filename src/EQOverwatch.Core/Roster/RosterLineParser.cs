@@ -90,6 +90,17 @@ public static partial class RosterLineParser
     private const string LevelUpPrefix = "You have gained a level! Welcome to level ";
 
     /// <summary>"You have gained a level! Welcome to level 126!" (the log owner levelled up).</summary>
+    private const string LevelLossPrefix = "You LOST a level! You are now level ";
+
+    /// <summary>"You LOST a level! You are now level 55!" (after a death): the only line that lowers a level.</summary>
+    public static bool TryParseLevelLoss(ReadOnlySpan<char> message, out int level)
+    {
+        level = 0;
+        return message.Length > LevelLossPrefix.Length + 1 && message.StartsWith(LevelLossPrefix, StringComparison.Ordinal) && message[^1] == '!'
+               && int.TryParse(message[LevelLossPrefix.Length..^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out level)
+               && level is >= 1 and <= PlayerRoster.MaxLevel;
+    }
+
     public static bool TryParseLevelUp(ReadOnlySpan<char> message, out int level)
     {
         level = 0;

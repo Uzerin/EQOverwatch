@@ -20,6 +20,9 @@ public sealed partial class MainViewModel
     private Dispatcher? _phoneDispatcher;
     private string _phoneViewKey = string.Empty;
     private DateTime _nextPhoneAddressCheck = DateTime.MinValue;
+    private bool _phoneConnected;
+    private int _phoneJustConnected;
+    private string? _phoneAddress;
 
     /// <summary>Serve the phone view on the home network (off by default).</summary>
     [ObservableProperty]
@@ -35,6 +38,7 @@ public sealed partial class MainViewModel
     private void RestorePhoneView(Core.Settings.AppSettings settings)
     {
         _phoneViewKey = settings.PhoneViewKey ?? string.Empty;
+        _phoneConnected = settings.PhoneViewConnected;
         PhoneView = settings.PhoneView;
         ApplyPhoneView();
     }
@@ -43,6 +47,7 @@ public sealed partial class MainViewModel
     {
         settings.PhoneView = PhoneView;
         settings.PhoneViewKey = _phoneViewKey;
+        settings.PhoneViewConnected = _phoneConnected;
     }
 
     partial void OnPhoneViewChanged(bool value)
@@ -104,7 +109,12 @@ public sealed partial class MainViewModel
         }
 
         _phoneDispatcher ??= Dispatcher.CurrentDispatcher;
-        _phoneServer ??= new PhoneViewServer(PhoneSectionAsync);
+        if (_phoneServer is null)
+        {
+            _phoneServer = new PhoneViewServer(PhoneSectionAsync);
+            _phoneServer.Connected += () => Interlocked.Exchange(ref _phoneJustConnected, 1);
+        }
+
         try
         {
             _phoneServer.Start(PhoneViewServer.DefaultPort, _phoneViewKey);
@@ -124,23 +134,43 @@ public sealed partial class MainViewModel
     /// <summary>Once a minute: follows this PC's home network address, so the QR code stays right.</summary>
     private void RefreshPhoneView(DateTime nowUtc)
     {
-        if (_phoneServer is not { IsRunning: true } || nowUtc < _nextPhoneAddressCheck)
+        if (_phoneServer is not { IsRunning: true })
         {
             return;
         }
 
-        _nextPhoneAddressCheck = nowUtc.AddMinutes(1);
-        string? address = PhoneViewServer.LocalAddress();
-        string link = PhoneViewServer.Link(address, _phoneServer.Port, _phoneViewKey);
-        if (link != PhoneViewLink)
+        bool justConnected = Interlocked.Exchange(ref _phoneJustConnected, 0) == 1 && !_phoneConnected;
+        if (justConnected)
         {
-            PhoneViewLink = link;
+            _phoneConnected = true;
+            RequestSave();
         }
 
-        PhoneViewStatus = address is null
-            ? "On, but this PC isn't on a home network right now."
-            : "On. Scan the code with a phone on the same Wi-Fi. Windows may ask once to allow EQ Overwatch on private networks. Read-only; keep the code private.";
+        if (nowUtc >= _nextPhoneAddressCheck)
+        {
+            _nextPhoneAddressCheck = nowUtc.AddMinutes(1);
+            _phoneAddress = PhoneViewServer.LocalAddress();
+            string link = PhoneViewServer.Link(_phoneAddress, _phoneServer.Port, _phoneViewKey);
+            if (link != PhoneViewLink)
+            {
+                PhoneViewLink = link;
+            }
+        }
+        else if (!justConnected)
+        {
+            return;
+        }
+
+        PhoneViewStatus = PhoneViewStatusText(_phoneAddress is not null, _phoneConnected);
     }
+
+    /// <summary>What Settings › Sharing says about the phone view while it is on.</summary>
+    public static string PhoneViewStatusText(bool onHomeNetwork, bool connected) => !onHomeNetwork
+        ? "On, but this PC isn't on a home network right now."
+        : connected
+            ? "On. Scan the code with a phone on the same Wi-Fi. Read-only; keep the code private."
+            : "On. No phone has connected yet. If your phone says \"Can't reach your PC\": check that both are on the same Wi-Fi, and allow EQ Overwatch " +
+              "on private networks when Windows asks (or in Windows Security, Firewall, Allow an app through firewall). Keep the code private.";
 
     /// <summary>The phone's request for one section, answered on the app's own thread.</summary>
     private async Task<object?> PhoneSectionAsync(string section, IReadOnlyDictionary<string, string> query)
@@ -169,7 +199,7 @@ public sealed partial class MainViewModel
         "loot" => PhoneLoot(),
         "chars" => PhoneCharacters(),
         "char" => PhoneCharacter(query.GetValueOrDefault("name") ?? string.Empty),
-        "chat" => PhoneChat(query.GetValueOrDefault("ch") ?? "all"),
+        "chat" => PhoneChat(query.GetValueOrDefault("ch") ?? "all", query),
         _ => null,
     };
 
@@ -216,8 +246,12 @@ public sealed partial class MainViewModel
                 urgent = t.Left.TotalSeconds <= TimerBarViewModel.UrgentThresholdSeconds,
             })
             .ToList();
-        return new { fight = shown, timers };
+        return new { fight = shown, timers, characters = ActiveCharacterNames() };
     }
+
+    /// <summary>Your characters whose logs had a line in the last minute, for the phone's character chips.</summary>
+    private List<string> ActiveCharacterNames() => Logs.Where(l => l.IsActiveNow).Select(l => l.CharacterName)
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
 
     private static string PhoneTime(TimeSpan left) => left.TotalHours >= 1
         ? ((int)left.TotalHours).ToString(CultureInfo.InvariantCulture) + left.ToString(@"\:mm\:ss", CultureInfo.InvariantCulture)
@@ -233,7 +267,7 @@ public sealed partial class MainViewModel
                 id = e.Key,
                 name = s.TargetName,
                 zone = s.Zone,
-                when = s.StartTime.ToString("ddd HH:mm", CultureInfo.CurrentCulture),
+                when = s.IsActive ? "live" : s.EndTime.ToString("MMM d HH:mm", CultureInfo.CurrentCulture),
                 seconds = s.DurationSeconds,
                 dps = s.DurationSeconds > 0 ? s.TotalDamage / s.DurationSeconds : 0,
                 live = s.IsActive,
@@ -254,7 +288,7 @@ public sealed partial class MainViewModel
         {
             name = s.TargetName,
             zone = s.Zone,
-            when = s.StartTime.ToString("ddd MMM d, HH:mm", CultureInfo.CurrentCulture),
+            when = s.IsActive ? "Live" : "Killed " + s.EndTime.ToString("MMM d HH:mm", CultureInfo.CurrentCulture),
             seconds = s.DurationSeconds,
             dps = s.Participants.Select(p => new { name = p.DisplayName, cls = p.Class, total = p.TotalDamage, dps = p.Dps, pct = top > 0 ? p.TotalDamage * 100.0 / top : 0 }).ToList(),
             taken = s.TakenRows.Select(t => new
@@ -367,24 +401,44 @@ public sealed partial class MainViewModel
             experience.Add(["Spells known", data.Spellbook.Count.ToString(CultureInfo.CurrentCulture)]);
         }
 
+        DateTime nowUtc = DateTime.UtcNow;
+        IReadOnlyList<ActiveTimerSnapshot> running = _pipeline.Triggers.Snapshot.GetActive(nowUtc);
+        var abilities = TrackedAbilities.Where(a => a.IsEnabled).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).Select(a =>
+        {
+            ActiveTimerSnapshot? Bar(string suffix) => running.FirstOrDefault(t => t.TriggerId == a.Id
+                && t.CharacterName.Equals(log.CharacterName, StringComparison.OrdinalIgnoreCase)
+                && t.Text.EndsWith(suffix, StringComparison.Ordinal));
+            ActiveTimerSnapshot? active = Bar(Core.Services.AbilityTrackerService.ActiveSuffix);
+            ActiveTimerSnapshot? cooldown = Bar(Core.Services.AbilityTrackerService.CooldownSuffix);
+            return active is not null
+                ? new { name = a.Name, state = "active", text = "active " + PhoneTime(active.ExpiresUtc - nowUtc) }
+                : cooldown is not null
+                    ? new { name = a.Name, state = "cooldown", text = "ready in " + PhoneTime(cooldown.ExpiresUtc - nowUtc) }
+                    : new { name = a.Name, state = "ready", text = "ready" };
+        }).ToList();
+
         return new
         {
             name = log.CharacterName,
             summary = $"{log.LevelText} {log.ClassText} · {log.ServerName}",
             experience,
+            abilities,
             missing = (data?.Missing ?? new List<Core.Characters.SpellListEntry>())
                 .OrderByDescending(m => m.Level).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(m => new { level = m.Level, name = m.Name }).ToList(),
         };
     }
 
-    private object PhoneChat(string channel)
+    private object PhoneChat(string channel, IReadOnlyDictionary<string, string> query)
     {
         if (channel == "tells")
         {
+            string to = query.GetValueOrDefault("who") ?? string.Empty;
             return new
             {
-                rows = TellRows.Take(PhoneRows).Select(t => new { when = t.When, to = t.To, from = t.From, text = t.Message, answered = !t.IsUnanswered }).ToList(),
+                rows = TellRows.Where(t => to.Length == 0 || t.To.Equals(to, StringComparison.OrdinalIgnoreCase)).Take(PhoneRows)
+                    .Select(t => new { when = t.When, to = t.To, from = t.From, text = t.Message, answered = !t.IsUnanswered }).ToList(),
+                characters = ActiveCharacterNames(),
             };
         }
 
@@ -400,13 +454,19 @@ public sealed partial class MainViewModel
             "channels" => Core.Chat.ChatChannel.Channel,
             _ => null,
         };
-        IReadOnlyList<ChatLine> all = _pipeline.Chat.All();
+        string mine = query.GetValueOrDefault("who") ?? string.Empty;
         var rows = new List<object>();
         DateTime today = _clock().Date;
-        for (int i = all.Count - 1; i >= 0 && rows.Count < PhoneRows; i--)
+        foreach (MergedChatLine merged in ChatMerge.NewestFirst(_pipeline.Chat.All()))
         {
-            ChatLine line = all[i];
-            if (only is { } c && line.Channel != c)
+            if (rows.Count >= PhoneRows)
+            {
+                break;
+            }
+
+            ChatLine line = merged.Line;
+            if ((only is { } c && line.Channel != c)
+                || (mine.Length > 0 && !merged.SeenBy.Contains(mine, StringComparer.OrdinalIgnoreCase)))
             {
                 continue;
             }
@@ -418,11 +478,12 @@ public sealed partial class MainViewModel
                 channel = ChannelLabel(line),
                 who = line.Speaker,
                 text = line.Text,
-                you = line.IsYou,
+                you = merged.IsYou,
+                seen = merged.SeenText,
             });
         }
 
-        return new { rows };
+        return new { rows, characters = ActiveCharacterNames() };
     }
 
     /// <summary>The phone's Log Search: every channel of your logs from the last 30 days, the newest 200 matches.</summary>
@@ -450,7 +511,10 @@ public sealed partial class MainViewModel
         {
             status = $"{result.Hits.Count:N0} match{(result.Hits.Count == 1 ? string.Empty : "es")} in {result.FilesSearched} log{(result.FilesSearched == 1 ? string.Empty : "s")}" +
                      (result.HitLimit ? $", stopped at {PhoneRows}." : "."),
-            rows = result.Hits.OrderByDescending(h => h.Time).Select(h => new
+            rows = result.Hits.OrderByDescending(h => h.Time)
+                .GroupBy(h => (h.Message, Bucket: h.Time.Ticks / ChatMerge.Window.Ticks))
+                .Select(g => g.First() with { Character = string.Join(", ", g.Select(h => h.Character).Distinct(StringComparer.OrdinalIgnoreCase)) })
+                .Select(h => new
             {
                 time = h.Time.ToString("MMM d HH:mm", CultureInfo.CurrentCulture),
                 character = h.Character,

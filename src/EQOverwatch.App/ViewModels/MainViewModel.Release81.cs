@@ -65,7 +65,7 @@ public partial class MainViewModel
         }
 
         RequestSave();
-        StartReloadAll(fightsUntil: _liveFrom); // every fight is parsed again with or without the filter
+        RestartReloadAll(); // every fight is parsed again with or without the filter
     }
 
     private int _partyDirty;
