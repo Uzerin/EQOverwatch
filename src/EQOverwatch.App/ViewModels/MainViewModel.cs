@@ -120,6 +120,7 @@ public sealed partial class MainViewModel : ObservableObject
         InitializeTriggerExtras();
         InitializeParty();
         InitializeV180();
+        InitializePlat();
         _characterData.SetPersonaResolver(PersonaWhenWritten); // worn gear is filed under the persona that was on
         _characterData.SetAccountResolver(AccountOf); // shared banks are kept per account
         _characterData.ScanAll(EqFolderPath); // output files written while the app was closed
@@ -879,6 +880,7 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshEdition();
         RefreshRelease82(DateTime.UtcNow);
         TickV180(DateTime.UtcNow);
+        TickPlat(DateTime.UtcNow);
         _pipeline.TimerPause.Tick(DateTime.UtcNow);
         RefreshRaidNight();
         RefreshReleaseFeatures();

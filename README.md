@@ -25,6 +25,7 @@ as many characters as you play, without touching the game.
 
 **Leveling and TLP servers**
 - Leveling: the best zones for your level from your logs and other players', with XP, AA and plat per hour.
+- Plat Per Hour: the zones that earn the most outside raids, counting group splits for the whole group and loot you sold, next to the best rate other players have seen.
 - Resource Hunter: every zone's bonus today, its history and how big the bonus is, shared between players.
 - TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock. Dates you export with /calendar in game are used too.
 - Experience and AA per hour of active play, Legacy bonus, challenge achievements and learned AAs per character.
@@ -74,6 +75,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
   same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
+
+### 1.9.0
+- New Plat Per Hour on Progress and in the phone view's Loot tab: each zone's plat per hour outside raids, with the best rate other players have seen.
 
 ### 1.8.9
 - Chat shows each message once, with every character that saw it, in the app and on the phone.

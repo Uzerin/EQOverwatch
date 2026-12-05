@@ -259,3 +259,13 @@ CREATE TABLE IF NOT EXISTS gate_totals (
   collapsed INTEGER NOT NULL,
   PRIMARY KEY (server, contributor)
 );
+
+-- Plat per hour: one install's best rate in each zone on a server (outside raids, a day with at least 30 minutes of hunting; no names).
+CREATE TABLE IF NOT EXISTS plat_rates (
+  server TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  zone TEXT NOT NULL,
+  rate INTEGER NOT NULL,
+  hours REAL NOT NULL,
+  PRIMARY KEY (server, contributor, zone)
+);

@@ -34,6 +34,14 @@ public interface IResourceHunterService
     /// <summary>Everyone's Gate totals on the server, or null when unknown.</summary>
     Task<(int Completed, int Collapsed)?> GatesAsync(string server, CancellationToken cancellation = default) =>
         Task.FromResult<(int, int)?>(null);
+
+    /// <summary>Shares this install's best plat per hour in each zone on the server (zone, rate and hours only; no names).</summary>
+    Task UploadPlatAsync(string server, string id, string key, IReadOnlyList<PlatRates.PlatZoneRate> rates, CancellationToken cancellation = default) =>
+        Task.CompletedTask;
+
+    /// <summary>The highest plat per hour anyone shared for each zone on the server, or null when unknown.</summary>
+    Task<IReadOnlyDictionary<string, double>?> PlatAsync(string server, CancellationToken cancellation = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, double>?>(null);
 }
 
 /// <summary>
@@ -109,6 +117,53 @@ public sealed class HttpResourceHunterService : IResourceHunterService
         return root.TryGetProperty("g", out JsonElement g) && root.TryGetProperty("c", out JsonElement c) && g.TryGetInt32(out int gi) && c.TryGetInt32(out int ci)
             ? (gi, ci)
             : null;
+    }
+
+    private Uri PlatAddress(string server, string? id = null) =>
+        new(_base, $"v1/plat/{Uri.EscapeDataString(server.ToLowerInvariant())}" + (id is null ? string.Empty : "/" + Uri.EscapeDataString(id)));
+
+    /// <summary>The upload body: each zone's best rate (plat per hour, whole) and its hours (one decimal).</summary>
+    public static string PackPlat(IReadOnlyList<PlatRates.PlatZoneRate> rates) =>
+        JsonSerializer.Serialize(new
+        {
+            zones = rates.Select(r => new { z = r.Zone, r = (int)Math.Round(r.PlatPerHour), h = Math.Round(r.Hours, 1) }),
+        });
+
+    public async Task UploadPlatAsync(string server, string id, string key, IReadOnlyList<PlatRates.PlatZoneRate> rates, CancellationToken cancellation = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, PlatAddress(server, id));
+        request.Headers.Add("X-Install-Key", key);
+        request.Content = new StringContent(PackPlat(rates), Encoding.UTF8, "application/json");
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Forbidden)
+        {
+            throw new HttpRequestException($"The plat service answered {(int)response.StatusCode}.", null, response.StatusCode);
+        }
+    }
+
+    public async Task<IReadOnlyDictionary<string, double>?> PlatAsync(string server, CancellationToken cancellation = default)
+    {
+        using HttpResponseMessage response = await _http.GetAsync(PlatAddress(server), cancellation).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        using JsonDocument doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
+        var best = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        if (doc.RootElement.TryGetProperty("zones", out JsonElement zones) && zones.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement z in zones.EnumerateArray())
+            {
+                if (z.TryGetProperty("z", out JsonElement name) && name.ValueKind == JsonValueKind.String
+                    && z.TryGetProperty("r", out JsonElement rate) && rate.TryGetDouble(out double r) && r > 0)
+                {
+                    best[name.GetString()!] = r;
+                }
+            }
+        }
+
+        return best;
     }
 
     private Uri SizesAddress(string server, string? id = null) =>

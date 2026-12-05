@@ -29,6 +29,8 @@
 //   GET    /v1/bonus-sizes/{server}?zone=Z  a zone's median size per day: { zone, sizes: [{ d, k, m, n }] }
 //   PUT    /v1/gates/{server}/{id}       your characters' Gate totals on the server: { g, c } (completed casts incl. collapses, collapses; no names)
 //   GET    /v1/gates/{server}            everyone's Gate totals: { g, c, n } (n: installs)
+//   PUT    /v1/plat/{server}/{id}        your best plat per hour in each zone outside raids: { zones: [{ z, r, h }] } (no names)
+//   GET    /v1/plat/{server}             the highest plat per hour anyone shared for each zone: { zones: [{ z, r }] }
 //   GET    /v1/itemfocus?name=N | ?id=I  an item's focus effects { items: [{ id, name, foci: [{ s, n }] }] } (s: spell id, n: spell
 //                                        name), looked up once from the item source (ITEM_SOURCE) and remembered for everyone
 //   PUT    /v1/hooks/{key}               register a Discord webhook behind a raid key: { id, kind, url } (X-Install-Key); the owner only
@@ -291,6 +293,16 @@ async function route(request, env) {
 
     if (parts.length === 3 && method === "GET") return gatesDownload(env, server);
     if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return gatesUpload(request, env, server, parts[3]);
+  }
+
+  if (parts[1] === "plat" && parts.length >= 3) {
+    const server = parts[2].toLowerCase();
+    if (!SERVER.test(server)) {
+      return json({ error: "Bad server." }, 400);
+    }
+
+    if (parts.length === 3 && method === "GET") return platDownload(env, server);
+    if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return platUpload(request, env, server, parts[3]);
   }
 
   if (parts[1] === "bonus-sizes" && parts.length >= 3) {
@@ -1408,6 +1420,72 @@ async function gatesDownload(env, server) {
     `SELECT COALESCE(SUM(gated), 0) AS g, COALESCE(SUM(collapsed), 0) AS c, COUNT(*) AS n FROM gate_totals WHERE server = ? AND contributor NOT IN (${blocked})`)
     .bind(server).first();
   const response = json({ g: row ? row.g : 0, c: row ? row.c : 0, n: row ? row.n : 0 }, 200, { "Cache-Control": "public, max-age=3600" });
+  await cache.put(cacheKey, response.clone());
+  return response;
+}
+
+/** An install's best plat per hour in each zone on a server (a day with at least 30 minutes of hunting), replacing its earlier rates. */
+async function platUpload(request, env, server, id) {
+  const key = request.headers.get("X-Install-Key") || "";
+  if (!KEY.test(key)) {
+    return json({ error: "Missing install key." }, 401);
+  }
+
+  if (server.includes("legend")) {
+    return json({ ok: true }); // Legends data is not kept
+  }
+
+  const install = await env.DB.prepare("SELECT key_hash, blocked FROM installs WHERE id = ?").bind(id).first();
+  if (!install) return json({ error: "Share something else first." }, 403);
+  if (!equal(install.key_hash, await sha256(key))) return json({ error: "That id belongs to another install." }, 403);
+  if (install.blocked) return json({ error: "This install's uploads are turned off." }, 403);
+  if (Number(request.headers.get("Content-Length") || "0") > 64 * 1024) {
+    return json({ error: "That is too large." }, 413);
+  }
+
+  let file;
+  try {
+    file = JSON.parse(await request.text());
+  } catch {
+    file = null;
+  }
+
+  const zones = file && Array.isArray(file.zones) ? file.zones : null;
+  if (!zones || zones.length > 400) {
+    return json({ error: "Those aren't plat rates." }, 400);
+  }
+
+  const rows = [];
+  for (const z of zones) {
+    const name = z && typeof z.z === "string" ? z.z.trim() : "";
+    const rate = z && Number.isInteger(z.r) ? z.r : -1;
+    const hours = z && typeof z.h === "number" ? z.h : -1;
+    if (name.length === 0 || name.length > 64 || rate < 0 || rate > 100000 || hours < 0.5 || hours > 24) continue;
+    rows.push([name, rate, hours]);
+  }
+
+  const statements = [env.DB.prepare("DELETE FROM plat_rates WHERE server = ? AND contributor = ?").bind(server, id)];
+  for (const [name, rate, hours] of rows) {
+    statements.push(env.DB.prepare("INSERT INTO plat_rates (server, contributor, zone, rate, hours) VALUES (?, ?, ?, ?, ?) " +
+      "ON CONFLICT(server, contributor, zone) DO UPDATE SET rate = MAX(rate, excluded.rate), hours = excluded.hours").bind(server, id, name, rate, hours));
+  }
+
+  await env.DB.batch(statements);
+  return json({ ok: true, zones: rows.length });
+}
+
+/** The highest plat per hour anyone shared for each zone on a server. Kept at the edge for an hour. */
+async function platDownload(env, server) {
+  const cache = caches.default;
+  const cacheKey = new Request(`https://cache.eqoverwatch/plat/${server}`);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const result = await env.DB.prepare(
+    `SELECT zone AS z, MAX(rate) AS r FROM plat_rates WHERE server = ? AND contributor NOT IN (${blocked}) GROUP BY zone ORDER BY zone`)
+    .bind(server).all();
+  const response = json({ zones: result.results || [] }, 200, { "Cache-Control": "public, max-age=3600" });
   await cache.put(cacheKey, response.clone());
   return response;
 }

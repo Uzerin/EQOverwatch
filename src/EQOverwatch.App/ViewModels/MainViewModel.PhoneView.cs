@@ -200,6 +200,7 @@ public sealed partial class MainViewModel
         "chars" => PhoneCharacters(),
         "char" => PhoneCharacter(query.GetValueOrDefault("name") ?? string.Empty),
         "chat" => PhoneChat(query.GetValueOrDefault("ch") ?? "all", query),
+        "plat" => PhonePlat(query),
         _ => null,
     };
 

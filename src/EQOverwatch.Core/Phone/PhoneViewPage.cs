@@ -58,7 +58,7 @@ loot:'<circle cx="9" cy="9" r="5"/><circle cx="15" cy="15" r="5"/>',
 chars:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6"/>',
 chat:'<path d="M4 5h16v11H9l-5 4z"/>'};
 const names={live:'Live',fights:'Fights',raid:'Raid',loot:'Loot',chars:'Chars',chat:'Chat'};
-let st={who:'',tab:'live',fight:null,fightView:'dps',loot:'log',chat:'all',char:null,q:'',search:null,searching:false};
+let st={who:'',tab:'live',fight:null,fightView:'dps',loot:'log',platWho:'',platDays:'30',chat:'all',char:null,q:'',search:null,searching:false};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=v=>Math.round(v||0).toLocaleString();
 const secs=s=>{s=Math.round(s||0);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0');};
@@ -93,7 +93,13 @@ async raid(){const d=await get('raid');let h='';
   h+=d.groups.map(g=>`<div class="h" style="font-size:14px">${g.group?'Group '+g.group:'Ungrouped'}</div>`+g.members.map(m=>row(`${esc(m.name)}${m.role?' <span class="t">'+esc(m.role)+'</span>':''}`,`<span class="t">${m.level} ${esc(m.cls)}</span>`)).join('')).join('');}
  if(d.totals.length)h+='<div class="h">Attendance</div>'+d.totals.map(t=>row(`${esc(t.name)} <span class="t">${esc(t.cls)}</span>`,`${t.percent.toFixed(0)}% <span class="t">${t.present}/${t.raids}</span>`)).join('');
  return h||empty('No raid yet. In the game, open the Raid window and click Dump.');},
-async loot(){const d=await get('loot');let h=chips([['log','Loot Log'],['posted','Posted Loot']],st.loot,'loot');
+async loot(){let h=chips([['log','Loot Log'],['posted','Posted Loot'],['plat','Plat per hour']],st.loot,'loot');
+ if(st.loot=='plat'){const p=await get('plat?days='+st.platDays+(st.platWho?'&who='+encodeURIComponent(st.platWho):''));
+  if(p.characters.length>1)h+=chips([['','All characters']].concat(p.characters.map(n=>[n,n])),st.platWho,'pw');
+  h+=chips([['30','Last 30 days'],['90','90 days'],['all','All time']],st.platDays,'pd');
+  h+=p.zones.length?p.zones.map(z=>row(`${esc(z.zone)}<br><span class="t">${z.hours?esc(z.hours)+' hrs':'Not hunted by you'}${z.potential?' · Potential '+esc(z.potential)+'/hr':''}</span>`,z.rate?`<b>${esc(z.rate)}/hr</b>`:'')).join(''):empty('No hunting outside raids yet (each zone needs 30 minutes).');
+  return h+`<div class="t" style="margin:10px 4px">${esc(p.note)}</div>`;}
+ const d=await get('loot');
  if(st.loot=='log')h+=d.loot.length?d.loot.map(l=>row(`${esc(l.item)}<br><span class="t">${esc(l.mob)} · ${esc(l.time)}</span>`,`<span class="t">${esc(l.looter)}</span>`)).join(''):empty('No loot yet.');
  else h+=d.posted.length?d.posted.map(l=>`<div class="m"><span class="t">${esc(l.time)} · ${esc(l.mob)} · ${esc(l.poster)}</span><br>${esc(l.items)}</div>`).join(''):empty('No posted loot.');
  return h;},
@@ -124,7 +130,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data
  if(t.dataset.tab){st.tab=t.dataset.tab;nav();draw(true);return;}
  const a=t.dataset.act,v=t.dataset.v;
  if(a=='fight')st.fight=+v;if(a=='unfight')st.fight=null;if(a=='fv')st.fightView=v;if(a=='loot')st.loot=v;
- if(a=='char')st.char=v;if(a=='who')st.who=v;if(a=='unchar')st.char=null;if(a=='chat')st.chat=v;
+ if(a=='char')st.char=v;if(a=='who')st.who=v;if(a=='pw')st.platWho=v;if(a=='pd')st.platDays=v;if(a=='unchar')st.char=null;if(a=='chat')st.chat=v;
  if(a=='search')return;draw(a!='fv'&&a!='loot'&&a!='who');});
 document.addEventListener('submit',async e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(!q)return;st.q=q;st.searching=true;document.getElementById('q').blur();draw();
  try{st.search=await get('search?q='+encodeURIComponent(q));}catch(_){st.search={status:'The search did not finish.',rows:[]};}st.searching=false;busy=false;draw();});

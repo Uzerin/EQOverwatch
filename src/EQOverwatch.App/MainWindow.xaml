@@ -3423,6 +3423,39 @@
                         </ScrollViewer>
                     </TabItem>
 
+                    <TabItem Header="Plat Per Hour">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                            <StackPanel Margin="6">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Character" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox Width="170" ItemsSource="{Binding PlatCharacters}" SelectedItem="{Binding SelectedPlatCharacter, Mode=TwoWay}" Margin="0,0,14,0"/>
+                                    <TextBlock Text="Period" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox Width="130" SelectedIndex="{Binding PlatPeriodIndex, Mode=TwoWay}">
+                                        <ComboBoxItem Content="Last 30 days"/>
+                                        <ComboBoxItem Content="Last 90 days"/>
+                                        <ComboBoxItem Content="All time"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <DataGrid ItemsSource="{Binding PlatZoneRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
+                                          IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,8">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Plat/Hour" Binding="{Binding PlatPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTextColumn Header="Hours" Binding="{Binding Hours, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTextColumn Header="Potential Plat/Hour" Binding="{Binding Potential, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}">
+                                            <DataGridTextColumn.HeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                                    <Setter Property="ToolTip" Value="The highest rate other EQ Overwatch players shared for the zone on this server (a day with at least 30 minutes of hunting)."/>
+                                                </Style>
+                                            </DataGridTextColumn.HeaderStyle>
+                                        </DataGridTextColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" Text="{Binding PlatStatus}"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
                     <TabItem Header="Resource Hunter">
                         <Grid Margin="6">
                             <Grid.RowDefinitions>
