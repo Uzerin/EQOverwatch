@@ -479,8 +479,11 @@ public sealed partial class AppSettings
     /// <summary>Speak "pet X faded" when a buff on one of your pets wears off.</summary>
     public bool PetBuffAlert { get; set; }
 
-    /// <summary>Leave players outside your characters' groups and raids out of the DPS parse (damage, damage taken and heals).</summary>
-    public bool OnlyPartyInParse { get; set; } = true;
+    /// <summary>Auto-detect your characters' groups and raids and leave everyone else out of the DPS parse. Off: the parse shows everybody.</summary>
+    public bool OnlyPartyInParse { get; set; }
+
+    /// <summary>True once 1.8.8 switched the old on-by-default group and raid filter off (done once).</summary>
+    public bool PartyFilterReset { get; set; }
 
     /// <summary>When a character logs in, show today's Resource Hunter bonus zones that fit its level (once a day).</summary>
     public bool BonusLoginAlert { get; set; } = true;

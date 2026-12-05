@@ -436,6 +436,7 @@ public partial class DpsTrackerService : IDpsEventSink
 
                     if (!isAttack && Classify(combatEvent.Target) != NameKind.Npc && Classify(FoeName(combatEvent.Source)) == NameKind.Npc)
                     {
+                        Party.ObserveSeen(PartyName(combatEvent.Target), combatEvent.Timestamp);
                         RememberHitOnPlayer(combatEvent);
                     }
 
@@ -924,6 +925,11 @@ public partial class DpsTrackerService : IDpsEventSink
             }
 
             Party.ObserveHeal(PartyName(healer), target, _logClock);
+            if (Classify(target) != NameKind.Npc)
+            {
+                Party.ObserveSeen(PartyName(target), _logClock);
+            }
+
             if (_active.Count == 0 || !CountsLocked(healer))
             {
                 return;

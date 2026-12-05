@@ -75,6 +75,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.8.8
+- The parse shows everybody again. **Auto-detect my group and raid** on Encounter DPS (off to start) filters it, and changing it reloads every fight.
+- Entering a restricted instance through the Agent of Change counts everyone seen there, pets included, as the raid until you leave it or camp out.
+
 ### 1.8.7
 - Phone view: tick it on Settings, Sharing and scan the code to browse Live DPS and timers, Fights, Raid, Loot, Characters and Chat on your phone over home Wi-Fi.
 

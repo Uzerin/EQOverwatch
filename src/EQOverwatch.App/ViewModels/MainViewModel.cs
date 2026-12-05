@@ -1640,7 +1640,7 @@ public sealed partial class MainViewModel : ObservableObject
             LevelUpToast = settings.LevelUpToast;
             FollowAlert = settings.FollowAlert;
             PetBuffAlert = settings.PetBuffAlert;
-            OnlyPartyInParse = settings.OnlyPartyInParse;
+            OnlyPartyInParse = settings.PartyFilterReset && settings.OnlyPartyInParse; // 1.8.8 switched it off once for everyone
             RestoreV180(settings);
             _pipeline.LiveDps.Party.Load(settings.PartyStates);
             TellsOverlayNotices = settings.TellsOverlayNotices;
@@ -1781,6 +1781,7 @@ public sealed partial class MainViewModel : ObservableObject
         FollowAlert = FollowAlert,
         PetBuffAlert = PetBuffAlert,
         OnlyPartyInParse = OnlyPartyInParse,
+        PartyFilterReset = true,
         BonusLoginAlert = BonusLoginAlert,
         BonusAlerted = new Dictionary<string, string>(_bonusAlerted, StringComparer.OrdinalIgnoreCase),
         GatesShared = new Dictionary<string, string>(_gatesShared, StringComparer.OrdinalIgnoreCase),

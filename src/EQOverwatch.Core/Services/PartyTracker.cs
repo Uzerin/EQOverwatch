@@ -16,6 +16,9 @@ public sealed class PartyState
 
     /// <summary>The last raid line (chat, joins, leaves, raid experience) in the owner's log.</summary>
     public DateTime RaidSeen { get; set; }
+
+    /// <summary>In a restricted raid instance (the Agent of Change sent you in): everyone seen counts as the raid.</summary>
+    public bool Instance { get; set; }
 }
 
 /// <summary>
@@ -39,7 +42,16 @@ public sealed partial class PartyTracker
     /// <summary>Two fights shared with the group count only when they are this close together.</summary>
     public static readonly TimeSpan ShareWindow = TimeSpan.FromMinutes(15);
 
+    /// <summary>The Agent of Change's answer has to follow your "Ready" this soon, and the zone entry the answer this soon.</summary>
+    public static readonly TimeSpan AgentWindow = TimeSpan.FromSeconds(60);
+
+    /// <summary>The camp countdown's last line; a line this long after it (with no "abandon") means you camped out.</summary>
+    private static readonly TimeSpan CampDone = TimeSpan.FromSeconds(6);
+
+    private const string AgentLine = "Agent of Change says, 'Your life is in your own hands.'";
+
     private readonly Dictionary<string, Fight> _fights = new(StringComparer.OrdinalIgnoreCase);
+    private int _camping;
     private int _nextFight;
 
     private sealed class Fight
@@ -64,6 +76,10 @@ public sealed partial class PartyTracker
         public DateTime RaidSeen;
         public string? Inviter;
         public readonly Dictionary<string, List<(int Fight, DateTime At)>> Shared = new(StringComparer.OrdinalIgnoreCase);
+        public bool Instance;
+        public DateTime? ReadyAt;
+        public DateTime? AgentAt;
+        public DateTime? CampAt;
     }
 
     /// <summary>Raised (on the caller's thread) when a group or raid changed.</summary>
@@ -99,10 +115,27 @@ public sealed partial class PartyTracker
     [GeneratedRegex(@"^(?:--(?<name>[A-Za-z`'-]+) has looted .+--|The master looter, (?<name>[A-Za-z`'-]+), looted .+|(?<name>[A-Za-z`'-]+) is now group (?:Main Assist|Main Tank|Puller|Mark NPC|Master Looter)\b.*)$", RegexOptions.CultureInvariant)]
     private static partial Regex GroupClueRegex();
 
+    /// <summary>Lines that show a player is there: say, group, raid and shout chat, loot rolls and looting.</summary>
+    [GeneratedRegex(@"^(?:(?<name>[A-Z][A-Za-z`'-]*) (?:says|shouts|tells the group|tells the raid), +'|(?<name>[A-Z][A-Za-z`'-]*) rolled a \d+ on .+\.$|(?<name>[A-Z][A-Za-z`'-]*) won the (?:need|greed) roll on |--(?<name>[A-Z][A-Za-z`'-]*) has looted .+--$)", RegexOptions.CultureInvariant)]
+    private static partial Regex SeenRegex();
+
+    [GeneratedRegex(@"^You say, '(?i:ready)'$", RegexOptions.CultureInvariant)]
+    private static partial Regex ReadyRegex();
+
     /// <summary>Reads one line of <paramref name="owner"/>'s log (the message after the timestamp) at log time <paramref name="logTime"/>.</summary>
     public void Observe(string owner, ReadOnlySpan<char> message, DateTime logTime)
     {
-        if (string.IsNullOrEmpty(owner) || message.Length < 10 || !LooksLikeParty(message))
+        if (string.IsNullOrEmpty(owner))
+        {
+            return;
+        }
+
+        if (Volatile.Read(ref _camping) > 0 && CampedOut(owner, message, logTime))
+        {
+            Changed?.Invoke();
+        }
+
+        if (message.Length < 10 || !LooksLikeParty(message))
         {
             return;
         }
@@ -121,9 +154,164 @@ public sealed partial class PartyTracker
 
     private static bool LooksLikeParty(ReadOnlySpan<char> m) =>
         m.Contains(" group", StringComparison.Ordinal) || m.Contains(" raid", StringComparison.Ordinal) || m.Contains(" party", StringComparison.Ordinal)
-        || m.StartsWith("--", StringComparison.Ordinal) || m.StartsWith("The master looter, ", StringComparison.Ordinal);
+        || m.StartsWith("--", StringComparison.Ordinal) || m.StartsWith("The master looter, ", StringComparison.Ordinal)
+        || m.Contains(" says, '", StringComparison.Ordinal) || m.Contains(" shouts, '", StringComparison.Ordinal) || m.StartsWith("You say, '", StringComparison.Ordinal)
+        || m.Contains(" rolled a ", StringComparison.Ordinal) || m.Contains(" won the ", StringComparison.Ordinal)
+        || m.StartsWith("You have entered ", StringComparison.Ordinal) || m.Contains(" to camp", StringComparison.Ordinal)
+        || m.Contains("prepare your camp", StringComparison.Ordinal);
 
-    private bool ObserveLocked(string owner, string m, DateTime logTime)
+    /// <summary>The first line after a finished camp countdown (or a new login) ends a restricted instance's raid.</summary>
+    private bool CampedOut(string owner, ReadOnlySpan<char> message, DateTime logTime)
+    {
+        lock (_gate)
+        {
+            if (!_byOwner.TryGetValue(owner, out Party? p) || p.CampAt is not { } campAt)
+            {
+                return false;
+            }
+
+            if (message.StartsWith("You abandon your preparations to camp", StringComparison.Ordinal) || message.StartsWith("It will take", StringComparison.Ordinal))
+            {
+                return false; // still counting down, or stopped: handled with the party lines
+            }
+
+            if (logTime - campAt < CampDone)
+            {
+                return false;
+            }
+
+            p.CampAt = null;
+            _camping = Math.Max(0, _camping - 1);
+            if (!p.Instance)
+            {
+                return false;
+            }
+
+            EndRaid(p);
+            return true;
+        }
+    }
+
+    private void EndRaid(Party p)
+    {
+        p.Raid.Clear();
+        p.RaidJoined = null;
+        p.Instance = false;
+        SetRaid(p, false);
+    }
+
+    /// <summary>In a restricted instance: a player (or pet) seen there joins the raid.</summary>
+    private bool SeenLocked(string name, DateTime logTime)
+    {
+        if (name.Length == 0 || name.Equals("you", StringComparison.OrdinalIgnoreCase) || name.Equals("yourself", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        bool changed = false;
+        foreach ((string owner, Party p) in _byOwner)
+        {
+            if (!p.Instance || name.Equals(owner, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (logTime > p.RaidSeen)
+            {
+                p.RaidSeen = logTime;
+            }
+
+            changed |= p.Raid.Add(name);
+        }
+
+        return changed;
+    }
+
+    /// <summary>A player or pet who took damage from a mob, or was healed: in a restricted instance they are part of the raid.</summary>
+    public void ObserveSeen(string name, DateTime logTime)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            return;
+        }
+
+        bool changed;
+        lock (_gate)
+        {
+            changed = SeenLocked(name, logTime);
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>The Agent of Change sending you into a restricted instance: your "Ready", his answer, then the zone.</summary>
+    private bool ObserveInstanceLocked(Party p, string m, DateTime logTime)
+    {
+        if (ReadyRegex().IsMatch(m))
+        {
+            p.ReadyAt = logTime;
+            return false;
+        }
+
+        if (m == AgentLine)
+        {
+            if (p.ReadyAt is { } ready && logTime - ready <= AgentWindow && logTime >= ready)
+            {
+                p.AgentAt = logTime;
+            }
+
+            p.ReadyAt = null;
+            return false;
+        }
+
+        if (m.StartsWith("You have entered ", StringComparison.Ordinal))
+        {
+            bool sent = p.AgentAt is { } agent && logTime - agent <= AgentWindow && logTime >= agent;
+            p.AgentAt = null;
+            p.ReadyAt = null;
+            if (!sent)
+            {
+                return false; // zoning doesn't end the raid
+            }
+
+            if (!p.InRaid)
+            {
+                p.Raid.Clear();
+                p.RaidJoined = logTime;
+            }
+
+            p.Instance = true;
+            p.RaidSeen = logTime;
+            SetRaid(p, true);
+            return true;
+        }
+
+        if (m.StartsWith("It will take about 5 more seconds to prepare your camp", StringComparison.Ordinal))
+        {
+            if (p.CampAt is null)
+            {
+                _camping++;
+            }
+
+            p.CampAt = logTime;
+            return false;
+        }
+
+        if (m.StartsWith("You abandon your preparations to camp", StringComparison.Ordinal) && p.CampAt is not null)
+        {
+            p.CampAt = null;
+            _camping = Math.Max(0, _camping - 1);
+        }
+
+        return false;
+    }
+
+    private bool ObserveLocked(string owner, string m, DateTime logTime) => ObservePartyLocked(owner, m, logTime);
+
+    private bool ObservePartyLocked(string owner, string m, DateTime logTime)
     {
         Party p = Get(owner);
         if (m.Contains(" raid", StringComparison.Ordinal) && logTime > p.RaidSeen)
@@ -131,6 +319,17 @@ public sealed partial class PartyTracker
             p.RaidSeen = logTime;
         }
 
+        bool instanceChanged = ObserveInstanceLocked(p, m, logTime);
+        if (SeenRegex().Match(m) is { Success: true } seen)
+        {
+            instanceChanged |= SeenLocked(seen.Groups["name"].Value, logTime);
+        }
+
+        return ObserveLinesLocked(owner, p, m, logTime) | instanceChanged;
+    }
+
+    private bool ObserveLinesLocked(string owner, Party p, string m, DateTime logTime)
+    {
         switch (m)
         {
             case "You have joined the group.":
@@ -161,9 +360,7 @@ public sealed partial class PartyTracker
             case "You were removed from the raid.":
             case "You have left the raid.":
             case "Your raid was disbanded.":
-                p.Raid.Clear();
-                p.RaidJoined = null;
-                SetRaid(p, false);
+                EndRaid(p);
                 return true;
             case "You are now the leader of your group.":
                 return SetGroup(p, true);
@@ -311,14 +508,11 @@ public sealed partial class PartyTracker
                 fight.Last = logTime;
             }
 
-            if (!fight.Hitters.Add(attacker))
-            {
-                return;
-            }
-
+            changed |= SeenLocked(attacker, logTime);
+            bool newHitter = fight.Hitters.Add(attacker);
             foreach ((string owner, Party p) in _byOwner)
             {
-                if (!p.InGroup || InRaidNow(p, logTime))
+                if (!newHitter || !p.InGroup || InRaidNow(p, logTime))
                 {
                     continue;
                 }
@@ -378,6 +572,7 @@ public sealed partial class PartyTracker
         bool changed = false;
         lock (_gate)
         {
+            changed |= SeenLocked(healer, logTime);
             foreach ((string owner, Party p) in _byOwner)
             {
                 if (p.InGroup && !InRaidNow(p, logTime) && !healer.Equals(owner, StringComparison.OrdinalIgnoreCase)
@@ -469,6 +664,7 @@ public sealed partial class PartyTracker
                 Raid = kv.Value.Raid.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
                 RaidJoined = kv.Value.RaidJoined,
                 RaidSeen = kv.Value.RaidSeen,
+                Instance = kv.Value.Instance,
             }).ToList();
         }
     }
@@ -490,6 +686,7 @@ public sealed partial class PartyTracker
                 p.InRaid = s.InRaid;
                 p.RaidJoined = s.RaidJoined;
                 p.RaidSeen = s.RaidSeen;
+                p.Instance = s.Instance && s.InRaid;
                 p.Group.UnionWith(s.Group ?? new());
                 p.Raid.UnionWith(s.Raid ?? new());
                 _known = true;

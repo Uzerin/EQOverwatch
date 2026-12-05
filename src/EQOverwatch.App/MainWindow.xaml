@@ -1545,7 +1545,23 @@
                     </DockPanel>
 
                     <!-- Every log loads by itself; this line only reports on it. -->
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+                    <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                    <CheckBox Content="Auto-detect my group and raid" IsChecked="{Binding OnlyPartyInParse}" HorizontalAlignment="Left" Margin="0,0,0,6"
+                              ToolTip="Off: the parse shows everybody who fought. On: players outside your characters' groups and raids are left out of damage, damage taken and heals. Changing it reloads every fight from the logs."/>
+                    <Border HorizontalAlignment="Left" MaxWidth="900" Padding="8,5" Margin="0,0,0,8" CornerRadius="4" Background="{DynamicResource InputBgBrush}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding OnlyPartyInParse}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource AccentBrush}" Text="{x:Static vm:MainViewModel.PartyDetectNotice}"/>
+                    </Border>
+                    <StackPanel Orientation="Horizontal">
                         <TextBlock VerticalAlignment="Center" Style="{StaticResource HintText}" Text="{Binding ImportStatus}"/>
                         <ProgressBar Width="200" Height="8" Margin="12,0,0,0" Minimum="0" Maximum="100" Value="{Binding ImportProgress}">
                             <ProgressBar.Style>
@@ -1559,6 +1575,7 @@
                                 </Style>
                             </ProgressBar.Style>
                         </ProgressBar>
+                    </StackPanel>
                     </StackPanel>
 
                     <!-- Encounter browser + participant breakdown -->
@@ -2994,8 +3011,6 @@
                             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
                                 <CheckBox Content="Count a pet's damage under its owner" IsChecked="{Binding MergePetDamage}"
                                           ToolTip="Applies to fights parsed from now on. Off lists each pet on its own row."/>
-                                <CheckBox Content="Only my group and raid in the parse" IsChecked="{Binding OnlyPartyInParse}" Margin="24,0,0,0"
-                                          ToolTip="Leaves players outside your characters' groups and raids out of damage, damage taken and heals. Members are learnt from joins, leaves, group and raid chat and /outputfile raid. Applies to fights parsed from now on."/>
                             </StackPanel>
                             <TextBlock Grid.Row="2" Text="{Binding RosterSummary}" Style="{StaticResource HintText}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <Grid Grid.Row="3">

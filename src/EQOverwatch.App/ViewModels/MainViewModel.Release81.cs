@@ -46,15 +46,26 @@ public partial class MainViewModel
 
     partial void OnPetBuffAlertChanged(bool value) => SaveUnlessRestoring();
 
-    /// <summary>Leave players outside your groups and raids out of the DPS parse.</summary>
+    /// <summary>Auto-detect your groups and raids and leave everyone else out of the DPS parse (off: everybody shows).</summary>
     [ObservableProperty]
-    private bool _onlyPartyInParse = true;
+    private bool _onlyPartyInParse;
+
+    /// <summary>The notice under the tick: raids need a raid dump.</summary>
+    public const string PartyDetectNotice =
+        "Raids need a raid dump: after you join and when the raid changes, open the Raid window and click Dump (or type /outputfile raid). " +
+        "Restricted instances (the Agent of Change) are detected by themselves. Groups are learned from joins, group chat, and who fights and heals with you.";
 
     partial void OnOnlyPartyInParseChanged(bool value)
     {
         _pipeline.LiveDps.OnlyParty = value;
         _pipeline.HistoricalDps.OnlyParty = value;
-        SaveUnlessRestoring();
+        if (_restoring)
+        {
+            return;
+        }
+
+        RequestSave();
+        StartReloadAll(fightsUntil: _liveFrom); // every fight is parsed again with or without the filter
     }
 
     private int _partyDirty;
