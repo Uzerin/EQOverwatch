@@ -72,6 +72,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.8.5
+- CH chain cues can name the cleric ("Grumpie GO NOW!"), and chains in auction, guild and other channels now work.
+
 ### 1.8.4
 - Joining a group last now fills in who is in it, so the parse and Group spell timers include them.
 

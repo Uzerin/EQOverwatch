@@ -4857,7 +4857,7 @@
 
                                     <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Margin="0,0,12,0" Text="Cue words"/>
                                     <TextBox Grid.Row="1" Grid.Column="1" Width="150" Text="{Binding ChainCueKeyword, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="The words said with a call to tell that cleric to cast, for example CAST NOW. Capitals don't matter."/>
+                                             ToolTip="The words said to tell the next cleric to cast, with their call (3-3-3 CAST NOW) or their name (Grumpie GO NOW). Capitals don't matter."/>
 
                                     <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Margin="0,4,12,0" VerticalAlignment="Top" Text="Listen in"/>
                                     <ItemsControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,0" ItemsSource="{Binding ChainBuiltInChannels}"

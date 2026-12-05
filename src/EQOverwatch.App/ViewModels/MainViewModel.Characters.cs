@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.8.4", read from this assembly's version.</summary>
+    /// <summary>"v1.8.5", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.8.4": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.8.5": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -509,7 +509,7 @@ public sealed partial class MainViewModel
         string cue = string.IsNullOrWhiteSpace(ChainCueKeyword) ? ChChainSettings.DefaultCueKeyword : ChainCueKeyword.Trim();
         string where = _chainChannels.Count == 0 ? "Raid" : ChainChannelsText();
         ChainListensFor = mine > 0
-            ? $"Your position is {mine}, so the alarm listens for: {ChChainSettings.TagFor(format, mine)} {cue}, in {where}.   ({examples})"
+            ? $"Your position is {mine}, so the alarm listens for: {ChChainSettings.TagFor(format, mine)} {cue}, or your name with {cue}, in {where}.   ({examples})"
             : $"Pick your position on the Characters tab. Calls: {examples}, each followed by {cue}, in {where}.";
 
         if (string.IsNullOrWhiteSpace(ChainTestLine))
@@ -520,6 +520,15 @@ public sealed partial class MainViewModel
         }
 
         int? cued = Core.Services.ChChainService.CuedPosition(BuildChainSettings(), ChainTestLine);
+        if (cued is null
+            && Core.Services.ChChainService.CuedName(
+                BuildChainSettings(), ChainTestLine, Logs.Where(l => l.ChChainPosition > 0).Select(l => l.CharacterName)) is { } named)
+        {
+            ChainTestMatches = true;
+            ChainTestResult = $"✓ That calls {named} by name: this would set off {named}'s alarm.";
+            return;
+        }
+
         ChainTestMatches = cued is not null && (mine == 0 || cued == mine);
         ChainTestResult = cued is null
             ? $"✗ No call with the cue words in {where} in that line."
