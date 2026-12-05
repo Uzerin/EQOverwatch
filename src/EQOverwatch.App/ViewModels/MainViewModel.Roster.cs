@@ -61,12 +61,29 @@ public sealed partial class MainViewModel
         RefreshCharacterInfo();
     }
 
+    private DateTime _rosterForgotten;
+
+    /// <summary>Players and pets unseen for 60 days are forgotten; your own characters and extra characters are kept forever.</summary>
+    private void ForgetUnseenPlayers()
+    {
+        _rosterForgotten = DateTime.Now;
+        var mine = new HashSet<string>(
+            Logs.Select(l => l.CharacterName).Concat(AdditionalCharacterRows.Select(r => r.Name)).Where(n => n.Length > 0),
+            StringComparer.OrdinalIgnoreCase);
+        _pipeline.Roster.ForgetUnseen((name, _) => mine.Contains(name));
+    }
+
     /// <summary>Called from <see cref="Refresh"/> on the UI thread.</summary>
     private void DrainRosterChanges()
     {
         if (Interlocked.Exchange(ref _rosterDirty, 0) == 0)
         {
             return;
+        }
+
+        if (DateTime.Now - _rosterForgotten > TimeSpan.FromHours(1))
+        {
+            ForgetUnseenPlayers();
         }
 
         SyncRoster();

@@ -20,8 +20,8 @@ namespace EQOverwatch.Core.Roster;
 /// </summary>
 public sealed class PlayerRoster : ITriggerLineSink
 {
-    public const int MaxPlayers = 5000;
-    public const int MaxPets = 2000;
+    /// <summary>Players and pets not seen for this long are forgotten, except your own characters and their pets.</summary>
+    public static readonly TimeSpan Forget = TimeSpan.FromDays(60);
 
     /// <summary>The highest level a player can be.</summary>
     public const int MaxLevel = 130;
@@ -30,8 +30,15 @@ public sealed class PlayerRoster : ITriggerLineSink
     public const string PetLabel = "Pet";
 
     private readonly object _gate = new();
-    private readonly record struct PlayerInfo(string Class, int Level, long Seen);
-    private readonly record struct PetInfo(string Owner, long Seen);
+    private readonly record struct PlayerInfo(string Class, int Level, long Seen, DateTime Day);
+    private readonly record struct PetInfo(string Owner, long Seen, DateTime Day);
+
+    /// <summary>Today's date for "last seen" (tests set their own clock).</summary>
+    public Func<DateTime> Clock { get; set; } = () => DateTime.Now;
+
+    private DateTime Today => Clock().Date;
+
+    private static DateTime Later(DateTime a, DateTime b) => a >= b ? a : b;
 
     private readonly Dictionary<RosterKey, PlayerInfo> _players = new(RosterKey.Comparer); // class "" and level 0 when unknown
     private readonly Dictionary<RosterKey, PetInfo> _pets = new(RosterKey.Comparer);       // pet -> owner (same server)
@@ -177,12 +184,16 @@ public sealed class PlayerRoster : ITriggerLineSink
     /// Remembers the players of a guild or raid roster dump on <paramref name="server"/>. A dump can be older than a /who, so a level
     /// already seen higher is kept. One <see cref="Changed"/> for the batch. Returns how many entries changed.
     /// </summary>
-    public int LearnFromDump(IEnumerable<(string Name, string Class, int Level)> players, string? server)
+    public int LearnFromDump(IEnumerable<(string Name, string Class, int Level)> players, string? server) =>
+        LearnFromDump(players.Select(p => (p.Name, p.Class, p.Level, (DateTime?)null)), server);
+
+    /// <summary>Like the other overload, with the day each player was last on (a guild dump's last-on date; null for today).</summary>
+    public int LearnFromDump(IEnumerable<(string Name, string Class, int Level, DateTime? LastOn)> players, string? server)
     {
         int changed = 0;
         lock (_gate)
         {
-            foreach ((string name, string className, int level) in players)
+            foreach ((string name, string className, int level, DateTime? lastOn) in players)
             {
                 int keep = level;
                 if (_players.TryGetValue(new RosterKey(Clean(server), name?.Trim() ?? string.Empty), out PlayerInfo existing) && existing.Level > level)
@@ -190,7 +201,7 @@ public sealed class PlayerRoster : ITriggerLineSink
                     keep = existing.Level;
                 }
 
-                if (LearnPlayerLocked(name, className, keep, server))
+                if (LearnPlayerLocked(name, className, keep, server, day: lastOn?.Date))
                 {
                     changed++;
                 }
@@ -364,7 +375,8 @@ public sealed class PlayerRoster : ITriggerLineSink
                     _players[key] = new PlayerInfo(
                         existing.Class.Length > 0 ? existing.Class : old.Value.Class,
                         existing.Level > 0 ? existing.Level : old.Value.Level,
-                        Math.Max(existing.Seen, old.Value.Seen));
+                        Math.Max(existing.Seen, old.Value.Seen),
+                        Later(existing.Day, old.Value.Day));
                 }
                 else
                 {
@@ -406,6 +418,66 @@ public sealed class PlayerRoster : ITriggerLineSink
         return changed;
     }
 
+    /// <summary>A player or pet (by name) fought on <paramref name="day"/>: its last-seen day moves up. Changes nothing else.</summary>
+    public void Touch(string name, string? server, DateTime day)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            return;
+        }
+
+        day = day.Date;
+        var key = new RosterKey(Clean(server), name);
+        lock (_gate)
+        {
+            if (_players.TryGetValue(key, out PlayerInfo player) && player.Day < day)
+            {
+                _players[key] = player with { Day = day };
+            }
+            else if (_pets.TryGetValue(key, out PetInfo pet) && pet.Day < day)
+            {
+                _pets[key] = pet with { Day = day };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Forgets players and pets not seen for <see cref="Forget"/>. <paramref name="keep"/> (name, server) protects your own characters,
+    /// and a pet of a kept player is kept too. Returns how many were removed.
+    /// </summary>
+    public int ForgetUnseen(Func<string, string, bool> keep)
+    {
+        ArgumentNullException.ThrowIfNull(keep);
+        DateTime cutoff = Today - Forget;
+        int removed = 0;
+        lock (_gate)
+        {
+            foreach (RosterKey key in _players.Where(p => p.Value.Day < cutoff && !keep(p.Key.Name, p.Key.Server)).Select(p => p.Key).ToList())
+            {
+                _players.Remove(key);
+                removed++;
+            }
+
+            foreach (RosterKey key in _pets.Where(p => p.Value.Day < cutoff && !keep(p.Value.Owner, p.Key.Server)).Select(p => p.Key).ToList())
+            {
+                _pets.Remove(key);
+                removed++;
+            }
+
+            if (removed > 0)
+            {
+                RebuildLatestLocked();
+            }
+        }
+
+        if (removed > 0)
+        {
+            Changed?.Invoke();
+        }
+
+        return removed;
+    }
+
     // ─────────────────────────── persistence ───────────────────────────
 
     /// <summary>Replaces the roster with saved data. Raises no event. Invalid and duplicate entries are dropped.</summary>
@@ -424,7 +496,7 @@ public sealed class PlayerRoster : ITriggerLineSink
             {
                 if (entry is not null)
                 {
-                    LearnPlayerLocked(entry.Name, entry.Class, entry.Level, entry.Server, entry.Seen);
+                    LearnPlayerLocked(entry.Name, entry.Class, entry.Level, entry.Server, entry.Seen, entry.LastSeen?.Date);
                 }
             }
 
@@ -432,7 +504,7 @@ public sealed class PlayerRoster : ITriggerLineSink
             {
                 if (entry is not null)
                 {
-                    LearnPetLocked(entry.Pet, entry.Owner, entry.Server, entry.Seen);
+                    LearnPetLocked(entry.Pet, entry.Owner, entry.Server, entry.Seen, entry.LastSeen?.Date);
                 }
             }
         }
@@ -448,12 +520,12 @@ public sealed class PlayerRoster : ITriggerLineSink
                 Players = _players
                     .OrderBy(p => p.Key.Name, StringComparer.Ordinal)
                     .ThenBy(p => p.Key.Server, StringComparer.OrdinalIgnoreCase)
-                    .Select(p => new RosterPlayerEntry { Name = p.Key.Name, Server = p.Key.Server, Class = p.Value.Class, Level = p.Value.Level, Seen = p.Value.Seen })
+                    .Select(p => new RosterPlayerEntry { Name = p.Key.Name, Server = p.Key.Server, Class = p.Value.Class, Level = p.Value.Level, Seen = p.Value.Seen, LastSeen = p.Value.Day })
                     .ToList(),
                 Pets = _pets
                     .OrderBy(p => p.Key.Name, StringComparer.Ordinal)
                     .ThenBy(p => p.Key.Server, StringComparer.OrdinalIgnoreCase)
-                    .Select(p => new RosterPetEntry { Pet = p.Key.Name, Owner = p.Value.Owner, Server = p.Key.Server, Seen = p.Value.Seen })
+                    .Select(p => new RosterPetEntry { Pet = p.Key.Name, Owner = p.Value.Owner, Server = p.Key.Server, Seen = p.Value.Seen, LastSeen = p.Value.Day })
                     .ToList(),
             };
         }
@@ -523,7 +595,7 @@ public sealed class PlayerRoster : ITriggerLineSink
         return false;
     }
 
-    private bool LearnPlayerLocked(string? name, string? className, int level, string? server, long seen = 0)
+    private bool LearnPlayerLocked(string? name, string? className, int level, string? server, long seen = 0, DateTime? day = null)
     {
         name = name?.Trim() ?? string.Empty;
         server = Clean(server);
@@ -539,24 +611,19 @@ public sealed class PlayerRoster : ITriggerLineSink
         if (_players.TryGetValue(key, out PlayerInfo existing))
         {
             // A sighting without a class or level never wipes what is known.
-            var merged = new PlayerInfo(normalized.Length > 0 ? normalized : existing.Class, level > 0 ? level : existing.Level, existing.Seen);
+            var merged = new PlayerInfo(normalized.Length > 0 ? normalized : existing.Class, level > 0 ? level : existing.Level, existing.Seen, existing.Day);
             bool changed = merged != existing;
-            _players[key] = merged with { Seen = stamp };
+            _players[key] = merged with { Seen = stamp, Day = Later(existing.Day, day ?? Today) };
             MarkLatestPlayer(name, server);
             return changed;
         }
 
-        if (_players.Count >= MaxPlayers)
-        {
-            return false;
-        }
-
-        _players[key] = new PlayerInfo(normalized, level, stamp);
+        _players[key] = new PlayerInfo(normalized, level, stamp, day ?? Today);
         MarkLatestPlayer(name, server);
         return true;
     }
 
-    private bool LearnPetLocked(string? pet, string? owner, string? server, long seen = 0)
+    private bool LearnPetLocked(string? pet, string? owner, string? server, long seen = 0, DateTime? day = null)
     {
         pet = pet?.Trim() ?? string.Empty;
         owner = owner?.Trim() ?? string.Empty;
@@ -570,23 +637,17 @@ public sealed class PlayerRoster : ITriggerLineSink
         }
 
         long stamp = NextSeen(seen);
-        bool changed;
+        bool changed = true;
+        DateTime seenDay = day ?? Today;
         if (_pets.TryGetValue(key, out PetInfo current))
         {
             changed = current.Owner != owner;
-        }
-        else if (_pets.Count >= MaxPets)
-        {
-            return false;
-        }
-        else
-        {
-            changed = true;
+            seenDay = Later(current.Day, seenDay);
         }
 
-        _pets[key] = new PetInfo(owner, stamp);
+        _pets[key] = new PetInfo(owner, stamp, seenDay);
         _latestPetServer[pet] = server;
-        LearnPlayerLocked(owner, null, 0, server);
+        LearnPlayerLocked(owner, null, 0, server, day: day);
         return changed;
     }
 

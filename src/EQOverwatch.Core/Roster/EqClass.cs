@@ -15,13 +15,19 @@ public static class EqClass
     public static IReadOnlyList<string> Names { get; } = Classes.Select(c => c.Name).ToArray();
 
     /// <summary>
-    /// Maps "monk", "Shadow Knight", "shadowknight" or "SHD" to the class name. Titles such as "Grandmaster" are not classes
-    /// and return false.
+    /// Maps "monk", "Shadow Knight", "shadowknight" or "SHD" to the class name, and a /who title with its class, "Warlock (Necromancer)",
+    /// to the class in brackets. Titles alone such as "Grandmaster" are not classes and return false.
     /// </summary>
     public static bool TryNormalize(string? text, out string className)
     {
         className = string.Empty;
         string trimmed = text?.Trim() ?? string.Empty;
+        int open = trimmed.LastIndexOf('(');
+        if (open > 0 && trimmed.EndsWith(')'))
+        {
+            trimmed = trimmed[(open + 1)..^1].Trim();
+        }
+
         if (trimmed.Length == 0)
         {
             return false;

@@ -16,6 +16,9 @@ public sealed class RosterPlayerEntry
 
     /// <summary>Increases every time the player is seen, so the most recent sighting across servers is known.</summary>
     public long Seen { get; set; }
+
+    /// <summary>The day the player was last seen (null in settings saved before it was kept).</summary>
+    public DateTime? LastSeen { get; set; }
 }
 
 /// <summary>A pet and the player it belongs to.</summary>
@@ -29,6 +32,9 @@ public sealed class RosterPetEntry
 
     /// <summary>Increases every time the pet is seen.</summary>
     public long Seen { get; set; }
+
+    /// <summary>The day the pet was last seen (null in settings saved before it was kept).</summary>
+    public DateTime? LastSeen { get; set; }
 }
 
 /// <summary>What is saved of the player roster.</summary>

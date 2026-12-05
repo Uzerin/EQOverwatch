@@ -426,6 +426,7 @@ public partial class DpsTrackerService : IDpsEventSink
                     if (isAttack)
                     {
                         Party.ObserveAttack(PartyName(combatEvent.Source), combatEvent.Target, combatEvent.Timestamp);
+                        TouchRoster(combatEvent.Source, combatEvent.Timestamp);
                     }
 
                     if (isAttack && !CountsLocked(combatEvent.Source))
@@ -482,6 +483,7 @@ public partial class DpsTrackerService : IDpsEventSink
 
                 case CombatEventKind.Miss when IsAttack(combatEvent):
                     Party.ObserveAttack(PartyName(combatEvent.Source), combatEvent.Target, combatEvent.Timestamp);
+                    TouchRoster(combatEvent.Source, combatEvent.Timestamp);
                     if (!CountsLocked(combatEvent.Source))
                     {
                         break;
@@ -1129,6 +1131,22 @@ public partial class DpsTrackerService : IDpsEventSink
     }
 
     /// <summary>The row a hit is credited to: the owner when the attacker is a known pet and merging is on.</summary>
+    /// <summary>A player (or pet, and its owner) fighting: the roster's last-seen day moves up, so it is not forgotten.</summary>
+    private void TouchRoster(string source, DateTime when)
+    {
+        if (_roster is null)
+        {
+            return;
+        }
+
+        _roster.Touch(source, _server, when);
+        string owner = PartyName(source);
+        if (!ReferenceEquals(owner, source))
+        {
+            _roster.Touch(owner, _server, when);
+        }
+    }
+
     /// <summary>The player behind a name: a pet's owner, otherwise the name itself.</summary>
     private string PartyName(string source) =>
         _roster is { } roster && roster.TryGetOwner(source, _server, out string owner) ? owner : source;

@@ -129,7 +129,7 @@ public static class DumpRosterImport
         foreach (RaidAttendance raid in raids.Where(r => r.Server.Length > 0).GroupBy(r => r.Server, StringComparer.OrdinalIgnoreCase)
                      .Select(g => g.OrderByDescending(r => r.Taken).First()))
         {
-            changed += roster.LearnFromDump(raid.Members.Select(m => (m.Name, m.Class, m.Level)), raid.Server);
+            changed += roster.LearnFromDump(raid.Members.Select(m => (m.Name, m.Class, m.Level, (DateTime?)raid.Taken)), raid.Server);
         }
 
         // The newest dump of every guild (several of your characters can be in different guilds on one server).
@@ -137,7 +137,7 @@ public static class DumpRosterImport
         {
             if (GuildRoster.ReadNewest(eqFolder, server, guildName) is { } guild)
             {
-                changed += roster.LearnFromDump(guild.Members.Select(m => (m.Name, m.Class, m.Level)), server);
+                changed += roster.LearnFromDump(guild.Members.Select(m => (m.Name, m.Class, m.Level, m.LastOn ?? (DateTime?)null)), server);
             }
         }
 

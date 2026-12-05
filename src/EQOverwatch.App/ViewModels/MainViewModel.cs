@@ -1575,6 +1575,7 @@ public sealed partial class MainViewModel : ObservableObject
             RestoreTrackedAbilities(settings);
             RestoreRoster(settings);
             RestoreAdditionalCharacters(settings); // after the roster: older entries are filed under a server first
+            ForgetUnseenPlayers();
             SpellsFilePath = settings.SpellsFilePath ?? string.Empty;
             if (string.IsNullOrWhiteSpace(SpellsFilePath) && EqDirectoryScanner.HasSpellsFile(EqFolderPath))
             {
