@@ -51,6 +51,7 @@
 //   DELETE /v1/phone/{id}                take them down (X-Install-Key)
 //   POST   /v1/ping                      { id, version, servers? }: counts this install as active today (and on those servers)
 //   GET    /v1/stats                     public player counts
+//   GET    /v1/sharing                   per server: players sharing drops (30 days), kills, drops, items; and for all servers
 //   GET    /v1/admin/stats               the same with the versions in use        (Authorization: Bearer ADMIN_KEY)
 //   DELETE /v1/admin/{server}/{id}       take an install's drops down and block it (Authorization: Bearer ADMIN_KEY)
 //   POST   /v1/admin/unblock/{id}        unblock an install                        (Authorization: Bearer ADMIN_KEY)
@@ -328,6 +329,10 @@ async function route(request, env) {
 
   if (parts[1] === "ping" && parts.length === 2 && method === "POST") {
     return ping(request, env);
+  }
+
+  if (parts[1] === "sharing" && parts.length === 2 && method === "GET") {
+    return cachedJson("sharing", 3600, () => sharingStats(env));
   }
 
   if (parts[1] === "stats" && parts.length === 2 && method === "GET") {
@@ -1471,6 +1476,7 @@ async function platUpload(request, env, server, id) {
   }
 
   await env.DB.batch(statements);
+  await caches.default.delete(new Request(`https://cache.eqoverwatch/plat/${server}`));
   return json({ ok: true, zones: rows.length });
 }
 
@@ -1979,6 +1985,31 @@ async function cachedJson(name, seconds, make) {
   const response = json(await make(), 200, { "Cache-Control": `public, max-age=${seconds}` });
   await cache.put(cacheKey, response.clone());
   return response;
+}
+
+/** Per server and for all servers: players who shared drops in the last 30 days (blocked installs left out), kills, drops and items. */
+async function sharingStats(env) {
+  const since = Math.floor(Date.now() / 1000) - (30 * 86400);
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const drop = [...DROP_SERVERS];
+  const [sharers, all, merged, items, allItems] = await Promise.all([
+    env.DB.prepare(`SELECT server AS s, COUNT(*) AS n FROM uploads WHERE updated >= ? AND id NOT IN (${blocked}) GROUP BY server`).bind(since).all(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT id) AS n FROM uploads WHERE updated >= ? AND server IN ${inList(drop)} AND id NOT IN (${blocked})`)
+      .bind(since, ...drop).first(),
+    env.DB.prepare(`SELECT server AS s, kills AS k, drops AS d FROM merged WHERE server IN ${inList(drop)}`).bind(...drop).all(),
+    env.DB.prepare(`SELECT server AS s, COUNT(DISTINCT item) AS i FROM totals WHERE kind = 1 AND server IN ${inList(drop)} GROUP BY server`).bind(...drop).all(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT item) AS i FROM totals WHERE kind = 1 AND server IN ${inList(drop)}`).bind(...drop).first(),
+  ]);
+  const rows = new Map();
+  const row = s => rows.get(s) || rows.set(s, { s, n: 0, k: 0, d: 0, i: 0 }).get(s);
+  for (const r of sharers.results || []) if (DROP_SERVERS.has(r.s)) row(r.s).n = r.n;
+  for (const r of merged.results || []) Object.assign(row(r.s), { k: r.k || 0, d: r.d || 0 });
+  for (const r of items.results || []) row(r.s).i = r.i;
+  const servers = [...rows.values()].sort((a, b) => a.s.localeCompare(b.s));
+  return {
+    servers,
+    all: { n: all?.n || 0, k: servers.reduce((t, r) => t + r.k, 0), d: servers.reduce((t, r) => t + r.d, 0), i: allItems?.i || 0 },
+  };
 }
 
 async function serverStats(env, server) {

@@ -14,6 +14,12 @@ public sealed partial class MainViewModel
     private DateTime _nextPlayerStatsUtc;
     private bool _playerStatsBusy;
     private PlayerStats? _playerStats;
+    private SharingStats? _sharing;
+    private int _sharingVersion;
+
+    /// <summary>Players sharing drops in the last 30 days per server (and <see cref="AllServers"/> for all), for the Server picker.</summary>
+    [ObservableProperty]
+    private IReadOnlyDictionary<string, int> _serverSharers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>"6 players today · 3 on vaniki"; empty until the count has been read.</summary>
     [ObservableProperty]
@@ -23,7 +29,7 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string _sharedDropsText = string.Empty;
 
-    private (string Server, long Updated) _sharedDropsTextFor;
+    private (string Server, long Updated, int Sharing) _sharedDropsTextFor;
 
     /// <summary>"You've shared 190,614 drops: 31% of Oakwynd's shared data." (Settings › Sharing), empty when not sharing.</summary>
     [ObservableProperty]
@@ -32,15 +38,26 @@ public sealed partial class MainViewModel
     /// <summary>Every tick: the header's shared drop counts, worked out again only when the server or its shared table changed.</summary>
     private void ShowSharedDropsTotals()
     {
-        string server = ToolsServerFilter ?? LastPlayedLog()?.ServerName ?? string.Empty;
-        MergedDropsInfo? info = UseSharedDrops && server.Length > 0 ? _pipeline.Drops.MergedInfo(server) : null;
-        var key = (server.ToLowerInvariant(), info?.Updated ?? 0);
+        bool all = ToolsServerFilter is null && SelectedToolsServer == AllServers && UseSharedDrops && _sharing is not null;
+        string server = all ? AllServers : ToolsServerFilter ?? LastPlayedLog()?.ServerName ?? string.Empty;
+        MergedDropsInfo? info = !all && UseSharedDrops && server.Length > 0 ? _pipeline.Drops.MergedInfo(server) : null;
+        var key = (server.ToLowerInvariant(), info?.Updated ?? 0, all ? _sharingVersion : 0);
         if (key == _sharedDropsTextFor)
         {
             return;
         }
 
         _sharedDropsTextFor = key;
+        if (all)
+        {
+            // every server's shared table together, as the service counted them
+            SharingCounts everyone = _sharing!.All;
+            SharedDropsShareText = string.Empty;
+            SharedDropsText = everyone.Kills == 0 ? string.Empty
+                : $"· Shared data: {everyone.Kills:N0} kill{S(everyone.Kills)} · {everyone.Drops:N0} drop{S(everyone.Drops)} · {everyone.Items:N0} item{S(everyone.Items)}";
+            return;
+        }
+
         MergedDropsTotals? totals = info is null ? null : _pipeline.Drops.MergedTotals(server);
         int mine = ShareMyDrops && server.Length > 0 ? _pipeline.Drops.OwnTotals(server).Drops : 0;
         SharedDropsShareText = totals is null || totals.Drops <= 0 || mine <= 0 ? string.Empty
@@ -74,6 +91,11 @@ public sealed partial class MainViewModel
                 ShowPlayerStats();
                 _tlpBuiltFor = default; // the TLP tabs show the per-server counts on their next refresh
             }
+
+            if (UseSharedDrops && await _sharedDrops.SharingAsync() is { } sharing)
+            {
+                SetSharing(sharing);
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
@@ -83,6 +105,21 @@ public sealed partial class MainViewModel
         {
             _playerStatsBusy = false;
         }
+    }
+
+    /// <summary>Players sharing and every server's shared table (also called by tests).</summary>
+    public void SetSharing(SharingStats sharing)
+    {
+        _sharing = sharing;
+        _sharingVersion++;
+        var sharers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { [AllServers] = sharing.All.Sharers };
+        foreach ((string server, SharingCounts counts) in sharing.Servers)
+        {
+            sharers[server] = counts.Sharers;
+        }
+
+        ServerSharers = sharers;
+        ShowSharedDropsTotals();
     }
 
     private void ShowPlayerStats()

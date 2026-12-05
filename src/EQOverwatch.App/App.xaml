@@ -11,6 +11,7 @@
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
             <pres:ServerNameConverter x:Key="ServerName"/>
+            <pres:ServerSharersConverter x:Key="ServerSharers"/>
             <!-- A drop-down of servers shows "Frostreaver" for "frostreaver". -->
             <DataTemplate x:Key="ServerNameTemplate">
                 <TextBlock Text="{Binding Converter={StaticResource ServerName}}"/>

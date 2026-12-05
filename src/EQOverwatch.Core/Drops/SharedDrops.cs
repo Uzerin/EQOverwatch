@@ -45,6 +45,9 @@ public interface ISharedDropsService
     /// <summary>The public player counts, or null when they could not be read.</summary>
     Task<PlayerStats?> StatsAsync(CancellationToken cancellation = default) => Task.FromResult<PlayerStats?>(null);
 
+    /// <summary>Players sharing drops (last 30 days), kills, drops and items per server and for all servers, or null when not read.</summary>
+    Task<SharingStats?> SharingAsync(CancellationToken cancellation = default) => Task.FromResult<SharingStats?>(null);
+
     /// <summary>Tells the service which "killed mobs" are players or pets (SHA-256 hashes of the names, not the names).</summary>
     Task ReportNotMobsAsync(string server, string id, string key, IReadOnlyList<string> hashes, CancellationToken cancellation = default) =>
         Task.CompletedTask;
@@ -77,6 +80,36 @@ public sealed record PlayerStats(int ActiveToday, IReadOnlyDictionary<string, in
         return new PlayerStats(
             root.TryGetProperty("activeToday", out JsonElement today) ? today.GetInt32() : 0,
             Servers(root, "serversToday"), Servers(root, "servers7Days"));
+    }
+}
+
+/// <summary>One server's (or all servers') shared drop table: players sharing in the last 30 days, kills, drops and different items.</summary>
+public sealed record SharingCounts(int Sharers, long Kills, long Drops, int Items);
+
+/// <summary>The shared drop tables of every server, and of all servers together.</summary>
+public sealed record SharingStats(IReadOnlyDictionary<string, SharingCounts> Servers, SharingCounts All)
+{
+    /// <summary>Reads <c>{"servers":[{"s":"vaniki","n":3,"k":10,"d":9,"i":4}],"all":{"n":5,"k":20,"d":18,"i":7}}</c>.</summary>
+    public static SharingStats Parse(string json)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        static long Num(JsonElement e, string name) => e.TryGetProperty(name, out JsonElement v) && v.TryGetInt64(out long n) ? n : 0;
+        static SharingCounts Counts(JsonElement e) => new((int)Num(e, "n"), Num(e, "k"), Num(e, "d"), (int)Num(e, "i"));
+        var servers = new Dictionary<string, SharingCounts>(StringComparer.OrdinalIgnoreCase);
+        if (root.TryGetProperty("servers", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement row in list.EnumerateArray())
+            {
+                if (row.ValueKind == JsonValueKind.Object && row.TryGetProperty("s", out JsonElement s) && s.GetString() is { Length: > 0 } server)
+                {
+                    servers[server] = Counts(row);
+                }
+            }
+        }
+
+        return new SharingStats(servers, root.TryGetProperty("all", out JsonElement all) && all.ValueKind == JsonValueKind.Object
+            ? Counts(all) : new SharingCounts(0, 0, 0, 0));
     }
 }
 
@@ -161,6 +194,12 @@ public sealed class HttpSharedDropsService : ISharedDropsService
     {
         using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, "v1/stats"), cancellation).ConfigureAwait(false);
         return response.IsSuccessStatusCode ? PlayerStats.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false)) : null;
+    }
+
+    public async Task<SharingStats?> SharingAsync(CancellationToken cancellation = default)
+    {
+        using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, "v1/sharing"), cancellation).ConfigureAwait(false);
+        return response.IsSuccessStatusCode ? SharingStats.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false)) : null;
     }
 
     public async Task PingAsync(string id, string version, IReadOnlyList<string> servers, CancellationToken cancellation = default)

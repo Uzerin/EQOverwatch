@@ -97,3 +97,53 @@ public class PlatRateTests
         Assert.Equal(0, PlatRateStore.Copper("nothing"));
     }
 }
+
+public class PlatShareScheduleTests
+{
+    private static readonly DateOnly Day1 = new(2026, 12, 4);
+    private static readonly DateOnly Day2 = new(2026, 12, 5);
+
+    [Fact]
+    public void Shares_only_while_playing_at_once_each_day_then_hourly_reads_and_six_hourly_uploads()
+    {
+        var schedule = new PlatShareSchedule();
+        var t = new DateTime(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
+        string[] none = Array.Empty<string>();
+        string[] frost = { "frostreaver" };
+
+        Assert.Equal((false, 0), Count(schedule.Due(t, Day1, none))); // the app is open, nobody plays
+        Assert.Equal((true, 1), Count(schedule.Due(t, Day1, frost))); // the first play of the day
+        Assert.Equal((false, 0), Count(schedule.Due(t.AddMinutes(30), Day1, frost)));
+        Assert.Equal((true, 0), Count(schedule.Due(t.AddHours(1), Day1, frost))); // hourly read
+        Assert.Equal((false, 0), Count(schedule.Due(t.AddHours(3), Day1, none)));
+        Assert.Equal((true, 1), Count(schedule.Due(t.AddHours(6), Day1, frost))); // 6-hourly upload
+        Assert.Equal((true, 1), Count(schedule.Due(t.AddHours(6.5), Day2, frost))); // just after midnight, still playing
+        Assert.Equal((false, 0), Count(schedule.Due(t.AddHours(30), Day2, none))); // left open overnight
+
+        static (bool, int) Count((bool Read, IReadOnlyList<string> Upload) due) => (due.Read, due.Upload.Count);
+    }
+
+    [Fact]
+    public void Uploads_only_when_a_zone_best_day_changed()
+    {
+        var schedule = new PlatShareSchedule();
+        var best = new List<PlatZoneRate> { new("Velketor's Labyrinth", 2.0, 8_824_000, 0) };
+        Assert.True(schedule.Changed("frostreaver", best));
+        schedule.Uploaded("frostreaver", best);
+        Assert.False(schedule.Changed("frostreaver", new List<PlatZoneRate> { new("Velketor's Labyrinth", 2.0, 8_824_000, 0) }));
+        Assert.True(schedule.Changed("frostreaver", new List<PlatZoneRate> { new("Velketor's Labyrinth", 2.0, 9_000_000, 0) }));
+        Assert.True(schedule.Changed("vaniki", best));
+    }
+}
+
+public class SharingStatsTests
+{
+    [Fact]
+    public void Sharing_counts_are_read_per_server_and_for_all()
+    {
+        var stats = EQOverwatch.Core.Drops.SharingStats.Parse(
+            "{\"servers\":[{\"s\":\"vaniki\",\"n\":3,\"k\":10,\"d\":9,\"i\":4},{\"n\":1}],\"all\":{\"n\":5,\"k\":20,\"d\":18,\"i\":7}}");
+        Assert.Equal(new EQOverwatch.Core.Drops.SharingCounts(3, 10, 9, 4), Assert.Single(stats.Servers).Value);
+        Assert.Equal(new EQOverwatch.Core.Drops.SharingCounts(5, 20, 18, 7), stats.All);
+    }
+}

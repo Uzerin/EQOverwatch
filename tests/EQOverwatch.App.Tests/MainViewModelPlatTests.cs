@@ -36,3 +36,27 @@ public partial class MainViewModelTests
         Assert.Contains("Kael Drakkel", json, StringComparison.Ordinal);
     }
 }
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void All_servers_shows_every_server_shared_data_and_the_picker_counts_players_sharing()
+    {
+        using var h = new Harness();
+        h.Vm.UseSharedDrops = true;
+        h.Vm.SelectedToolsServer = MainViewModel.AllServers;
+        h.Vm.SetSharing(new EQOverwatch.Core.Drops.SharingStats(
+            new Dictionary<string, EQOverwatch.Core.Drops.SharingCounts>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["frostreaver"] = new(18, 100, 90, 40),
+                ["vaniki"] = new(9, 50, 45, 20),
+            },
+            new EQOverwatch.Core.Drops.SharingCounts(25, 150, 135, 55)));
+
+        Assert.Equal("· Shared data: 150 kills · 135 drops · 55 items", h.Vm.SharedDropsText);
+        Assert.Equal(25, h.Vm.ServerSharers[MainViewModel.AllServers]);
+        var converter = new EQOverwatch.App.Presentation.ServerSharersConverter();
+        Assert.Equal("Frostreaver · 18 sharing", converter.Convert(new object[] { "frostreaver", h.Vm.ServerSharers }, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("Tormax", converter.Convert(new object[] { "tormax", h.Vm.ServerSharers }, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture));
+    }
+}

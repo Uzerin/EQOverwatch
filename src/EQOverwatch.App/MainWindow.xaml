@@ -199,13 +199,26 @@
                     <ToggleButton Content="Mute audio" IsChecked="{Binding IsAudioMuted}" Margin="0,3,10,3"
                                   ToolTip="Silences every spoken alert and sound."/>
                     <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextMutedBrush}"/>
-                    <ComboBox Width="150" Margin="0,3,14,3" ItemsSource="{Binding ToolsServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedToolsServer, Mode=TwoWay}"
-                              ToolTip="Filters the Characters, Loot, Attendance, Items &amp; Scrolls and Mob History tabs and the DPS tab's fights. Starts on the server of the character you played last; pick another server, or All servers."/>
+                    <ComboBox MinWidth="150" Margin="0,3,14,3" ItemsSource="{Binding ToolsServers}" SelectedItem="{Binding SelectedToolsServer, Mode=TwoWay}"
+                              ToolTip="Filters the Characters, Loot, Attendance, Items &amp; Scrolls and Mob History tabs and the DPS tab's fights. Starts on the server of the character you played last; pick another server, or All servers. 'Sharing' is how many players shared drops for the server in the last 30 days.">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock>
+                                    <TextBlock.Text>
+                                        <MultiBinding Converter="{StaticResource ServerSharers}">
+                                            <Binding/>
+                                            <Binding Path="DataContext.ServerSharers" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <TextBlock Text="{Binding PlayersText}" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="10,0,0,0"
                                ToolTip="EQ Overwatch players today, from the anonymous player count (each copy counts once a day)."/>
                     <TextBlock Text="{Binding SharedDropsText}" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="4,0,0,0"
                                Foreground="{DynamicResource AccentBrush}"
-                               ToolTip="The shared drop table for the selected server (or the one you played last): everyone's merged kills and drops, and how many different items dropped."/>
+                               ToolTip="The shared drop table for the selected server (or the one you played last; with All servers, every server together): everyone's merged kills and drops, and how many different items dropped."/>
                     <Button Content="Search  Ctrl+F" Click="Search_Click" Style="{StaticResource SecondaryButton}" Margin="10,3,0,3"
                             ToolTip="Find characters, items, mobs and fights, and triggers anywhere in the app."/>
                 </WrapPanel>

@@ -15,12 +15,11 @@ public partial class MainViewModel
     public const string AllPlatCharacters = "All characters";
 
     public static readonly TimeSpan PlatScanEvery = TimeSpan.FromMinutes(2);
-    public static readonly TimeSpan PlatShareEvery = TimeSpan.FromHours(6);
 
     private readonly PlatRateStore _plat = new();
+    private readonly PlatShareSchedule _platSchedule = new();
     private readonly Dictionary<string, IReadOnlyDictionary<string, double>> _sharedPlat = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _nextPlatScan = DateTime.MinValue;
-    private DateTime _nextPlatShare = DateTime.MinValue;
     private bool _platBusy;
     private string _platShownKey = string.Empty;
 
@@ -67,10 +66,16 @@ public partial class MainViewModel
             PlatTask = ScanPlatAsync(logs);
         }
 
-        if (nowUtc >= _nextPlatShare && _resourceService is not null && !_platBusy && _plat.Version > 0)
+        if (_resourceService is not null && !_platBusy && _plat.Version > 0)
         {
-            _nextPlatShare = nowUtc + PlatShareEvery;
-            _ = SharePlatAsync();
+            // only while a character plays: at once on the first play of the day, then hourly reads and 6-hourly uploads
+            var active = Logs.Where(l => l.ServerName.Length > 0 && _pipeline.Activity.IsActive(l.CharacterName, l.ServerName, nowUtc))
+                .Select(l => l.ServerName.ToLowerInvariant()).Distinct().ToList();
+            (bool read, IReadOnlyList<string> upload) = _platSchedule.Due(nowUtc, DateOnly.FromDateTime(DateTime.Now), active);
+            if (read || upload.Count > 0)
+            {
+                PlatShareTask = SharePlatAsync(read, upload);
+            }
         }
 
         ShowPlat(force: false);
@@ -90,29 +95,46 @@ public partial class MainViewModel
         }
     }
 
-    /// <summary>Shares each zone's best day on every server (when sharing is on) and reads everyone's best rates.</summary>
-    private async Task SharePlatAsync()
+    /// <summary>The last share of plat per hour, for tests.</summary>
+    public Task PlatShareTask { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Uploads each zone's best day for the servers played on (when sharing is on and something changed) and, when asked, reads
+    /// everyone's best rates for every server with hunting.
+    /// </summary>
+    private async Task SharePlatAsync(bool read, IReadOnlyList<string> upload)
     {
         if (_resourceService is not { } service)
         {
             return;
         }
 
-        foreach (string server in _plat.Servers())
+        foreach (string server in upload)
         {
             try
             {
                 IReadOnlyList<PlatZoneRate> best = _plat.BestDays(server);
-                if (ShareMyMobStats && best.Count > 0)
+                if (ShareMyMobStats && best.Count > 0 && _platSchedule.Changed(server, best))
                 {
                     EnsureSharingId();
                     if (_levelingId.Length > 0 && _levelingKey.Length > 0)
                     {
                         await service.UploadPlatAsync(server, _levelingId, _levelingKey, best);
+                        _platSchedule.Uploaded(server, best);
                     }
                 }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // tried again at the next upload
+            }
+        }
 
-                if (UseSharedMobStats && await service.PlatAsync(server) is { } all)
+        foreach (string server in read && UseSharedMobStats ? _plat.Servers() : Array.Empty<string>())
+        {
+            try
+            {
+                if (await service.PlatAsync(server) is { } all)
                 {
                     _sharedPlat[server] = all;
                 }
