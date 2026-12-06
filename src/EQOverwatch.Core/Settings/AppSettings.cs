@@ -199,6 +199,9 @@ public sealed partial class AppSettings
     /// <summary>The main PC's address, only needed when it cannot be found automatically.</summary>
     public string SyncHostAddress { get; set; } = string.Empty;
 
+    /// <summary>An other PC also sends its new log lines, so the main PC reads them as if the logs were its own.</summary>
+    public bool SyncLiveLogs { get; set; } = true;
+
     public const int DefaultHistoricalDaysLimit = 7;
 
     /// <summary>The choices offered for <see cref="HistoricalDaysLimit"/> (0 = all history).</summary>
@@ -373,9 +376,6 @@ public sealed partial class AppSettings
 
     /// <summary>Say when one of your characters is out of food or drink, and show a banner when it is low.</summary>
     public bool FoodAlert { get; set; } = true;
-
-    /// <summary>Show how far along a fight is on the DPS overlay, from the recorded kills of the same mob.</summary>
-    public bool ShowFightProgress { get; set; } = true;
 
     /// <summary>Mobs ticked as raid bosses in the encounter list (by the player, or by the server's kill announcement).</summary>
     public List<string>? RaidBosses { get; set; }

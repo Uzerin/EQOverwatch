@@ -4658,18 +4658,6 @@
                                     <CheckBox Content="DPS" IsChecked="{Binding IsDpsOverlayVisible}" Margin="0,0,20,6"/>
                                     <CheckBox Content="Tells" IsChecked="{Binding IsTellsOverlayVisible}" Margin="0,0,20,6"
                                               ToolTip="Your characters' unanswered tells. It stays fully visible out of combat."/>
-                                    <CheckBox Content="Tell notifications" IsChecked="{Binding TellToast}" Margin="0,0,20,6"
-                                              ToolTip="A Windows notification when a tell arrives while EverQuest is not the active window."/>
-                                    <CheckBox Content="Level-up notifications" IsChecked="{Binding LevelUpToast}" Margin="0,0,20,6"
-                                              ToolTip="A Windows notification when one of your characters gains a level while EverQuest is not the active window."/>
-                                    <CheckBox Content="Rolls and linkdead on Tells" IsChecked="{Binding TellsOverlayNotices}" Margin="0,0,20,6"
-                                              ToolTip="Shows /random rolls and players gone linkdead on the Tells overlay for 30 seconds."/>
-                                    <CheckBox Content="Zone bonuses on Tells" IsChecked="{Binding ResourceHunterNotices}" Margin="0,0,20,6"
-                                              ToolTip="Shows &quot;Karnor's Castle: AA bonus&quot; on the Tells overlay when one of your characters enters a Resource Hunter bonus zone."/>
-                                    <CheckBox Content="Bonus zones at login" IsChecked="{Binding BonusLoginAlert}" Margin="0,0,20,6"
-                                              ToolTip="Once a day, when a character logs in on a Resource Hunter server, a pop-up lists today's bonus zones that fit its level."/>
-                                    <CheckBox Content="Personal best notifications" IsChecked="{Binding PersonalBestToast}" Margin="0,0,20,6"
-                                              ToolTip="A Windows notification when one of your characters beats its best DPS, overall or against a mob. Those fights show in gold."/>
                                     <CheckBox Content="Mob Card" IsChecked="{Binding IsMobCardOverlayVisible}" Margin="0,0,20,6"
                                               ToolTip="When you /con a mob: its kills and times on your server, the raid's resist rates and its drops, for 10 seconds."/>
                                     <CheckBox Content="Norrath Clock" IsChecked="{Binding IsClockOverlayVisible}" Margin="0,0,20,6"
@@ -4842,8 +4830,6 @@
                                           ToolTip="Says &quot;Myriad stopped following&quot; when one of your characters stops auto-following."/>
                                 <CheckBox Content="Pet buff faded" Margin="0,0,0,6" IsChecked="{Binding PetBuffAlert}"
                                           ToolTip="Says &quot;pet Storm Strength faded&quot; when a buff on one of your pets wears off."/>
-                                <CheckBox Content="Show how far along a fight is on the DPS overlay" Margin="0,0,0,6" IsChecked="{Binding ShowFightProgress}"
-                                          ToolTip="A bar and &quot;~62% · about 1:40 left&quot;, from the damage the recorded kills of the same mob took on this server (needs 2 kills)."/>
                                 <CheckBox Content="Buff didn't take hold" Margin="0,0,0,6" IsChecked="{Binding TakeHoldAlert}"
                                           ToolTip="Says which buff blocked yours, at most once a minute per spell."/>
                                 <CheckBox Content="Resist streak" Margin="0,0,0,6" IsChecked="{Binding ResistStreakAlert}"
@@ -4856,6 +4842,23 @@
                                           ToolTip="Says &quot;Ream, loot Head of the Inquisitor&quot; when an item given to one of your characters is not looted within a minute."/>
                                 <CheckBox Content="Log went quiet" Margin="0,0,0,6" IsChecked="{Binding QuietLogAlert}"
                                           ToolTip="Says when a character's log has had no lines for 2 minutes during a fight (a disconnect or crash)."/>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Notifications">
+                            <StackPanel Margin="4">
+                                <CheckBox Content="Tells" IsChecked="{Binding TellToast}" Margin="0,2,0,6"
+                                          ToolTip="A Windows notification when a tell arrives while EverQuest is not the active window."/>
+                                <CheckBox Content="Level-ups" IsChecked="{Binding LevelUpToast}" Margin="0,0,0,6"
+                                          ToolTip="A Windows notification when one of your characters gains a level while EverQuest is not the active window."/>
+                                <CheckBox Content="Personal bests" IsChecked="{Binding PersonalBestToast}" Margin="0,0,0,6"
+                                          ToolTip="A Windows notification when one of your characters beats its best DPS, overall or against a mob. Those fights show in gold."/>
+                                <CheckBox Content="Bonus zones at login" IsChecked="{Binding BonusLoginAlert}" Margin="0,0,0,6"
+                                          ToolTip="Once a day, when a character logs in on a Resource Hunter server, a pop-up lists today's bonus zones that fit its level."/>
+                                <CheckBox Content="Rolls and linkdead on the Tells overlay" IsChecked="{Binding TellsOverlayNotices}" Margin="0,0,0,6"
+                                          ToolTip="Shows /random rolls and players gone linkdead on the Tells overlay for 30 seconds."/>
+                                <CheckBox Content="Zone bonuses on the Tells overlay" IsChecked="{Binding ResourceHunterNotices}" Margin="0,0,0,6"
+                                          ToolTip="Shows &quot;Karnor's Castle: AA bonus&quot; on the Tells overlay when one of your characters enters a Resource Hunter bonus zone."/>
                             </StackPanel>
                         </GroupBox>
 
@@ -5155,7 +5158,7 @@
                         <GroupBox Header="Several PCs">
                             <StackPanel Margin="4">
                                 <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8"
-                                           Text="Run Overwatch on your other PCs and see all of your characters' inventories and spells on your main PC. The PCs must be on the same home network."/>
+                                           Text="Run Overwatch on your other PCs and see all of your characters' inventories, spells and live logs on your main PC. The PCs must be on the same home network."/>
                                 <WrapPanel Margin="0,0,0,8">
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="This PC"/>
                                     <ComboBox Width="280" ItemsSource="{Binding SyncModes}" SelectedIndex="{Binding SyncModeIndex}"/>
@@ -5181,6 +5184,10 @@
                                     <Button Content="Find main PC" Style="{StaticResource SecondaryButton}" Command="{Binding FindMainPcCommand}"/>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding SyncStatus}"/>
+                                <CheckBox Content="Send live log lines too" IsChecked="{Binding SyncLiveLogs}" Margin="0,8,0,4"
+                                          Visibility="{Binding IsSyncSendMode, Converter={StaticResource BoolToVisibility}}"
+                                          ToolTip="The main PC gets this PC's logs as they're written, so its DPS, triggers, timers, overlays, fights and chat include these characters as if EverQuest ran there. Lines missed while the main PC is off are sent later (up to 30 minutes)."/>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding SyncLiveStatus}"/>
                             </StackPanel>
                         </GroupBox>
                             </presentation:ResponsiveColumnsPanel>

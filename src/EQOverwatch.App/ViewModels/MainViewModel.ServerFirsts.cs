@@ -465,7 +465,7 @@ public sealed partial class MainViewModel
         CultureInfo culture = CultureInfo.CurrentCulture;
         int stretches = _leveling.Servers().Sum(s => _leveling.Stretches(s).Count - _leveling.Unshared(s).Count);
         LevelingShareSummary = ShareMyLeveling
-            ? $"Shared: {stretches.ToString(culture)} leveling stretches (zone, level, time, experience, kills). No names."
+            ? $"Shared: {stretches.ToString(culture)} leveling stretches (zone, level, time, experience, kills)."
             : "Not sharing leveling.";
         FirstsShareSummary = ShareServerFirsts
             ? $"Shared this session: {_firstsShared.ToString(culture)} raid fight(s), with names and guilds."

@@ -184,9 +184,6 @@ public partial class MainViewModelTests
 
         h.BossHistory.Record(new[] { Fight("Emperor Ssraeshza", FightStart.AddDays(-3), 380, 450_000, killed: true) });
         Assert.Equal("~50% · about 1:40 left (from 2 kills)", h.Vm.FightProgressFor(live)!.Describe());
-
-        h.Vm.ShowFightProgress = false;
-        Assert.Null(h.Vm.FightProgressFor(live));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Sync;
 
 namespace EQOverwatch.App.ViewModels;
@@ -39,6 +40,25 @@ public sealed partial class MainViewModel
 
     [ObservableProperty]
     private string _syncStatus = "Off. Character files stay on this PC.";
+
+    /// <summary>An other PC also sends its new log lines to the main PC.</summary>
+    [ObservableProperty]
+    private bool _syncLiveLogs = true;
+
+    /// <summary>Which characters' log lines are being sent (other PC) or received (main PC).</summary>
+    [ObservableProperty]
+    private string _syncLiveStatus = string.Empty;
+
+    private volatile string? _syncLiveStatusPending;
+    private readonly Dictionary<string, (string Pc, DateTime At)> _liveLogsFrom = new(StringComparer.OrdinalIgnoreCase);
+
+    partial void OnSyncLiveLogsChanged(bool value)
+    {
+        if (!_restoring)
+        {
+            RequestSave();
+        }
+    }
 
     partial void OnSyncModeIndexChanged(int value)
     {
@@ -96,6 +116,7 @@ public sealed partial class MainViewModel
                 host.StatusChanged += message => _syncStatusPending = message;
                 host.Received += OnSyncReceived;
                 host.BundleReceived += OnSyncBundle;
+                host.LogLinesReceived += OnSyncLogLines;
                 _syncHost = host;
                 host.Start();
                 break;
@@ -107,8 +128,10 @@ public sealed partial class MainViewModel
                     () => SyncHostAddress ?? string.Empty,
                     loot: () => _pipeline.Loot.Entries,
                     money: () => _pipeline.Loot.Money,
-                    attendance: () => _raidRoster.Records());
+                    attendance: () => _raidRoster.Records(),
+                    live: () => SyncLiveLogs);
                 sender.StatusChanged += message => _syncStatusPending = message;
+                sender.LiveStatusChanged += message => _syncLiveStatusPending = message;
                 _syncSender = sender;
                 SyncStatus = "Looking for the main PC…";
                 sender.Start();
@@ -116,6 +139,41 @@ public sealed partial class MainViewModel
             default:
                 SyncStatus = "Off. Character files stay on this PC.";
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Called on a background thread with another PC's new log lines: makes sure the main PC watches its copy of that log, then adds
+    /// the lines, so DPS, triggers, timers and overlays read them as if the log were on this PC.
+    /// </summary>
+    public void OnSyncLogLines(string pc, string path, IReadOnlyList<string> lines)
+    {
+        void Watch()
+        {
+            if (!Logs.Any(l => string.Equals(l.FilePath, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)))
+            {
+                Logs.Add(new WatchedLogConfig(path) { IsTriggerEnabled = true });
+            }
+        }
+
+        if (System.Windows.Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            dispatcher.Invoke(Watch);
+        }
+        else
+        {
+            Watch();
+        }
+
+        RemoteLogMirror.Append(path, lines);
+        lock (_liveLogsFrom)
+        {
+            DateTime now = DateTime.UtcNow;
+            _liveLogsFrom[EQOverwatch.Core.Parsing.LogFileName.GetCharacterName(path)] = (pc, now);
+            var live = _liveLogsFrom.Where(kv => now - kv.Value.At < TimeSpan.FromSeconds(60))
+                .GroupBy(kv => kv.Value.Pc, StringComparer.OrdinalIgnoreCase)
+                .Select(g => string.Join(", ", g.Select(kv => kv.Key).Order(StringComparer.OrdinalIgnoreCase)) + " from " + g.Key);
+            _syncLiveStatusPending = "Live: " + string.Join("; ", live) + ".";
         }
     }
 
@@ -127,6 +185,8 @@ public sealed partial class MainViewModel
         _syncHost = null;
         _syncSender?.Dispose();
         _syncSender = null;
+        _syncLiveStatusPending = null;
+        SyncLiveStatus = string.Empty;
     }
 
     /// <summary>Called on a background thread when another PC's files arrive: reads them like any other output file.</summary>
@@ -153,6 +213,13 @@ public sealed partial class MainViewModel
         {
             _syncStatusPending = null;
             SyncStatus = pending;
+        }
+
+        string? live = _syncLiveStatusPending;
+        if (live is not null)
+        {
+            _syncLiveStatusPending = null;
+            SyncLiveStatus = live;
         }
     }
 

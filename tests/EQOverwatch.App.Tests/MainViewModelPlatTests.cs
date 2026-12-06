@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json;
 using EQOverwatch.App.ViewModels;
 using Xunit;
@@ -74,5 +75,32 @@ public partial class MainViewModelTests
         Assert.True(h.Vm.UseSharedDrops && h.Vm.ShareMyDrops && h.Vm.UseSharedLeveling && h.Vm.ShareMyLeveling
             && h.Vm.UseSharedMobStats && h.Vm.ShareMyMobStats && h.Vm.ShareResourceBonuses && h.Vm.CountMeIn);
         Assert.True(h.Saved().AnonymousSharing);
+    }
+}
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void Another_pcs_log_lines_are_watched_and_written_to_a_copy_once()
+    {
+        using var h = new Harness();
+        string dir = Path.Combine(Path.GetTempPath(), "eqo-remote-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(dir, "Laptop", "Logs", "eqlog_Remotehealer_frostreaver.txt");
+        try
+        {
+            h.Vm.OnSyncLogLines("Laptop", path, new[] { "[Sat Dec 05 21:00:00 2026] You begin casting Complete Heal." });
+            h.Vm.OnSyncLogLines("Laptop", path, new[] { "[Sat Dec 05 21:00:10 2026] You healed Tankie for 7000 hit points by Complete Heal." });
+
+            var log = Assert.Single(h.Vm.Logs, l => l.CharacterName == "Remotehealer");
+            Assert.True(log.IsTriggerEnabled);
+            Assert.Equal(2, File.ReadAllLines(path).Length);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
     }
 }

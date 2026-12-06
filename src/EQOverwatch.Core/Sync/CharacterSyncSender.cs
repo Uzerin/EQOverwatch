@@ -23,6 +23,8 @@ public sealed class CharacterSyncSender : IDisposable
 {
     private const int MaxRecordsPerSend = 5000;
     private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan LiveEvery = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan FindLogsEvery = TimeSpan.FromSeconds(15);
 
     private readonly Func<string?> _eqFolder;
     private readonly Func<string> _code;
@@ -36,15 +38,22 @@ public sealed class CharacterSyncSender : IDisposable
     private readonly HashSet<string> _attendanceSent = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _sent = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _busy = new(1, 1);
+    private readonly Func<bool> _live;
+    private readonly LiveLogFeed _feed = new();
+    private readonly Dictionary<string, DateTime> _liveSeen = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<string> _logPaths = Array.Empty<string>();
+    private DateTime _nextFindLogs = DateTime.MinValue;
     private CancellationTokenSource? _cts;
-    private string? _foundHost;
+    private volatile string? _foundHost;
 
     public CharacterSyncSender(
         Func<string?> eqFolder, Func<string> code, Func<string> pcName, Func<string> manualHost,
         Func<IReadOnlyList<LootEntry>>? loot = null,
         Func<IReadOnlyList<MoneyEntry>>? money = null,
-        Func<IReadOnlyList<RaidAttendance>>? attendance = null)
+        Func<IReadOnlyList<RaidAttendance>>? attendance = null,
+        Func<bool>? live = null)
     {
+        _live = live ?? (() => false);
         _loot = loot;
         _money = money;
         _attendance = attendance;
@@ -56,6 +65,9 @@ public sealed class CharacterSyncSender : IDisposable
 
     /// <summary>Raised from a background thread with a short message for the Settings tab.</summary>
     public event Action<string>? StatusChanged;
+
+    /// <summary>Raised from a background thread with a short message about the live log lines.</summary>
+    public event Action<string>? LiveStatusChanged;
 
     public bool IsRunning => _cts is not null;
 
@@ -69,6 +81,7 @@ public sealed class CharacterSyncSender : IDisposable
         var cts = new CancellationTokenSource();
         _cts = cts;
         _ = Task.Run(() => LoopAsync(cts.Token));
+        _ = Task.Run(() => LiveLoopAsync(cts.Token));
     }
 
     public void Stop()
@@ -111,6 +124,109 @@ public sealed class CharacterSyncSender : IDisposable
             {
                 return;
             }
+        }
+    }
+
+    private async Task LiveLoopAsync(CancellationToken ct)
+    {
+        bool wasOn = false;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                bool on = _live();
+                if (on)
+                {
+                    await SendLiveAsync(ct).ConfigureAwait(false);
+                }
+                else if (wasOn)
+                {
+                    SetLive("Off.");
+                }
+
+                wasOn = on;
+                await Task.Delay(LiveEvery, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(LiveEvery, ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Sends the lines written to this PC's logs since the last send.</summary>
+    private async Task SendLiveAsync(CancellationToken ct)
+    {
+        DateTime now = DateTime.UtcNow;
+        if (now >= _nextFindLogs)
+        {
+            _nextFindLogs = now + FindLogsEvery;
+            _logPaths = EqDirectoryScanner.Discover(_eqFolder()).Select(l => l.FilePath).ToList();
+        }
+
+        string code = _code();
+        if (SyncProtocol.NormalizeCode(code).Length == 0)
+        {
+            return;
+        }
+
+        List<SyncLogLines> chunks = _feed.Collect(_logPaths, DateTime.Now);
+        if (chunks.Count == 0)
+        {
+            ShowLive(now);
+            return;
+        }
+
+        string? host = await ResolveHostAsync(ct).ConfigureAwait(false);
+        if (host is null)
+        {
+            SetLive("Waiting for the main PC.");
+            return;
+        }
+
+        SyncSendResult result = await SendAsync(host, code, new SyncBundle(_pcName(), new List<SyncFile>(), LogLines: chunks), ct).ConfigureAwait(false);
+        if (result != SyncSendResult.Sent)
+        {
+            if (result == SyncSendResult.Unreachable)
+            {
+                _foundHost = null;
+            }
+
+            SetLive(result == SyncSendResult.WrongCode
+                ? "The main PC did not accept the pairing code."
+                : $"Could not reach {host}. Missed lines (up to 30 minutes) are sent when it is back.");
+            return;
+        }
+
+        _feed.Commit();
+        foreach (SyncLogLines chunk in chunks)
+        {
+            _liveSeen[EQOverwatch.Core.Parsing.LogFileName.GetCharacterName(chunk.File)] = now;
+        }
+
+        ShowLive(now);
+    }
+
+    private string _lastLive = string.Empty;
+
+    private void ShowLive(DateTime nowUtc)
+    {
+        var names = _liveSeen.Where(kv => nowUtc - kv.Value < TimeSpan.FromSeconds(60)).Select(kv => kv.Key)
+            .Order(StringComparer.OrdinalIgnoreCase).ToList();
+        string text = names.Count == 0 ? "Live log lines: nothing played on this PC right now." : "Sending live: " + string.Join(", ", names) + ".";
+        SetLive(text);
+    }
+
+    private void SetLive(string text)
+    {
+        if (text != _lastLive)
+        {
+            _lastLive = text;
+            LiveStatusChanged?.Invoke(text);
         }
     }
 

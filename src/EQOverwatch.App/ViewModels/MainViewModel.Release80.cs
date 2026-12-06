@@ -218,7 +218,7 @@ public sealed partial class MainViewModel
     private void UpdateMobStatsSummary()
     {
         MobStatsShareSummary = ShareMyMobStats
-            ? "Shared once a day: your kills (time, damage, attackers), /con levels by zone and resist counts. No names."
+            ? "Shared once a day: your kills (time, damage, attackers), /con levels by zone and resist counts."
             : "Not sharing mob stats.";
         long updated = SharedMobs()?.Updated ?? 0;
         MobStatsFreshness = updated > 0

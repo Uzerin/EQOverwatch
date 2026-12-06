@@ -1515,6 +1515,7 @@ public sealed partial class MainViewModel : ObservableObject
             SyncCode = settings.SyncCode ?? string.Empty;
             SyncPcName = string.IsNullOrWhiteSpace(settings.SyncPcName) ? Environment.MachineName : settings.SyncPcName;
             SyncHostAddress = settings.SyncHostAddress ?? string.Empty;
+            SyncLiveLogs = settings.SyncLiveLogs;
             RestoreOverlayProfiles(settings);
             IsCooldownTrackerEnabled = settings.IsCooldownTrackerEnabled;
             _pipeline.Cooldowns.IsEnabled = IsCooldownTrackerEnabled;
@@ -1656,7 +1657,6 @@ public sealed partial class MainViewModel : ObservableObject
             StunAlertOverlay = Enum.IsDefined(settings.StunAlertOverlay) ? settings.StunAlertOverlay : AlertOverlay.FloatingText;
             LostControlAlertOverlay = Enum.IsDefined(settings.LostControlAlertOverlay) ? settings.LostControlAlertOverlay : AlertOverlay.FloatingText;
             FoodAlert = settings.FoodAlert;
-            ShowFightProgress = settings.ShowFightProgress;
             RestoreDiscord(settings);
             TakeHoldAlert = settings.TakeHoldAlert;
             ResistStreakAlert = settings.ResistStreakAlert;
@@ -1797,7 +1797,6 @@ public sealed partial class MainViewModel : ObservableObject
         StunAlertOverlay = StunAlertOverlay,
         LostControlAlertOverlay = LostControlAlertOverlay,
         FoodAlert = FoodAlert,
-        ShowFightProgress = ShowFightProgress,
         TakeHoldAlert = TakeHoldAlert,
         ResistStreakAlert = ResistStreakAlert,
         FeignDeathAlert = FeignDeathAlert,
@@ -1834,6 +1833,7 @@ public sealed partial class MainViewModel : ObservableObject
         SyncCode = SyncCode,
         SyncPcName = SyncPcName,
         SyncHostAddress = SyncHostAddress,
+        SyncLiveLogs = SyncLiveLogs,
         ChChain = BuildChainSettings(),
         IsCooldownTrackerEnabled = IsCooldownTrackerEnabled,
         CheckForUpdates = CheckForUpdates,

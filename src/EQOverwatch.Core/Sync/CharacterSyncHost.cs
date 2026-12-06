@@ -40,6 +40,12 @@ public sealed class CharacterSyncHost : IDisposable
     /// <summary>Raised on a background thread with each accepted bundle, so loot, money and raid records can be merged.</summary>
     public event Action<string, SyncBundle>? BundleReceived;
 
+    /// <summary>
+    /// Raised on a background thread with the sending PC's name, where the main PC keeps its copy of a log, and the new lines. The
+    /// handler adds them to the copy (after making sure the copy is watched).
+    /// </summary>
+    public event Action<string, string, IReadOnlyList<string>>? LogLinesReceived;
+
     /// <summary>Raised with a short message for the Settings tab.</summary>
     public event Action<string>? StatusChanged;
 
@@ -178,6 +184,7 @@ public sealed class CharacterSyncHost : IDisposable
                 }
 
                 IReadOnlyList<string> saved = Save(bundle);
+                HandleLogLines(bundle);
                 byte[] reply = SyncProtocol.Encrypt(code, Encoding.UTF8.GetBytes("OK"));
                 await SyncProtocol.WriteFrameAsync(stream, reply, timeout.Token).ConfigureAwait(false);
 
@@ -225,6 +232,30 @@ public sealed class CharacterSyncHost : IDisposable
 
         return saved;
     }
+
+    private void HandleLogLines(SyncBundle bundle)
+    {
+        if (bundle.LogLines is null || LogLinesReceived is null)
+        {
+            return;
+        }
+
+        string pc = SafePcName(bundle.Pc);
+        foreach (SyncLogLines chunk in bundle.LogLines.Take(MaxFilesPerBundle))
+        {
+            string name = Path.GetFileName(chunk.File ?? string.Empty);
+            if (name.Length == 0 || name != chunk.File || chunk.Lines is not { Count: > 0 } lines
+                || !EQOverwatch.Core.Parsing.LogFileName.TryParse(name, out _, out _))
+            {
+                continue; // only eqlog_<character>_<server>.txt, under names that cannot point anywhere else
+            }
+
+            LogLinesReceived(pc, RemoteLogPath(pc, name), lines.Where(l => l is not null).ToList());
+        }
+    }
+
+    /// <summary>Where the main PC keeps its copy of another PC's log.</summary>
+    public string RemoteLogPath(string pc, string fileName) => Path.Combine(_directory, SafePcName(pc), "Logs", fileName);
 
     /// <summary>The PC name reduced to letters, digits, spaces, dashes and underscores so it is safe as a folder name.</summary>
     public static string SafePcName(string? name)

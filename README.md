@@ -42,7 +42,7 @@ as many characters as you play, without touching the game.
 
 **Built for boxers**
 - Movable overlays that only show for characters who are logged in, plus overlays of your own; minimize or close any of them.
-- Sync between several PCs, backups, and saved overlay layouts.
+- Sync between several PCs (character data and live logs), backups, and saved overlay layouts.
 - An adjustable layout: drag dividers and table columns, hide, move or pop out tabs and columns, and save layouts by name.
 - An installer that needs no admin rights, and updates from inside the app.
 
@@ -75,19 +75,14 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
-### 1.9.3
-- One Anonymous Sharing setting now covers shared loot, exp, mob data, zone bonuses and the player count, with one button to delete everything you shared.
-- The Drop Table always combines your drops, imported files and everyone's shared drops; the Source choice is gone.
+### 1.10.0
+- Another PC can send its logs live to the main PC, so DPS, triggers, timers, overlays and fights include its characters as if EverQuest ran there.
+- Notifications have their own box under Alerts, and the DPS overlay always shows how far along a fight is.
 
-### 1.9.2
-- The server picker shows how many players share drops on each server, and All servers shows every server's shared data together.
-- Shared plat rates upload and refresh only while you play: at once each day, then hourly reads and uploads only when a zone's best day improves.
-
-### 1.9.1
-- Plat Per Hour prices loot from each server's own merchant sales and reads merchant quotes, so one odd sale no longer inflates a zone.
-
-### 1.9.0
-- New Plat Per Hour on Progress and in the phone view's Loot tab: each zone's plat per hour outside raids, with the best rate other players have seen.
+### 1.9.x
+- Plat Per Hour on Progress and the phone view: each zone's plat per hour outside raids, priced from merchant sales, with the best rate other players have seen.
+- One Anonymous Sharing setting covers shared loot, exp, mob data, zone bonuses and the player count, with one button to delete everything you shared.
+- The server picker shows how many players share on each server, and the Drop Table always combines all sources.
 
 ### 1.8.x
 - Phone view: browse Live DPS and timers, Fights (with kill times), Raid, Loot, Characters (with AAs and discs) and Chat on your phone over home Wi-Fi.

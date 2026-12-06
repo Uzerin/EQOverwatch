@@ -55,10 +55,6 @@ public partial class MainViewModel
     [ObservableProperty]
     private bool _rangeAlert = true;
 
-    /// <summary>Show how far along a fight is on the DPS overlay, from the recorded kills of the same mob.</summary>
-    [ObservableProperty]
-    private bool _showFightProgress = true;
-
     /// <summary>The mob card overlay: shows what the app knows about a mob when you /con it.</summary>
     [ObservableProperty]
     private bool _isMobCardOverlayVisible = true;
@@ -69,8 +65,6 @@ public partial class MainViewModel
     partial void OnAggroAlertChanged(bool value) => SaveUnlessRestoring();
 
     partial void OnRangeAlertChanged(bool value) => SaveUnlessRestoring();
-
-    partial void OnShowFightProgressChanged(bool value) => SaveUnlessRestoring();
 
     partial void OnIsMobCardOverlayVisibleChanged(bool value) => OnOverlayVisibilityChanged(OverlayKind.MobCard, value);
 
@@ -96,9 +90,9 @@ public partial class MainViewModel
         RefreshOwnCharacters();
     }
 
-    /// <summary>The estimate shown on the DPS overlay for a fight in progress, or null (switched off, or too few recorded kills).</summary>
+    /// <summary>The estimate shown on the DPS overlay for a fight in progress, or null (too few recorded kills).</summary>
     public FightEstimate? FightProgressFor(EncounterSnapshot encounter) =>
-        ShowFightProgress ? FightProgress.Estimate(_bossHistory.Fights(), encounter.TargetName, server: null, encounter.TotalDamage, encounter.DurationSeconds) : null;
+        FightProgress.Estimate(_bossHistory.Fights(), encounter.TargetName, server: null, encounter.TotalDamage, encounter.DurationSeconds);
 
     private readonly object _regenGate = new();
     private readonly Dictionary<string, MobRegen?> _regenCache = new(StringComparer.OrdinalIgnoreCase);
