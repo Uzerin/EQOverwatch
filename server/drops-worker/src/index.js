@@ -82,7 +82,7 @@ function secondsToPacificMidnight(unix) {
 }
 const MAX_NEW_INSTALLS_PER_DAY = 500;
 const MAX_NEW_PINGS_PER_DAY = 20_000;
-const KILL_BACKING_SECONDS = 120; // a drop counts only when the same upload has a kill of that mob shortly before it
+const KILL_BACKING_SECONDS = 1800; // a drop counts only when the same upload has a kill of that mob up to 30 minutes before it (a corpse lasts 30 minutes)
 const BUNCH_SECONDS = 5; // lines of the same kill or drop closer than this are one event, counted once across players
 const ID = /^[A-Za-z0-9_-]{16,40}$/;
 const SERVER = /^[a-z0-9_-]{2,32}$/;

@@ -75,6 +75,9 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.10.1
+- Shared drop lists now count raid loot handed out up to 30 minutes after the kill (the Soul Essence of Aten Ha Ra was missing).
+
 ### 1.10.0
 - Another PC can send its logs live to the main PC, so DPS, triggers, timers, overlays and fights include its characters as if EverQuest ran there.
 - Notifications have their own box under Alerts, and the DPS overlay always shows how far along a fight is.

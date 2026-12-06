@@ -58,8 +58,11 @@ public sealed partial class DropStore : ITriggerLineSink
     private const int MaxImportEvents = 3_000_000;
     private const long MaxSharedBytes = 64L * 1024 * 1024; // a shared file once unpacked
 
-    /// <summary>A shared drop counts only when the same file has a kill of that mob this many seconds before it (or just after).</summary>
-    public const int SharedKillBackingSeconds = 120;
+    /// <summary>
+    /// A shared drop counts only when the same file has a kill of that mob this many seconds before it (or just after). Raid loot is
+    /// handed out until the corpse rots, 30 minutes after the kill.
+    /// </summary>
+    public const int SharedKillBackingSeconds = 1800;
     private const int OwnSource = 0;
     private const int OwnObserver = 0; // this PC's events once its logs' copies are merged
 
@@ -82,7 +85,7 @@ public sealed partial class DropStore : ITriggerLineSink
     private static partial Regex LeftRegex();
 
     /// <summary>Goes up when the way logs are read changes, so every log is read again once.</summary>
-    private const int ReadRules = 3; // 3: a player or pet slain by a mob is not a kill
+    private const int ReadRules = 4; // 3: a player or pet slain by a mob is not a kill; 4: shared again with the 30-minute loot window (a corpse lasts 30 minutes)
 
     [GeneratedRegex(@"^\S+ won the (?:need|greed) roll on \d+ item\(s\): (?<item>.+) with a roll of \d+\.$", RegexOptions.CultureInvariant)]
     private static partial Regex RollWonRegex();

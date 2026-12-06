@@ -69,12 +69,13 @@ public sealed class SharedDropsTests : IDisposable
     {
         DropStore theirs = Store();
         PawnKill(theirs, "Kel", 0);
-        Line(theirs, "Kel", "--Kel has looted a Crown of Rile from orc pawn's corpse.--", 600); // no kill seen near it
+        Line(theirs, "Kel", "--Kel has looted a Soul Essence of Kel from orc pawn's corpse.--", 1500); // raid loot handed out until the corpse rots
+        Line(theirs, "Kel", "--Kel has looted a Crown of Rile from orc pawn's corpse.--", 2400); // no kill seen near it
 
         DropStore mine = Store();
-        Assert.Equal(1, mine.ImportShared("xyz789xyz789xyz789", "frostreaver", 1, theirs.ExportShared("frostreaver")!.Gzip));
+        Assert.Equal(2, mine.ImportShared("xyz789xyz789xyz789", "frostreaver", 1, theirs.ExportShared("frostreaver")!.Gzip));
         DropMobRow pawn = mine.Table("frostreaver", DropScope.Everyone).Single();
-        Assert.Equal(new[] { new DropItemRow("Orc Scalp", 1) }, pawn.Items);
+        Assert.Equal(new[] { new DropItemRow("Orc Scalp", 1), new DropItemRow("Soul Essence of Kel", 1) }, pawn.Items);
     }
 
     [Fact]
