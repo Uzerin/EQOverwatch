@@ -45,6 +45,7 @@ public partial class MainViewModel
             }
         }
 
+        AnonymousSharing = anonymousSharing;
         UseSharedDrops = anonymousSharing;
         ShareMyDrops = anonymousSharing;
         PoolNormalLootDrops = anonymousSharing;

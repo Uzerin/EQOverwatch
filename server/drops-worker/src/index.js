@@ -304,6 +304,7 @@ async function route(request, env) {
 
     if (parts.length === 3 && method === "GET") return platDownload(env, server);
     if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return platUpload(request, env, server, parts[3]);
+    if (parts.length === 4 && method === "DELETE" && ID.test(parts[3])) return platDelete(request, env, server, parts[3]);
   }
 
   if (parts[1] === "bonus-sizes" && parts.length >= 3) {
@@ -1478,6 +1479,21 @@ async function platUpload(request, env, server, id) {
   await env.DB.batch(statements);
   await caches.default.delete(new Request(`https://cache.eqoverwatch/plat/${server}`));
   return json({ ok: true, zones: rows.length });
+}
+
+/** Takes an install's plat per hour off a server. */
+async function platDelete(request, env, server, id) {
+  const key = request.headers.get("X-Install-Key") || "";
+  if (!KEY.test(key)) {
+    return json({ error: "Missing install key." }, 401);
+  }
+
+  const install = await env.DB.prepare("SELECT key_hash FROM installs WHERE id = ?").bind(id).first();
+  if (!install) return json({ ok: true, zones: 0 });
+  if (!equal(install.key_hash, await sha256(key))) return json({ error: "That id belongs to another install." }, 403);
+  const result = await env.DB.prepare("DELETE FROM plat_rates WHERE server = ? AND contributor = ?").bind(server, id).run();
+  await caches.default.delete(new Request(`https://cache.eqoverwatch/plat/${server}`));
+  return json({ ok: true, zones: result.meta?.changes || 0 });
 }
 
 /** The highest plat per hour anyone shared for each zone on a server. Kept at the edge for an hour. */

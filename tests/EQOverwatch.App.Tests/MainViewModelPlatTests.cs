@@ -60,3 +60,19 @@ public partial class MainViewModelTests
         Assert.Equal("Tormax", converter.Convert(new object[] { "tormax", h.Vm.ServerSharers }, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture));
     }
 }
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void One_anonymous_sharing_switch_turns_every_anonymous_share_on_and_off()
+    {
+        using var h = new Harness();
+        h.Vm.AnonymousSharing = false;
+        Assert.False(h.Vm.UseSharedDrops || h.Vm.ShareMyDrops || h.Vm.UseSharedLeveling || h.Vm.ShareMyLeveling
+            || h.Vm.UseSharedMobStats || h.Vm.ShareMyMobStats || h.Vm.ShareResourceBonuses || h.Vm.CountMeIn);
+        h.Vm.AnonymousSharing = true;
+        Assert.True(h.Vm.UseSharedDrops && h.Vm.ShareMyDrops && h.Vm.UseSharedLeveling && h.Vm.ShareMyLeveling
+            && h.Vm.UseSharedMobStats && h.Vm.ShareMyMobStats && h.Vm.ShareResourceBonuses && h.Vm.CountMeIn);
+        Assert.True(h.Saved().AnonymousSharing);
+    }
+}

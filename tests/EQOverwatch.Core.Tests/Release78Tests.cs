@@ -150,9 +150,12 @@ public class Release78Tests
             EQOverwatch.Core.Settings.AppSettings on = service.Load();
             Assert.True(on.UseSharedDrops && on.ShareMyDrops && on.UseSharedLeveling && on.ShareMyLeveling && on.CountMeIn);
 
-            on.ShareMyLeveling = false; // switched off after the update
+            Assert.True(on.AnonymousSharing);
+
+            on.AnonymousSharing = false; // switched off after the update: every anonymous switch goes off with it
             service.Save(on);
-            Assert.False(new EQOverwatch.Core.Settings.AppSettingsService(path).Load().ShareMyLeveling);
+            EQOverwatch.Core.Settings.AppSettings off = new EQOverwatch.Core.Settings.AppSettingsService(path).Load();
+            Assert.False(off.ShareMyLeveling || off.UseSharedDrops || off.ShareMyMobStats || off.ShareResourceBonuses || off.CountMeIn);
             Assert.True(new EQOverwatch.Core.Settings.AppSettings().ShareMyDrops); // a new install
         }
         finally

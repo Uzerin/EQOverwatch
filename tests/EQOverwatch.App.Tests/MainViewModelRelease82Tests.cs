@@ -94,7 +94,8 @@ public partial class MainViewModelTests
         h.Vm.UseResourceWebsites = false;
         h.Vm.PersonalBestToast = false;
         AppSettings saved = h.Saved();
-        Assert.False(saved.ResourceHunterNotices || saved.UseResourceWebsites || saved.PersonalBestToast);
+        Assert.False(saved.ResourceHunterNotices || saved.PersonalBestToast);
+        Assert.True(saved.UseResourceWebsites); // the server's bonus website is always used
         Assert.True(saved.ShareResourceBonuses);
     }
 }

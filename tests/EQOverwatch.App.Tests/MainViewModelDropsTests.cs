@@ -33,8 +33,7 @@ public partial class MainViewModelTests
     {
         using var h = new Harness();
         FillDrops(h.Pipeline.Drops);
-        h.Vm.SelectedDropSource = MainViewModel.DropSourceMine; // rebuilds the table
-        h.Vm.SelectedDropSource = MainViewModel.DropSourceAll;
+        h.Vm.UseSharedDrops = false; // rebuilds the table
 
         Assert.Equal(new[] { "frostreaver", "oakwynd" }, h.Vm.DropServers);
         Assert.Equal("frostreaver", h.Vm.SelectedDropServer);
@@ -71,7 +70,7 @@ public partial class MainViewModelTests
     {
         using var h = new Harness();
         FillDrops(h.Pipeline.Drops);
-        h.Vm.SelectedDropSource = MainViewModel.DropSourceMine;
+        h.Vm.UseSharedDrops = false;
         h.Vm.IsDropsSharing = true;
         Assert.Equal("frostreaver", h.Vm.DropExportServer);
 
@@ -97,7 +96,6 @@ public partial class MainViewModelTests
         Assert.Equal("Imported Kel-91B's drops on Frostreaver: 1 drops and 1 kills. A fight you both logged counts once.", h.Vm.DropShareStatus);
         Assert.StartsWith("Kel-91B on Frostreaver: 1 drops, 1 kills", h.Vm.DropImports.Single().Text, StringComparison.Ordinal);
 
-        h.Vm.SelectedDropSource = MainViewModel.DropSourceAll;
         h.Vm.IsDropsByMob = true;
         Assert.Equal("5", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
 
@@ -347,7 +345,6 @@ public partial class MainViewModelTests
         h.Vm.UseSharedDrops = false; // sharing starts on; this test switches it on itself below
         h.Vm.ShareMyDrops = false;
         h.Vm.ConfigureSharedDrops(service);
-        Assert.Equal(new[] { MainViewModel.DropSourceAll, MainViewModel.DropSourceMine }, h.Vm.DropSources);
 
         // Today's merge (UTC midnight, so it is "today" whenever the test runs): 10 kills by 5 other players.
         long morning = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).ToUnixTimeSeconds();
@@ -356,7 +353,6 @@ public partial class MainViewModelTests
 
         h.Vm.UseSharedDrops = true;
         await h.Vm.SharedDropsTask;
-        Assert.Equal(MainViewModel.DropSourceEveryone, h.Vm.SelectedDropSource);
         Assert.DoesNotContain(service.Calls, c => c.StartsWith("put", StringComparison.Ordinal)); // nothing of yours is sent
         Assert.Equal("14", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills); // the merged 10 and your own 4
         Assert.StartsWith("Shared drops from 5 players, updated today ", h.Vm.SharedDropsStatus, StringComparison.Ordinal);
@@ -389,8 +385,6 @@ public partial class MainViewModelTests
         Assert.StartsWith("Your drops are no longer shared", h.Vm.SharedDropsStatus, StringComparison.Ordinal);
 
         h.Vm.UseSharedDrops = false;
-        Assert.Equal(MainViewModel.DropSourceAll, h.Vm.SelectedDropSource);
-        Assert.DoesNotContain(MainViewModel.DropSourceEveryone, h.Vm.DropSources);
         Assert.Equal("4", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
     }
 

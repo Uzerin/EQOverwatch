@@ -372,6 +372,15 @@ public sealed class AppSettingsService : IDisposable
             settings.SharingDefaultsVersion = AppSettings.CurrentSharingDefaults;
         }
 
+        // One Anonymous Sharing switch drives every anonymous share-and-use pair; older files start on if anything was being shared.
+        settings.AnonymousSharing ??= settings.ShareMyDrops || settings.ShareMyLeveling || settings.ShareMyMobStats || settings.ShareResourceBonuses;
+        bool anonymous = settings.AnonymousSharing.Value;
+        settings.UseSharedDrops = settings.ShareMyDrops = anonymous;
+        settings.UseSharedLeveling = settings.ShareMyLeveling = anonymous;
+        settings.UseSharedMobStats = settings.ShareMyMobStats = anonymous;
+        settings.ShareResourceBonuses = settings.CountMeIn = anonymous;
+        settings.UseResourceWebsites = true; // the server's bonus website is always used
+
         settings.WatchedLogs ??= new List<WatchedLogSettings>();
         settings.WatchedLogs.RemoveAll(l => l is null || string.IsNullOrWhiteSpace(l.FilePath));
         settings.Triggers ??= new List<TriggerRule>();

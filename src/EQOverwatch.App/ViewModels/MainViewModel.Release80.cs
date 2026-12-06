@@ -235,6 +235,16 @@ public sealed partial class MainViewModel
             return;
         }
 
+        await DeleteSharedMobStatsAsync();
+    }
+
+    private async Task DeleteSharedMobStatsAsync()
+    {
+        if (_mobStatsService is null || _levelingId.Length == 0)
+        {
+            return;
+        }
+
         try
         {
             foreach (string server in Logs.Select(l => l.ServerName).Where(s => !string.IsNullOrEmpty(s)).Distinct(StringComparer.OrdinalIgnoreCase))

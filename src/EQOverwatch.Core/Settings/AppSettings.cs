@@ -317,6 +317,12 @@ public sealed partial class AppSettings
     /// <summary>The Leveling tab ranks group zones (false: solo).</summary>
     public bool LevelingGroup { get; set; } = true;
 
+    /// <summary>
+    /// The one Anonymous Sharing switch: shares and uses drops, leveling, mob stats (with plat per hour) and zone bonuses, and the
+    /// player count. Null in files from before it existed (then on if any of those was being shared).
+    /// </summary>
+    public bool? AnonymousSharing { get; set; }
+
     /// <summary>Add the drops other players shared online to the Drop Table (on unless switched off).</summary>
     public bool UseSharedDrops { get; set; } = true;
 

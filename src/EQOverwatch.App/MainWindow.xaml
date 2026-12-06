@@ -2322,7 +2322,6 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <DockPanel Grid.Column="0" Margin="0,0,12,0">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Server"/>
@@ -2333,11 +2332,7 @@
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Zone"/>
                                         <ComboBox ItemsSource="{Binding DropZones}" SelectedItem="{Binding SelectedDropZone, Mode=TwoWay}"/>
                                     </DockPanel>
-                                    <DockPanel Grid.Column="2" Margin="0,0,12,0">
-                                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Source"/>
-                                        <ComboBox ItemsSource="{Binding DropSources}" SelectedItem="{Binding SelectedDropSource, Mode=TwoWay}"/>
-                                    </DockPanel>
-                                    <DockPanel Grid.Column="3">
+                                    <DockPanel Grid.Column="2">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Search"/>
                                         <TextBox Text="{Binding DropSearch, UpdateSourceTrigger=PropertyChanged, Delay=250}" ToolTip="A mob or item name, or part of one."/>
                                     </DockPanel>
@@ -5006,49 +5001,23 @@
                             <presentation:ResponsiveColumnsPanel Margin="6,6,14,6" MinColumnWidth="430" MaxColumns="3" ColumnGap="12">
                         <GroupBox Header="Sharing">
                             <StackPanel Margin="4" MaxWidth="820" HorizontalAlignment="Left">
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,10"
-                                           Text="Every switch that sends or downloads shared data is here. Drops, leveling and the player count send no names. Server First and phone item search are the only ones that share names, and both start off."/>
-
-                                <TextBlock FontWeight="SemiBold" Text="Drops"/>
-                                <WrapPanel Margin="0,4,0,2">
-                                    <CheckBox Content="Use shared drops" IsChecked="{Binding UseSharedDrops, Mode=TwoWay}" Margin="0,0,18,4"
-                                              ToolTip="Adds everyone's merged drops to the Drop Table (Source: You and all players). Downloaded after each merge (every 6 hours)."/>
-                                    <CheckBox Content="Share my drops" IsChecked="{Binding ShareMyDrops, Mode=TwoWay}" Margin="0,0,18,4"
-                                              ToolTip="Uploads your new kills and drops once a day: mob, item, zone and time under a random id. Switching it off takes them down."/>
-                                    <Button Content="Delete my shared drops" Command="{Binding DeleteMySharedDropsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4"/>
-                                </WrapPanel>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding SharedDropsStatus}"/>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,-6,0,6" Text="{Binding SharedDropsShareText}"
-                                           Foreground="{DynamicResource AccentBrush}"/>
-
-                                <TextBlock FontWeight="SemiBold" Text="Leveling"/>
-                                <WrapPanel Margin="0,4,0,2">
-                                    <CheckBox Content="Use everyone's shared leveling" IsChecked="{Binding UseSharedLeveling}" Margin="0,0,18,4"
-                                              ToolTip="Downloads what other players shared for your servers: time, experience, kills and coin per zone and level band. No names."/>
-                                    <CheckBox Content="Share my leveling" IsChecked="{Binding ShareMyLeveling}" Margin="0,0,18,4"
-                                              ToolTip="Once a day, uploads your zones, levels, time, experience and kills. No names. Power leveling (more than 4 gains in 10 seconds) is left out."/>
-                                    <Button Content="Delete my shared leveling" Command="{Binding DeleteMySharedLevelingCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4"/>
-                                </WrapPanel>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding LevelingShareSummary}"/>
-
-                                <TextBlock FontWeight="SemiBold" Text="Resource Hunter"/>
-                                <WrapPanel Margin="0,4,0,12">
-                                    <CheckBox Content="Share zone bonuses" IsChecked="{Binding ShareResourceBonuses}" Margin="0,0,18,4"
-                                              ToolTip="Shares the zone bonuses your logs show (zone, bonus and day only, no names) and uses what other players shared. Fetched once an hour."/>
-                                    <CheckBox Content="Use the server's bonus website" IsChecked="{Binding UseResourceWebsites}" Margin="0,0,18,4"
-                                              ToolTip="Fills in zones nobody has shared, once an hour, on servers that have a bonus website."/>
-                                </WrapPanel>
-
-                                <TextBlock FontWeight="SemiBold" Text="Mob stats"/>
-                                <WrapPanel Margin="0,4,0,2">
-                                    <CheckBox Content="Use everyone's mob stats" IsChecked="{Binding UseSharedMobStats}" Margin="0,0,18,4"
-                                              ToolTip="Regen and HP, /con levels and resist rates from everyone, used when your own logs have none; and the Server Best column."/>
-                                    <CheckBox Content="Share my mob stats" IsChecked="{Binding ShareMyMobStats}" Margin="0,0,18,4"
-                                              ToolTip="Once a day: your kills (time, damage, attackers), /con levels by zone and resist counts. No names."/>
-                                    <Button Content="Delete my shared mob stats" Command="{Binding DeleteMySharedMobStatsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4"/>
-                                </WrapPanel>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding MobStatsShareSummary}"/>
-
+                                <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <TextBlock FontWeight="SemiBold" Text="Anonymous Sharing"/>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,6"
+                                                   Text="No names leave your PC. Each install shares under a random id."/>
+                                        <CheckBox Content="Participate in anonymous sharing" IsChecked="{Binding AnonymousSharing}" Margin="0,2,0,4"/>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Sends yours and uses everyone's:"/>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="10,2,0,6" LineHeight="20"
+                                                   Text="• Loot: kills and drops, for the Drop Table&#10;• Exp: XP per zone and level, for Leveling&#10;• Mobs: kill times, /con levels, resists and plat per hour&#10;• Zone bonuses, for Resource Hunter&#10;• The daily player count"/>
+                                        <Button Content="Delete everything I shared" Command="{Binding DeleteEverythingSharedCommand}" Style="{StaticResource SecondaryButton}"
+                                                HorizontalAlignment="Left" Margin="0,2,0,4"/>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding SharedDropsStatus}"/>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding SharedDropsShareText}" Foreground="{DynamicResource AccentBrush}"/>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding LevelingShareSummary}"/>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding MobStatsShareSummary}"/>
+                                    </StackPanel>
+                                </Border>
                                 <TextBlock FontWeight="SemiBold" Text="Server First"/>
                                 <WrapPanel Margin="0,4,0,2">
                                     <CheckBox Content="Share my raid fights for Server First (with names and guilds)" IsChecked="{Binding ShareServerFirsts}" Margin="0,0,18,4"
@@ -5110,10 +5079,6 @@
                                     </StackPanel>
                                 </DockPanel>
 
-                                <TextBlock FontWeight="SemiBold" Text="Player count"/>
-                                <CheckBox Content="Count me in the anonymous player count" IsChecked="{Binding CountMeIn}" Margin="0,4,0,2"
-                                          ToolTip="Once a day the app sends a random id, its version number and the names of the servers you played on, so we know how many people use EQ Overwatch and where. No character names, no IP addresses, nothing else."/>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Sends a random id, the app version and the servers you played on once a day. Nothing else."/>
                             </StackPanel>
                         </GroupBox>
 

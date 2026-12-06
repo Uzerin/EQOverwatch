@@ -481,6 +481,16 @@ public sealed partial class MainViewModel
             return;
         }
 
+        await DeleteSharedLevelingAsync();
+    }
+
+    private async Task DeleteSharedLevelingAsync()
+    {
+        if (_levelingService is null || _levelingId.Length == 0)
+        {
+            return;
+        }
+
         try
         {
             foreach (string server in _leveling.Servers())

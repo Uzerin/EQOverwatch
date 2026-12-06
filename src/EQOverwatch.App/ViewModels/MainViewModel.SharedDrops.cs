@@ -12,7 +12,6 @@ namespace EQOverwatch.App.ViewModels;
 // where a fight several players logged counts once. The anonymous player count (on unless switched off) is sent once a day.
 public sealed partial class MainViewModel
 {
-    public const string DropSourceEveryone = "You and all players";
 
     /// <summary>How often the tick looks whether an upload or a merged table is due (the checks themselves are local).</summary>
     private static readonly TimeSpan SharedDropsSyncEvery = TimeSpan.FromMinutes(15);
@@ -76,7 +75,6 @@ public sealed partial class MainViewModel
         UseSharedDrops = settings.UseSharedDrops;
         PoolNormalLootDrops = true; // All others always pools the servers with normal loot
         ShareMyDrops = settings.ShareMyDrops;
-        UpdateDropSources();
     }
 
     partial void OnCountMeInChanged(bool value)
@@ -133,10 +131,9 @@ public sealed partial class MainViewModel
         }
 
         RequestSave();
-        UpdateDropSources();
         if (value)
         {
-            SelectedDropSource = DropSourceEveryone;
+            RebuildDrops(tableToo: true);
             _nextMergedCheckUtc.Clear();
             SharedDropsTask = SyncSharedDropsAsync();
         }
@@ -167,28 +164,8 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>"You and all players" is offered only while shared drops are used.</summary>
-    private void UpdateDropSources()
-    {
-        var sources = new List<string> { DropSourceAll, DropSourceMine };
-        if (UseSharedDrops)
-        {
-            sources.Insert(0, DropSourceEveryone);
-        }
-
-        Presentation.ObservableSync.SyncValues(DropSources, sources);
-        if (!sources.Contains(SelectedDropSource))
-        {
-            SelectedDropSource = DropSourceAll;
-        }
-    }
-
-    private DropScope SelectedDropScope => SelectedDropSource switch
-    {
-        DropSourceMine => DropScope.Mine,
-        DropSourceEveryone => DropScope.Everyone,
-        _ => DropScope.ImportedFiles,
-    };
+    /// <summary>The Drop Table always shows every source: your drops, imported files and, with sharing on, everyone's shared drops.</summary>
+    private DropScope SelectedDropScope => UseSharedDrops ? DropScope.Everyone : DropScope.ImportedFiles;
 
     /// <summary>Called on every refresh: every few minutes, uploads or downloads whatever is due (not while the log history is read).</summary>
     private void RefreshSharedDrops(DateTime nowUtc)

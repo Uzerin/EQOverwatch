@@ -39,6 +39,9 @@ public interface IResourceHunterService
     Task UploadPlatAsync(string server, string id, string key, IReadOnlyList<PlatRates.PlatZoneRate> rates, CancellationToken cancellation = default) =>
         Task.CompletedTask;
 
+    /// <summary>Takes this install's plat per hour off the server.</summary>
+    Task DeletePlatAsync(string server, string id, string key, CancellationToken cancellation = default) => Task.CompletedTask;
+
     /// <summary>The highest plat per hour anyone shared for each zone on the server, or null when unknown.</summary>
     Task<IReadOnlyDictionary<string, double>?> PlatAsync(string server, CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyDictionary<string, double>?>(null);
@@ -136,6 +139,17 @@ public sealed class HttpResourceHunterService : IResourceHunterService
         request.Content = new StringContent(PackPlat(rates), Encoding.UTF8, "application/json");
         using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Forbidden)
+        {
+            throw new HttpRequestException($"The plat service answered {(int)response.StatusCode}.", null, response.StatusCode);
+        }
+    }
+
+    public async Task DeletePlatAsync(string server, string id, string key, CancellationToken cancellation = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, PlatAddress(server, id));
+        request.Headers.Add("X-Install-Key", key);
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException($"The plat service answered {(int)response.StatusCode}.", null, response.StatusCode);
         }

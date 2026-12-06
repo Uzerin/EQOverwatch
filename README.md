@@ -75,6 +75,10 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
+### 1.9.3
+- One Anonymous Sharing setting now covers shared loot, exp, mob data, zone bonuses and the player count, with one button to delete everything you shared.
+- The Drop Table always combines your drops, imported files and everyone's shared drops; the Source choice is gone.
+
 ### 1.9.2
 - The server picker shows how many players share drops on each server, and All servers shows every server's shared data together.
 - Shared plat rates upload and refresh only while you play: at once each day, then hourly reads and uploads only when a zone's best day improves.

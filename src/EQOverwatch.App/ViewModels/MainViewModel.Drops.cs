@@ -21,8 +21,6 @@ public sealed record DropSourceView(string Tag, string Server, string Text);
 public sealed partial class MainViewModel
 {
     public const string AllDropZones = "All zones";
-    public const string DropSourceAll = "You and imported files";
-    public const string DropSourceMine = "Only yours";
     private static readonly TimeSpan DropsFlushEvery = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DropsRebuildEvery = TimeSpan.FromSeconds(3);
 
@@ -40,8 +38,6 @@ public sealed partial class MainViewModel
 
     public ObservableCollection<string> DropZones { get; } = new() { AllDropZones };
 
-    public ObservableCollection<string> DropSources { get; } = new() { DropSourceAll, DropSourceMine };
-
     public ObservableCollection<DropSourceView> DropImports { get; } = new();
 
     [ObservableProperty]
@@ -49,9 +45,6 @@ public sealed partial class MainViewModel
 
     [ObservableProperty]
     private string _selectedDropZone = AllDropZones;
-
-    [ObservableProperty]
-    private string _selectedDropSource = DropSourceAll;
 
     [ObservableProperty]
     private string _dropSearch = string.Empty;
@@ -139,7 +132,6 @@ public sealed partial class MainViewModel
 
     partial void OnSelectedDropZoneChanged(string value) => RebuildDropRows();
 
-    partial void OnSelectedDropSourceChanged(string value) => RebuildDrops(tableToo: true);
 
     partial void OnDropSearchChanged(string value) => RebuildDropRows();
 

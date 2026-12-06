@@ -147,3 +147,26 @@ public class SharingStatsTests
         Assert.Equal(new EQOverwatch.Core.Drops.SharingCounts(5, 20, 18, 7), stats.All);
     }
 }
+
+public class AnonymousSharingSettingsTests
+{
+    [Theory]
+    [InlineData("{\"SharingDefaultsVersion\":1,\"ShareMyDrops\":false,\"ShareMyLeveling\":false,\"ShareMyMobStats\":false,\"ShareResourceBonuses\":false,\"UseSharedDrops\":true}", false)]
+    [InlineData("{\"SharingDefaultsVersion\":1,\"ShareMyDrops\":false,\"ShareMyLeveling\":true,\"ShareMyMobStats\":false,\"ShareResourceBonuses\":false,\"UseSharedDrops\":false}", true)]
+    public void Older_files_start_anonymous_sharing_on_only_when_something_was_shared(string json, bool expected)
+    {
+        string path = Path.Combine(Path.GetTempPath(), "eqo-anon-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            File.WriteAllText(path, json);
+            EQOverwatch.Core.Settings.AppSettings s = new EQOverwatch.Core.Settings.AppSettingsService(path).Load();
+            Assert.Equal(expected, s.AnonymousSharing);
+            Assert.True(new[] { s.UseSharedDrops, s.ShareMyDrops, s.UseSharedLeveling, s.ShareMyLeveling, s.UseSharedMobStats, s.ShareMyMobStats, s.ShareResourceBonuses, s.CountMeIn }
+                .All(v => v == expected));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}

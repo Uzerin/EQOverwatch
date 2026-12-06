@@ -1523,6 +1523,7 @@ public sealed partial class MainViewModel : ObservableObject
             DiscordPictureRows = settings.DiscordPictureRows;
             RestoreSharedDrops(settings);
             RestoreLeveling(settings);
+            AnonymousSharing = settings.AnonymousSharing ?? true;
             RestorePhoneItems(settings);
             RestorePhoneView(settings);
             RestoreRelease80(settings);
@@ -1839,6 +1840,7 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateCheckHours = UpdateCheckHours,
         DiscordPictureRows = DiscordPictureRows,
         SkippedUpdateVersion = _skippedUpdateVersion,
+        AnonymousSharing = AnonymousSharing,
         UseSharedDrops = UseSharedDrops,
         PoolNormalLootDrops = PoolNormalLootDrops,
         ShareMyDrops = ShareMyDrops,
