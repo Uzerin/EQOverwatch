@@ -149,6 +149,7 @@ public sealed partial class MainViewModel
         RefreshPhoneItems(nowUtc);
         RefreshPhoneView(nowUtc);
         RefreshServerFirsts(nowUtc);
+        RefreshClassRanking(nowUtc);
         RefreshMobStats(nowUtc);
         FollowPlayedCharacter(nowUtc);
         if (nowUtc.Second < 2)

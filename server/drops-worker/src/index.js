@@ -21,6 +21,10 @@
 //   GET    /v1/mobs/{server}             pooled regen/HP, levels and resists (every server) and best kills on this server
 //   DELETE /v1/mobs/{server}/{id}        take your mob stats down
 //   DELETE /v1/firsts/{server}/{id}      take your Server First fights down (X-Install-Key)
+//   PUT    /v1/ranking/{server}/{id}     Server Class Ranking: your own characters' damage on raid boss kills, WITH their names (X-Install-Key)
+//   GET    /v1/ranking/{server}[?x=N&me=id] the ranking for expansion N: { x, expansions, classes: [{ c, players, rows }] }
+//   GET    /v1/ranking                   the servers with a ranking
+//   DELETE /v1/ranking/{server}/{id}     take your characters out of the ranking (X-Install-Key)
 //   PUT    /v1/bonuses/{server}/{id}     share Resource Hunter zone bonuses your logs showed: { bonuses: [{ d, z, b }] } (X-Install-Key)
 //   GET    /v1/bonuses/{server}?day=D    today's zone bonuses: { day, zones: [{ z, b, n }] } (n: installs that reported it)
 //   GET    /v1/bonuses/{server}?top=1    the phone page's XP/AA zones at the level cap (players' reports plus the tracking website)
@@ -273,6 +277,25 @@ async function route(request, env) {
     if (parts.length === 3 && method === "GET") return firstsDownload(env, server, url.searchParams.get("me") || "");
     if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return firstsUpload(request, env, server, parts[3]);
     if (parts.length === 4 && method === "DELETE" && ID.test(parts[3])) return removeMine(request, env, server, parts[3], "firsts");
+  }
+
+  if (parts[1] === "ranking" && parts.length === 2 && method === "GET") {
+    return cachedJson("ranking-servers", 300, () => rankingServers(env));
+  }
+
+  if (parts[1] === "ranking" && parts.length >= 3) {
+    const server = parts[2].toLowerCase();
+    if (!SERVER.test(server)) {
+      return json({ error: "Bad server." }, 400);
+    }
+
+    if (parts.length === 3 && method === "GET") {
+      const board = await rankingDownload(env, server, Number(url.searchParams.get("x") || "0"), url.searchParams.get("me") || "");
+      return json(board, 200, { "Cache-Control": "private, max-age=300" });
+    }
+
+    if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return rankingUpload(request, env, server, parts[3]);
+    if (parts.length === 4 && method === "DELETE" && ID.test(parts[3])) return removeMine(request, env, server, parts[3], "ranking");
   }
 
   if (parts[1] === "bonuses" && parts.length >= 3) {
@@ -976,6 +999,7 @@ async function takeDown(env, server, id) {
     env.DB.prepare("DELETE FROM leveling WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM leveling_uploads WHERE server = ? AND id = ?").bind(server, id),
     env.DB.prepare("DELETE FROM firsts WHERE server = ? AND contributor = ?").bind(server, id),
+    env.DB.prepare("DELETE FROM ranking WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM leveling_extra WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM mob_kills WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM mob_levels WHERE contributor = ?").bind(id),
@@ -1090,7 +1114,7 @@ async function levelingDownload(env, server, skip) {
   return json({ rows, zones, players: numbers.size }, 200, { "Cache-Control": "public, max-age=3600" });
 }
 
-/** Takes down one kind of an install's shared data (leveling or firsts) on a server. */
+/** Takes down one kind of an install's shared data (leveling, mobs, ranking or firsts) on a server. */
 async function removeMine(request, env, server, id, kind) {
   const key = request.headers.get("X-Install-Key") || "";
   const install = await env.DB.prepare("SELECT key_hash FROM installs WHERE id = ?").bind(id).first();
@@ -1112,6 +1136,8 @@ async function removeMine(request, env, server, id, kind) {
       env.DB.prepare("DELETE FROM mobs_uploads WHERE server = ? AND id = ?").bind(server, id),
     ]);
     await clearMobsCache(env);
+  } else if (kind === "ranking") {
+    await env.DB.prepare("DELETE FROM ranking WHERE server = ? AND contributor = ?").bind(server, id).run();
   } else {
     await env.DB.prepare("DELETE FROM firsts WHERE server = ? AND contributor = ?").bind(server, id).run();
   }
@@ -1800,6 +1826,235 @@ async function firstsDownload(env, server, me) {
   return json({ firsts, benchmarks, updated: Math.floor(Date.now() / 1000) }, 200, { "Cache-Control": "private, max-age=300" });
 }
 
+// ───────────────────────── Server Class Ranking ─────────────────────────
+// An install that chose to take part sends its own characters' damage on raid boss kills (name, class, boss, zone, expansion, start,
+// length, damage, and the damage the raid did to the boss in its log). Only kills while the boss's expansion was the server's newest
+// are sent, so an expansion's ranking stops changing once the next one opens.
+
+const RANKING_FORMAT = "EQOverwatchRanking";
+const MAX_RANKING_PER_DAY = 500;
+const RANKING_MIN_SECONDS = 60; // shorter fights don't count
+const RANKING_MIN_SEEN = 0.75; // the log must have seen the raid do this share of the boss's hit points
+const RANKING_MIN_BOSSES = 3; // bosses a player needs for a score
+const RANKING_TOP = 10;
+
+async function rankingUpload(request, env, server, id) {
+  const key = request.headers.get("X-Install-Key") || "";
+  if (!KEY.test(key)) {
+    return json({ error: "Missing install key." }, 401);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const hash = await sha256(key);
+  const install = await env.DB.prepare("SELECT key_hash, blocked FROM installs WHERE id = ?").bind(id).first();
+  if (install) {
+    if (!equal(install.key_hash, hash)) return json({ error: "That id belongs to another install." }, 403);
+    if (install.blocked) return json({ error: "This install's uploads are turned off." }, 403);
+  } else {
+    const today = await env.DB.prepare("SELECT new_installs FROM daily WHERE day = ?").bind(day(now)).first();
+    if (today && today.new_installs >= MAX_NEW_INSTALLS_PER_DAY) {
+      return json({ error: "Too many new installs today. Try again tomorrow." }, 429);
+    }
+  }
+
+  const length = Number(request.headers.get("Content-Length") || "0");
+  if (length > MAX_BYTES) {
+    return json({ error: "That file is too large." }, 413);
+  }
+
+  let file;
+  try {
+    file = JSON.parse(await request.text());
+  } catch {
+    file = null;
+  }
+
+  if (!file || file.format !== RANKING_FORMAT || !Array.isArray(file.kills) || file.kills.length > 50) {
+    return json({ error: "That isn't a ranking file." }, 400);
+  }
+
+  const sent = await env.DB.prepare("SELECT COUNT(*) AS n FROM ranking WHERE server = ? AND contributor = ? AND received > ?")
+    .bind(server, id, now - 86400).first();
+  if (sent && sent.n >= MAX_RANKING_PER_DAY) {
+    return json({ error: "Too many kills shared today." }, 429);
+  }
+
+  const kills = file.kills.filter((k) =>
+    k && NAME.test(k.n) && typeof k.c === "string" && k.c.length >= 1 && k.c.length <= 24
+    && typeof k.m === "string" && k.m.length > 0 && k.m.length <= 64 && typeof k.z === "string" && k.z.length <= 64
+    && Number.isInteger(k.x) && k.x >= 1 && k.x <= 60 && Number.isInteger(k.s) && k.s > now - 5 * 365 * 86400 && k.s <= now + 86400
+    && typeof k.l === "number" && k.l > 0 && k.l <= 36000 && [k.d, k.w].every((v) => Number.isInteger(v) && v >= 0 && v < 1e12) && k.d <= k.w);
+
+  if (!install) {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now),
+      env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
+    ]);
+  }
+
+  const insert = env.DB.prepare(
+    "INSERT OR IGNORE INTO ranking (server, contributor, name, class, mob, zone, expansion, t, seconds, damage, seen, received) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  if (kills.length > 0) {
+    await env.DB.batch(kills.map((k) => insert.bind(server, id, k.n, k.c, k.m, k.z, k.x, k.s, k.l, k.d, k.w, now)));
+  }
+
+  return json({ ok: true, added: kills.length });
+}
+
+/** The servers that have ranking data: { servers: [...] }. */
+async function rankingServers(env) {
+  const { results } = await env.DB.prepare("SELECT DISTINCT server FROM ranking ORDER BY server").all();
+  return { servers: (results || []).map((r) => r.server) };
+}
+
+/** A server's ranking for one expansion (the newest with data when none is asked for); me marks this install's characters. */
+async function rankingDownload(env, server, wanted, me) {
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const { results: have } = await env.DB.prepare(
+    `SELECT expansion AS x, MIN(t) AS first FROM ranking WHERE server = ? AND contributor NOT IN (${blocked}) GROUP BY expansion ORDER BY expansion`)
+    .bind(server).all();
+  const expansions = (have || []).map((r) => r.x);
+  const x = expansions.includes(wanted) ? wanted : expansions.length ? expansions[expansions.length - 1] : 0;
+  const empty = { x, expansions, classes: [], updated: Math.floor(Date.now() / 1000) };
+  if (!x) return empty;
+
+  const { results: rows } = await env.DB.prepare(
+    `SELECT contributor, name, class, mob, t, seconds, damage, seen FROM ranking WHERE server = ? AND expansion = ? AND contributor NOT IN (${blocked})`)
+    .bind(server, x).all();
+  const mobs = [...new Set((rows || []).map((r) => r.mob.toLowerCase()))];
+
+  // Each boss's hit points from everyone's shared kills (every server), as on the Mobs page.
+  const hp = new Map();
+  const kills = await env.DB.batch(mobs.map((m) =>
+    env.DB.prepare(`SELECT seconds, damage FROM mob_kills WHERE mob = ? AND contributor NOT IN (${blocked}) ORDER BY t DESC LIMIT ?`).bind(m, REGEN_KILLS)));
+  mobs.forEach((m, i) => {
+    const regen = estimateRegen((kills[i].results || []).map((k) => [k.seconds, k.damage]));
+    if (regen) hp.set(m, regen.hp);
+  });
+
+  // The era of this expansion: from its first shared kill until the next expansion's first (the Server First fights in it count for
+  // each class's best, without names).
+  const index = (have || []).findIndex((r) => r.x === x);
+  const from = have[index].first - 86400;
+  const until = index + 1 < have.length ? have[index + 1].first : Math.floor(Date.now() / 1000) + 86400;
+  const firsts = [];
+  if (mobs.length > 0) {
+    const { results: f } = await env.DB.prepare(
+      `SELECT mob, t, data FROM firsts WHERE server = ? AND killed = 1 AND t BETWEEN ? AND ? AND contributor NOT IN (${blocked})`)
+      .bind(server, from, until).all();
+    for (const r of f || []) {
+      if (!mobs.includes(r.mob.toLowerCase())) continue;
+      try {
+        const d = JSON.parse(r.data);
+        firsts.push({ mob: r.mob, t: r.t, seconds: d.l, players: (d.p || []).map((p) => ({ c: p.c, d: p.d })) });
+      } catch {
+        // a damaged record is left out
+      }
+    }
+  }
+
+  return { ...rankBoard(rows || [], hp, firsts, me), x, expansions, updated: Math.floor(Date.now() / 1000) };
+}
+
+/**
+ * The ranking from the shared kills (pure, for tests). A kill counts when it lasted 60 seconds or more and its log saw the raid do at
+ * least 75% of the boss's hit points. The same fight shared by several installs is one fight: each kill is measured from the earliest
+ * start any of them saw, and is verified. SDPS is damage over the whole fight. A player's score is their best SDPS on each boss as a
+ * share of the best of their class on it (Server First fights included), averaged over their bosses (3 or more).
+ */
+function rankBoard(rows, hp, firsts, me) {
+  const byMob = new Map();
+  for (const r of rows) {
+    const m = r.mob.toLowerCase();
+    if (!byMob.has(m)) byMob.set(m, []);
+    byMob.get(m).push(r);
+  }
+
+  const kills = [];
+  for (const [m, list] of byMob) {
+    const max = hp.get(m);
+    if (!max) continue;
+    list.sort((a, b) => a.t - b.t);
+    const fights = [];
+    for (const r of list) {
+      const last = fights[fights.length - 1];
+      if (last && r.t - last.start <= SAME_FIGHT_SECONDS) last.rows.push(r);
+      else fights.push({ start: r.t, rows: [r] });
+    }
+
+    for (const f of fights) {
+      const verified = new Set(f.rows.map((r) => r.contributor)).size > 1;
+      const best = new Map(); // one kill per character in a fight
+      for (const r of f.rows) {
+        const seconds = Math.max(r.seconds, r.t + r.seconds - f.start);
+        if (seconds < RANKING_MIN_SECONDS || r.seen < RANKING_MIN_SEEN * max) continue;
+        const k = r.name.toLowerCase();
+        const kill = { name: r.name, cls: r.class, mob: r.mob, m, damage: r.damage, seconds, sdps: r.damage / seconds, verified, mine: r.contributor === me };
+        const had = best.get(k);
+        if (!had || kill.damage > had.damage) best.set(k, { ...kill, mine: kill.mine || (had && had.mine) });
+      }
+
+      kills.push(...best.values());
+    }
+  }
+
+  // The best of each class on each boss.
+  const top = new Map();
+  const raise = (m, cls, sdps) => {
+    const k = `${m}|${cls}`;
+    if (sdps > (top.get(k) || 0)) top.set(k, sdps);
+  };
+  for (const k of kills) raise(k.m, k.cls, k.sdps);
+  for (const f of firsts) {
+    if (!(f.seconds >= RANKING_MIN_SECONDS)) continue;
+    for (const p of f.players) if (p.c && p.d > 0) raise(f.mob.toLowerCase(), p.c, p.d / f.seconds);
+  }
+
+  const players = new Map();
+  for (const k of kills) {
+    const key = `${k.name.toLowerCase()}|${k.cls}`;
+    if (!players.has(key)) players.set(key, { n: k.name, c: k.cls, kills: [], mine: false });
+    const p = players.get(key);
+    p.kills.push(k);
+    p.mine = p.mine || k.mine;
+  }
+
+  const byClass = new Map();
+  for (const p of players.values()) {
+    const bestPerMob = new Map();
+    for (const k of p.kills) if (!bestPerMob.has(k.m) || k.sdps > bestPerMob.get(k.m).sdps) bestPerMob.set(k.m, k);
+    const shares = [...bestPerMob.values()].map((k) => k.sdps / (top.get(`${k.m}|${k.cls}`) || k.sdps));
+    const bestKill = p.kills.reduce((a, b) => (b.sdps > a.sdps ? b : a));
+    const damage = p.kills.reduce((s, k) => s + k.damage, 0);
+    const seconds = p.kills.reduce((s, k) => s + k.seconds, 0);
+    const row = {
+      n: p.n,
+      s: bestPerMob.size >= RANKING_MIN_BOSSES ? Math.round(1000 * shares.reduce((a, b) => a + b, 0) / shares.length) / 10 : null,
+      o: Math.round(10 * damage / seconds) / 10,
+      k: bestPerMob.size,
+      b: { m: bestKill.mob, d: Math.round(bestKill.sdps * 10) / 10, v: bestKill.verified ? 1 : 0 },
+      v: p.kills.some((k) => k.verified) ? 1 : 0,
+      me: p.mine ? 1 : 0,
+    };
+    if (!byClass.has(p.c)) byClass.set(p.c, []);
+    byClass.get(p.c).push(row);
+  }
+
+  // Each class: the 10 best by score and the 10 best by single fight, and this install's own characters.
+  const classes = [];
+  for (const [c, list] of [...byClass].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const byScore = list.filter((r) => r.s !== null).sort((a, b) => b.s - a.s || b.o - a.o);
+    const byFight = [...list].sort((a, b) => b.b.d - a.b.d);
+    byScore.forEach((r, i) => { r.rs = i + 1; });
+    byFight.forEach((r, i) => { r.rf = i + 1; });
+    const rows = list.filter((r) => (r.rs && r.rs <= RANKING_TOP) || r.rf <= RANKING_TOP || r.me);
+    classes.push({ c, players: list.length, rows });
+  }
+
+  return { classes };
+}
+
 function median(values) {
   if (values.length === 0) return 0;
   const v = [...values].sort((a, b) => a - b);

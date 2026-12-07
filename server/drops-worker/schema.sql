@@ -269,3 +269,22 @@ CREATE TABLE IF NOT EXISTS plat_rates (
   hours REAL NOT NULL,
   PRIMARY KEY (server, contributor, zone)
 );
+
+-- Server Class Ranking: an install's own characters' damage on raid boss kills, WITH their names (the player chose to take part).
+-- seen is the damage the raid did to the boss in that log; expansion is the boss's, sent only while it was the server's newest.
+CREATE TABLE IF NOT EXISTS ranking (
+  server TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  name TEXT NOT NULL COLLATE NOCASE,
+  class TEXT NOT NULL,
+  mob TEXT NOT NULL COLLATE NOCASE,
+  zone TEXT NOT NULL,
+  expansion INTEGER NOT NULL,
+  t INTEGER NOT NULL,
+  seconds REAL NOT NULL,
+  damage INTEGER NOT NULL,
+  seen INTEGER NOT NULL,
+  received INTEGER NOT NULL,
+  PRIMARY KEY (server, contributor, name, mob, t)
+);
+CREATE INDEX IF NOT EXISTS ranking_by_server ON ranking (server, expansion, mob, t);

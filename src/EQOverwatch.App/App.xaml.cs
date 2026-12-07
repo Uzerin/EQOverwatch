@@ -64,7 +64,7 @@ public partial class CompanionApp : Application
         {
             var welcome = new WelcomeWindow(MainViewModel.WelcomeOverlayDefaults) { Owner = owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             welcome.ShowDialog();
-            await _viewModel.ApplyWelcomeAsync(welcome.Folder, welcome.AnonymousSharingOn, welcome.ServerFirstOn, welcome.Overlays);
+            await _viewModel.ApplyWelcomeAsync(welcome.Folder, welcome.AnonymousSharingOn, welcome.ServerFirstOn, welcome.Overlays, welcome.ClassRankingOn);
         }
         catch (Exception ex)
         {
@@ -291,6 +291,7 @@ public partial class CompanionApp : Application
         _viewModel.ConfigureSharedDrops(new EQOverwatch.Core.Drops.HttpSharedDropsService(_sharedDropsHttp));
         _viewModel.ConfigureDiscord(new EQOverwatch.Core.Discord.HttpDiscordRelay(_sharedDropsHttp));
         _viewModel.ConfigureServerFirsts(new EQOverwatch.Core.Firsts.HttpServerFirstService(_sharedDropsHttp));
+        _viewModel.ConfigureClassRanking(new EQOverwatch.Core.Firsts.HttpClassRankingService(_sharedDropsHttp));
         _viewModel.ConfigurePhoneItems(new EQOverwatch.Core.Characters.HttpPhoneItemsService(_sharedDropsHttp));
         _viewModel.ConfigureMobStats(new EQOverwatch.Core.History.HttpMobStatsService(_sharedDropsHttp));
         _viewModel.ConfigureResourceHunter(new EQOverwatch.Core.ResourceHunter.HttpResourceHunterService(_sharedDropsHttp));

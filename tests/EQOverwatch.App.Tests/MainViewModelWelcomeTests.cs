@@ -41,4 +41,17 @@ public partial class MainViewModelTests
         Assert.True(h.Vm.CountMeIn);
         Assert.False(h.Vm.ShareServerFirsts);
     }
+
+    [Fact]
+    public async Task Welcome_can_turn_the_class_ranking_on_and_it_is_kept()
+    {
+        using var h = new Harness();
+        Assert.False(h.Vm.ParticipateClassRanking);
+
+        await h.Vm.ApplyWelcomeAsync(null, anonymousSharing: false, serverFirst: false, classRanking: true);
+
+        Assert.True(h.Vm.ParticipateClassRanking);
+        Assert.Empty(h.Dialogs.Questions);
+        Assert.True(h.Vm.BuildSettings().ParticipateClassRanking);
+    }
 }

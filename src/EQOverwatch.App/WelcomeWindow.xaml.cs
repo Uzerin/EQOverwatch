@@ -96,6 +96,8 @@ public partial class WelcomeWindow : Window
 
     public bool ServerFirstOn => ServerFirst.IsChecked == true;
 
+    public bool ClassRankingOn => ClassRanking.IsChecked == true;
+
     /// <summary>The overlays ticked to open.</summary>
     public IReadOnlyCollection<Services.OverlayKind> Overlays => _overlays.Where(o => o.IsSelected).Select(o => o.Kind).ToList();
 

@@ -71,6 +71,7 @@ public sealed partial class MainViewModel
                 RecordRaidDps(live.Completed);
                 _pipeline.BossAbilities.Learn(live.Completed);
                 QueueServerFirsts(live.Completed);
+                QueueClassRanking(live.Completed);
                 CheckPersonalBests(live.Completed);
             }
 

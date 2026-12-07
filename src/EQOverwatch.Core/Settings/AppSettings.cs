@@ -281,6 +281,9 @@ public sealed partial class AppSettings
     /// </summary>
     public bool ShareServerFirsts { get; set; }
 
+    /// <summary>Send your own characters' raid boss kills (names, classes, damage) to the Server Class Ranking. Off by default.</summary>
+    public bool ParticipateClassRanking { get; set; }
+
     /// <summary>This install's random id for shared leveling (never a character name).</summary>
     public string LevelingId { get; set; } = string.Empty;
 

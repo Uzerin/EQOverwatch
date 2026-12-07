@@ -34,7 +34,8 @@ public partial class MainViewModel
     /// choice (its warning was on that window, so it is not asked again). The EverQuest folder, when one was picked, is then applied as
     /// if chosen on Settings.
     /// </summary>
-    public async Task ApplyWelcomeAsync(string? eqFolder, bool anonymousSharing, bool serverFirst, IReadOnlyCollection<OverlayKind>? overlays = null)
+    public async Task ApplyWelcomeAsync(string? eqFolder, bool anonymousSharing, bool serverFirst, IReadOnlyCollection<OverlayKind>? overlays = null,
+        bool classRanking = false)
     {
         if (overlays is not null)
         {
@@ -59,6 +60,7 @@ public partial class MainViewModel
         bool wasRestoring = _restoring;
         _restoring = true;
         ShareServerFirsts = serverFirst;
+        ParticipateClassRanking = classRanking;
         _restoring = wasRestoring;
         UpdateShareSummaries();
         RequestSave();

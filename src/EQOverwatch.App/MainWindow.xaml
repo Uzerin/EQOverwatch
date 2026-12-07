@@ -3109,6 +3109,49 @@
                             </DataGrid>
                         </DockPanel>
                     </TabItem>
+                    <TabItem Header="Server Class Ranking">
+                        <DockPanel Margin="6">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <WrapPanel Margin="0,0,0,6">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Server"/>
+                                    <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding FirstsServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedRankingServer}"/>
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Expansion"/>
+                                    <ComboBox Width="190" Margin="0,0,22,6" ItemsSource="{Binding RankingExpansions}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedRankingExpansion}"
+                                              ToolTip="Each expansion's ranking counts boss kills while it was the server's newest; older ones no longer change."/>
+                                    <RadioButton Content="Score" GroupName="RankingBy" Margin="0,0,10,6" VerticalAlignment="Center" IsChecked="{Binding RankingByScore}"
+                                                 ToolTip="Each player's best SDPS on each boss as a share of the best of their class on it, averaged over their bosses (3 or more)."/>
+                                    <RadioButton Content="Best fight" GroupName="RankingBy" Margin="0,0,10,6" VerticalAlignment="Center" IsChecked="{Binding RankingByBestFight}"
+                                                 ToolTip="Each player's single highest SDPS on a boss."/>
+                                </WrapPanel>
+                                <TextBlock Text="{Binding RankingStatus}" Style="{StaticResource HintText}" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
+                                           Text="SDPS is damage over the whole fight. Only raid boss kills of 60 seconds or more count, when the log saw at least 75% of the boss's hit points. ✓: another player's log saw the same fight. Take part in Settings, Sharing."/>
+                            </StackPanel>
+                            <DataGrid ItemsSource="{Binding ClassRankingRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserSortColumns="False">
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMine}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Class" Binding="{Binding Class, Mode=OneWay}" Width="Auto"/>
+                                    <DataGridTextColumn Header="#" Binding="{Binding Rank, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                    <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
+                                    <DataGridTextColumn Header="Score" Binding="{Binding Score, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                    <DataGridTextColumn Header="Overall SDPS" Binding="{Binding Sdps, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                    <DataGridTextColumn Header="Best Fight" Binding="{Binding BestFight, Mode=OneWay}" Width="Auto"/>
+                                    <DataGridTextColumn Header="Bosses" Binding="{Binding Bosses, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                    <DataGridTextColumn Header="✓" Binding="{Binding Verified, Mode=OneWay}" Width="Auto"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
                 </TabControl>
             </TabItem>
 
@@ -5028,6 +5071,12 @@
                                     <Button Content="Delete my Server First fights" Command="{Binding DeleteMySharedFirstsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4"/>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding FirstsShareSummary}"/>
+
+                                <TextBlock FontWeight="SemiBold" Text="Server Class Ranking"/>
+                                <CheckBox Content="Participate in server class ranking" IsChecked="{Binding ParticipateClassRanking}" Margin="0,4,0,2" HorizontalAlignment="Left"
+                                          ToolTip="Sends your own characters' name, class and damage on raid boss kills to Raid, Server Class Ranking. Off takes them out."/>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Only counts for the most recent expansion on the server. Sends your own characters' names, classes and damage on raid boss kills; nobody else's."/>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding RankingShareSummary}"/>
 
                                 <TextBlock FontWeight="SemiBold" Text="Phone item search"/>
                                 <DockPanel Margin="0,4,0,12" LastChildFill="True">

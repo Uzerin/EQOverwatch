@@ -49,7 +49,7 @@ a{color:#58a6ff}
 <div id="top">
 <header><div><h1>EQ Overwatch Items</h1><div id="sub"></div></div><div id="stats"></div></header>
 <div id="bonus" hidden></div>
-<nav><button id="tDrops" class="on">Drops</button><button id="tMobs">Mobs</button><button id="tRaids">Raids</button><button id="tMine">My Characters</button></nav>
+<nav><button id="tDrops" class="on">Drops</button><button id="tMobs">Mobs</button><button id="tRaids">Raids</button><button id="tRank">Ranking</button><button id="tMine">My Characters</button></nav>
 </div>
 <div id="bar"><select id="zone"></select><input id="q" type="search" placeholder="Search item names" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
 <div id="chips"></div>
@@ -72,7 +72,15 @@ a{color:#58a6ff}
   var q = document.getElementById("q"), list = document.getElementById("list"), note = document.getElementById("note");
   var sub = document.getElementById("sub"), stats = document.getElementById("stats"), bonus = document.getElementById("bonus");
   var zone = document.getElementById("zone"), chips = document.getElementById("chips"), bar = document.getElementById("bar");
-  var TABS = { drops: "tDrops", mobs: "tMobs", raids: "tRaids", mine: "tMine" };
+  var TABS = { drops: "tDrops", mobs: "tMobs", raids: "tRaids", rank: "tRank", mine: "tMine" };
+  var rankServers = null, rankServer = store.getItem("eqoRankServer") || "", rankX = 0, rankBy = "score";
+  var EXP = ["Classic", "The Ruins of Kunark", "The Scars of Velious", "The Shadows of Luclin", "The Planes of Power", "The Legacy of Ykesha",
+    "Lost Dungeons of Norrath", "Gates of Discord", "Omens of War", "Dragons of Norrath", "Depths of Darkhollow", "Prophecy of Ro",
+    "The Serpent's Spine", "The Buried Sea", "Secrets of Faydwer", "Seeds of Destruction", "Underfoot", "House of Thule",
+    "Veil of Alaris", "Rain of Fear", "Call of the Forsaken", "The Darkened Sea", "The Broken Mirror", "Empires of Kunark",
+    "Ring of Scale", "The Burning Lands", "Torment of Velious", "Claws of Veeshan", "Terror of Luclin", "Night of Shadows",
+    "Laurion's Song", "The Outer Brood", "Shattering of Ro", "Favors of Fortune"];
+  function expName(x) { return EXP[x - 1] || ("Expansion " + x); }
   var BONUS = { experience: "XP", aa: "AA", loot: "loot", coin: "coin", rare: "rares", respawn: "respawn", skill: "skill-ups", faction: "faction" };
   var RESIST = ["", "Magic", "Fire", "Cold", "Poison", "Disease", "Chromatic", "Prismatic", "Physical", "Corruption"];
 
@@ -99,6 +107,7 @@ a{color:#58a6ff}
   function header() {
     sub.textContent = "";
     stats.textContent = "";
+    if (tab === "rank") return rankHeader();
     if (tab === "mine") {
       bonus.hidden = true;
       sub.textContent = mine ? "Your characters · updated " + ago(mine.updated) : "Your characters";
@@ -166,7 +175,7 @@ a{color:#58a6ff}
   }
   function showChips() {
     chips.textContent = "";
-    if (tab === "raids") return;
+    if (tab === "raids" || tab === "rank") return;
     recent().forEach(function (t) {
       var b = el("button", null, t);
       b.onclick = function () { q.value = t; mob = null; search(); };
@@ -180,6 +189,7 @@ a{color:#58a6ff}
     if (tab === "drops") return searchDrops(text);
     if (tab === "mobs") return mob ? showMob() : searchMobs(text);
     if (tab === "raids") return showRaids();
+    if (tab === "rank") return showRanking();
     return searchMine(text);
   }
 
@@ -313,6 +323,64 @@ a{color:#58a6ff}
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }
 
+  // Server Class Ranking: players who chose to take part, per class, for one expansion of one server.
+  function rankHeader() {
+    bonus.hidden = true;
+    sub.appendChild(document.createTextNode("Class ranking on"));
+    var pick = el("select");
+    function fill() {
+      if (!rankServer || rankServers.indexOf(rankServer) < 0) rankServer = rankServers[0] || "";
+      rankServers.forEach(function (s) { var o = el("option", null, title(s)); o.value = s; pick.appendChild(o); });
+      pick.value = rankServer;
+    }
+    if (rankServers) fill(); else get("/v1/ranking").then(function (data) {
+      rankServers = data.servers || [];
+      fill();
+      if (tab === "rank") search();
+    }).catch(function () {});
+    pick.onchange = function () { rankServer = pick.value; rankX = 0; store.setItem("eqoRankServer", rankServer); search(); };
+    sub.appendChild(pick);
+  }
+
+  function showRanking() {
+    if (!rankServers) return say("Loading…");
+    if (!rankServer) return say("Nobody has joined the ranking yet. Players turn it on in EQ Overwatch (Settings, Sharing).");
+    var ticket = ++asked;
+    say("Loading…");
+    get("/v1/ranking/" + encodeURIComponent(rankServer) + "?x=" + rankX).then(function (data) {
+      if (ticket !== asked) return;
+      list.textContent = "";
+      var top = el("div", "card");
+      var pick = el("select");
+      pick.style.marginLeft = "0";
+      (data.expansions || []).slice().reverse().forEach(function (x) { var o = el("option", null, expName(x)); o.value = x; pick.appendChild(o); });
+      pick.value = data.x;
+      pick.onchange = function () { rankX = Number(pick.value); search(); };
+      top.appendChild(pick);
+      [["score", "Score"], ["fight", "Best fight"]].forEach(function (m) {
+        var b = el("button", null, m[1]);
+        b.style.cssText = "margin-left:8px;border:0;border-radius:6px;padding:3px 10px;font-size:13px;color:#fff;background:" + (rankBy === m[0] ? "#1f6feb" : "#2f3440");
+        b.onclick = function () { rankBy = m[0]; search(); };
+        top.appendChild(b);
+      });
+      list.appendChild(top);
+      (data.classes || []).forEach(function (c) {
+        var rows = c.rows.filter(function (r) { return rankBy === "score" ? r.rs : r.rf; })
+          .sort(function (a, b) { return rankBy === "score" ? a.rs - b.rs : a.rf - b.rf; })
+          .filter(function (r) { return (rankBy === "score" ? r.rs : r.rf) <= 10 || r.me; });
+        if (!rows.length) return;
+        list.appendChild(card(c.c, rows.map(function (r) {
+          var rank = rankBy === "score" ? r.rs : r.rf;
+          var what = rankBy === "score" ? r.s.toFixed(1) + " · " + n(Math.round(r.o)) + " SDPS" : n(Math.round(r.b.d)) + " SDPS · " + r.b.m;
+          return rank + ". " + r.n + " · " + what + (r.b.v ? " ✓" : "");
+        }), plural(c.players, "player", "players")));
+      });
+      say((data.classes || []).length
+        ? "Score: each player's best SDPS on each boss against the best of their class, averaged over 3 or more bosses. ✓: another player's log saw the fight. Only kills while the expansion was the server's newest count."
+        : "Nobody on this server has joined the ranking yet.");
+    }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
+  }
+
   function loadMine() {
     if (!key) { mineError = "Open your private link from EQ Overwatch (Settings, Sharing, Phone item search) on this phone."; return Promise.resolve(); }
     return fetch("/v1/phone", { headers: { "X-Phone-Key": key }, cache: "no-store" }).then(function (r) {
@@ -346,7 +414,7 @@ a{color:#58a6ff}
     tab = which;
     mob = null;
     Object.keys(TABS).forEach(function (t) { document.getElementById(TABS[t]).className = t === which ? "on" : ""; });
-    bar.style.display = which === "raids" ? "none" : "flex";
+    bar.style.display = which === "raids" || which === "rank" ? "none" : "flex";
     zone.style.display = which === "mobs" ? "block" : "none";
     q.placeholder = which === "mobs" ? "Search mob names" : "Search item names";
     q.value = "";

@@ -22,6 +22,7 @@ as many characters as you play, without touching the game.
 - One-click Discord picture of any fight, or automatic posts when a boss dies.
 - Mob History with kill times, mob levels and resists shared between players.
 - Loot, money (coin from trades too) and raid attendance tracking.
+- Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server.
 - Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
 
 **Leveling and TLP servers**
@@ -37,7 +38,7 @@ as many characters as you play, without touching the game.
 - Skills with their caps, tradeskill success rates and faction for each character, and the days and hours each one played.
 - Gate collapse and Feign Death failure rates, and in-game data buttons on hotbar 6.
 - Duplicate logs are spotted and can be deleted; a log under another name can be linked to the character it really is.
-- On your phone: the online phone page looks up shared drops, mobs, Server First and your characters' items; the phone view browses Live DPS and timers, Fights, Raid, Loot, Characters and Chat (with log search) over your home Wi-Fi.
+- On your phone: the online phone page looks up shared drops, mobs, Server First, the class ranking and your characters' items; the phone view browses Live DPS and timers, Fights, Raid, Loot, Characters and Chat (with log search) over your home Wi-Fi.
 - Unanswered tells and DZ timers across all your characters, and a search of every character's chat history.
 
 **Built for boxers**
@@ -75,10 +76,11 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
 
 ## Changelog
 
-### 1.10.1
-- Shared drop lists now count raid loot handed out up to 30 minutes after the kill (the Soul Essence of Aten Ha Ra was missing).
+### 1.11.0
+- New Server Class Ranking tab under Raid: opt in to rank your own characters' boss SDPS against their class on your server for the current expansion.
 
-### 1.10.0
+### 1.10.x
+- Shared drop lists now count raid loot handed out up to 30 minutes after the kill (the Soul Essence of Aten Ha Ra was missing).
 - Another PC can send its logs live to the main PC, so DPS, triggers, timers, overlays and fights include its characters as if EverQuest ran there.
 - Notifications have their own box under Alerts, and the DPS overlay always shows how far along a fight is.
 

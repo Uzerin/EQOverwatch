@@ -68,6 +68,16 @@
                 </StackPanel>
             </CheckBox>
         </Border>
+        <Border Padding="14,10" CornerRadius="8" BorderThickness="1" Margin="0,8,0,0"
+                Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSoftBrush}">
+            <CheckBox x:Name="ClassRanking" IsChecked="False">
+                <StackPanel Margin="4,0,0,0">
+                    <TextBlock Text="Participate in server class ranking"/>
+                    <TextBlock FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" MaxWidth="590" HorizontalAlignment="Left"
+                               Text="Only counts for the most recent expansion on the server. Sends your own characters' names, classes and damage on raid boss kills; nobody else's."/>
+                </StackPanel>
+            </CheckBox>
+        </Border>
 
         <TextBlock Text="3  Overlays" FontSize="15" FontWeight="SemiBold" Margin="0,22,0,8"/>
         <TextBlock Text="Pick the overlays to show. They open after you click Get started, unlocked so you can drag them into place."

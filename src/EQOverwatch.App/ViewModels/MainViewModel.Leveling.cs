@@ -113,6 +113,7 @@ public sealed partial class MainViewModel
         UseSharedLeveling = settings.UseSharedLeveling;
         ShareMyLeveling = settings.ShareMyLeveling;
         ShareServerFirsts = settings.ShareServerFirsts;
+        ParticipateClassRanking = settings.ParticipateClassRanking;
     }
 
     partial void OnUseSharedLevelingChanged(bool value)
