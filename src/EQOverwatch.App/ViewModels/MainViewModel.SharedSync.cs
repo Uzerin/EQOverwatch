@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using EQOverwatch.Core.Settings;
 using EQOverwatch.Core.Sharing;
 
@@ -28,6 +31,61 @@ public sealed partial class MainViewModel
     private bool _closeSyncDone;
     private bool _closeSyncSkipped;
     private Dictionary<string, long> _sharedLogSizes = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime? _lastSyncDoneUtc;
+    private int _syncRunningTicks;
+    private bool _syncRunning;
+    private string? _manualSyncDay;
+
+    /// <summary>Settings, Sharing: when the last sync finished, "Syncing…" while one runs, or "Never".</summary>
+    [ObservableProperty]
+    private string _lastSyncedText = "Never";
+
+    /// <summary>Settings, Sharing: why Sync now can't be used (empty when it can).</summary>
+    [ObservableProperty]
+    private string _syncNowHint = string.Empty;
+
+    /// <summary>The local day as Sync now counts it.</summary>
+    private static string Today() => DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>Sync now can be used once a calendar day, while no sync is running and a sharing option is on.</summary>
+    public bool CanSyncNow => AnySharingOn && !_syncRunning && _manualSyncDay != Today();
+
+    /// <summary>Sync now (Settings, Sharing): a whole shared data sync, once a day.</summary>
+    [RelayCommand(CanExecute = nameof(CanSyncNow))]
+    private Task SyncNow()
+    {
+        if (!CanSyncNow)
+        {
+            return Task.CompletedTask;
+        }
+
+        _manualSyncDay = Today();
+        RequestSave();
+        Task drops = SyncSharedDropsNow();
+        ShowLastSynced(DateTime.UtcNow);
+        return drops;
+    }
+
+    /// <summary>Every tick: notes when a running sync finished, and keeps the Last synced line and Sync now button current.</summary>
+    private void ShowLastSynced(DateTime nowUtc)
+    {
+        bool idle = SharedDropsTask.IsCompleted && LevelingTask.IsCompleted && MobStatsTask.IsCompleted && FirstsTask.IsCompleted
+            && RankingTask.IsCompleted && BossMarksTask.IsCompleted;
+        if (_syncRunning && idle && ++_syncRunningTicks > 2) // every part has had a tick to start
+        {
+            _syncRunning = false;
+            _lastSyncDoneUtc = nowUtc;
+            RequestSave();
+        }
+
+        LastSyncedText = _syncRunning ? "Syncing…"
+            : _lastSyncDoneUtc is { } done
+                ? $"{done.ToLocalTime().ToString("MMM d, yyyy h:mm tt", CultureInfo.CurrentCulture)} ({AgoText(nowUtc - done)})"
+                : "Never";
+        SyncNowHint = !AnySharingOn ? "Turn on a sharing option to sync."
+            : _manualSyncDay == Today() && !_syncRunning ? "Used today; available again tomorrow." : string.Empty;
+        SyncNowCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>Lets shared data downloads through; the app's HTTP client answers them from disk while it is closed.</summary>
     public SharedSyncGate SharedGate { get; } = new();
@@ -50,6 +108,8 @@ public sealed partial class MainViewModel
         _sharedPlayedLastSession = settings.SharedSyncPlayedLastSession;
         _sharedUploadPending = settings.SharedSyncUploadPending;
         _sharedLogSizes = new Dictionary<string, long>(settings.SharedSyncLogSizes ?? new(), StringComparer.OrdinalIgnoreCase);
+        _lastSyncDoneUtc = settings.SharedSyncLastDoneUtc is { } done ? DateTime.SpecifyKind(done, DateTimeKind.Utc) : null;
+        _manualSyncDay = settings.SharedSyncManualDay;
         _rankingBackfillRead = settings.RankingBackfillRead;
         RestoreRankingPanes(settings);
     }
@@ -60,6 +120,8 @@ public sealed partial class MainViewModel
         settings.SharedSyncPlayedLastSession = _sharedPlayedLastSession;
         settings.SharedSyncUploadPending = _sharedUploadPending;
         settings.SharedSyncLogSizes = new Dictionary<string, long>(_sharedLogSizes, StringComparer.OrdinalIgnoreCase);
+        settings.SharedSyncLastDoneUtc = _lastSyncDoneUtc;
+        settings.SharedSyncManualDay = _manualSyncDay;
         settings.RankingBackfillRead = _rankingBackfillRead;
         SaveRankingPanes(settings);
     }
@@ -67,6 +129,7 @@ public sealed partial class MainViewModel
     /// <summary>Every tick (before the sharing parts): starts the open download, then a sync every 6 hours while a character plays.</summary>
     private void RefreshSharedSync(DateTime nowUtc)
     {
+        ShowLastSynced(nowUtc);
         if (!_sharedSyncStarted)
         {
             if (_restoring || Logs.Count == 0)
@@ -100,6 +163,13 @@ public sealed partial class MainViewModel
     /// <summary>Opens a sync: every sharing part downloads and/or uploads at its next tick.</summary>
     private void StartSharedSync(bool download, bool upload, DateTime nowUtc)
     {
+        if (AnySharingOn)
+        {
+            _syncRunning = true;
+            _syncRunningTicks = 0;
+            LastSyncedText = "Syncing…";
+        }
+
         if (download)
         {
             SharedGate.Open(SharedSyncWindow);
@@ -191,6 +261,11 @@ public sealed partial class MainViewModel
         Task all = Task.WhenAll(SharedDropsTask, LevelingTask, MobStatsTask, FirstsTask, RankingTask, BossMarksTask);
         bool done = await Task.WhenAny(all, Task.Delay(limit)) == all;
         _sharedUploadPending = !done || _sharingErrors.Count > 0;
+        _syncRunning = false;
+        if (done)
+        {
+            _lastSyncDoneUtc = DateTime.UtcNow;
+        }
         return done && _sharingErrors.Count == 0;
     }
 

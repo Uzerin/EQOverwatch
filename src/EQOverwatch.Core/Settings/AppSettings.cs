@@ -308,6 +308,12 @@ public sealed partial class AppSettings
     /// <summary>Each watched log's size when the app last closed: a log that grew since was played without the app.</summary>
     public Dictionary<string, long>? SharedSyncLogSizes { get; set; }
 
+    /// <summary>When the last shared data sync finished (UTC), for Settings, Sharing.</summary>
+    public DateTime? SharedSyncLastDoneUtc { get; set; }
+
+    /// <summary>The local day Sync now was last used ("yyyy-MM-dd"): it can be used once a day.</summary>
+    public string? SharedSyncManualDay { get; set; }
+
     /// <summary>This install's random id for shared leveling (never a character name).</summary>
     public string LevelingId { get; set; } = string.Empty;
 

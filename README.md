@@ -79,6 +79,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.13.1
+- Settings, Sharing shows when shared data last synced, with a Sync now button you can use once a day.
+
 ### 1.13.0
 - The Server Class Ranking can show all servers together, with each player's server and a summary per server.
 - The ranking now lists classes on the left; pick one to see its top 10 and your own rank. Panes are resizable.
@@ -91,7 +94,7 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 - The Server Class Ranking reads your old logs once for past expansions (fixed so it waits for the app to load its history), counts fights of 2 minutes or more, and keeps same-named bosses in different zones apart.
 - The server boxes on each tab follow the top bar until you pick one.
 
-### 1.11.0
+### 1.11.x
 - New Server Class Ranking tab under Raid: opt in to rank your own characters' boss SDPS against their class on your server for the current expansion.
 
 ### 1.10.x

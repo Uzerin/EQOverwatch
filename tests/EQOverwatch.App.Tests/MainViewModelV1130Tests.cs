@@ -40,6 +40,47 @@ public partial class MainViewModelTests
         Assert.Equal(0, h.Vm.RankingSummaryPaneHeight.Value); // one server: no summary pane
     }
 
+    [Fact]
+    public async Task Sync_now_works_once_a_calendar_day_and_settings_show_the_last_sync()
+    {
+        using var h = new Harness((s, _) =>
+        {
+            s.ShareMyDrops = true;
+            s.SharedSyncLastDoneUtc = DateTime.UtcNow.AddHours(-2);
+        });
+        AddLog(h, "Kaelith", "frostreaver");
+        h.Vm.Refresh();
+
+        Assert.Equal("Syncing…", h.Vm.LastSyncedText); // the first open's download
+        for (int i = 0; i < 20 && !h.Vm.CanSyncNow; i++)
+        {
+            await Task.WhenAll(h.Vm.SharedDropsTask, h.Vm.LevelingTask, h.Vm.MobStatsTask, h.Vm.FirstsTask, h.Vm.RankingTask, h.Vm.BossMarksTask);
+            h.Vm.Refresh();
+        }
+
+        Assert.DoesNotContain("2h ago", h.Vm.LastSyncedText, StringComparison.Ordinal); // finished just now
+        Assert.True(h.Vm.CanSyncNow, h.Vm.LastSyncedText + "|" + h.Vm.SyncNowHint + "|" + h.Vm.SharedDropsTask.Status + h.Vm.LevelingTask.Status + h.Vm.MobStatsTask.Status + h.Vm.FirstsTask.Status + h.Vm.RankingTask.Status + h.Vm.BossMarksTask.Status);
+        await h.Vm.SyncNowCommand.ExecuteAsync(null);
+        Assert.False(h.Vm.CanSyncNow); // used today
+        Assert.Equal(DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), h.Vm.BuildSettings().SharedSyncManualDay);
+    }
+
+    [Fact]
+    public void Sync_now_used_today_waits_until_tomorrow_after_a_restart()
+    {
+        using var h = new Harness((s, _) =>
+        {
+            s.ShareMyDrops = true;
+            s.SharedSyncManualDay = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            s.SharedSyncLastDoneUtc = DateTime.UtcNow.AddHours(-2);
+        });
+        h.Vm.Refresh();
+
+        Assert.False(h.Vm.CanSyncNow);
+        Assert.EndsWith("(2h ago)", h.Vm.LastSyncedText, StringComparison.Ordinal);
+        Assert.Equal("Used today; available again tomorrow.", h.Vm.SyncNowHint);
+    }
+
     private sealed class FakeRanking : IClassRankingService
     {
         public string? LastServer { get; private set; }
