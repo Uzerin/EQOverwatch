@@ -23,6 +23,7 @@
 //   DELETE /v1/firsts/{server}/{id}      take your Server First fights down (X-Install-Key)
 //   PUT    /v1/ranking/{server}/{id}     Server Class Ranking: your own characters' damage on raid boss kills, WITH their names (X-Install-Key)
 //   GET    /v1/ranking/{server}[?x=N&me=id] the ranking for expansion N: { x, expansions, classes: [{ c, players, rows }] }
+//                                        ("all": every server together; rows carry sv and each class its servers summary)
 //   GET    /v1/ranking                   the servers with a ranking
 //   DELETE /v1/ranking/{server}/{id}     take your characters out of the ranking (X-Install-Key)
 //   PUT    /v1/marks/{id}                the mobs an install ticked as raid bosses (names only, every server) (X-Install-Key)
@@ -1852,6 +1853,7 @@ const RANKING_MIN_SECONDS = 120; // shorter fights don't count (a raid kills tra
 const RANKING_MIN_SEEN = 0.75; // the log must have seen the raid do this share of the boss's hit points
 const RANKING_MIN_BOSSES = 3; // bosses a player needs for a score
 const RANKING_TOP = 10;
+const RANKING_SUMMARY_MIN = 5;
 
 async function rankingUpload(request, env, server, id) {
   const key = request.headers.get("X-Install-Key") || "";
@@ -1992,20 +1994,24 @@ async function rankingServers(env) {
   return { servers: (results || []).map((r) => r.server) };
 }
 
-/** A server's ranking for one expansion (the newest with data when none is asked for); me marks this install's characters. */
+/**
+ * A server's ranking for one expansion (the newest with data when none is asked for); me marks this install's characters. Server "all"
+ * ranks every server's players together: each kill against the best of its class on that boss on any server.
+ */
 async function rankingDownload(env, server, wanted, me) {
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
-  const { results: have } = await env.DB.prepare(
-    `SELECT expansion AS x, MIN(t) AS first FROM ranking WHERE server = ? AND contributor NOT IN (${blocked}) GROUP BY expansion ORDER BY expansion`)
-    .bind(server).all();
-  const expansions = (have || []).map((r) => r.x);
+  const all = server === "all";
+  const where = all ? "" : "server = ? AND ";
+  const bindServer = (stmt, ...rest) => (all ? stmt.bind(...rest) : stmt.bind(server, ...rest));
+  const { results: eras } = await bindServer(env.DB.prepare(
+    `SELECT server, expansion AS x, MIN(t) AS first FROM ranking WHERE ${where}contributor NOT IN (${blocked}) GROUP BY server, expansion ORDER BY expansion`)).all();
+  const expansions = [...new Set((eras || []).map((r) => r.x))].sort((a, b) => a - b);
   const x = expansions.includes(wanted) ? wanted : expansions.length ? expansions[expansions.length - 1] : 0;
   const empty = { x, expansions, classes: [], updated: Math.floor(Date.now() / 1000) };
   if (!x) return empty;
 
-  const { results: rows } = await env.DB.prepare(
-    `SELECT contributor, name, class, mob, zone, t, seconds, damage, seen FROM ranking WHERE server = ? AND expansion = ? AND contributor NOT IN (${blocked})`)
-    .bind(server, x).all();
+  const { results: rows } = await bindServer(env.DB.prepare(
+    `SELECT server, contributor, name, class, mob, zone, t, seconds, damage, seen FROM ranking WHERE ${where}expansion = ? AND contributor NOT IN (${blocked})`), x).all();
   const mobs = [...new Set((rows || []).map((r) => r.mob.toLowerCase()))];
 
   // Each boss's hit points from everyone's shared kills (every server), as on the Mobs page.
@@ -2017,17 +2023,24 @@ async function rankingDownload(env, server, wanted, me) {
     if (regen) hp.set(m, regen.hp);
   });
 
-  // The era of this expansion: from its first shared kill until the next expansion's first (the Server First fights in it count for
-  // each class's best, without names).
-  const index = (have || []).findIndex((r) => r.x === x);
-  const from = have[index].first - 86400;
-  const until = index + 1 < have.length ? have[index + 1].first : Math.floor(Date.now() / 1000) + 86400;
+  // Each server's era of this expansion: from its first shared kill until its next expansion's first (the Server First fights in it count
+  // for each class's best, without names).
   const firsts = [];
-  if (mobs.length > 0) {
+  const servers = [...new Set((eras || []).filter((r) => r.x === x).map((r) => r.server))];
+  const found = [];
+  for (const sv of mobs.length > 0 ? servers : []) {
+    const mine = (eras || []).filter((r) => r.server === sv);
+    const index = mine.findIndex((r) => r.x === x);
+    const from = mine[index].first - 86400;
+    const until = index + 1 < mine.length ? mine[index + 1].first : Math.floor(Date.now() / 1000) + 86400;
     const { results: f } = await env.DB.prepare(
       `SELECT mob, t, data FROM firsts WHERE server = ? AND killed = 1 AND t BETWEEN ? AND ? AND contributor NOT IN (${blocked})`)
-      .bind(server, from, until).all();
-    for (const r of f || []) {
+      .bind(sv, from, until).all();
+    found.push(...(f || []));
+  }
+
+  {
+    for (const r of found) {
       if (!mobs.includes(r.mob.toLowerCase())) continue;
       try {
         const d = JSON.parse(r.data);
@@ -2038,16 +2051,17 @@ async function rankingDownload(env, server, wanted, me) {
     }
   }
 
-  return { ...rankBoard(rows || [], hp, firsts, me), x, expansions, updated: Math.floor(Date.now() / 1000) };
+  return { ...rankBoard(rows || [], hp, firsts, me, all), x, expansions, updated: Math.floor(Date.now() / 1000) };
 }
 
 /**
  * The ranking from the shared kills (pure, for tests). A kill counts when it lasted 60 seconds or more and its log saw the raid do at
  * least 75% of the boss's hit points. The same fight shared by several installs is one fight: each kill is measured from the earliest
  * start any of them saw, and is verified. SDPS is damage over the whole fight. A player's score is their best SDPS on each boss as a
- * share of the best of their class on it (Server First fights included), averaged over their bosses (3 or more).
+ * share of the best of their class on it (Server First fights included), averaged over their bosses (3 or more). With all set, rows from
+ * every server are ranked together (a fight is one server's; a player is a name on a server) and each class gets a per-server summary.
  */
-function rankBoard(rows, hp, firsts, me) {
+function rankBoard(rows, hp, firsts, me, all = false) {
   // A boss is its name and zone: the same name in another zone (a lesser copy in an event) is another boss.
   const byMob = new Map();
   const zonesOf = new Map();
@@ -2066,10 +2080,15 @@ function rankBoard(rows, hp, firsts, me) {
     if (!max) continue;
     list.sort((a, b) => a.t - b.t);
     const fights = [];
+    const open = new Map(); // each server's latest fight on this boss
     for (const r of list) {
-      const last = fights[fights.length - 1];
+      const last = open.get(r.server || "");
       if (last && r.t - last.start <= SAME_FIGHT_SECONDS) last.rows.push(r);
-      else fights.push({ start: r.t, rows: [r] });
+      else {
+        const fight = { start: r.t, rows: [r] };
+        fights.push(fight);
+        open.set(r.server || "", fight);
+      }
     }
 
     for (const f of fights) {
@@ -2079,7 +2098,7 @@ function rankBoard(rows, hp, firsts, me) {
         const seconds = Math.max(r.seconds, r.t + r.seconds - f.start);
         if (seconds < RANKING_MIN_SECONDS || r.seen < RANKING_MIN_SEEN * max) continue;
         const k = r.name.toLowerCase();
-        const kill = { name: r.name, cls: r.class, mob: r.mob, m, damage: r.damage, seconds, sdps: r.damage / seconds, verified, mine: r.contributor === me };
+        const kill = { name: r.name, sv: r.server || "", cls: r.class, mob: r.mob, m, damage: r.damage, seconds, sdps: r.damage / seconds, verified, mine: r.contributor === me };
         const had = best.get(k);
         if (!had || kill.damage > had.damage) best.set(k, { ...kill, mine: kill.mine || (had && had.mine) });
       }
@@ -2105,8 +2124,8 @@ function rankBoard(rows, hp, firsts, me) {
 
   const players = new Map();
   for (const k of kills) {
-    const key = `${k.name.toLowerCase()}|${k.cls}`;
-    if (!players.has(key)) players.set(key, { n: k.name, c: k.cls, kills: [], mine: false });
+    const key = `${k.sv}|${k.name.toLowerCase()}|${k.cls}`;
+    if (!players.has(key)) players.set(key, { n: k.name, sv: k.sv, c: k.cls, kills: [], mine: false });
     const p = players.get(key);
     p.kills.push(k);
     p.mine = p.mine || k.mine;
@@ -2129,6 +2148,7 @@ function rankBoard(rows, hp, firsts, me) {
       v: p.kills.some((k) => k.verified) ? 1 : 0,
       me: p.mine ? 1 : 0,
     };
+    if (all) row.sv = p.sv;
     if (!byClass.has(p.c)) byClass.set(p.c, []);
     byClass.get(p.c).push(row);
   }
@@ -2141,7 +2161,19 @@ function rankBoard(rows, hp, firsts, me) {
     byScore.forEach((r, i) => { r.rs = i + 1; });
     byFight.forEach((r, i) => { r.rf = i + 1; });
     const rows = list.filter((r) => (r.rs && r.rs <= RANKING_TOP) || r.rf <= RANKING_TOP || r.me);
-    classes.push({ c, players: list.length, rows });
+    const entry = { c, players: list.length, rows };
+    if (all) {
+      // Each server's scored players of this class and their average score (servers with RANKING_SUMMARY_MIN or more).
+      const per = new Map();
+      for (const r of byScore) {
+        if (!per.has(r.sv)) per.set(r.sv, []);
+        per.get(r.sv).push(r.s);
+      }
+      entry.servers = [...per].filter(([, s]) => s.length >= RANKING_SUMMARY_MIN)
+        .map(([sv, s]) => ({ sv, p: s.length, a: Math.round(10 * s.reduce((a, b) => a + b, 0) / s.length) / 10 }))
+        .sort((a, b) => b.a - a.a);
+    }
+    classes.push(entry);
   }
 
   return { classes };

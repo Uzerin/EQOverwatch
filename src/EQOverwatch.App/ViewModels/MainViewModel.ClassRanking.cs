@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
+using EQOverwatch.Core.Settings;
 using EQOverwatch.Core.Firsts;
 using EQOverwatch.Core.Leveling;
 using EQOverwatch.Core.Maps;
@@ -17,8 +19,17 @@ public sealed record RankingExpansionOption(int Number, string Name)
     public override string ToString() => Name;
 }
 
-/// <summary>One row of the Server Class Ranking table.</summary>
-public sealed record ClassRankingRow(string Class, string Rank, string Name, string Score, string Sdps, string BestFight, string Bosses, string Verified, bool IsMine);
+/// <summary>One row of the Server Class Ranking table (the selected class).</summary>
+public sealed record ClassRankingRow(string Rank, string Name, string Server, string Score, string Sdps, string BestFight, string Bosses, string Verified, bool IsMine);
+
+/// <summary>A class in the Server Class Ranking's class list, with its count of ranked players.</summary>
+public sealed record RankingClassOption(string Class, int Players)
+{
+    public string PlayersText => Players.ToString(CultureInfo.CurrentCulture);
+}
+
+/// <summary>One server in the selected class's All servers summary.</summary>
+public sealed record RankingServerRow(string Server, string Players, string AverageScore);
 
 // Server Class Ranking: your own characters' damage on raid boss kills (opt-in, names of your own characters only), ranked per class on
 // each server for the boss's expansion while it was the server's newest.
@@ -49,6 +60,74 @@ public sealed partial class MainViewModel
 
     public ObservableCollection<RankingExpansionOption> RankingExpansions { get; } = new();
     public ObservableCollection<ClassRankingRow> ClassRankingRows { get; } = new();
+
+    /// <summary>The ranking's server choices: All servers, then the servers of your logs.</summary>
+    public ObservableCollection<string> RankingServers { get; } = new();
+
+    /// <summary>The classes of the shown ranking; picking one fills the table.</summary>
+    public ObservableCollection<RankingClassOption> RankingClasses { get; } = new();
+
+    /// <summary>The selected class's servers (All servers only).</summary>
+    public ObservableCollection<RankingServerRow> RankingServerRows { get; } = new();
+
+    [ObservableProperty]
+    private RankingClassOption? _selectedRankingClass;
+
+    [ObservableProperty]
+    private string _rankingTableTitle = string.Empty;
+
+    private double _rankingClassListWidth = 200;
+    private double _rankingSummaryHeight = 170;
+
+    /// <summary>True when the ranking shows every server together.</summary>
+    public bool IsAllRankingServers => SelectedRankingServer == AllServers;
+
+    /// <summary>The class list's width (the splitter sets it; kept between runs).</summary>
+    public GridLength RankingClassPaneWidth
+    {
+        get => new(_rankingClassListWidth);
+        set
+        {
+            if (value.IsAbsolute && Math.Abs(value.Value - _rankingClassListWidth) > 0.5)
+            {
+                _rankingClassListWidth = Math.Clamp(value.Value, 100, 600);
+                OnPropertyChanged();
+                RequestSave();
+            }
+        }
+    }
+
+    /// <summary>The server summary's height: none unless All servers is picked (the splitter sets it; kept between runs).</summary>
+    public GridLength RankingSummaryPaneHeight
+    {
+        get => IsAllRankingServers ? new GridLength(_rankingSummaryHeight) : new GridLength(0);
+        set
+        {
+            if (IsAllRankingServers && value.IsAbsolute && Math.Abs(value.Value - _rankingSummaryHeight) > 0.5)
+            {
+                _rankingSummaryHeight = Math.Clamp(value.Value, 60, 800);
+                OnPropertyChanged();
+                RequestSave();
+            }
+        }
+    }
+
+    private void RestoreRankingPanes(AppSettings settings)
+    {
+        _rankingClassListWidth = settings.RankingClassListWidth is > 50 and < 2000 ? settings.RankingClassListWidth : 200;
+        _rankingSummaryHeight = settings.RankingSummaryHeight is > 30 and < 2000 ? settings.RankingSummaryHeight : 170;
+        OnPropertyChanged(nameof(RankingClassPaneWidth));
+        OnPropertyChanged(nameof(RankingSummaryPaneHeight));
+    }
+
+    private void SaveRankingPanes(AppSettings settings)
+    {
+        settings.RankingClassListWidth = _rankingClassListWidth;
+        settings.RankingSummaryHeight = _rankingSummaryHeight;
+    }
+
+    /// <summary>The service's name for the picked server.</summary>
+    private static string RankingServiceKey(string server) => server == AllServers ? ClassRankingRules.AllServers : server.ToLowerInvariant();
 
     /// <summary>Send your own characters' raid boss kills to the Server Class Ranking (off until switched on).</summary>
     [ObservableProperty]
@@ -119,7 +198,20 @@ public sealed partial class MainViewModel
         ShowRanking();
     }
 
-    partial void OnSelectedRankingServerChanged(string? value) => LoadRankingSoon();
+    partial void OnSelectedRankingServerChanged(string? value)
+    {
+        OnPropertyChanged(nameof(IsAllRankingServers));
+        OnPropertyChanged(nameof(RankingSummaryPaneHeight));
+        LoadRankingSoon();
+    }
+
+    partial void OnSelectedRankingClassChanged(RankingClassOption? value)
+    {
+        if (!_rankingFilling)
+        {
+            ShowRankingRows();
+        }
+    }
 
     partial void OnSelectedRankingExpansionChanged(RankingExpansionOption? value)
     {
@@ -178,7 +270,20 @@ public sealed partial class MainViewModel
     /// <summary>Every tick: sends pending kills and downloads the selected ranking now and then.</summary>
     private void RefreshClassRanking(DateTime nowUtc)
     {
-        if (SelectedRankingServer is null || !FirstsServers.Contains(SelectedRankingServer, StringComparer.OrdinalIgnoreCase))
+        List<string> choices = FirstsServers.Count > 0 ? FirstsServers.Prepend(AllServers).ToList() : new List<string>();
+        if (!choices.SequenceEqual(RankingServers, StringComparer.OrdinalIgnoreCase))
+        {
+            string? keep = SelectedRankingServer;
+            RankingServers.Clear();
+            foreach (string s in choices)
+            {
+                RankingServers.Add(s);
+            }
+
+            SelectedRankingServer = keep is not null && choices.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep : null;
+        }
+
+        if (SelectedRankingServer is null || !RankingServers.Contains(SelectedRankingServer, StringComparer.OrdinalIgnoreCase))
         {
             SelectedRankingServer = FirstsServers.FirstOrDefault();
         }
@@ -225,7 +330,7 @@ public sealed partial class MainViewModel
                         _rankingShared += kills.Count;
                         _rankingPending.RemoveAll(p => p.Server == batch.Key && kills.Contains(p.Kill));
                         NoteRankingSent(batch.Key, kills);
-                        download |= string.Equals(batch.Key, SelectedRankingServer, StringComparison.OrdinalIgnoreCase);
+                        download |= string.Equals(batch.Key, SelectedRankingServer, StringComparison.OrdinalIgnoreCase) || IsAllRankingServers;
                     }
                 }
             }
@@ -238,8 +343,9 @@ public sealed partial class MainViewModel
             {
                 _nextRankingDownload = nowUtc + RankingDownloadEvery;
                 int expansion = SelectedRankingExpansion?.Number ?? 0;
-                RankingBoard board = await service.DownloadAsync(server, expansion, _levelingId.Length > 0 ? _levelingId : "none");
-                _rankingBoards[server.ToLowerInvariant()] = board;
+                string key = RankingServiceKey(server);
+                RankingBoard board = await service.DownloadAsync(key, expansion, _levelingId.Length > 0 ? _levelingId : "none");
+                _rankingBoards[key] = board;
             }
 
             ReportSharing("Class ranking", null);
@@ -370,12 +476,14 @@ public sealed partial class MainViewModel
             ? $"Taking part. Sent this session: {_rankingShared.ToString(CultureInfo.CurrentCulture)} raid boss kill(s) of your own characters."
             : "Not taking part in the Server Class Ranking.";
 
-    /// <summary>Fills the table from the downloaded ranking of the selected server.</summary>
+    private RankingBoard _rankingShown = RankingBoard.Empty;
+
+    /// <summary>Fills the class list from the downloaded ranking of the selected server.</summary>
     private void ShowRanking()
     {
         CultureInfo culture = CultureInfo.CurrentCulture;
         string? server = SelectedRankingServer;
-        RankingBoard board = server is not null && _rankingBoards.TryGetValue(server.ToLowerInvariant(), out RankingBoard? found) ? found : RankingBoard.Empty;
+        RankingBoard board = server is not null && _rankingBoards.TryGetValue(RankingServiceKey(server), out RankingBoard? found) ? found : RankingBoard.Empty;
 
         _rankingFilling = true;
         try
@@ -403,34 +511,90 @@ public sealed partial class MainViewModel
             _rankingFilling = false;
         }
 
-        ClassRankingRows.Clear();
-        bool byScore = RankingByScore;
-        foreach (RankingClass cls in board.Classes.OrderBy(c => c.Class, StringComparer.OrdinalIgnoreCase))
+        _rankingShown = board;
+        _rankingFilling = true;
+        try
         {
-            IEnumerable<RankingPlayer> rows = byScore
-                ? cls.Rows.Where(r => (r.ScoreRank is > 0 and <= 10) || r.Me == 1).OrderBy(r => r.ScoreRank == 0 ? int.MaxValue : r.ScoreRank)
-                : cls.Rows.Where(r => (r.FightRank is > 0 and <= 10) || r.Me == 1).OrderBy(r => r.FightRank == 0 ? int.MaxValue : r.FightRank);
-            foreach (RankingPlayer r in rows)
+            List<RankingClassOption> classes = board.Classes.OrderBy(c => c.Class, StringComparer.OrdinalIgnoreCase)
+                .Select(c => new RankingClassOption(c.Class, c.Players)).ToList();
+            string? keepClass = SelectedRankingClass?.Class;
+            if (!classes.SequenceEqual(RankingClasses))
             {
-                int rank = byScore ? r.ScoreRank : r.FightRank;
-                ClassRankingRows.Add(new ClassRankingRow(
-                    cls.Class,
-                    rank > 0 ? rank.ToString(culture) : "—",
-                    r.Name,
-                    r.Score is { } s ? s.ToString("0.0", culture) : "needs 3 bosses",
-                    r.OverallSdps.ToString("N0", culture),
-                    r.Best is { } b ? $"{b.Mob} · {b.Sdps.ToString("N0", culture)}" : string.Empty,
-                    r.Bosses.ToString(culture),
-                    r.Verified == 1 ? "✓" : string.Empty,
-                    r.Me == 1));
+                RankingClasses.Clear();
+                foreach (RankingClassOption c in classes)
+                {
+                    RankingClasses.Add(c);
+                }
             }
+
+            // keep the picked class; else the class of the character you played last; else your first ranked class; else the first
+            keepClass ??= LastPlayedLog() is { } played ? _pipeline.Roster.GetClass(played.CharacterName, played.ServerName) : null;
+            keepClass = RankingClasses.Any(c => c.Class.Equals(keepClass, StringComparison.OrdinalIgnoreCase)) ? keepClass
+                : board.Classes.FirstOrDefault(c => c.Rows.Any(r => r.Me == 1))?.Class;
+            SelectedRankingClass = RankingClasses.FirstOrDefault(c => c.Class.Equals(keepClass, StringComparison.OrdinalIgnoreCase)) ?? RankingClasses.FirstOrDefault();
         }
+        finally
+        {
+            _rankingFilling = false;
+        }
+
+        ShowRankingRows();
 
         string name = board.Expansion > 0 ? ZoneDirectory.ExpansionName(board.Expansion) : string.Empty;
         string age = board.Updated > 0 ? $" Updated {AgoText(DateTime.UtcNow - DateTimeOffset.FromUnixTimeSeconds(board.Updated).UtcDateTime)}." : string.Empty;
         int players = board.Classes.Sum(c => c.Players);
+        string where = server == AllServers ? "on all servers" : server is null ? string.Empty : "on " + ServerNames.Display(server);
         RankingStatus = server is null ? "Add a character's log to see its server's ranking."
-            : board.Classes.Count == 0 ? $"Nobody on {ServerNames.Display(server)} has joined the ranking yet. Turn it on in Settings, Sharing.{age}"
-            : $"{players.ToString(culture)} player(s) ranked on {ServerNames.Display(server)} for {name}.{age}";
+            : board.Classes.Count == 0 ? $"Nobody {where} has joined the ranking yet. Turn it on in Settings, Sharing.{age}"
+            : $"{players.ToString(culture)} player(s) ranked {where} for {name}.{age}";
+    }
+
+    /// <summary>Fills the table (the top 10 and your own characters) and the server summary for the selected class.</summary>
+    private void ShowRankingRows()
+    {
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        ClassRankingRows.Clear();
+        RankingServerRows.Clear();
+        RankingClass? cls = SelectedRankingClass is { } pick
+            ? _rankingShown.Classes.FirstOrDefault(c => c.Class.Equals(pick.Class, StringComparison.OrdinalIgnoreCase))
+            : null;
+        if (cls is null)
+        {
+            RankingTableTitle = string.Empty;
+            return;
+        }
+
+        bool byScore = RankingByScore;
+        int RankOf(RankingPlayer r) => byScore ? r.ScoreRank : r.FightRank;
+        List<RankingPlayer> rows = cls.Rows.Where(r => RankOf(r) is > 0 and <= 10 || r.Me == 1)
+            .OrderBy(r => RankOf(r) == 0 ? int.MaxValue : RankOf(r)).ToList();
+        bool gap = false;
+        foreach (RankingPlayer r in rows)
+        {
+            int rank = RankOf(r);
+            if (!gap && (rank == 0 || rank > 10))
+            {
+                gap = true;
+                ClassRankingRows.Add(new ClassRankingRow("⋯", string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, false));
+            }
+
+            ClassRankingRows.Add(new ClassRankingRow(
+                rank > 0 ? rank.ToString(culture) : "—",
+                r.Name,
+                r.Server is { Length: > 0 } sv ? ServerNames.Display(sv) : string.Empty,
+                r.Score is { } s ? s.ToString("0.0", culture) : "needs 3 bosses",
+                r.OverallSdps.ToString("N0", culture),
+                r.Best is { } b ? $"{b.Mob} · {b.Sdps.ToString("N0", culture)}" : string.Empty,
+                r.Bosses.ToString(culture),
+                r.Verified == 1 ? "✓" : string.Empty,
+                r.Me == 1));
+        }
+
+        int shown = Math.Min(10, cls.Players);
+        RankingTableTitle = $"{cls.Class} · top {shown.ToString(culture)} of {cls.Players.ToString(culture)}";
+        foreach (RankingServerSummary s in cls.Servers ?? Array.Empty<RankingServerSummary>())
+        {
+            RankingServerRows.Add(new RankingServerRow(ServerNames.Display(s.Server), s.Players.ToString(culture), s.AverageScore.ToString("0.0", culture)));
+        }
     }
 }

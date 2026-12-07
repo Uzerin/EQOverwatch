@@ -3132,7 +3132,8 @@
                             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                 <WrapPanel Margin="0,0,0,6">
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="Server"/>
-                                    <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding FirstsServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedRankingServer}" Tag="Ranking" SelectionChanged="ServerPicker_Changed"/>
+                                    <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding RankingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedRankingServer}" Tag="Ranking" SelectionChanged="ServerPicker_Changed"
+                                              ToolTip="All servers ranks every server's players together: each kill against the best of its class on that boss on any server."/>
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="Expansion"/>
                                     <ComboBox Width="190" Margin="0,0,22,6" ItemsSource="{Binding RankingExpansions}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedRankingExpansion}"
                                               ToolTip="Each expansion's ranking counts boss kills while it was the server's newest; older ones no longer change."/>
@@ -3143,31 +3144,91 @@
                                 </WrapPanel>
                                 <TextBlock Text="{Binding RankingStatus}" Style="{StaticResource HintText}" TextWrapping="Wrap"/>
                                 <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
-                                           Text="SDPS is damage over the whole fight. Only raid boss kills of 2 minutes or more count, when the log saw at least 75% of the boss's hit points. ✓: another player's log saw the same fight. Take part in Settings, Sharing."/>
+                                           Text="SDPS is damage over the whole fight. Only raid boss kills of 2 minutes or more count, when the log saw at least 75% of the boss's hit points. Verified: another player's log saw the same fight. Pick a class on the left; drag the bars between the panes to resize them. Take part in Settings, Sharing."/>
                             </StackPanel>
-                            <DataGrid ItemsSource="{Binding ClassRankingRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserSortColumns="False">
-                                <DataGrid.RowStyle>
-                                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsMine}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                                <Setter Property="FontWeight" Value="SemiBold"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </DataGrid.RowStyle>
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Class" Binding="{Binding Class, Mode=OneWay}" Width="Auto"/>
-                                    <DataGridTextColumn Header="#" Binding="{Binding Rank, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                    <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
-                                    <DataGridTextColumn Header="Score" Binding="{Binding Score, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                    <DataGridTextColumn Header="Overall SDPS" Binding="{Binding Sdps, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                    <DataGridTextColumn Header="Best Fight" Binding="{Binding BestFight, Mode=OneWay}" Width="Auto"/>
-                                    <DataGridTextColumn Header="Bosses" Binding="{Binding Bosses, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                    <DataGridTextColumn Header="✓" Binding="{Binding Verified, Mode=OneWay}" Width="Auto"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{Binding RankingClassPaneWidth, Mode=TwoWay}" MinWidth="100"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ListBox Grid.Column="0" ItemsSource="{Binding RankingClasses}" SelectedItem="{Binding SelectedRankingClass, Mode=TwoWay}"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="2,2">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding PlayersText}" Opacity="0.65" Margin="10,0,0,0" ToolTip="Ranked players"/>
+                                                <TextBlock Text="{Binding Class}" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <GridSplitter Grid.Column="1" Width="6" Margin="4,0" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"
+                                              Background="{DynamicResource BorderSoftBrush}" ToolTip="Drag to resize"/>
+                                <Grid Grid.Column="2">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*" MinHeight="80"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="{Binding RankingSummaryPaneHeight, Mode=TwoWay}"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="{Binding RankingTableTitle}" FontWeight="SemiBold" Margin="2,0,0,6"/>
+                                    <DataGrid Grid.Row="1" x:Name="RankingGrid" ItemsSource="{Binding ClassRankingRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserSortColumns="False">
+                                        <DataGrid.Resources>
+                                            <ctl:BindingProxy x:Key="RankingProxy" Data="{Binding}"/>
+                                        </DataGrid.Resources>
+                                        <DataGrid.RowStyle>
+                                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMine}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGrid.RowStyle>
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="#" Binding="{Binding Rank, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay}" Width="Auto"
+                                                                Visibility="{Binding Data.IsAllRankingServers, Source={StaticResource RankingProxy}, Converter={StaticResource BoolToVisibility}}"/>
+                                            <DataGridTextColumn Header="Score" Binding="{Binding Score, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Overall SDPS" Binding="{Binding Sdps, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Best Fight" Binding="{Binding BestFight, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Bosses" Binding="{Binding Bosses, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Verified" Binding="{Binding Verified, Mode=OneWay}" Width="Auto">
+                                                <DataGridTextColumn.HeaderStyle>
+                                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                                        <Setter Property="ToolTip" Value="Another player's log saw the same fight."/>
+                                                    </Style>
+                                                </DataGridTextColumn.HeaderStyle>
+                                            </DataGridTextColumn>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <GridSplitter Grid.Row="2" Height="6" Margin="0,6" HorizontalAlignment="Stretch" VerticalAlignment="Center" ResizeBehavior="PreviousAndNext"
+                                                  Background="{DynamicResource BorderSoftBrush}" ToolTip="Drag to resize"
+                                                  Visibility="{Binding IsAllRankingServers, Converter={StaticResource BoolToVisibility}}"/>
+                                    <DockPanel Grid.Row="3" Visibility="{Binding IsAllRankingServers, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Margin="2,0,0,6">
+                                            <Run Text="{Binding SelectedRankingClass.Class, Mode=OneWay}"/><Run Text=" by server (servers with 5+ ranked players)"/>
+                                        </TextBlock>
+                                        <DataGrid ItemsSource="{Binding RankingServerRows}" HorizontalAlignment="Left" VerticalAlignment="Top" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay}" Width="Auto"/>
+                                                <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Avg Score" Binding="{Binding AverageScore, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </DockPanel>
+                                </Grid>
+                            </Grid>
                         </DockPanel>
                     </TabItem>
                 </TabControl>
@@ -3249,21 +3310,6 @@
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource HintText}" VerticalAlignment="Center" Text="Character"/>
                             </DockPanel>
                             <DockPanel Grid.Row="5">
-                            <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Top">
-                                <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="XP by zone (last 7 days)"/>
-                                <DataGrid MaxHeight="320" HorizontalAlignment="Left" ItemsSource="{Binding ZoneXpRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="XP / hour" Binding="{Binding XpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="XP" Binding="{Binding Xp, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Hours" Binding="{Binding Hours, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Kills with XP" Binding="{Binding Gains, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                                <TextBlock HorizontalAlignment="Left" Style="{StaticResource HintText}" Margin="0,6,0,0" TextWrapping="Wrap" MaxWidth="420"
-                                           Text="All your characters together; hours are time played in the zone. Best XP per hour first."/>
-                            </StackPanel>
                             <DataGrid MaxHeight="320" HorizontalAlignment="Left" VerticalAlignment="Top" ItemsSource="{Binding MobExperienceRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
                                       HeadersVisibility="Column" GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
@@ -3450,6 +3496,13 @@
                                         <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Expansion" Binding="{Binding Expansion, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="XP/hour" Binding="{Binding XpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTextColumn Header="Your XP/hour" Binding="{Binding YourXpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}">
+                                            <DataGridTextColumn.HeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                                    <Setter Property="ToolTip" Value="Your own characters' XP per hour in the zone over the last 7 days (all levels)."/>
+                                                </Style>
+                                            </DataGridTextColumn.HeaderStyle>
+                                        </DataGridTextColumn>
                                         <DataGridTextColumn Header="Kills/hour" Binding="{Binding KillsPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Plat/hour" Binding="{Binding PlatPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Mob Levels" Binding="{Binding MobLevels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>

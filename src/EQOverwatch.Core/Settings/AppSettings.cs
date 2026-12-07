@@ -290,6 +290,12 @@ public sealed partial class AppSettings
     /// </summary>
     public int RankingBackfillRead { get; set; }
 
+    /// <summary>The Server Class Ranking's class list width (the panes are resizable).</summary>
+    public double RankingClassListWidth { get; set; } = 200;
+
+    /// <summary>The Server Class Ranking's server summary height (All servers).</summary>
+    public double RankingSummaryHeight { get; set; } = 170;
+
     /// <summary>When the app last closed (UTC), for the shared data sync at the next open.</summary>
     public DateTime? SharedSyncClosedUtc { get; set; }
 

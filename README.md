@@ -22,7 +22,7 @@ as many characters as you play, without touching the game.
 - One-click Discord picture of any fight, or automatic posts when a boss dies.
 - Mob History with kill times, mob levels and resists shared between players, and how many players ticked each raid boss.
 - Loot, money (coin from trades too) and raid attendance tracking.
-- Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server.
+- Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server, or on all servers together.
 - Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
 
 **Leveling and TLP servers**
@@ -79,11 +79,16 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.13.0
+- The Server Class Ranking can show all servers together, with each player's server and a summary per server.
+- The ranking now lists classes on the left; pick one to see its top 10 and your own rank. Panes are resizable.
+- The ✓ column is now named Verified.
+- The Leveling tab shows your own XP per hour in each zone (moved from the Experience tab).
+
 ### 1.12.x
-- Fixed: the Server Class Ranking's one-time read of your old logs could fail while the app loaded its history; it now waits and tries again.
 - Shared data syncs when the app opens after you played, when you close it, and every 6 hours while you play.
 - New Marked by column in the fight list: how many players ticked a mob as a raid boss. A boss two players ticked counts for the Server Class Ranking.
-- The Server Class Ranking reads your old logs once for past expansions, counts fights of 2 minutes or more, and keeps same-named bosses in different zones apart.
+- The Server Class Ranking reads your old logs once for past expansions (fixed so it waits for the app to load its history), counts fights of 2 minutes or more, and keeps same-named bosses in different zones apart.
 - The server boxes on each tab follow the top bar until you pick one.
 
 ### 1.11.0

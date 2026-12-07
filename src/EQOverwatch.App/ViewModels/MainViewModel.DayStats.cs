@@ -161,7 +161,7 @@ public sealed partial class MainViewModel
     /// <summary>A spell needs this many casts on a mob before the mob card shows its resist rate.</summary>
     public const int MobCardMinCasts = 5;
 
-    /// <summary>The Experience tab's XP by zone over the last seven days.</summary>
+    /// <summary>Your XP by zone over the last seven days (the Leveling tab's Your XP/hour column).</summary>
     [ObservableProperty]
     private IReadOnlyList<ZoneXpRowView> _zoneXpRows = Array.Empty<ZoneXpRowView>();
 
@@ -172,6 +172,7 @@ public sealed partial class MainViewModel
             .Select(z => new ZoneXpRowView(z.Zone, (z.Xp / z.Hours).ToString("0.0", culture) + "%", z.Xp.ToString("0.0", culture) + "%",
                 z.Hours.ToString("0.0", culture), z.Gains))
             .ToList();
+        ShowLeveling(); // the Leveling tab's Your XP/hour column
     }
 
     public IReadOnlyList<string> SessionViews { get; } = new[] { "Today", "Last 7 days" };

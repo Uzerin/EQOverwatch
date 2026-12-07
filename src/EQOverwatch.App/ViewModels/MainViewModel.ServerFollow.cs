@@ -15,19 +15,28 @@ public sealed partial class MainViewModel
     /// <summary>True when the tab's server box was picked by hand this session (for tests).</summary>
     public bool IsServerPickedByHand(string picker) => _serverPickedByHand.Contains(picker);
 
-    /// <summary>Every tick: the tabs' server boxes not picked by hand take the top bar's server (when it is one server, not All servers).</summary>
+    /// <summary>
+    /// Every tick: the tabs' server boxes not picked by hand take the top bar's server (with All servers only the ranking follows, as it
+    /// has an All servers choice).
+    /// </summary>
     private void FollowTopServer()
     {
         string? top = SelectedToolsServer;
-        if (top is null || top == AllServers)
+        if (top is null)
         {
+            return;
+        }
+
+        if (top == AllServers)
+        {
+            Follow("Ranking", RankingServers, top, SelectedRankingServer, v => SelectedRankingServer = v);
             return;
         }
 
         Follow("Drop", DropServers, DropServerKey(top), SelectedDropServer, v => SelectedDropServer = v);
         Follow("DropExport", DropExportServers, top, DropExportServer, v => DropExportServer = v);
         Follow("Firsts", FirstsServers, top, SelectedFirstsServer, v => SelectedFirstsServer = v);
-        Follow("Ranking", FirstsServers, top, SelectedRankingServer, v => SelectedRankingServer = v);
+        Follow("Ranking", RankingServers, top, SelectedRankingServer, v => SelectedRankingServer = v);
         Follow("Leveling", LevelingServers, top, SelectedLevelingServer, v => SelectedLevelingServer = v);
         FollowResource(top);
     }

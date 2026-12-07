@@ -42,13 +42,29 @@ public sealed record RankingPlayer(
     [property: JsonPropertyName("v")] int Verified,
     [property: JsonPropertyName("me")] int Me,
     [property: JsonPropertyName("rs")] int ScoreRank,
-    [property: JsonPropertyName("rf")] int FightRank);
+    [property: JsonPropertyName("rf")] int FightRank)
+{
+    /// <summary>The player's server (only in the All servers ranking).</summary>
+    [JsonPropertyName("sv")]
+    public string? Server { get; init; }
+}
+
+/// <summary>One server in a class's All servers summary: its scored players of the class and their average score.</summary>
+public sealed record RankingServerSummary(
+    [property: JsonPropertyName("sv")] string Server,
+    [property: JsonPropertyName("p")] int Players,
+    [property: JsonPropertyName("a")] double AverageScore);
 
 /// <summary>One class in the ranking: how many players it has and the rows sent (the 10 best each way and your own characters).</summary>
 public sealed record RankingClass(
     [property: JsonPropertyName("c")] string Class,
     [property: JsonPropertyName("players")] int Players,
-    [property: JsonPropertyName("rows")] IReadOnlyList<RankingPlayer> Rows);
+    [property: JsonPropertyName("rows")] IReadOnlyList<RankingPlayer> Rows)
+{
+    /// <summary>Each server with 5 or more scored players of the class (only in the All servers ranking).</summary>
+    [JsonPropertyName("servers")]
+    public IReadOnlyList<RankingServerSummary>? Servers { get; init; }
+}
 
 /// <summary>A server's ranking for one expansion, and the expansions that have one.</summary>
 public sealed record RankingBoard(
@@ -63,6 +79,9 @@ public sealed record RankingBoard(
 /// <summary>Which kills go to the Server Class Ranking.</summary>
 public static class ClassRankingRules
 {
+    /// <summary>The service's name for the ranking of every server together.</summary>
+    public const string AllServers = "all";
+
     /// <summary>Fights shorter than this don't count (the service checks it too).</summary>
     public const double MinSeconds = 120;
 
@@ -95,7 +114,10 @@ public interface IClassRankingService
     /// <summary>Sends your own characters' kills. False when the service says too many were sent today.</summary>
     Task<bool> UploadAsync(string server, string id, string key, IReadOnlyList<RankingKill> kills, CancellationToken cancellation = default);
 
-    /// <summary>The ranking on <paramref name="server"/> for <paramref name="expansion"/> (0: the newest); <paramref name="id"/> marks yours.</summary>
+    /// <summary>
+    /// The ranking on <paramref name="server"/> (<see cref="ClassRankingRules.AllServers"/>: every server together) for
+    /// <paramref name="expansion"/> (0: the newest); <paramref name="id"/> marks yours.
+    /// </summary>
     Task<RankingBoard> DownloadAsync(string server, int expansion, string id, CancellationToken cancellation = default);
 
     /// <summary>Takes this install's characters out of the ranking on <paramref name="server"/>.</summary>
@@ -168,7 +190,11 @@ public sealed class HttpClassRankingService : IClassRankingService
         {
             Expansions = board.Expansions ?? Array.Empty<int>(),
             Classes = (board.Classes ?? Array.Empty<RankingClass>()).Where(c => !string.IsNullOrEmpty(c.Class))
-                .Select(c => c with { Rows = (c.Rows ?? Array.Empty<RankingPlayer>()).Where(r => !string.IsNullOrEmpty(r.Name)).ToList() }).ToList(),
+                .Select(c => c with
+                {
+                    Rows = (c.Rows ?? Array.Empty<RankingPlayer>()).Where(r => !string.IsNullOrEmpty(r.Name)).ToList(),
+                    Servers = (c.Servers ?? Array.Empty<RankingServerSummary>()).Where(s => !string.IsNullOrEmpty(s.Server)).ToList(),
+                }).ToList(),
         };
     }
 

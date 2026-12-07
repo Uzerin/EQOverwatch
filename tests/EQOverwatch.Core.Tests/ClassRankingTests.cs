@@ -52,6 +52,20 @@ public class ClassRankingTests
     }
 
     [Fact]
+    public void The_all_servers_ranking_carries_each_players_server_and_a_summary_per_class()
+    {
+        RankingBoard board = HttpClassRankingService.Parse(
+            "{\"x\":3,\"expansions\":[3],\"classes\":[{\"c\":\"WAR\",\"players\":12,\"rows\":[{\"n\":\"Borvik\",\"s\":98.2,\"o\":412,\"k\":3," +
+            "\"b\":{\"m\":\"Lord Bob\",\"d\":530,\"v\":1},\"v\":1,\"me\":0,\"rs\":1,\"rf\":1,\"sv\":\"oakwynd\"}]," +
+            "\"servers\":[{\"sv\":\"oakwynd\",\"p\":6,\"a\":96.4},{\"sv\":\"\",\"p\":5,\"a\":1}]}],\"updated\":5}");
+
+        RankingClass war = Assert.Single(board.Classes);
+        Assert.Equal("oakwynd", war.Rows[0].Server);
+        Assert.Equal(new[] { new RankingServerSummary("oakwynd", 6, 96.4) }, war.Servers);
+        Assert.Equal("all", ClassRankingRules.AllServers);
+    }
+
+    [Fact]
     public void The_upload_holds_the_format_and_short_field_names()
     {
         string json = HttpClassRankingService.Pack(new[] { new RankingKill("Tankie", "WAR", "Aten Ha Ra", "Vex Thal", 4, 1_800_000_000, 300, 300_000, 2_400_000) });

@@ -12,7 +12,7 @@ namespace EQOverwatch.App.ViewModels;
 
 /// <summary>A zone on the Leveling tab.</summary>
 public sealed record LevelingZoneView(string Zone, string Expansion, string XpPerHour, string KillsPerHour, int Players, string Hours, string Data,
-    string PlatPerHour = "—", string MobLevels = "—", string BonusToday = "—", string WithBonus = "—");
+    string PlatPerHour = "—", string MobLevels = "—", string BonusToday = "—", string WithBonus = "—", string YourXpPerHour = "—");
 
 /// <summary>A mob in the selected zone: its levels and the experience per kill your characters got near your level.</summary>
 public sealed record BestMobView(string Mob, string Levels, string XpPerKill, int Kills);
@@ -415,7 +415,8 @@ public sealed partial class MainViewModel
                     r.PlatPerHour > 0 ? r.PlatPerHour.ToString("N0", culture) + "p" : "—",
                     ZoneMobLevels(r.Zone),
                     BonusTodayIn(r.Zone),
-                    Boosted(r) is { } boosted ? "≈ " + Rate(boosted) : "—"));
+                    Boosted(r) is { } boosted ? "≈ " + Rate(boosted) : "—",
+                    YourZoneXp(r.Zone)));
             }
 
             if (!ranked.Any(r => r.Enough) && mode != LevelingMode.Aa)
@@ -433,7 +434,8 @@ public sealed partial class MainViewModel
                         "From other servers",
                         r.PlatPerHour > 0 ? r.PlatPerHour.ToString("N0", culture) + "p" : "—",
                         ZoneMobLevels(r.Zone),
-                        BonusTodayIn(r.Zone)));
+                        BonusTodayIn(r.Zone),
+                        YourXpPerHour: YourZoneXp(r.Zone)));
                 }
             }
 
@@ -504,4 +506,8 @@ public sealed partial class MainViewModel
         RequestSave();
         ShowLeveling();
     }
+
+    /// <summary>Your own XP per hour in the zone over the last 7 days (all your characters), or a dash.</summary>
+    private string YourZoneXp(string zone) =>
+        ZoneXpRows.FirstOrDefault(z => z.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase))?.XpPerHour ?? "—";
 }
