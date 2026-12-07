@@ -20,7 +20,7 @@ as many characters as you play, without touching the game.
 **Damage and raids**
 - Live DPS meter from all your characters' logs (everyone, or only your group and raid), combined parses of fights you pick, a fight graph, tanking, healing, deaths, spell casts and boss abilities.
 - One-click Discord picture of any fight, or automatic posts when a boss dies.
-- Mob History with kill times, mob levels and resists shared between players.
+- Mob History with kill times, mob levels and resists shared between players, and how many players ticked each raid boss.
 - Loot, money (coin from trades too) and raid attendance tracking.
 - Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server.
 - Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
@@ -63,6 +63,9 @@ downloads it, checks it and restarts the app; your settings are kept. Uninstall 
 how many people use it and on which servers (shown at the top of the app and on the TLP tab). No character names and no IP addresses
 are kept. Untick **Count me in the anonymous player count** on Settings to stop it.
 
+**Shared data** (drops, raid boss ticks, leveling, mob stats, the class ranking) downloads when the app opens after you played,
+uploads when you close it, and does both every 6 hours while you play. Server First kills are sent right away.
+
 ## Tips
 
 - Run `/who all` to fill in classes and levels; target a pet and type `/pet leader` to count its damage with its owner.
@@ -75,6 +78,12 @@ are kept. Untick **Count me in the anonymous player count** on Settings to stop 
   same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
+
+### 1.12.0
+- Shared data syncs when the app opens after you played, when you close it, and every 6 hours while you play.
+- New Marked by column in the fight list: how many players ticked a mob as a raid boss. A boss two players ticked counts for the Server Class Ranking.
+- The Server Class Ranking reads your old logs once for past expansions, counts fights of 2 minutes or more, and keeps same-named bosses in different zones apart.
+- The server boxes on each tab follow the top bar until you pick one.
 
 ### 1.11.0
 - New Server Class Ranking tab under Raid: opt in to rank your own characters' boss SDPS against their class on your server for the current expansion.

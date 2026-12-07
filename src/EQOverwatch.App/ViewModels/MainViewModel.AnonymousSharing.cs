@@ -36,7 +36,7 @@ public partial class MainViewModel
     private async Task DeleteEverythingShared()
     {
         if (!_dialogs.Confirm("Delete everything you shared?",
-                "Takes your shared drops, leveling, mob stats and plat per hour off the service on every server, and switches Anonymous Sharing off."))
+                "Takes your shared drops, raid boss ticks, leveling, mob stats and plat per hour off the service on every server, and switches Anonymous Sharing off. (Your raid boss ticks stay while you take part in the Server Class Ranking.)"))
         {
             return;
         }

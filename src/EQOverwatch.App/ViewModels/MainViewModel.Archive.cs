@@ -81,6 +81,7 @@ public sealed partial class MainViewModel
                 _bossHistory.Record(imported.Completed, _historicalCharacter, _historicalServer);
                 RecordRaidDps(imported.Completed);
                 _pipeline.BossAbilities.Learn(imported.Completed);
+                QueueClassRanking(imported.Completed); // old logs read in: past expansions' kills for the ranking
             }
         }
 

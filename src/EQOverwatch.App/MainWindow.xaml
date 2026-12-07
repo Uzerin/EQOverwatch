@@ -1650,6 +1650,24 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Marked by" Binding="{Binding MarkedBy}" SortMemberPath="MarkedByCount" Width="Auto">
+                                        <DataGridTextColumn.HeaderStyle>
+                                            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                                <Setter Property="ToolTip" Value="How many EQ Overwatch installs ticked this mob as a raid boss (yours included), on every server. Shown while you share or use shared drops or take part in the Server Class Ranking."/>
+                                            </Style>
+                                        </DataGridTextColumn.HeaderStyle>
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="HorizontalAlignment" Value="Right"/>
+                                                <Setter Property="ToolTip" Value="{Binding MarkedBy, StringFormat='Ticked on {0} install(s)'}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding MarkedBy}" Value="">
+                                                        <Setter Property="ToolTip" Value="{x:Null}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
                                     <DataGridTextColumn Header="Name" Binding="{Binding TargetName}" Width="Auto" MinWidth="120">
                                         <DataGridTextColumn.ElementStyle>
                                             <Style TargetType="TextBlock">
@@ -2325,7 +2343,7 @@
                                     </Grid.ColumnDefinitions>
                                     <DockPanel Grid.Column="0" Margin="0,0,12,0">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Server"/>
-                                        <ComboBox ItemsSource="{Binding DropServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedDropServer, Mode=TwoWay}"
+                                        <ComboBox ItemsSource="{Binding DropServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedDropServer, Mode=TwoWay}" Tag="Drop" SelectionChanged="ServerPicker_Changed"
                                                   ToolTip="Each server's drops are kept apart, except that servers with normal loot can be pooled (below the table)."/>
                                     </DockPanel>
                                     <DockPanel Grid.Column="1" Margin="0,0,12,0">
@@ -2439,7 +2457,7 @@
                                                Text="Share your drop table by hand, for example in a Discord channel. A file holds one server's kills and drops: item, mob, zone and time. No character names. Importing a file from someone who logged the same fights counts each one once."/>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Style="{StaticResource FieldLabel}" Text="Server"/>
-                                        <ComboBox Width="180" ItemsSource="{Binding DropExportServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding DropExportServer, Mode=TwoWay}"/>
+                                        <ComboBox Width="180" ItemsSource="{Binding DropExportServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding DropExportServer, Mode=TwoWay}" Tag="DropExport" SelectionChanged="ServerPicker_Changed"/>
                                         <Button Margin="10,0,6,0" Content="Export drops file…" Command="{Binding ExportDropsCommand}"/>
                                         <Button Content="Import drops file…" Style="{StaticResource SecondaryButton}" Command="{Binding ImportDropsCommand}"/>
                                     </StackPanel>
@@ -2745,7 +2763,7 @@
                                 </Grid.RowDefinitions>
                                 <WrapPanel Grid.Row="0" Margin="0,0,0,8">
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="Server"/>
-                                    <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding FirstsServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedFirstsServer}"/>
+                                    <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding FirstsServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedFirstsServer}" Tag="Firsts" SelectionChanged="ServerPicker_Changed"/>
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="Guild"/>
                                     <ComboBox Width="220" Margin="0,0,14,6" ItemsSource="{Binding FirstsGuilds}" SelectedItem="{Binding SelectedFirstsGuild}"/>
                                     <Button Content="View fight" Margin="0,0,14,6" Style="{StaticResource SecondaryButton}" Command="{Binding ViewFirstFightCommand}"
@@ -3114,7 +3132,7 @@
                             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                 <WrapPanel Margin="0,0,0,6">
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="Server"/>
-                                    <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding FirstsServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedRankingServer}"/>
+                                    <ComboBox Width="150" Margin="0,0,14,6" ItemsSource="{Binding FirstsServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedRankingServer}" Tag="Ranking" SelectionChanged="ServerPicker_Changed"/>
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="Expansion"/>
                                     <ComboBox Width="190" Margin="0,0,22,6" ItemsSource="{Binding RankingExpansions}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedRankingExpansion}"
                                               ToolTip="Each expansion's ranking counts boss kills while it was the server's newest; older ones no longer change."/>
@@ -3125,7 +3143,7 @@
                                 </WrapPanel>
                                 <TextBlock Text="{Binding RankingStatus}" Style="{StaticResource HintText}" TextWrapping="Wrap"/>
                                 <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
-                                           Text="SDPS is damage over the whole fight. Only raid boss kills of 60 seconds or more count, when the log saw at least 75% of the boss's hit points. ✓: another player's log saw the same fight. Take part in Settings, Sharing."/>
+                                           Text="SDPS is damage over the whole fight. Only raid boss kills of 2 minutes or more count, when the log saw at least 75% of the boss's hit points. ✓: another player's log saw the same fight. Take part in Settings, Sharing."/>
                             </StackPanel>
                             <DataGrid ItemsSource="{Binding ClassRankingRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
                                       HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserSortColumns="False">
@@ -3377,7 +3395,7 @@
                             <StackPanel Margin="6">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedLevelingServer}" Margin="0,0,16,0"/>
+                                    <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedLevelingServer}" Tag="Leveling" SelectionChanged="ServerPicker_Changed" Margin="0,0,16,0"/>
                                     <TextBlock Text="Level" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <TextBox Width="50" VerticalAlignment="Center" Text="{Binding LevelingLevel, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
                                     <RadioButton Content="Solo" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind"
@@ -3516,7 +3534,7 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox Width="140" ItemsSource="{Binding ResourceServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedResourceServer}" Margin="0,0,16,0"
+                                    <ComboBox Width="140" ItemsSource="{Binding ResourceServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedResourceServer}" Tag="Resource" SelectionChanged="ServerPicker_Changed" Margin="0,0,16,0"
                                               ToolTip="Only servers with Resource Hunter in their rules."/>
                                     <TextBlock Text="Day" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <ComboBox Width="130" ItemsSource="{Binding ResourceDayChoices}" SelectedItem="{Binding SelectedResourceDay}" Margin="0,0,16,0"
@@ -5055,7 +5073,9 @@
                                         <CheckBox Content="Participate in anonymous sharing" IsChecked="{Binding AnonymousSharing}" Margin="0,2,0,4"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Sends yours and uses everyone's:"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="10,2,0,6" LineHeight="20"
-                                                   Text="• Loot: kills and drops, for the Drop Table&#10;• Exp: XP per zone and level, for Leveling&#10;• Mobs: kill times, /con levels, resists and plat per hour&#10;• Zone bonuses, for Resource Hunter&#10;• The daily player count"/>
+                                                   Text="• Loot: kills and drops, for the Drop Table&#10;• Raid bosses: the mobs you ticked, for the Marked by count&#10;• Exp: XP per zone and level, for Leveling&#10;• Mobs: kill times, /con levels, resists and plat per hour&#10;• Zone bonuses, for Resource Hunter&#10;• The daily player count"/>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                   Text="Shared data downloads when the app opens after you played, uploads when you close it with the X, and does both every 6 hours while you play. Server First kills go at once."/>
                                         <Button Content="Delete everything I shared" Command="{Binding DeleteEverythingSharedCommand}" Style="{StaticResource SecondaryButton}"
                                                 HorizontalAlignment="Left" Margin="0,2,0,4"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding SharedDropsStatus}"/>
@@ -5075,7 +5095,7 @@
                                 <TextBlock FontWeight="SemiBold" Text="Server Class Ranking"/>
                                 <CheckBox Content="Participate in server class ranking" IsChecked="{Binding ParticipateClassRanking}" Margin="0,4,0,2" HorizontalAlignment="Left"
                                           ToolTip="Sends your own characters' name, class and damage on raid boss kills to Raid, Server Class Ranking. Off takes them out."/>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Only counts for the most recent expansion on the server. Sends your own characters' names, classes and damage on raid boss kills; nobody else's."/>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Only counts for the most recent expansion on the server. Sends your own characters' names, classes and damage on raid boss kills; nobody else's. A boss counts when you ticked it or two installs did. Your raid boss ticks are sent too. Turning it on reads all your logs once for past kills."/>
                                 <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding RankingShareSummary}"/>
 
                                 <TextBlock FontWeight="SemiBold" Text="Phone item search"/>

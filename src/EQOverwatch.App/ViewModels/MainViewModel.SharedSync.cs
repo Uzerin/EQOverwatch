@@ -1,0 +1,215 @@
+using System.IO;
+using EQOverwatch.Core.Settings;
+using EQOverwatch.Core.Sharing;
+
+namespace EQOverwatch.App.ViewModels;
+
+// When shared data syncs: on open it downloads (only when a character was played since the last open), on close it uploads (only when a
+// character was played), and every 6 hours while a character plays it does both. Between syncs the tabs show the last download (kept on
+// disk by SharedDataCacheHandler). Server First kills still upload at once, and switching a sharing option on syncs at once.
+public sealed partial class MainViewModel
+{
+    /// <summary>How long a sync lets downloads and uploads through (every part starts within a few ticks).</summary>
+    private static readonly TimeSpan SharedSyncWindow = TimeSpan.FromMinutes(5);
+
+    /// <summary>The most a close waits for its upload.</summary>
+    public static readonly TimeSpan CloseSyncLimit = TimeSpan.FromSeconds(10);
+
+    private DateTime _sharedUploadsUntil;
+    private bool _sharedSyncStarted;
+    private DateTime _sharedOpenUtc;
+    private DateTime _lastSharedSyncUtc;
+    private DateTime _lastSharedUploadUtc;
+    private DateTime _nextSharedPlayCheck;
+    private DateTime? _sharedClosedUtc;
+    private bool _sharedPlayedLastSession;
+    private bool _sharedUploadPending;
+    private bool _sharedPlayedBeforeOpen;
+    private bool _closeSyncDone;
+    private bool _closeSyncSkipped;
+    private Dictionary<string, long> _sharedLogSizes = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Lets shared data downloads through; the app's HTTP client answers them from disk while it is closed.</summary>
+    public SharedSyncGate SharedGate { get; } = new();
+
+    /// <summary>True while a sync lets uploads through.</summary>
+    public bool SharedUploadsOpen => DateTime.UtcNow < _sharedUploadsUntil;
+
+    /// <summary>True while a sync lets downloads through.</summary>
+    public bool SharedDownloadsOpen => SharedGate.IsOpen;
+
+    /// <summary>The last sync's start (for tests and the Sharing tab).</summary>
+    public DateTime LastSharedSyncUtc => _lastSharedSyncUtc;
+
+    private bool AnySharingOn =>
+        UseSharedDrops || ShareMyDrops || UseSharedLeveling || ShareMyLeveling || ShareServerFirsts || ParticipateClassRanking || UseSharedMobStats || ShareMyMobStats;
+
+    private void RestoreSharedSync(AppSettings settings)
+    {
+        _sharedClosedUtc = settings.SharedSyncClosedUtc;
+        _sharedPlayedLastSession = settings.SharedSyncPlayedLastSession;
+        _sharedUploadPending = settings.SharedSyncUploadPending;
+        _sharedLogSizes = new Dictionary<string, long>(settings.SharedSyncLogSizes ?? new(), StringComparer.OrdinalIgnoreCase);
+        _rankingBackfillDone = settings.RankingBackfillDone;
+    }
+
+    private void SaveSharedSync(AppSettings settings)
+    {
+        settings.SharedSyncClosedUtc = _sharedClosedUtc;
+        settings.SharedSyncPlayedLastSession = _sharedPlayedLastSession;
+        settings.SharedSyncUploadPending = _sharedUploadPending;
+        settings.SharedSyncLogSizes = new Dictionary<string, long>(_sharedLogSizes, StringComparer.OrdinalIgnoreCase);
+        settings.RankingBackfillDone = _rankingBackfillDone;
+    }
+
+    /// <summary>Every tick (before the sharing parts): starts the open download, then a sync every 6 hours while a character plays.</summary>
+    private void RefreshSharedSync(DateTime nowUtc)
+    {
+        if (!_sharedSyncStarted)
+        {
+            if (_restoring || Logs.Count == 0)
+            {
+                return; // starts once the logs are known (a new install: once the first log is added)
+            }
+
+            _sharedSyncStarted = true;
+            _sharedOpenUtc = nowUtc;
+            _lastSharedSyncUtc = nowUtc;
+            _lastSharedUploadUtc = nowUtc;
+            _sharedPlayedBeforeOpen = _sharedClosedUtc is not null && SharedSyncRules.LogsChanged(_sharedLogSizes, CurrentLogSizes());
+            if (SharedSyncRules.DownloadOnOpen(_sharedClosedUtc is null, _sharedPlayedLastSession, _sharedPlayedBeforeOpen))
+            {
+                StartSharedSync(download: true, upload: false, nowUtc);
+            }
+
+            return;
+        }
+
+        if (nowUtc >= _nextSharedPlayCheck)
+        {
+            _nextSharedPlayCheck = nowUtc + TimeSpan.FromMinutes(1);
+            if (SharedSyncRules.SyncDue(nowUtc, _lastSharedSyncUtc, PlayedSince(_lastSharedSyncUtc)))
+            {
+                StartSharedSync(download: true, upload: true, nowUtc);
+            }
+        }
+    }
+
+    /// <summary>Opens a sync: every sharing part downloads and/or uploads at its next tick.</summary>
+    private void StartSharedSync(bool download, bool upload, DateTime nowUtc)
+    {
+        if (download)
+        {
+            SharedGate.Open(SharedSyncWindow);
+        }
+
+        if (upload)
+        {
+            _sharedUploadsUntil = DateTime.UtcNow + SharedSyncWindow;
+            _lastSharedUploadUtc = nowUtc;
+            _sharedPlayedBeforeOpen = false;
+            _sharedUploadPending = false;
+        }
+
+        _lastSharedSyncUtc = nowUtc;
+        _nextSharedDropsSyncUtc = DateTime.MinValue;
+        _nextMergedCheckUtc.Clear();
+        _nextMergedServersUtc = DateTime.MinValue;
+        _nextPlayerStatsUtc = DateTime.MinValue;
+        _nextFirstsDownload.Clear();
+        _nextRankingDownload = DateTime.MinValue;
+        _nextLevelingScan = DateTime.MinValue;
+        _nextLevelingDownload.Clear();
+        _nextLevelingUpload.Clear();
+        foreach (string server in _otherLeveling.Keys.ToList())
+        {
+            _otherLeveling[server] = (DateTime.MinValue, _otherLeveling[server].Data);
+        }
+
+        _nextMobStatsUpload.Clear();
+        _nextMobStatsDownload.Clear();
+        _nextGateDownload = DateTime.MinValue;
+        _nextBossMarks = DateTime.MinValue;
+        _platReadDue = download;
+    }
+
+    /// <summary>A sharing option was switched on: sync now rather than at the next open, close or 6 hours.</summary>
+    private void SharingSwitchedOn()
+    {
+        if (!_restoring)
+        {
+            StartSharedSync(download: true, upload: true, DateTime.UtcNow);
+        }
+    }
+
+    /// <summary>True when one of your characters wrote a log line (while the app was open) after <paramref name="sinceUtc"/>.</summary>
+    private bool PlayedSince(DateTime sinceUtc) => _pipeline.Activity.LastLines().Any(l => l.LastLineUtc > sinceUtc);
+
+    /// <summary>Each watched log's size now (read through the file, so it is current while EverQuest writes to it).</summary>
+    private Dictionary<string, long> CurrentLogSizes()
+    {
+        var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in Logs.Select(l => l.FilePath).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                sizes[path] = stream.Length;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // a missing log isn't played
+            }
+        }
+
+        return sizes;
+    }
+
+    /// <summary>True when closing should upload first: a character was played since the last upload (with or without the app).</summary>
+    public bool NeedsCloseSync =>
+        !_closeSyncDone && !_closeSyncSkipped && _sharedSyncStarted && AnySharingOn
+        && SharedSyncRules.UploadOnClose(PlayedSince(_lastSharedUploadUtc), _sharedPlayedBeforeOpen, _sharedUploadPending);
+
+    /// <summary>
+    /// The close's upload: every sharing part sends what is new, for at most <paramref name="limit"/>. False when it didn't finish (or
+    /// failed): the next sync sends it.
+    /// </summary>
+    public async Task<bool> SyncOnCloseAsync(TimeSpan limit)
+    {
+        _closeSyncDone = true;
+        DateTime now = DateTime.UtcNow;
+        StartSharedSync(download: false, upload: true, now);
+        _sharingErrors.Clear();
+        RefreshSharedDrops(now);
+        RefreshLeveling(now);
+        RefreshMobStats(now);
+        RefreshServerFirsts(now);
+        RefreshClassRanking(now);
+        RefreshBossMarks(now);
+        Task all = Task.WhenAll(SharedDropsTask, LevelingTask, MobStatsTask, FirstsTask, RankingTask, BossMarksTask);
+        bool done = await Task.WhenAny(all, Task.Delay(limit)) == all;
+        _sharedUploadPending = !done || _sharingErrors.Count > 0;
+        return done && _sharingErrors.Count == 0;
+    }
+
+    /// <summary>Windows is shutting down or logging off: close at once (the next sync sends what is new).</summary>
+    public void SkipCloseSync() => _closeSyncSkipped = true;
+
+    /// <summary>At shutdown: remembers when the app closed, whether a character played and each log's size, for the next open.</summary>
+    private void NoteSharedClose()
+    {
+        if (!_sharedSyncStarted)
+        {
+            return;
+        }
+
+        _sharedPlayedLastSession = PlayedSince(_sharedOpenUtc);
+        if (!_closeSyncDone && AnySharingOn && (PlayedSince(_lastSharedUploadUtc) || _sharedPlayedBeforeOpen))
+        {
+            _sharedUploadPending = true; // closed without the upload (Windows shutting down): sent at the next sync
+        }
+
+        _sharedClosedUtc = DateTime.UtcNow;
+        _sharedLogSizes = CurrentLogSizes();
+    }
+}

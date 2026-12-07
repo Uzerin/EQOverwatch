@@ -118,6 +118,7 @@ public sealed partial class MainViewModel
     private void RefreshReleaseFeatures()
     {
         DateTime nowUtc = DateTime.UtcNow;
+        RefreshSharedSync(nowUtc);
         if (nowUtc - _lastResistFlush >= ResistFlushEvery)
         {
             _lastResistFlush = nowUtc;
@@ -150,8 +151,10 @@ public sealed partial class MainViewModel
         RefreshPhoneView(nowUtc);
         RefreshServerFirsts(nowUtc);
         RefreshClassRanking(nowUtc);
+        RefreshBossMarks(nowUtc);
         RefreshMobStats(nowUtc);
         FollowPlayedCharacter(nowUtc);
+        FollowTopServer();
         if (nowUtc.Second < 2)
         {
             _ = Task.Run(_pipeline.Guilds.Flush); // about once a minute

@@ -8,8 +8,9 @@ using EQOverwatch.Core.Drops;
 namespace EQOverwatch.App.ViewModels;
 
 // The online shared drop table: two switches, both off to start. "Share my drops" uploads this PC's new kills and drops (no character
-// names) at most once a day; "Use shared drops" downloads the merged table the service makes from everyone's uploads every 6 hours,
-// where a fight several players logged counts once. The anonymous player count (on unless switched off) is sent once a day.
+// names) in a shared data sync, at most once a day; "Use shared drops" downloads the merged table the service makes from everyone's
+// uploads every 6 hours, in a sync (see MainViewModel.SharedSync), where a fight several players logged counts once. The anonymous player
+// count (on unless switched off) is sent once a day.
 public sealed partial class MainViewModel
 {
 
@@ -135,6 +136,7 @@ public sealed partial class MainViewModel
         {
             RebuildDrops(tableToo: true);
             _nextMergedCheckUtc.Clear();
+            SharingSwitchedOn();
             SharedDropsTask = SyncSharedDropsAsync();
         }
         else
@@ -144,6 +146,8 @@ public sealed partial class MainViewModel
             SharedDropsStatus = "Other players' drops are out of your table.";
             RebuildDrops(tableToo: true);
         }
+
+        ShowMarkedBy();
     }
 
     partial void OnShareMyDropsChanged(bool value)
@@ -156,11 +160,13 @@ public sealed partial class MainViewModel
         RequestSave();
         if (value)
         {
+            SharingSwitchedOn();
             SharedDropsTask = SyncSharedDropsAsync();
         }
         else
         {
             SharedDropsTask = DeleteMySharedDropsAsync();
+            LeaveBossMarksWhenOff();
         }
     }
 
@@ -182,8 +188,13 @@ public sealed partial class MainViewModel
         SharedDropsTask = SyncSharedDropsAsync();
     }
 
+    /// <summary>Check now: a whole shared data sync (every part downloads and uploads), the drops at once.</summary>
     [RelayCommand]
-    private Task SyncSharedDropsNow() => SharedDropsTask = SyncSharedDropsAsync(force: true);
+    private Task SyncSharedDropsNow()
+    {
+        StartSharedSync(download: true, upload: true, DateTime.UtcNow);
+        return SharedDropsTask = SyncSharedDropsAsync(force: true);
+    }
 
     /// <summary>
     /// Uploads this PC's new drops (when sharing, at most once a day per server) and downloads a server's merged table when a newer one
@@ -211,7 +222,7 @@ public sealed partial class MainViewModel
             notShared = servers.Where(s => !Core.Drops.DropServers.CanShare(s)).ToList();
             servers = servers.Where(s => Core.Drops.DropServers.CanShare(s)).ToList();
 
-            if (ShareMyDrops)
+            if (ShareMyDrops && (force || SharedUploadsOpen))
             {
                 EnsureSharedDropsInstall();
                 foreach (string server in servers)
@@ -245,7 +256,7 @@ public sealed partial class MainViewModel
                 }
             }
 
-            if (UseSharedDrops)
+            if (UseSharedDrops && (force || SharedDownloadsOpen))
             {
                 await RefreshMergedServersAsync(force);
                 foreach (string server in servers.Concat(servers.SelectMany(PoolFor)).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
@@ -277,7 +288,7 @@ public sealed partial class MainViewModel
                 _ = Task.Run(store.Flush);
             }
 
-            if (ShareMyDrops)
+            if (ShareMyDrops && (force || SharedUploadsOpen))
             {
                 await ReportNotMobsAsync(servers);
             }

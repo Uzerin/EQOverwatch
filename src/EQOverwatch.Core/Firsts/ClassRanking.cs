@@ -64,7 +64,7 @@ public sealed record RankingBoard(
 public static class ClassRankingRules
 {
     /// <summary>Fights shorter than this don't count (the service checks it too).</summary>
-    public const double MinSeconds = 60;
+    public const double MinSeconds = 120;
 
     /// <summary>
     /// The kills of <paramref name="names"/> (your own characters) in a finished raid boss fight, when the boss's

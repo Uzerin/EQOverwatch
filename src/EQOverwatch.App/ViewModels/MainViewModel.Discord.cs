@@ -134,6 +134,7 @@ public sealed partial class MainViewModel
         }
 
         ShowRaidBossTicks(mob);
+        _bossMarksChanged = true;
         RequestSave();
     }
 
@@ -143,6 +144,7 @@ public sealed partial class MainViewModel
         foreach (EncounterRowViewModel row in Encounters.Where(r => r.TargetName.Equals(mob, StringComparison.OrdinalIgnoreCase)))
         {
             row.IsRaidBoss = ticked;
+            row.MarkedBy = MarkedByText(row.TargetName, ticked);
         }
     }
 

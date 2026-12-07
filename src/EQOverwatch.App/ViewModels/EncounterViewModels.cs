@@ -75,6 +75,14 @@ public sealed partial class EncounterRowViewModel : ObservableObject
     [ObservableProperty]
     private bool _isRaidBoss;
 
+    /// <summary>How many EQ Overwatch installs ticked this mob as a raid boss (yours included); blank when none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MarkedByCount))]
+    private string _markedBy = string.Empty;
+
+    /// <summary>The Marked by count as a number, for sorting.</summary>
+    public int MarkedByCount => int.TryParse(MarkedBy, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.CurrentCulture, out int n) ? n : 0;
+
     public void Update(EncounterSnapshot snapshot)
     {
         Snapshot = snapshot;

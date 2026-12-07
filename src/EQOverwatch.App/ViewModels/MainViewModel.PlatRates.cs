@@ -20,6 +20,9 @@ public partial class MainViewModel
     private readonly PlatShareSchedule _platSchedule = new();
     private readonly Dictionary<string, IReadOnlyDictionary<string, double>> _sharedPlat = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _nextPlatScan = DateTime.MinValue;
+
+    /// <summary>A shared data sync asked for everyone's plat rates.</summary>
+    private bool _platReadDue;
     private bool _platBusy;
     private string _platShownKey = string.Empty;
 
@@ -72,6 +75,12 @@ public partial class MainViewModel
             var active = Logs.Where(l => l.ServerName.Length > 0 && _pipeline.Activity.IsActive(l.CharacterName, l.ServerName, nowUtc))
                 .Select(l => l.ServerName.ToLowerInvariant()).Distinct().ToList();
             (bool read, IReadOnlyList<string> upload) = _platSchedule.Due(nowUtc, DateOnly.FromDateTime(DateTime.Now), active);
+            if (_platReadDue)
+            {
+                read = true; // a shared data sync: everyone's rates come in now
+                _platReadDue = false;
+            }
+
             if (read || upload.Count > 0)
             {
                 PlatShareTask = SharePlatAsync(read, upload);

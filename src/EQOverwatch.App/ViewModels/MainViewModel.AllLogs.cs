@@ -100,7 +100,7 @@ public partial class MainViewModel
     /// <summary>A minute either side of every recorded fight against a raid boss, read before the recent logs at start-up.</summary>
     private IReadOnlyList<(DateTime Start, DateTime End)> RaidBossWindows() =>
         _bossHistory.Fights()
-            .Where(f => IsRaidBoss(f.Boss))
+            .Where(f => IsRaidBoss(f.Boss) || (ParticipateClassRanking && IsRankedBoss(f.Boss)))
             .Select(f => (f.Start.AddMinutes(-1), f.Start.AddSeconds(Math.Max(0, f.Seconds)).AddMinutes(1)))
             .ToList();
 

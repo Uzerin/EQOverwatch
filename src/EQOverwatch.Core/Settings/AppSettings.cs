@@ -284,6 +284,21 @@ public sealed partial class AppSettings
     /// <summary>Send your own characters' raid boss kills (names, classes, damage) to the Server Class Ranking. Off by default.</summary>
     public bool ParticipateClassRanking { get; set; }
 
+    /// <summary>True once every log (and archive) was read for past raid boss kills for the ranking (again after leaving it).</summary>
+    public bool RankingBackfillDone { get; set; }
+
+    /// <summary>When the app last closed (UTC), for the shared data sync at the next open.</summary>
+    public DateTime? SharedSyncClosedUtc { get; set; }
+
+    /// <summary>A character was played while the app was last open: the next open downloads shared data.</summary>
+    public bool SharedSyncPlayedLastSession { get; set; }
+
+    /// <summary>The close's upload didn't finish: the next sync sends it.</summary>
+    public bool SharedSyncUploadPending { get; set; }
+
+    /// <summary>Each watched log's size when the app last closed: a log that grew since was played without the app.</summary>
+    public Dictionary<string, long>? SharedSyncLogSizes { get; set; }
+
     /// <summary>This install's random id for shared leveling (never a character name).</summary>
     public string LevelingId { get; set; } = string.Empty;
 

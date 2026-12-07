@@ -981,6 +981,7 @@ public sealed partial class MainViewModel : ObservableObject
                 var row = new EncounterRowViewModel(entry.Snapshot.Id, entry.Imported);
                 row.Update(entry.Snapshot);
                 row.IsRaidBoss = IsRaidBoss(row.TargetName);
+                row.MarkedBy = MarkedByText(row.TargetName, row.IsRaidBoss);
                 rebuilt.Add(row);
             }
 
@@ -998,6 +999,7 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     row.Update(e.Snapshot);
                     row.IsRaidBoss = IsRaidBoss(row.TargetName);
+                    row.MarkedBy = MarkedByText(row.TargetName, row.IsRaidBoss);
                 });
 
             if (SelectedEncounter is not null && !Encounters.Contains(SelectedEncounter))
@@ -1523,6 +1525,7 @@ public sealed partial class MainViewModel : ObservableObject
             UpdateCheckHours = settings.UpdateCheckHours;
             DiscordPictureRows = settings.DiscordPictureRows;
             RestoreSharedDrops(settings);
+            RestoreSharedSync(settings);
             RestoreLeveling(settings);
             AnonymousSharing = settings.AnonymousSharing ?? true;
             RestorePhoneItems(settings);
@@ -1705,6 +1708,7 @@ public sealed partial class MainViewModel : ObservableObject
         SaveDiscord(settings);
         SavePhoneItems(settings);
         SavePhoneView(settings);
+        SaveSharedSync(settings);
         SaveEdition(settings);
         return settings;
     }
@@ -1961,6 +1965,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
+            NoteSharedClose();
             _settingsService.QueueSave(BuildSettings());
             _settingsService.Flush();
         }

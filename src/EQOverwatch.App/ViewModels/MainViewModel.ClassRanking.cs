@@ -34,6 +34,11 @@ public sealed partial class MainViewModel
     private bool _rankingBusy;
     private bool _rankingFilling;
     private int _rankingShared;
+    private bool _rankingBackfillDone;
+    private HashSet<string>? _rankingSent;
+
+    /// <summary>The most kills one sync sends per server (50 a request).</summary>
+    private const int RankingKillsPerSync = 2000;
 
     public ObservableCollection<RankingExpansionOption> RankingExpansions { get; } = new();
     public ObservableCollection<ClassRankingRow> ClassRankingRows { get; } = new();
@@ -83,13 +88,21 @@ public sealed partial class MainViewModel
         }
 
         RequestSave();
-        if (!value)
+        if (value)
+        {
+            SharingSwitchedOn();
+        }
+        else
         {
             _rankingPending.Clear();
+            ForgetRankingSent();
+            _rankingBackfillDone = false; // taking part again reads every log again
             if (_rankingService is not null && _levelingId.Length > 0)
             {
                 RankingTask = LeaveRankingAsync(_rankingService);
             }
+
+            LeaveBossMarksWhenOff();
         }
     }
 
@@ -115,15 +128,19 @@ public sealed partial class MainViewModel
         ShowRanking();
     }
 
-    /// <summary>Notes live raid boss kills that just ended; your own characters' part is sent when you take part.</summary>
+    /// <summary>
+    /// Notes raid boss kills (live, caught up at start-up, or read from old logs) not sent before; your own characters' part is sent at
+    /// the next sync when you take part. A boss counts when you ticked it or two installs did; the kill counts when the boss's expansion
+    /// was the server's newest on the day of the fight.
+    /// </summary>
     private void QueueClassRanking(IReadOnlyList<EncounterSnapshot> completed)
     {
         ZoneDirectory? zones = null;
         foreach (EncounterSnapshot fight in completed)
         {
             string key = fight.TargetName + "|" + fight.StartTime.Ticks.ToString(CultureInfo.InvariantCulture);
-            if (fight.IsActive || !fight.Killed || string.IsNullOrEmpty(fight.Server) || !_rankingSeen.Add(key) || !ParticipateClassRanking
-                || !IsRaidBoss(fight.TargetName))
+            if (fight.IsActive || !fight.Killed || string.IsNullOrEmpty(fight.Server) || !ParticipateClassRanking || !_rankingSeen.Add(key)
+                || !IsRankedBoss(fight.TargetName))
             {
                 continue;
             }
@@ -138,7 +155,10 @@ public sealed partial class MainViewModel
             IEnumerable<string> mine = Logs.Where(l => string.Equals(l.ServerName, fight.Server, StringComparison.OrdinalIgnoreCase)).Select(l => l.CharacterName);
             foreach (RankingKill kill in ClassRankingRules.Build(fight.WithClassesOnServer(ClassLabelOnServer), mine, zone, expansion, newest))
             {
-                _rankingPending.Add((server, kill));
+                if (!RankingSent().Contains(SentKey(server, kill)) && !_rankingPending.Any(p => p.Server == server && p.Kill == kill))
+                {
+                    _rankingPending.Add((server, kill));
+                }
             }
         }
 
@@ -156,35 +176,48 @@ public sealed partial class MainViewModel
             SelectedRankingServer = FirstsServers.FirstOrDefault();
         }
 
+        if (ParticipateClassRanking && !_rankingBackfillDone && !_restoring && !IsImporting && ExistingLogPaths().Count > 0)
+        {
+            _rankingBackfillDone = true;
+            RequestSave();
+            AutoImportTask = BackfillRankingAsync();
+        }
+
         if (_rankingService is null || _rankingBusy)
         {
             return;
         }
 
         bool due = SelectedRankingServer is not null && nowUtc >= _nextRankingDownload;
-        if (_rankingPending.Count == 0 && !due)
+        bool upload = _rankingPending.Count > 0 && ParticipateClassRanking && SharedUploadsOpen;
+        if (!upload && !due)
         {
             return;
         }
 
-        RankingTask = SyncClassRankingAsync(_rankingService, due, nowUtc);
+        RankingTask = SyncClassRankingAsync(_rankingService, upload, due, nowUtc);
     }
 
-    private async Task SyncClassRankingAsync(IClassRankingService service, bool download, DateTime nowUtc)
+    private async Task SyncClassRankingAsync(IClassRankingService service, bool upload, bool download, DateTime nowUtc)
     {
         _rankingBusy = true;
         try
         {
-            if (_rankingPending.Count > 0 && ParticipateClassRanking)
+            if (upload && _rankingPending.Count > 0 && ParticipateClassRanking)
             {
                 EnsureSharingId();
                 foreach (IGrouping<string, (string Server, RankingKill Kill)> batch in _rankingPending.ToList().GroupBy(p => p.Server))
                 {
-                    List<RankingKill> kills = batch.Select(p => p.Kill).Take(50).ToList();
-                    if (await service.UploadAsync(batch.Key, _levelingId, _levelingKey, kills))
+                    foreach (List<RankingKill> kills in batch.Select(p => p.Kill).Take(RankingKillsPerSync).Chunk(50).Select(c => c.ToList()))
                     {
+                        if (!await service.UploadAsync(batch.Key, _levelingId, _levelingKey, kills))
+                        {
+                            break; // too many today: the rest go at the next sync
+                        }
+
                         _rankingShared += kills.Count;
                         _rankingPending.RemoveAll(p => p.Server == batch.Key && kills.Contains(p.Kill));
+                        NoteRankingSent(batch.Key, kills);
                         download |= string.Equals(batch.Key, SelectedRankingServer, StringComparison.OrdinalIgnoreCase);
                     }
                 }
@@ -235,6 +268,87 @@ public sealed partial class MainViewModel
         {
             RankingShareSummary = "Couldn't take your characters out yet: " + ex.Message;
             ReportSharing("Class ranking", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Once when you take part (and again after leaving and joining): reads every log and archive from the start, so your characters'
+    /// kills from past expansions are sent too (each counted for the expansion that was the server's newest on its day).
+    /// </summary>
+    private async Task BackfillRankingAsync()
+    {
+        IReadOnlyList<string> logs = ExistingLogPaths();
+        IEnumerable<string> folders = Logs.Select(l => Path.GetDirectoryName(l.FilePath)).OfType<string>();
+        List<string> paths = logs.Concat(ArchivedMonths(null)).Concat(Core.Drops.ArchiveLogs.Find(folders).Select(a => a.Path))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        await RunImportAsync(paths, null, null,
+            startStatus: $"Reading {LogsText(paths.Count)} from the start for your past raid boss kills (Server Class Ranking)…", successSuffix: string.Empty);
+    }
+
+    private static string SentKey(string server, RankingKill kill) =>
+        string.Join("|", server, kill.Name, kill.Mob, kill.Start.ToString(CultureInfo.InvariantCulture)).ToLowerInvariant();
+
+    private string? RankingSentPath => _dataDirectory is null ? null : Path.Combine(_dataDirectory, "ranking-sent.txt");
+
+    /// <summary>The kills already sent to the ranking (kept on disk, so a restart or a reread of old logs doesn't send them again).</summary>
+    private HashSet<string> RankingSent()
+    {
+        if (_rankingSent is not null)
+        {
+            return _rankingSent;
+        }
+
+        _rankingSent = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            if (RankingSentPath is { } path && File.Exists(path))
+            {
+                _rankingSent.UnionWith(File.ReadAllLines(path).Where(l => l.Length > 0));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // sent again; the service keeps one of each
+        }
+
+        return _rankingSent;
+    }
+
+    private void NoteRankingSent(string server, IEnumerable<RankingKill> kills)
+    {
+        List<string> keys = kills.Select(k => SentKey(server, k)).Where(RankingSent().Add).ToList();
+        try
+        {
+            if (RankingSentPath is { } path && keys.Count > 0)
+            {
+                File.AppendAllLines(path, keys);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // kept in memory for this session
+        }
+    }
+
+    private void ForgetRankingSent()
+    {
+        _rankingSent = new HashSet<string>(StringComparer.Ordinal);
+        _rankingSeen.Clear();
+        try
+        {
+            if (RankingSentPath is { } path && File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // left; the service keeps one of each
         }
     }
 

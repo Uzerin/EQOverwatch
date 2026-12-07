@@ -135,6 +135,10 @@ public sealed partial class MainViewModel
 
         RequestSave();
         UpdateShareSummaries();
+        if (value)
+        {
+            SharingSwitchedOn();
+        }
     }
 
     partial void OnSelectedFirstsServerChanged(string? value) => ShowServerFirsts_();

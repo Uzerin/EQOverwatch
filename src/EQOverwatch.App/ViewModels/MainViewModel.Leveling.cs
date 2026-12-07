@@ -126,6 +126,11 @@ public sealed partial class MainViewModel
         RequestSave();
         _nextLevelingDownload.Clear();
         _nextLevelingScan = DateTime.MinValue;
+        if (value)
+        {
+            SharingSwitchedOn();
+        }
+
         ShowLeveling();
     }
 
@@ -139,6 +144,10 @@ public sealed partial class MainViewModel
         RequestSave();
         _nextLevelingUpload.Clear();
         _nextLevelingScan = DateTime.MinValue;
+        if (value)
+        {
+            SharingSwitchedOn();
+        }
     }
 
     /// <summary>The Solo button.</summary>
@@ -288,7 +297,7 @@ public sealed partial class MainViewModel
 
     private async Task ShareLevelingAsync(ILevelingService service, string server, DateTime nowUtc)
     {
-        if (!ShareMyLeveling || nowUtc < _nextLevelingUpload.GetValueOrDefault(server))
+        if (!ShareMyLeveling || !SharedUploadsOpen || nowUtc < _nextLevelingUpload.GetValueOrDefault(server))
         {
             return;
         }

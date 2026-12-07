@@ -288,3 +288,12 @@ CREATE TABLE IF NOT EXISTS ranking (
   PRIMARY KEY (server, contributor, name, mob, t)
 );
 CREATE INDEX IF NOT EXISTS ranking_by_server ON ranking (server, expansion, mob, t);
+
+-- Shared raid boss list: the mobs each install ticked as raid bosses (names only, every server).
+CREATE TABLE IF NOT EXISTS boss_marks (
+  contributor TEXT NOT NULL,
+  mob TEXT NOT NULL COLLATE NOCASE,
+  received INTEGER NOT NULL,
+  PRIMARY KEY (contributor, mob)
+);
+CREATE INDEX IF NOT EXISTS boss_marks_by_mob ON boss_marks (mob);

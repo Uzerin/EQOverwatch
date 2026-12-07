@@ -79,6 +79,10 @@ public sealed partial class MainViewModel
             RequestSave();
             _nextMobStatsDownload.Clear();
             ClearRegenCache();
+            if (value)
+            {
+                SharingSwitchedOn();
+            }
         }
     }
 
@@ -88,6 +92,10 @@ public sealed partial class MainViewModel
         {
             RequestSave();
             _nextMobStatsUpload.Clear();
+            if (value)
+            {
+                SharingSwitchedOn();
+            }
         }
     }
 
@@ -117,7 +125,7 @@ public sealed partial class MainViewModel
 
         List<string> servers = Logs.Select(l => l.ServerName).Where(s => !string.IsNullOrEmpty(s)).Select(s => s.ToLowerInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        List<string> upload = ShareMyMobStats ? servers.Where(s => nowUtc >= _nextMobStatsUpload.GetValueOrDefault(s)).ToList() : new();
+        List<string> upload = ShareMyMobStats && SharedUploadsOpen ? servers.Where(s => nowUtc >= _nextMobStatsUpload.GetValueOrDefault(s)).ToList() : new();
         List<string> download = UseSharedMobStats ? servers.Where(s => nowUtc >= _nextMobStatsDownload.GetValueOrDefault(s)).ToList() : new();
         if (upload.Count == 0 && download.Count == 0)
         {
@@ -452,8 +460,8 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// When the character you played most recently (and is still logged in) changes, the Server boxes switch to its server. Picking a
-    /// server by hand holds until the next change.
+    /// When the character you played most recently (and is still logged in) changes, the top bar's Server box switches to its server (the tabs'
+    /// server boxes follow it unless picked by hand). Picking a server by hand holds until the next change.
     /// </summary>
     private void FollowPlayedCharacter(DateTime nowUtc)
     {
@@ -470,16 +478,6 @@ public sealed partial class MainViewModel
 
         _followedCharacter = key;
         string server = played.Server.ToLowerInvariant();
-        if (LevelingServers.Contains(server, StringComparer.OrdinalIgnoreCase))
-        {
-            SelectedLevelingServer = LevelingServers.First(s => s.Equals(server, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (FirstsServers.Contains(server, StringComparer.OrdinalIgnoreCase))
-        {
-            SelectedFirstsServer = FirstsServers.First(s => s.Equals(server, StringComparison.OrdinalIgnoreCase));
-        }
-
         if (ToolsServers.FirstOrDefault(s => s.Equals(server, StringComparison.OrdinalIgnoreCase)) is { } tools)
         {
             _toolsServerPickedByUser = false;

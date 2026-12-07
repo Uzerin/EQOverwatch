@@ -286,12 +286,15 @@ public partial class CompanionApp : Application
             });
 
         // The online shared drop table (both of its switches start off).
-        _sharedDropsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        // Shared data downloads are answered from the last copy on disk except while a sync is open (see MainViewModel.SharedSync).
+        _sharedDropsHttp = new HttpClient(new EQOverwatch.Core.Sharing.SharedDataCacheHandler(
+            _viewModel.SharedGate, Path.Combine(appData, "shared-cache"), new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(60) };
         _sharedDropsHttp.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.SettingsFolderName);
         _viewModel.ConfigureSharedDrops(new EQOverwatch.Core.Drops.HttpSharedDropsService(_sharedDropsHttp));
         _viewModel.ConfigureDiscord(new EQOverwatch.Core.Discord.HttpDiscordRelay(_sharedDropsHttp));
         _viewModel.ConfigureServerFirsts(new EQOverwatch.Core.Firsts.HttpServerFirstService(_sharedDropsHttp));
         _viewModel.ConfigureClassRanking(new EQOverwatch.Core.Firsts.HttpClassRankingService(_sharedDropsHttp));
+        _viewModel.ConfigureRaidBossMarks(new EQOverwatch.Core.Firsts.HttpRaidBossMarksService(_sharedDropsHttp));
         _viewModel.ConfigurePhoneItems(new EQOverwatch.Core.Characters.HttpPhoneItemsService(_sharedDropsHttp));
         _viewModel.ConfigureMobStats(new EQOverwatch.Core.History.HttpMobStatsService(_sharedDropsHttp));
         _viewModel.ConfigureResourceHunter(new EQOverwatch.Core.ResourceHunter.HttpResourceHunterService(_sharedDropsHttp));

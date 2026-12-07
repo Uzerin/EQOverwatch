@@ -125,9 +125,17 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => OnEditionSourceInitialized();
         Closing += (_, e) =>
         {
-            if (!_viewModel.Maps.ConfirmClose())
+            if (!_closeConfirmed && !_viewModel.Maps.ConfirmClose())
             {
                 e.Cancel = true; // the user chose to stay with unsaved map labels
+                return;
+            }
+
+            _closeConfirmed = true;
+            if (_viewModel.NeedsCloseSync)
+            {
+                e.Cancel = true; // the close's upload first (at most 10 seconds), then close again
+                _ = SyncThenCloseAsync();
                 return;
             }
 
@@ -135,6 +143,7 @@ public partial class MainWindow : Window
             OnEditionClosing();
             _viewModel.Shutdown();
         };
+        System.Windows.Application.Current.SessionEnding += (_, _) => _viewModel.SkipCloseSync();
     }
 
 
@@ -193,6 +202,33 @@ public partial class MainWindow : Window
         if (!_fillingLayoutBoxes && _layout is not null && StartupTabBox.SelectedItem is string title)
         {
             _layout.Store.Set(Presentation.LayoutCustomizer.StartupTabKey, title == "Last used" ? null : title);
+        }
+    }
+
+    private bool _closeConfirmed;
+
+    /// <summary>Closing with the X: uploads what was played (the window says Syncing…), then closes.</summary>
+    private async Task SyncThenCloseAsync()
+    {
+        SetCurrentValue(TitleProperty, Title + " — Syncing…");
+        IsEnabled = false;
+        Cursor = System.Windows.Input.Cursors.Wait;
+        try
+        {
+            await _viewModel.SyncOnCloseAsync(MainViewModel.CloseSyncLimit);
+        }
+        finally
+        {
+            Close();
+        }
+    }
+
+    /// <summary>A server box on a tab picked by hand (not by the app following the top bar): it keeps that server until the app closes.</summary>
+    private void ServerPicker_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { Tag: string picker } box && (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && e.AddedItems.Count > 0)
+        {
+            _viewModel.MarkServerPickedByHand(picker);
         }
     }
 
