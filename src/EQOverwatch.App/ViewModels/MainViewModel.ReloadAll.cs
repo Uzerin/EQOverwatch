@@ -289,6 +289,7 @@ public sealed partial class MainViewModel
         finally
         {
             _reloadingAll = false;
+            _startupLoadDone = true;
             _loadTotal = 0;
             IsHistoryLoading = false;
             if (_reloadRestart)

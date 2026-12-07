@@ -34,7 +34,14 @@ public sealed partial class MainViewModel
     private bool _rankingBusy;
     private bool _rankingFilling;
     private int _rankingShared;
-    private bool _rankingBackfillDone;
+    /// <summary>Raised when the old-log read for the ranking must run again (1.12.0's could start during the start-up history load).</summary>
+    private const int RankingBackfillRules = 1;
+
+    private int _rankingBackfillRead;
+    private DateTime _nextRankingBackfill;
+
+    /// <summary>True once the start-up's history load finished: the ranking's read of old logs waits for it.</summary>
+    private bool _startupLoadDone;
     private HashSet<string>? _rankingSent;
 
     /// <summary>The most kills one sync sends per server (50 a request).</summary>
@@ -96,7 +103,7 @@ public sealed partial class MainViewModel
         {
             _rankingPending.Clear();
             ForgetRankingSent();
-            _rankingBackfillDone = false; // taking part again reads every log again
+            _rankingBackfillRead = 0; // taking part again reads every log again
             if (_rankingService is not null && _levelingId.Length > 0)
             {
                 RankingTask = LeaveRankingAsync(_rankingService);
@@ -176,10 +183,10 @@ public sealed partial class MainViewModel
             SelectedRankingServer = FirstsServers.FirstOrDefault();
         }
 
-        if (ParticipateClassRanking && !_rankingBackfillDone && !_restoring && !IsImporting && ExistingLogPaths().Count > 0)
+        if (ParticipateClassRanking && _rankingBackfillRead < RankingBackfillRules && nowUtc >= _nextRankingBackfill && !_restoring
+            && _startupLoadDone && !IsImporting && !_pipeline.IsImporting && !_reloadingAll && ExistingLogPaths().Count > 0)
         {
-            _rankingBackfillDone = true;
-            RequestSave();
+            _nextRankingBackfill = nowUtc + TimeSpan.FromMinutes(10);
             AutoImportTask = BackfillRankingAsync();
         }
 
@@ -288,6 +295,12 @@ public sealed partial class MainViewModel
 
         await RunImportAsync(paths, null, null,
             startStatus: $"Reading {LogsText(paths.Count)} from the start for your past raid boss kills (Server Class Ranking)…", successSuffix: string.Empty);
+        if (!ImportStatus.StartsWith("Import failed", StringComparison.Ordinal) && !ImportStatus.Contains("cancel", StringComparison.OrdinalIgnoreCase))
+        {
+            _rankingBackfillRead = RankingBackfillRules; // done; a failed or stopped read tries again in 10 minutes
+            RequestSave();
+            StartReloadAll(fightsUntil: _liveFrom); // the fight list goes back to the Historical Days to Load
+        }
     }
 
     private static string SentKey(string server, RankingKill kill) =>

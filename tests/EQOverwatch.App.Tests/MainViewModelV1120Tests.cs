@@ -100,7 +100,7 @@ public partial class MainViewModelTests
             log = Path.Combine(dir, "eqlog_Kaelith_frostreaver.txt");
             File.WriteAllText(log, "[Wed May 27 12:00:00 2026] Welcome to EverQuest!\n");
             s.ParticipateClassRanking = true;
-            s.RankingBackfillDone = true;
+            s.RankingBackfillRead = 1;
             s.SharedSyncClosedUtc = DateTime.UtcNow.AddHours(-3);
             s.SharedSyncLogSizes = new Dictionary<string, long> { [log] = 5 };
         });

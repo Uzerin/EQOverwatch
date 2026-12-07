@@ -79,7 +79,8 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.12.0
+### 1.12.x
+- Fixed: the Server Class Ranking's one-time read of your old logs could fail while the app loaded its history; it now waits and tries again.
 - Shared data syncs when the app opens after you played, when you close it, and every 6 hours while you play.
 - New Marked by column in the fight list: how many players ticked a mob as a raid boss. A boss two players ticked counts for the Server Class Ranking.
 - The Server Class Ranking reads your old logs once for past expansions, counts fights of 2 minutes or more, and keeps same-named bosses in different zones apart.

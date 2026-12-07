@@ -284,8 +284,11 @@ public sealed partial class AppSettings
     /// <summary>Send your own characters' raid boss kills (names, classes, damage) to the Server Class Ranking. Off by default.</summary>
     public bool ParticipateClassRanking { get; set; }
 
-    /// <summary>True once every log (and archive) was read for past raid boss kills for the ranking (again after leaving it).</summary>
-    public bool RankingBackfillDone { get; set; }
+    /// <summary>
+    /// The reading rules every log (and archive) was last read under for past raid boss kills for the ranking (0: not yet, or again after
+    /// leaving it).
+    /// </summary>
+    public int RankingBackfillRead { get; set; }
 
     /// <summary>When the app last closed (UTC), for the shared data sync at the next open.</summary>
     public DateTime? SharedSyncClosedUtc { get; set; }

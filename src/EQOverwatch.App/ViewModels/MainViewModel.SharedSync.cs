@@ -50,7 +50,7 @@ public sealed partial class MainViewModel
         _sharedPlayedLastSession = settings.SharedSyncPlayedLastSession;
         _sharedUploadPending = settings.SharedSyncUploadPending;
         _sharedLogSizes = new Dictionary<string, long>(settings.SharedSyncLogSizes ?? new(), StringComparer.OrdinalIgnoreCase);
-        _rankingBackfillDone = settings.RankingBackfillDone;
+        _rankingBackfillRead = settings.RankingBackfillRead;
     }
 
     private void SaveSharedSync(AppSettings settings)
@@ -59,7 +59,7 @@ public sealed partial class MainViewModel
         settings.SharedSyncPlayedLastSession = _sharedPlayedLastSession;
         settings.SharedSyncUploadPending = _sharedUploadPending;
         settings.SharedSyncLogSizes = new Dictionary<string, long>(_sharedLogSizes, StringComparer.OrdinalIgnoreCase);
-        settings.RankingBackfillDone = _rankingBackfillDone;
+        settings.RankingBackfillRead = _rankingBackfillRead;
     }
 
     /// <summary>Every tick (before the sharing parts): starts the open download, then a sync every 6 hours while a character plays.</summary>
