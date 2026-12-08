@@ -136,6 +136,7 @@ public sealed partial class MainViewModel
         if (value == SettingsMainTab)
         {
             RefreshLogSizes();
+            RefreshAppDataSize();
         }
 
         OnTabShown();
@@ -602,7 +603,7 @@ public sealed partial class MainViewModel
         }
 
         // Loot seen in several logs is recorded once.
-        DateTime? from = AppSettings.GetHistoricalStart(HistoricalDaysLimit, _clock());
+        DateTime? from = null; // every log from its first line
         int added = 0;
         foreach (string path in paths)
         {

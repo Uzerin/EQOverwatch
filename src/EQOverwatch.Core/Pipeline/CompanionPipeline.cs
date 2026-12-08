@@ -286,6 +286,24 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
     }
 
     /// <summary>
+    /// Reads a few minutes of the logs into a tracker of its own (the fight list is not touched) and returns the fights found: used to
+    /// bring back the full detail of a fight kept as a summary. Runs alongside other reads.
+    /// </summary>
+    public async Task<IReadOnlyList<EncounterSnapshot>> ReadWindowAsync(
+        IReadOnlyList<string> filePaths, DateTime startTime, DateTime endTime, CancellationToken cancellationToken = default)
+    {
+        var tracker = new HistoricalDpsTracker(HistoricalDps.InactivityTimeout, Roster) { OnlyParty = HistoricalDps.OnlyParty };
+        foreach (string name in MonitoredCharacters)
+        {
+            tracker.AddKnownPlayer(name);
+        }
+
+        var importer = new HistoricalLogImporter(tracker, RaiseError);
+        await importer.ImportAsync(filePaths, startTime, endTime, null, cancellationToken).ConfigureAwait(false);
+        return tracker.Snapshot.Completed;
+    }
+
+    /// <summary>
     /// Catches the live DPS tracker up from a log file, as if the app had been running all along: the log (from
     /// <paramref name="startTime"/> on) is read into <see cref="LiveDps"/>, which is cleared first. A fight that is still going on stays
     /// in progress; fights that ended before <paramref name="nowLocal"/> minus the encounter timeout are closed. Call it before

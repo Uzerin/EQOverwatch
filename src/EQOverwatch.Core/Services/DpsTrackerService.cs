@@ -98,6 +98,152 @@ public partial class DpsTrackerService : IDpsEventSink
     public Action<string, string>? PlayerLine { get; set; }
 
     /// <summary>
+    /// When true, an import that begins keeps the finished fights (only what was in progress is cleared), so a read of what the logs
+    /// gained adds to the saved fight list instead of replacing it. A fight read again (the same mob, server and start) replaces the
+    /// copy that was there when it has at least as much damage.
+    /// </summary>
+    public bool AppendImports { get; set; }
+
+    /// <summary>Puts saved fights back (the fight list read from disk), numbered after any already there.</summary>
+    public void Restore(IEnumerable<EncounterSnapshot> fights)
+    {
+        ArgumentNullException.ThrowIfNull(fights);
+        lock (_gate)
+        {
+            foreach (EncounterSnapshot fight in fights)
+            {
+                _completed.Add(fight with { Id = _nextId++ });
+            }
+
+            DedupeLocked();
+            _completedDirty = true;
+            Publish();
+        }
+    }
+
+    /// <summary>Turns finished fights <paramref name="summarize"/> picks into summaries (<see cref="History.FightCache.Summarize"/>). Returns how many.</summary>
+    public int Summarize(Func<EncounterSnapshot, bool> summarize)
+    {
+        ArgumentNullException.ThrowIfNull(summarize);
+        int changed = 0;
+        lock (_gate)
+        {
+            for (int i = 0; i < _completed.Count; i++)
+            {
+                if (!_completed[i].IsSummary && summarize(_completed[i]))
+                {
+                    _completed[i] = History.FightCache.Summarize(_completed[i]);
+                    changed++;
+                }
+            }
+
+            if (changed > 0)
+            {
+                _completedDirty = true;
+                Publish();
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>Picks fights to keep only as summaries as soon as they end (old fights read from the logs, so memory stays small).</summary>
+    public Func<EncounterSnapshot, bool>? SummarizeOnClose { get; set; }
+
+    /// <summary>Gets each finished fight the list limit pushes out (called under the tracker's lock: only hand it on).</summary>
+    public Action<EncounterSnapshot>? Evicted { get; set; }
+
+    /// <summary>The newest log time read (the import's progress through the logs).</summary>
+    public DateTime LogClock
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _logClock;
+            }
+        }
+    }
+
+    /// <summary>The finished fights as they are now, also in the middle of an import (whose snapshot is only published at its end).</summary>
+    public IReadOnlyList<EncounterSnapshot> CompletedNow()
+    {
+        lock (_gate)
+        {
+            return _completed.ToList();
+        }
+    }
+
+    /// <summary>Takes out every finished fight that ended at or after <paramref name="from"/> (log clock), to be read again. Returns them.</summary>
+    public IReadOnlyList<EncounterSnapshot> RemoveEndingFrom(DateTime from)
+    {
+        lock (_gate)
+        {
+            List<EncounterSnapshot> removed = _completed.Where(e => e.EndTime >= from).ToList();
+            if (removed.Count > 0)
+            {
+                _completed.RemoveAll(e => e.EndTime >= from);
+                _completedDirty = true;
+                Publish();
+            }
+
+            return removed;
+        }
+    }
+
+    /// <summary>Swaps a fight for a fuller copy of it (a summary read again from the logs). False when it is no longer in the list.</summary>
+    public bool Replace(EncounterSnapshot old, EncounterSnapshot fuller)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        ArgumentNullException.ThrowIfNull(fuller);
+        lock (_gate)
+        {
+            int at = _completed.FindIndex(e => ReferenceEquals(e, old) || e.Id == old.Id);
+            if (at < 0)
+            {
+                return false;
+            }
+
+            _completed[at] = fuller with { Id = _completed[at].Id };
+            _completedDirty = true;
+            Publish();
+            return true;
+        }
+    }
+
+    /// <summary>One copy of each fight (mob, server and start to the second): the one with the most damage, then the fuller one.</summary>
+    private void DedupeLocked()
+    {
+        var best = new Dictionary<(string, string, long), int>();
+        var drop = new HashSet<int>();
+        for (int i = 0; i < _completed.Count; i++)
+        {
+            EncounterSnapshot fight = _completed[i];
+            var key = (fight.TargetName.ToLowerInvariant(), fight.Server.ToLowerInvariant(), fight.StartTime.Ticks / TimeSpan.TicksPerSecond);
+            if (!best.TryGetValue(key, out int kept))
+            {
+                best[key] = i;
+                continue;
+            }
+
+            EncounterSnapshot other = _completed[kept];
+            bool better = fight.TotalDamage > other.TotalDamage || (fight.TotalDamage == other.TotalDamage && other.IsSummary && !fight.IsSummary);
+            drop.Add(better ? kept : i);
+            if (better)
+            {
+                best[key] = i;
+            }
+        }
+
+        if (drop.Count > 0)
+        {
+            int index = 0;
+            _completed.RemoveAll(_ => drop.Contains(index++));
+            _completedDirty = true;
+        }
+    }
+
+    /// <summary>
     /// Drops finished fights that started before <paramref name="cutoff"/> (log clock), except those <see cref="KeepAlways"/> names.
     /// Returns how many went.
     /// </summary>
@@ -315,7 +461,7 @@ public partial class DpsTrackerService : IDpsEventSink
         {
             if (_batchDepth == 0 && _options.ResetOnBeginBatch)
             {
-                ResetLocked();
+                ResetLocked(keepCompleted: AppendImports);
             }
 
             _batchDepth++;
@@ -336,6 +482,11 @@ public partial class DpsTrackerService : IDpsEventSink
                 if (!_keepActiveOnEndBatch)
                 {
                     CloseAllActiveLocked();
+                }
+
+                if (AppendImports)
+                {
+                    DedupeLocked(); // a fight read again (the slack before where the last read stopped) keeps one copy
                 }
 
                 Publish();
@@ -1388,7 +1539,8 @@ public partial class DpsTrackerService : IDpsEventSink
     private void CloseEncounter(CombatEncounter encounter, DateTime endTime)
     {
         encounter.Close(endTime);
-        _completed.Add(EncounterSnapshot.From(encounter));
+        EncounterSnapshot done = EncounterSnapshot.From(encounter);
+        _completed.Add(SummarizeOnClose?.Invoke(done) == true ? History.FightCache.Summarize(done) : done);
         if (_completed.Count > _options.MaxCompletedEncounters)
         {
             // Fights KeepAlways names (the raid bosses) are kept and do not count toward the limit; the oldest other fights go.
@@ -1402,6 +1554,7 @@ public partial class DpsTrackerService : IDpsEventSink
                     continue;
                 }
 
+                Evicted?.Invoke(_completed[i]);
                 _completed.RemoveAt(i);
                 others--;
             }
@@ -1410,13 +1563,17 @@ public partial class DpsTrackerService : IDpsEventSink
         _completedDirty = true;
     }
 
-    private void ResetLocked()
+    private void ResetLocked(bool keepCompleted = false)
     {
         _active.Clear();
-        _completed.Clear();
+        if (!keepCompleted)
+        {
+            _completed.Clear();
+            _nextId = 1;
+        }
+
         _completedDirty = true;
         _logClock = default;
-        _nextId = 1;
 
         _pendingCrits.Clear();
         _repeats.Clear();

@@ -15,15 +15,18 @@ public static class ObservableSync
         Func<TSnapshot, long> snapshotKey,
         Func<TViewModel, long> viewModelKey,
         Func<TSnapshot, TViewModel> create,
-        Action<TViewModel, TSnapshot> update)
+        Action<TViewModel, TSnapshot> update,
+        int fixedTail = 0)
     {
+        // The last fixedTail items of both lists are already the same: only the items before them are compared.
+        int desiredCount = desired.Count - fixedTail;
         var keep = new HashSet<long>();
-        foreach (TSnapshot snapshot in desired)
+        for (int i = 0; i < desiredCount; i++)
         {
-            keep.Add(snapshotKey(snapshot));
+            keep.Add(snapshotKey(desired[i]));
         }
 
-        for (int i = target.Count - 1; i >= 0; i--)
+        for (int i = target.Count - fixedTail - 1; i >= 0; i--)
         {
             if (!keep.Contains(viewModelKey(target[i])))
             {
@@ -31,7 +34,7 @@ public static class ObservableSync
             }
         }
 
-        for (int i = 0; i < desired.Count; i++)
+        for (int i = 0; i < desiredCount; i++)
         {
             TSnapshot snapshot = desired[i];
             long key = snapshotKey(snapshot);
@@ -43,7 +46,7 @@ public static class ObservableSync
             }
 
             int existing = -1;
-            for (int j = i + 1; j < target.Count; j++)
+            for (int j = i + 1; j < target.Count - fixedTail; j++)
             {
                 if (viewModelKey(target[j]) == key)
                 {

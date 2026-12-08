@@ -1,0 +1,365 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using EQOverwatch.Core.History;
+using EQOverwatch.Core.Models;
+
+namespace EQOverwatch.App.ViewModels;
+
+// The fight list is kept on disk (fights.json.gz), with how far each log was read, so the app reads only what the logs gained each time
+// it opens. Fights older than 30 days are kept as summaries (raid boss fights in full); opening one reads its few minutes again.
+public sealed partial class MainViewModel
+{
+    private static readonly TimeSpan FightCacheSaveEvery = TimeSpan.FromMinutes(30);
+
+    /// <summary>How far each log and archived month was read (by full path).</summary>
+    private readonly Dictionary<string, LogMark> _logMarks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Logs whose fights were read but whose loot, drops, experience and progress were not (the app closed during the read).</summary>
+    private readonly Dictionary<string, DateTime?> _pendingOthers = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly ConcurrentQueue<EncounterSnapshot> _evicted = new();
+    private readonly Dictionary<string, DateTime> _opened = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _opening = new(StringComparer.Ordinal);
+    private bool _fightCacheLoaded;
+    private bool _hadFightCache;
+    private bool _fightHistoryNoticeShown;
+    private DateTime _nextFightCacheSave = DateTime.MaxValue;
+    private int _fightCacheSaving;
+
+    /// <summary>Shown over a fight's details while its full detail is read from the logs again.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFightDetailNote))]
+    private string _fightDetailNote = string.Empty;
+
+    public bool HasFightDetailNote => FightDetailNote.Length > 0;
+
+    private string? FightCachePath => _dataDirectory is null ? null : Path.Combine(_dataDirectory, FightCache.FileName);
+
+    /// <summary>
+    /// At start, before the live catch-up: reads the saved fight list into the history list. Fights from where the live meter starts are
+    /// left out (the catch-up reads them again); that point is moved back past any fight still going on at it.
+    /// </summary>
+    private async Task LoadFightCacheAsync(DateTime liveFrom)
+    {
+        _pipeline.HistoricalDps.AppendImports = true;
+        _pipeline.HistoricalDps.SummarizeOnClose = fight =>
+            fight.StartTime < _clock().AddDays(-FightCache.FullDetailDays) && !IsRaidBoss(fight.TargetName);
+        _pipeline.LiveDps.Evicted = _evicted.Enqueue; // fights past the live list's limit go to the history list
+        _liveFrom = liveFrom;
+        string? path = FightCachePath;
+        FightCacheData? data = path is null ? null : await Task.Run(() => FightCache.Load(path));
+        _hadFightCache = data is not null;
+        if (data is not null)
+        {
+            DateTime from = liveFrom;
+            foreach (EncounterSnapshot fight in data.Fights.OrderByDescending(f => f.StartTime))
+            {
+                if (fight.StartTime < from && fight.EndTime + FightJoin >= from)
+                {
+                    from = fight.StartTime;
+                }
+            }
+
+            _liveFrom = from;
+            _pipeline.HistoricalDps.Restore(data.Fights.Where(f => f.StartTime < from));
+            foreach ((string log, LogMark mark) in data.Marks)
+            {
+                _logMarks[log] = mark;
+            }
+
+            foreach ((string log, DateTime? since) in data.Pending ?? new Dictionary<string, DateTime?>())
+            {
+                _pendingOthers[log] = since;
+            }
+        }
+
+        _fightCacheLoaded = true;
+        _nextFightCacheSave = DateTime.UtcNow + FightCacheSaveEvery;
+    }
+
+    /// <summary>Every tick: fights the live list let go join the history list; every 30 minutes the fight list is saved.</summary>
+    private void RefreshFightHistory(DateTime nowUtc)
+    {
+        if (!_evicted.IsEmpty)
+        {
+            var moved = new List<EncounterSnapshot>();
+            while (_evicted.TryDequeue(out EncounterSnapshot? fight))
+            {
+                moved.Add(fight);
+            }
+
+            _pipeline.HistoricalDps.Restore(moved);
+        }
+
+        if (nowUtc >= _nextFightCacheSave)
+        {
+            _nextFightCacheSave = nowUtc + FightCacheSaveEvery;
+            SaveFightCacheSoon();
+        }
+    }
+
+    /// <summary>Saves the fight list in the background (once at a time).</summary>
+    private void SaveFightCacheSoon()
+    {
+        if (Interlocked.Exchange(ref _fightCacheSaving, 1) == 1)
+        {
+            return;
+        }
+
+        FightCacheData? data = FightCacheNow();
+        string? path = FightCachePath;
+        if (data is null || path is null)
+        {
+            Volatile.Write(ref _fightCacheSaving, 0);
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                FightCache.Save(path, data);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // the next save tries again
+            }
+            finally
+            {
+                Volatile.Write(ref _fightCacheSaving, 0);
+            }
+        });
+    }
+
+    /// <summary>The final save when the app closes.</summary>
+    private void SaveFightCacheNow()
+    {
+        if (FightCacheNow() is { } data && FightCachePath is { } path)
+        {
+            try
+            {
+                FightCache.Save(path, data);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // the fights are read again from the logs next time
+            }
+        }
+    }
+
+    /// <summary>
+    /// What to save: every finished fight (history and live), and how far each log was read. A read in progress counts up to where it
+    /// got: its logs' fights to there, and the rest of what it reads (loot, drops, experience, progress) is left for next time.
+    /// </summary>
+    private FightCacheData? FightCacheNow()
+    {
+        if (!_fightCacheLoaded || _dataDirectory is null)
+        {
+            return null; // saving before the saved list was read would lose it
+        }
+
+        var marks = new Dictionary<string, LogMark>(_logMarks, StringComparer.OrdinalIgnoreCase);
+        var pending = new Dictionary<string, DateTime?>(_pendingOthers, StringComparer.OrdinalIgnoreCase);
+        if (_reloadingAll && _inFlight.Count > 0)
+        {
+            DateTime reached = _pipeline.HistoricalDps.LogClock - TimeSpan.FromMinutes(2);
+            foreach ((string log, DateTime? since) in _inFlight)
+            {
+                if (!_inFlightState.TryGetValue(log, out LogFileState? state))
+                {
+                    continue;
+                }
+
+                if (_fightsPhaseDone)
+                {
+                    marks[log] = new LogMark(state.Size, state.Last ?? DateTime.MinValue);
+                }
+                else if (reached > (since ?? DateTime.MinValue) && reached > DateTime.MinValue.AddYears(1))
+                {
+                    marks[log] = new LogMark(-1, reached); // read to here: the next open goes on from it
+                }
+                else
+                {
+                    continue;
+                }
+
+                pending[log] = Earlier(pending, log, since);
+            }
+        }
+
+        DateTime cutoff = _clock().AddDays(-FightCache.FullDetailDays);
+        List<EncounterSnapshot> fights = _pipeline.HistoricalDps.CompletedNow().Concat(_pipeline.LiveDps.CompletedNow())
+            .Select(f => f.StartTime < cutoff && !IsRaidBoss(f.TargetName) ? FightCache.Summarize(f) : f)
+            .ToList();
+        return new FightCacheData(fights, marks, pending);
+    }
+
+    private static string OpenedKey(EncounterSnapshot fight) =>
+        string.Join("|", fight.TargetName.ToLowerInvariant(), fight.Server.ToLowerInvariant(), fight.StartTime.Ticks / TimeSpan.TicksPerSecond);
+
+    /// <summary>A summarized fight was picked: its few minutes are read from the logs again for its full detail.</summary>
+    private void OpenSummaryIfNeeded(EncounterRowViewModel? row)
+    {
+        FightDetailNote = string.Empty;
+        if (row?.Snapshot is not { IsSummary: true } fight)
+        {
+            return;
+        }
+
+        string key = OpenedKey(fight);
+        if (!_opening.Add(key))
+        {
+            FightDetailNote = "Reading this fight's details from your logs…";
+            return;
+        }
+
+        FightDetailNote = "Reading this fight's details from your logs…";
+        _ = OpenSummaryAsync(fight, row.IsImported, key);
+    }
+
+    private async Task OpenSummaryAsync(EncounterSnapshot fight, bool imported, string key)
+    {
+        try
+        {
+            DateTime from = fight.StartTime.AddMinutes(-2);
+            DateTime to = fight.EndTime.AddMinutes(1);
+            List<string> paths = await Task.Run(() => TrackedLogPaths()
+                .Where(p => fight.Server.Length == 0 || WhoOf(p).EndsWith("|" + fight.Server.ToLowerInvariant(), StringComparison.Ordinal)
+                            || !WhoOf(p).Contains('|', StringComparison.Ordinal))
+                .Select(p => LogRecheck.Read(p, WhoOf(p)))
+                .Where(s => s.First <= to && s.Last >= from)
+                .Select(s => s.Path).ToList());
+            if (paths.Count == 0)
+            {
+                ShowDetailNote(fight, "This fight's log is no longer there: only its summary is kept.");
+                return;
+            }
+
+            IReadOnlyList<EncounterSnapshot> found = await _pipeline.ReadWindowAsync(paths, from, to);
+            EncounterSnapshot? full = found
+                .Where(f => f.TargetName.Equals(fight.TargetName, StringComparison.OrdinalIgnoreCase)
+                            && Math.Abs((f.StartTime - fight.StartTime).TotalSeconds) <= 5)
+                .OrderByDescending(f => f.TotalDamage).FirstOrDefault();
+            if (full is null)
+            {
+                ShowDetailNote(fight, "This fight could not be found in your logs again: only its summary is kept.");
+                return;
+            }
+
+            _opened[key] = DateTime.UtcNow;
+            _opened[OpenedKey(full)] = DateTime.UtcNow;
+            full = full with { Server = fight.Server.Length > 0 ? fight.Server : full.Server };
+            bool replaced = (imported ? (Core.Services.DpsTrackerService)_pipeline.HistoricalDps : _pipeline.LiveDps).Replace(fight, full)
+                            || _pipeline.HistoricalDps.Replace(fight, full);
+            ShowDetailNote(fight, string.Empty);
+            if (replaced)
+            {
+                _lastHistoricalVersion = -1;
+                Refresh();
+                RefreshParticipants();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            ShowDetailNote(fight, "Could not read this fight's details: " + ex.Message);
+        }
+        finally
+        {
+            _opening.Remove(key);
+        }
+    }
+
+    private void ShowDetailNote(EncounterSnapshot fight, string note)
+    {
+        if (SelectedEncounter?.Snapshot is { } shown && OpenedKey(shown) == OpenedKey(fight))
+        {
+            FightDetailNote = note;
+        }
+    }
+
+    /// <summary>
+    /// Once, the first time this version opens with logs but no saved fight list: says the app reads every log once (a new install, or an
+    /// update from an older version).
+    /// </summary>
+    private void ShowFightHistoryNotice()
+    {
+        if (_fightHistoryNoticeShown || _hadFightCache || _restoring || _isShutDown || ExistingLogPaths().Count == 0)
+        {
+            return;
+        }
+
+        _fightHistoryNoticeShown = true;
+        RequestSave();
+        bool updating = _allLogsLoadOffered || _bossHistory.Fights().Any();
+        string what =
+            "EQ Overwatch is reading all of your logs once, so every fight you have ever had is in the Encounter DPS list. After that it " +
+            "only reads what is new each time it opens.\n\n" +
+            "• Triggers, timers, overlays and the live DPS meter work as usual while it reads.\n" +
+            "• Reading pauses while you are in combat.\n" +
+            "• If you close the app, it continues where it stopped next time.\n\n" +
+            "The bar at the top shows how far it got.";
+        _dialogs.Inform(updating ? "New in v1.14.0: your whole fight history" : "Reading your logs", what);
+    }
+
+    // ───────────────────────── Settings: app data size ─────────────────────────
+
+    /// <summary>"App data: 52 MB · fights 9 MB · drops 13 MB · loot 13 MB · other 17 MB".</summary>
+    [ObservableProperty]
+    private string _appDataSizeText = string.Empty;
+
+    /// <summary>Adds up the app's own files (each time Settings opens).</summary>
+    public void RefreshAppDataSize()
+    {
+        if (_dataDirectory is null || !Directory.Exists(_dataDirectory))
+        {
+            AppDataSizeText = string.Empty;
+            return;
+        }
+
+        long fights = 0, drops = 0, loot = 0, other = 0;
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(_dataDirectory, "*", SearchOption.AllDirectories))
+            {
+                long bytes = FileBytes(file);
+                string name = Path.GetFileName(file).ToLowerInvariant();
+                if (name.StartsWith("fights.", StringComparison.Ordinal))
+                {
+                    fights += bytes;
+                }
+                else if (name.StartsWith("drops", StringComparison.Ordinal))
+                {
+                    drops += bytes;
+                }
+                else if (name.StartsWith("loot", StringComparison.Ordinal))
+                {
+                    loot += bytes;
+                }
+                else
+                {
+                    other += bytes;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // what was counted is shown
+        }
+
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        AppDataSizeText = $"App data: {Size(fights + drops + loot + other, culture)} · fights {Size(fights, culture)} · drops {Size(drops, culture)}" +
+                          $" · loot {Size(loot, culture)} · other {Size(other, culture)}";
+    }
+
+    [RelayCommand]
+    private void OpenDataFolder()
+    {
+        if (_dataDirectory is not null)
+        {
+            _dialogs.ShowInFolder(_dataDirectory, select: false);
+        }
+    }
+}

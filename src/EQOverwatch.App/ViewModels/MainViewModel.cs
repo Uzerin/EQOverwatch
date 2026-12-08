@@ -324,7 +324,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         ForgetLastPlayedLog();
-        OfferAllLogsLoad(); // a new install's first logs: offer to read their history once
+        OnLogsAdded(); // new logs: their fights are read (a new install's first logs: the one-time notice first)
 
         StatusMessage = $"{Logs.Count} log file(s) watched.";
         ScanUnreadMobExperience();
@@ -359,7 +359,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         int added = Logs.Count - before;
         ForgetLastPlayedLog();
-        OfferAllLogsLoad();
+        OnLogsAdded();
         int archived = Core.Drops.ArchiveLogs.Find(new[] { folder }).Count;
         StatusMessage = $"Added {added} log{(added == 1 ? string.Empty : "s")} from {folder}; {Logs.Count} watched." +
                         (archived > 0 ? $" Also reading {archived} archived log{(archived == 1 ? string.Empty : "s")} for drops." : string.Empty);
@@ -562,7 +562,11 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string _damageTakenSummary = string.Empty;
 
-    partial void OnSelectedEncounterChanged(EncounterRowViewModel? value) => RefreshParticipants();
+    partial void OnSelectedEncounterChanged(EncounterRowViewModel? value)
+    {
+        RefreshParticipants();
+        OpenSummaryIfNeeded(value);
+    }
 
     partial void OnEncounterTimeoutSecondsChanged(double value)
     {
@@ -649,7 +653,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// Loads <paramref name="paths"/> into the historical tracker: one log, or every character's log read as one (a line several logs saw
     /// counts once). Reports through <see cref="ImportStatus"/> and never throws.
     /// </summary>
-    private async Task RunImportAsync(
+    /// <summary>Reads the logs' fights into the history list; true when the read got to the end (not stopped or failed).</summary>
+    private async Task<bool> RunImportAsync(
         IReadOnlyList<string> paths, DateTime? start, DateTime? end, string startStatus, string successSuffix)
     {
         using var cts = new CancellationTokenSource();
@@ -678,6 +683,7 @@ public sealed partial class MainViewModel : ObservableObject
                 $"{_pipeline.HistoricalDps.Snapshot.Completed.Count:N0} encounters.{successSuffix}";
             _lastHistoricalVersion = -1; // the imported snapshot changed even if the live one did not
             Refresh();
+            return !cts.IsCancellationRequested;
         }
         catch (OperationCanceledException)
         {
@@ -694,6 +700,8 @@ public sealed partial class MainViewModel : ObservableObject
             _importCts = null;
             IsImporting = false;
         }
+
+        return false;
     }
 
     [RelayCommand(CanExecute = nameof(CanCancelImport))]
@@ -918,42 +926,24 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefilterEncounters() => SyncEncounters(_pipeline.LiveDps.Snapshot, _pipeline.HistoricalDps.Snapshot, rebuild: true);
 
     private const int EncounterRebuildThreshold = 50;
-    private const double SameFightSeconds = 3.0;
 
-    /// <summary>
-    /// One list for every fight, newest first: the live ones (including the one in progress) and the imported ones. An imported fight
-    /// that is also in the live list (same target, starting within a few seconds) is shown once, as the live one.
-    /// </summary>
-    private void SyncEncounters(DpsSnapshot live, DpsSnapshot imported, bool rebuild)
+    private long _bossZonesVersion = -1;
+    private (long Version, string? Server, string Name, DateTime? From, DateTime? To) _historyKey;
+    private (EncounterEntry[] Entries, int All) _historyEntries = (Array.Empty<EncounterEntry>(), 0);
+
+    /// <summary>The history list's fights on the shown server and dates, newest first; worked out again only when something changed.</summary>
+    private (EncounterEntry[] Entries, int All) ImportedEntries(DpsSnapshot imported, string? server)
     {
-        var entries = new List<EncounterEntry>(live.Active.Count + live.Completed.Count + imported.Active.Count + imported.Completed.Count);
-        string? server = ToolsServerFilter;
-        int all = 0;
-        foreach (EncounterSnapshot encounter in live.All)
+        var key = (imported.Version, server, EncounterNameFilter.Trim(), EncounterFrom, EncounterTo);
+        if (key == _historyKey)
         {
-            if (OnShownServer(encounter, server))
-            {
-                all++;
-                if (InEncounterDates(encounter))
-                {
-                    entries.Add(new EncounterEntry(encounter, Imported: false));
-                }
-            }
+            return _historyEntries;
         }
 
-        LearnBossZones(live.All.Concat(imported.All));
-        Dictionary<string, DateTime[]> liveStarts = live.All
-            .GroupBy(e => e.TargetName, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.Select(e => e.StartTime).ToArray(), StringComparer.OrdinalIgnoreCase);
-
+        int all = 0;
+        var entries = new List<EncounterEntry>(imported.Completed.Count + imported.Active.Count);
         foreach (EncounterSnapshot encounter in imported.All)
         {
-            if (liveStarts.TryGetValue(encounter.TargetName, out DateTime[]? starts)
-                && starts.Any(s => Math.Abs((s - encounter.StartTime).TotalSeconds) <= SameFightSeconds))
-            {
-                continue;
-            }
-
             if (OnShownServer(encounter, server))
             {
                 all++;
@@ -964,14 +954,79 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
-        EncounterEntry[] ordered = entries
-            .OrderByDescending(e => e.Snapshot.StartTime)
-            .ThenBy(e => e.Imported)
-            .ThenByDescending(e => e.Snapshot.Id)
-            .ToArray();
-        ShowEncounterCount(ordered.Length, all);
+        entries.Sort((x, y) => y.Snapshot.StartTime != x.Snapshot.StartTime
+            ? y.Snapshot.StartTime.CompareTo(x.Snapshot.StartTime) : y.Snapshot.Id.CompareTo(x.Snapshot.Id));
+        _historyKey = key;
+        _historyEntries = (entries.ToArray(), all);
+        return _historyEntries;
+    }
+    private const double SameFightSeconds = 3.0;
 
-        if (rebuild || Math.Abs(ordered.Length - Encounters.Count) > EncounterRebuildThreshold)
+    /// <summary>
+    /// One list for every fight, newest first: the live ones (including the one in progress) and the imported ones. An imported fight
+    /// that is also in the live list (same target, starting within a few seconds) is shown once, as the live one.
+    /// </summary>
+    private void SyncEncounters(DpsSnapshot live, DpsSnapshot imported, bool rebuild)
+    {
+        string? server = ToolsServerFilter;
+        var liveEntries = new List<EncounterEntry>(live.Active.Count + live.Completed.Count);
+        int all = 0;
+        foreach (EncounterSnapshot encounter in live.All)
+        {
+            if (OnShownServer(encounter, server))
+            {
+                all++;
+                if (InEncounterDates(encounter))
+                {
+                    liveEntries.Add(new EncounterEntry(encounter, Imported: false));
+                }
+            }
+        }
+
+        liveEntries.Sort((x, y) => y.Snapshot.StartTime != x.Snapshot.StartTime
+            ? y.Snapshot.StartTime.CompareTo(x.Snapshot.StartTime) : y.Snapshot.Id.CompareTo(x.Snapshot.Id));
+
+        // The history list can hold every fight from all the logs: it is filtered and sorted again only when it or the filters change.
+        (EncounterEntry[] history, int historyAll) = ImportedEntries(imported, server);
+        LearnBossZones(imported.Version != _bossZonesVersion ? live.All.Concat(imported.All) : live.All);
+        _bossZonesVersion = imported.Version;
+        all += historyAll;
+
+        Dictionary<string, DateTime[]> liveStarts = live.All
+            .GroupBy(e => e.TargetName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Select(e => e.StartTime).ToArray(), StringComparer.OrdinalIgnoreCase);
+        DateTime checkFrom = live.All.Any() ? live.All.Min(e => e.StartTime).AddSeconds(-SameFightSeconds) : DateTime.MaxValue;
+
+        // Merge the two newest-first lists (a live fight before a history one that starts at the same time)
+        var ordered = new List<EncounterEntry>(liveEntries.Count + history.Length);
+        int li = 0;
+        foreach (EncounterEntry entry in history)
+        {
+            EncounterSnapshot encounter = entry.Snapshot;
+            while (li < liveEntries.Count && liveEntries[li].Snapshot.StartTime >= encounter.StartTime)
+            {
+                ordered.Add(liveEntries[li++]);
+            }
+
+            if (encounter.StartTime >= checkFrom
+                && liveStarts.TryGetValue(encounter.TargetName, out DateTime[]? starts)
+                && starts.Any(st => Math.Abs((st - encounter.StartTime).TotalSeconds) <= SameFightSeconds))
+            {
+                all--; // shown once, as the live fight
+                continue;
+            }
+
+            ordered.Add(entry);
+        }
+
+        while (li < liveEntries.Count)
+        {
+            ordered.Add(liveEntries[li++]);
+        }
+
+        ShowEncounterCount(ordered.Count, all);
+
+        if (rebuild || Math.Abs(ordered.Count - Encounters.Count) > EncounterRebuildThreshold)
         {
             // An import can produce thousands of encounters: swap in a fully built collection (one UI update).
             long? selectedKey = SelectedEncounter?.Key;
@@ -990,8 +1045,20 @@ public sealed partial class MainViewModel : ObservableObject
         }
         else
         {
+            // Only the newest rows change between refreshes: rows at the end that match exactly are left alone.
+            int tail = 0;
+            for (int t = Encounters.Count - 1, d = ordered.Count - 1; t >= 0 && d >= 0; t--, d--)
+            {
+                if (Encounters[t].Key != ordered[d].Key || !ReferenceEquals(Encounters[t].Snapshot, ordered[d].Snapshot))
+                {
+                    break;
+                }
+
+                tail++;
+            }
+
             ObservableSync.Sync(
-                Encounters, ordered,
+                Encounters, ordered, fixedTail: tail,
                 snapshotKey: e => e.Key,
                 viewModelKey: r => r.Key,
                 create: e => new EncounterRowViewModel(e.Snapshot.Id, e.Imported),
@@ -1509,7 +1576,6 @@ public sealed partial class MainViewModel : ObservableObject
             int newCharacters = DiscoverCharacters(); // characters created since the last run show up without a manual refresh
             DescribeEqFolderAtStartup(newCharacters);
 
-            HistoricalDaysLimit = settings.HistoricalDaysLimit;
             LogHousekeeping = settings.LogHousekeeping;
             _housekeepingMonth = settings.LogHousekeepingMonth ?? string.Empty;
             RestoreTabs(settings);
@@ -1821,7 +1887,6 @@ public sealed partial class MainViewModel : ObservableObject
         AdditionalMonitoredCharacters = AdditionalCharacters.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
         AdditionalCharacterServers = AdditionalCharacterRows.Select(r => new AdditionalCharacterSetting { Name = r.Name, Server = r.Server, Oog = r.IsOog }).ToList(),
         WindowPlacements = new Dictionary<string, WindowPlacementSetting>(_windowPlacements, StringComparer.OrdinalIgnoreCase),
-        HistoricalDaysLimit = HistoricalDaysLimit,
         LogHousekeeping = LogHousekeeping,
         LogHousekeepingMonth = _housekeepingMonth,
         LastTabIndex = SelectedMainTab,
@@ -1864,6 +1929,10 @@ public sealed partial class MainViewModel : ObservableObject
         SharingDefaultsVersion = Core.Settings.AppSettings.CurrentSharingDefaults, // so switching sharing off stays off
         CountMeIn = CountMeIn,
         AllLogsLoadOffered = _allLogsLoadOffered,
+        FightHistoryNoticeShown = _fightHistoryNoticeShown,
+        LastRecheckUtc = _lastRecheck.Utc,
+        LastRecheckLogs = _lastRecheck.Logs,
+        LastRecheckBytes = _lastRecheck.Bytes,
         PlayerCountId = _playerCountId,
         PlayerCountDay = _playerCountDay,
     };
@@ -1966,6 +2035,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             NoteSharedClose();
+            SaveFightCacheNow();
             _settingsService.QueueSave(BuildSettings());
             _settingsService.Flush();
         }

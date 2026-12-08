@@ -80,6 +80,10 @@ public partial class MainViewModelTests
             return ConfirmAnswer;
         }
 
+        public List<string> Notices { get; } = new();
+
+        public void Inform(string title, string message) => Notices.Add(title);
+
         public List<string> Recycled { get; } = new();
 
         public bool RecycleFails { get; set; }

@@ -695,6 +695,11 @@ public sealed partial class MainViewModel
         ZoneDirectory? zones = null;
         foreach (EncounterRowViewModel row in Encounters)
         {
+            if (ReferenceEquals(row.MarkedFor, row.Snapshot))
+            {
+                continue; // worked out when the fight last changed
+            }
+
             if (_challengeTags.TryGetValue(row.Key, out string? known))
             {
                 row.ChallengeText = known;

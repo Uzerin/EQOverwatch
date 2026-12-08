@@ -163,7 +163,7 @@ public partial class MainViewModelTests
         using var h = new Harness((s, _) =>
         {
             s.ParticipateClassRanking = true;
-            s.RankingBackfillRead = 1; // read before v1.13.3: read again
+            s.RankingBackfillRead = 2; // sent before v1.14.0: sent again from the kept fights
         });
         string eq = Path.Combine(h.Dir, "EQ");
         Directory.CreateDirectory(Path.Combine(eq, "Resources"));
@@ -186,8 +186,10 @@ public partial class MainViewModelTests
         await h.Vm.ApplyEqFolderAsync(eq);
         h.Vm.Logs.AddFile(log);
         await h.Vm.StartSessionAsync();
+        h.Vm.RecheckLogsCommand.Execute(null); // the read of the logs that the start-up begins
+        await h.Vm.ReloadAllTask;
 
-        h.Vm.Refresh(); // starts the read of old logs
+        h.Vm.Refresh(); // queues the kept fights for the ranking
         await h.Vm.AutoImportTask;
         await h.Vm.RankingTask;
         for (int i = 0; i < 200 && ranking.Sent.Count == 0; i++)

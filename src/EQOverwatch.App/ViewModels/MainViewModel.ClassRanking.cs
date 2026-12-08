@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
     private bool _rankingFilling;
     private int _rankingShared;
     /// <summary>Raised when the old-log read for the ranking must run again (1.12.0's could start during the start-up history load).</summary>
-    private const int RankingBackfillRules = 2; // 2: the read's kills are taken before the reload replaces them (v1.13.3)
+    private const int RankingBackfillRules = 3; // 3: taken from the saved fight list, which keeps every fight (v1.14.0)
 
     private int _rankingBackfillRead;
     private DateTime _nextRankingBackfill;
@@ -389,31 +389,17 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Once when you take part (and again after leaving and joining): reads every log and archive from the start, so your characters'
-    /// kills from past expansions are sent too (each counted for the expansion that was the server's newest on its day).
+    /// Once when you take part (and again after leaving and joining): every fight the app keeps (all of them, from every log) goes to
+    /// the ranking, so your characters' kills from past expansions are sent too (each counted for the expansion that was the server's
+    /// newest on its day). Summaries keep what the ranking needs.
     /// </summary>
-    private async Task BackfillRankingAsync()
+    private Task BackfillRankingAsync()
     {
-        IReadOnlyList<string> logs = ExistingLogPaths();
-        IEnumerable<string> folders = Logs.Select(l => Path.GetDirectoryName(l.FilePath)).OfType<string>();
-        List<string> paths = logs.Concat(ArchivedMonths(null)).Concat(Core.Drops.ArchiveLogs.Find(folders).Select(a => a.Path))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (paths.Count == 0)
-        {
-            return;
-        }
-
-        await RunImportAsync(paths, null, null,
-            startStatus: $"Reading {LogsText(paths.Count)} from the start for your past raid boss kills (Server Class Ranking)…", successSuffix: string.Empty);
-        if (!ImportStatus.StartsWith("Import failed", StringComparison.Ordinal) && !ImportStatus.Contains("cancel", StringComparison.OrdinalIgnoreCase))
-        {
-            // The reload below replaces the read's fights, so the ranking takes its kills now (the 5-second check could miss them).
-            QueueClassRanking(_pipeline.HistoricalDps.Snapshot.Completed);
-            _rankingSendNow = _rankingPending.Count > 0;
-            _rankingBackfillRead = RankingBackfillRules; // done; a failed or stopped read tries again in 10 minutes
-            RequestSave();
-            StartReloadAll(fightsUntil: _liveFrom); // the fight list goes back to the Historical Days to Load
-        }
+        QueueClassRanking(_pipeline.HistoricalDps.Snapshot.Completed.Concat(_pipeline.LiveDps.Snapshot.Completed).ToList());
+        _rankingSendNow = _rankingPending.Count > 0;
+        _rankingBackfillRead = RankingBackfillRules;
+        RequestSave();
+        return Task.CompletedTask;
     }
 
     private static string SentKey(string server, RankingKill kill) =>

@@ -108,6 +108,18 @@ public sealed class WpfDialogService : IDialogService
         return answer == MessageBoxResult.Yes;
     }
 
+    public void Inform(string title, string message)
+    {
+        if (Owner() is { } owner)
+        {
+            MessageBox.Show(owner, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        else
+        {
+            MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
     public void ShowInFolder(string path, bool select)
     {
         try

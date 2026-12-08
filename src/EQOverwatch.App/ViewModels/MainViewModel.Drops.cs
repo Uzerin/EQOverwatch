@@ -285,6 +285,7 @@ public sealed partial class MainViewModel
         RefreshDuplicateLogs(nowUtc);
         CheckForNewCharacters(nowUtc);
         PruneOldFights(nowUtc);
+        RefreshFightHistory(nowUtc);
         UpdateHistoryLoad(nowUtc);
         if (_pipeline.Drops.Version != _dropsVersionShown && nowUtc - _lastDropsRebuild >= DropsRebuildEvery)
         {

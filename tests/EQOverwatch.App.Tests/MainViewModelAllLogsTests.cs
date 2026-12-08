@@ -59,35 +59,53 @@ public partial class MainViewModelTests
     private const string GnomeFight = "[Wed Oct 21 20:00:00 2026] You slash a gnome for 100 points of damage.";
 
     [Fact]
-    public async Task The_first_open_offers_once_to_load_every_log_and_a_no_is_remembered()
+    public async Task The_first_open_with_logs_explains_the_one_time_read_once()
     {
-        string dir;
         {
             using var h = new Harness((s, d) =>
             {
                 string path = Path.Combine(d, "eqlog_Stackprime_Frostreaver.txt");
-                File.WriteAllText(path, GnomeFight + "\n");
+                File.WriteAllText(path, GnomeFight + Environment.NewLine);
                 s.WatchedLogs.Add(new Core.Settings.WatchedLogSettings { FilePath = path, CharacterName = "Stackprime" });
             });
             await h.Vm.StartSessionAsync();
 
-            Assert.Equal(new[] { "Load fights from all your logs?" }, h.Dialogs.Questions);
-            Assert.Contains("Reload All Logs", h.Vm.ImportStatus);
-            Assert.True(h.Saved().AllLogsLoadOffered);
-            dir = h.Dir;
+            Assert.Equal(new[] { "Reading your logs" }, h.Dialogs.Notices);
+            Assert.Empty(h.Dialogs.Questions);
+            Assert.True(h.Saved().FightHistoryNoticeShown);
         }
 
-        using var again = new Harness((s, _) => s.AllLogsLoadOffered = true);
+        using var again = new Harness((s, d) =>
+        {
+            string path = Path.Combine(d, "eqlog_Stackprime_Frostreaver.txt");
+            File.WriteAllText(path, GnomeFight + Environment.NewLine);
+            s.WatchedLogs.Add(new Core.Settings.WatchedLogSettings { FilePath = path, CharacterName = "Stackprime" });
+            s.FightHistoryNoticeShown = true;
+        });
         await again.Vm.StartSessionAsync();
-        Assert.Empty(again.Dialogs.Questions);
-        Assert.False(Directory.Exists(dir));
+        Assert.Empty(again.Dialogs.Notices);
     }
 
     [Fact]
-    public async Task Saying_yes_loads_every_logs_whole_history_counting_a_shared_hit_once()
+    public async Task Someone_updating_sees_what_is_new_in_this_version()
+    {
+        using var h = new Harness((s, d) =>
+        {
+            string path = Path.Combine(d, "eqlog_Stackprime_Frostreaver.txt");
+            File.WriteAllText(path, GnomeFight + Environment.NewLine);
+            s.WatchedLogs.Add(new Core.Settings.WatchedLogSettings { FilePath = path, CharacterName = "Stackprime" });
+            s.AllLogsLoadOffered = true; // used an older version
+        });
+        await h.Vm.StartSessionAsync();
+
+        Assert.Equal(new[] { "New in v1.14.0: your whole fight history" }, h.Dialogs.Notices);
+    }
+
+    [Fact]
+    public async Task New_logs_are_read_whole_counting_a_shared_hit_once()
     {
         using var h = new Harness();
-        h.Dialogs.ConfirmAnswer = true;
+        await h.Vm.StartSessionAsync();
         h.Dialogs.LogFiles = new[]
         {
             h.CreateLog("Stackprime", GnomeFight, "[Wed Oct 21 20:00:05 2026] A gnome has been slain by Stackprime!"),
@@ -96,12 +114,12 @@ public partial class MainViewModelTests
         };
         h.Vm.AddLogCommand.Execute(null); // a new install's first logs
 
-        await h.Vm.AutoImportTask;
+        await h.Vm.ReloadAllTask;
 
-        Assert.Single(h.Dialogs.Questions);
+        Assert.Equal(new[] { "Reading your logs" }, h.Dialogs.Notices);
         Core.Models.EncounterSnapshot fight = Assert.Single(h.Pipeline.HistoricalDps.Snapshot.Completed);
         Assert.Equal(100, fight.TotalDamage);
-        Assert.Contains("2 logs", h.Vm.ImportStatus);
+        Assert.StartsWith("Checked just now: 2 logs had new lines", h.Vm.RecheckStatus, StringComparison.Ordinal);
     }
 
     [Fact]

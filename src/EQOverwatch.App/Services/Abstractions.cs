@@ -114,6 +114,11 @@ public interface IDialogService
     /// <summary>Asks a yes/no question.</summary>
     bool Confirm(string title, string message) => false;
 
+    /// <summary>Shows a notice with an OK button.</summary>
+    void Inform(string title, string message)
+    {
+    }
+
     /// <summary>Sends a file to the Recycle Bin; false when it could not.</summary>
     bool SendToRecycleBin(string path) => false;
 

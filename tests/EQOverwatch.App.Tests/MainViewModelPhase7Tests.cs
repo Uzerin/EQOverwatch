@@ -30,8 +30,8 @@ public partial class MainViewModelTests
         using var h = new Harness();
 
         Assert.Equal(EQOverwatch.Core.Edition.Name, h.Vm.AppName);
-        Assert.Equal("v1.13.3", h.Vm.AppVersion);
-        Assert.Equal($"{EQOverwatch.Core.Edition.Name} v1.13.3", h.Vm.WindowTitle);
+        Assert.Equal("v1.14.0", h.Vm.AppVersion);
+        Assert.Equal($"{EQOverwatch.Core.Edition.Name} v1.14.0", h.Vm.WindowTitle);
     }
 
     [Fact]
@@ -180,65 +180,51 @@ public partial class MainViewModelTests
     // ───────────────────────────── Settings tab: history ─────────────────────────────
 
     [Fact]
-    public void The_default_history_window_is_seven_days_with_all_choices_available()
+    public void The_default_caster_level_is_sixty()
     {
         using var h = new Harness();
 
-        Assert.Equal(7, h.Vm.HistoricalDaysLimit);
-        Assert.Equal(new[] { 1, 3, 7, 14, 30, 90, 0 }, h.Vm.HistoricalDaysOptions.Select(o => o.Days));
         Assert.Equal(60, h.Vm.DefaultCasterLevel);
     }
 
     [Fact]
-    public async Task Reload_all_logs_imports_the_last_seven_days()
+    public async Task Recheck_all_logs_reads_the_fights_of_a_new_log()
     {
         using var h = new Harness();
-        // The log's fight is on Oct 21; the injected clock is Oct 26 12:00, i.e. 5 days later.
         h.Dialogs.LogFiles = new[] { h.CreateLog("Stackprime", SampleLog) };
         h.Vm.AddLogCommand.Execute(null);
         await h.Vm.AutoImportTask;
 
-        h.Vm.ReloadHistoryCommand.Execute(null);
+        h.Vm.RecheckLogsCommand.Execute(null);
         await h.Vm.ReloadAllTask;
 
         Assert.NotEmpty(h.Pipeline.HistoricalDps.Snapshot.All);
         Assert.False(h.Vm.IsImporting);
+        Assert.StartsWith("Checked just now: 1 log had new lines", h.Vm.RecheckStatus, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Reload_all_logs_reads_only_logs_written_to_within_the_window()
+    public async Task Recheck_all_logs_reads_only_what_is_new()
     {
         using var h = new Harness();
-        string recent = h.CreateLog("Stackprime", SampleLog);
-        string old = h.CreateLog("Quillwick", SampleLog);
-        File.SetLastWriteTime(old, new DateTime(2026, 8, 1)); // long before the window (the clock is Oct 26, 30 days)
-        h.Dialogs.LogFiles = new[] { recent, old };
+        string path = h.CreateLog("Stackprime", SampleLog);
+        h.Dialogs.LogFiles = new[] { path };
         h.Vm.AddLogCommand.Execute(null);
-        h.Vm.HistoricalDaysLimit = 30;
+        h.Vm.RecheckLogsCommand.Execute(null);
         await h.Vm.ReloadAllTask;
+        int fights = h.Pipeline.HistoricalDps.Snapshot.Completed.Count;
+        Assert.True(fights > 0);
 
-        h.Vm.ReloadHistoryCommand.Execute(null);
+        h.Vm.RecheckLogsCommand.Execute(null);
         await h.Vm.ReloadAllTask;
+        Assert.Equal("Checked just now: no log had new lines", h.Vm.RecheckStatus);
+        Assert.Equal(fights, h.Pipeline.HistoricalDps.Snapshot.Completed.Count); // nothing read twice
 
-        Assert.StartsWith("Reloaded 30 Days of 1 log:", h.Vm.ImportStatus, StringComparison.Ordinal);
-        Assert.NotEmpty(h.Pipeline.HistoricalDps.Snapshot.All);
-    }
-
-    [Fact]
-    public async Task A_shorter_history_window_leaves_out_older_fights()
-    {
-        using var h = new Harness();
-        h.Dialogs.LogFiles = new[] { h.CreateLog("Stackprime", SampleLog) };
-        h.Vm.AddLogCommand.Execute(null);
-        h.Vm.ReloadHistoryCommand.Execute(null);
+        File.AppendAllText(path, "[Thu Oct 22 20:00:00 2026] You have entered The North Karana." + Environment.NewLine);
+        h.Vm.RecheckLogsCommand.Execute(null);
         await h.Vm.ReloadAllTask;
-        Assert.NotEmpty(h.Pipeline.HistoricalDps.Snapshot.All);
-
-        h.Vm.HistoricalDaysLimit = 1; // the fight is 5 days old
-        await h.Vm.ReloadAllTask;
-
-        Assert.Empty(h.Pipeline.HistoricalDps.Snapshot.All);
-        Assert.Equal(1, h.Saved().HistoricalDaysLimit);
+        Assert.StartsWith("Checked just now: 1 log had new lines", h.Vm.RecheckStatus, StringComparison.Ordinal);
+        Assert.Equal(fights, h.Pipeline.HistoricalDps.Snapshot.Completed.Count); // the old fights are kept once
     }
 
     // ───────────────────────────── DPS exports ─────────────────────────────
@@ -270,7 +256,7 @@ public partial class MainViewModelTests
 
         var image = Assert.Single(h.Clipboard.Images);
         Assert.Equal(Giant, image.Encounter.TargetName);
-        Assert.Equal($"{EQOverwatch.Core.Edition.Name} v1.13.3", image.Footer);
+        Assert.Equal($"{EQOverwatch.Core.Edition.Name} v1.14.0", image.Footer);
         Assert.Equal(EncounterExport.AllAttackers, image.TopCount); // the picture lists everyone, not just the top 12
     }
 

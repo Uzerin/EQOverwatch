@@ -58,41 +58,6 @@ public partial class MainViewModel
     private IReadOnlyList<string> ExistingLogPaths() =>
         Logs.Select(l => l.FilePath).Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-    /// <summary>
-    /// Once (the first open of this version, or a new install once it has logs): offers to read every log's whole history into Mob History.
-    /// It can take several minutes, so it can be declined; Reload All Logs in Settings does it later.
-    /// </summary>
-    private void OfferAllLogsLoad()
-    {
-        if (_allLogsLoadOffered || _restoring || _isShutDown)
-        {
-            return;
-        }
-
-        IReadOnlyList<string> paths = ExistingLogPaths();
-        if (paths.Count == 0)
-        {
-            return; // asked once there are logs
-        }
-
-        _allLogsLoadOffered = true;
-        RequestSave();
-
-        string message =
-            $"EQ Overwatch now combines all {paths.Count} of your character logs into one DPS parse, so a fight keeps being parsed when " +
-            "one character dies or is far away. A hit seen in several logs counts once.\n\n" +
-            "Reading the whole history of every log into Mob History is a one-time job and can take several minutes. " +
-            "You can keep using the app while it runs.\n\n" +
-            "Load all logs now? (You can do it later with Reload All Logs in Settings.)";
-        if (!_dialogs.Confirm("Load fights from all your logs?", message))
-        {
-            ImportStatus = "Not loaded. Reload All Logs in Settings reads every log when you want.";
-            return;
-        }
-
-        AutoImportTask = LoadAllLogsAsync(days: 0);
-    }
-
     private DateTime? _backfillFrom;
     private string _backfillKey = string.Empty;
     private bool _encounterListRebuilt;
@@ -105,8 +70,7 @@ public partial class MainViewModel
             .ToList();
 
     /// <summary>Which logs and history setting a remembered start belongs to.</summary>
-    private string BackfillKey(IReadOnlyList<string> paths) =>
-        HistoricalDaysLimit.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" +
+    private static string BackfillKey(IReadOnlyList<string> paths) =>
         string.Join("|", paths.Select(p => p.ToUpperInvariant()).Order(StringComparer.Ordinal));
 
     /// <summary>
@@ -122,7 +86,7 @@ public partial class MainViewModel
         RequestSave();
     }
 
-    /// <summary>Catches the DPS meter up from every log at start-up (the Historical Days to Load), as if the app had been open all along.</summary>
+    /// <summary>Catches the DPS meter up from every log at start-up (the last hour), as if the app had been open all along.</summary>
     private async Task CatchUpLiveDpsAsync(IReadOnlyList<string> paths)
     {
         using var cts = new CancellationTokenSource();
@@ -136,11 +100,9 @@ public partial class MainViewModel
         var progress = new Progress<double>(fraction => ImportProgress = fraction * 100.0);
         try
         {
-            // Only the last hour goes into the live meter before live play starts (a fight in progress); the rest of the Historical Days
-            // to Load is read in the background afterwards (ReloadAllAsync).
-            DateTime? windowStart = AppSettings.GetHistoricalStart(HistoricalDaysLimit, now);
-            DateTime catchUp = now - StartCatchUp;
-            DateTime? start = windowStart is { } w && w > catchUp ? w : catchUp;
+            // Only the last hour goes into the live meter before live play starts (a fight in progress); older fights come from the saved
+            // fight list, and what the logs gained before the last hour is read in the background afterwards (ReloadAllAsync).
+            DateTime start = _liveFrom ?? now - StartCatchUp;
             _liveFrom = start;
             paths = InWindow(paths, start); // logs not written to since then have nothing for the meter
             string key = BackfillKey(paths);
@@ -172,38 +134,20 @@ public partial class MainViewModel
         }
     }
 
-    /// <summary>Reads every log's history (<paramref name="days"/>; 0 for all of it) into the history list and Mob History.</summary>
-    private async Task LoadAllLogsAsync(int days)
+    /// <summary>Logs written to since <paramref name="start"/>.</summary>
+    private static List<string> InWindow(IEnumerable<string> paths, DateTime? start) =>
+        paths.Where(p => start is null || LastWriteLocal(p) >= start.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    private static DateTime LastWriteLocal(string path)
     {
-        int sequence = Interlocked.Increment(ref _autoImportSequence);
-        IReadOnlyList<string> paths = ExistingLogPaths();
-        if (paths.Count == 0)
+        try
         {
-            ImportStatus = Logs.Count == 0 ? "Add your characters' logs on the Characters tab first." : "None of the watched log files were found.";
-            return;
+            return File.GetLastWriteTime(path);
         }
-
-        // A newer request replaces a running import: cancel it and wait (briefly) until the pipeline is free again.
-        if (IsImporting)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            CancelImport();
-            for (int i = 0; i < 500 && IsImporting; i++)
-            {
-                await Task.Delay(10);
-            }
+            return DateTime.MinValue;
         }
-
-        if (sequence != Volatile.Read(ref _autoImportSequence))
-        {
-            return; // an even newer request is on its way
-        }
-
-        DateTime? start = AppSettings.GetHistoricalStart(days, _clock());
-        string window = AppSettings.DescribeHistoricalDays(days);
-        await RunImportAsync(
-            paths, start, null,
-            startStatus: $"Loading {window} of history from {LogsText(paths.Count)}…",
-            successSuffix: string.Empty);
     }
 
     private static string LogsText(int count) => count == 1 ? "1 log" : $"{count} logs";

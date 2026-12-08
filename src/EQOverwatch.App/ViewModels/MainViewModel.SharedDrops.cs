@@ -73,6 +73,8 @@ public sealed partial class MainViewModel
         _playerCountDay = settings.PlayerCountDay ?? string.Empty;
         CountMeIn = settings.CountMeIn;
         _allLogsLoadOffered = settings.AllLogsLoadOffered;
+        _fightHistoryNoticeShown = settings.FightHistoryNoticeShown;
+        _lastRecheck = (settings.LastRecheckUtc, settings.LastRecheckLogs, settings.LastRecheckBytes);
         UseSharedDrops = settings.UseSharedDrops;
         PoolNormalLootDrops = true; // All others always pools the servers with normal loot
         ShareMyDrops = settings.ShareMyDrops;

@@ -389,6 +389,16 @@ public sealed partial class AppSettings
     /// </summary>
     public bool AllLogsLoadOffered { get; set; }
 
+    /// <summary>True once the notice about the one-time read of every log (the whole fight history, 1.14.0) was shown.</summary>
+    public bool FightHistoryNoticeShown { get; set; }
+
+    /// <summary>When Recheck All Logs (or the check at start-up) last ran, how many logs had new lines and how many bytes were read.</summary>
+    public DateTime? LastRecheckUtc { get; set; }
+
+    public int LastRecheckLogs { get; set; }
+
+    public long LastRecheckBytes { get; set; }
+
     /// <summary>Speak and show "X is being attacked by Y" when a mob attacks one of your characters that is not a tank.</summary>
     public bool AggroAlert { get; set; } = true;
 

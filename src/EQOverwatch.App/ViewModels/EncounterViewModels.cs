@@ -26,6 +26,11 @@ public sealed partial class EncounterRowViewModel : ObservableObject
     /// <summary>The snapshot this row currently shows (replaced on every update).</summary>
     public EncounterSnapshot? Snapshot { get; private set; }
 
+    /// <summary>The fight and personal bests the row's badges were last worked out for (so unchanged rows are skipped).</summary>
+    internal EncounterSnapshot? MarkedFor { get; set; }
+
+    internal int MarkedBests { get; set; } = -1;
+
     [ObservableProperty]
     private string _targetName = string.Empty;
 
@@ -85,6 +90,11 @@ public sealed partial class EncounterRowViewModel : ObservableObject
 
     public void Update(EncounterSnapshot snapshot)
     {
+        if (ReferenceEquals(Snapshot, snapshot))
+        {
+            return; // unchanged (the list refreshes often and can hold every fight from all the logs)
+        }
+
         Snapshot = snapshot;
         TargetName = snapshot.TargetName;
         Zone = snapshot.Zone;

@@ -535,10 +535,23 @@ public sealed partial class MainViewModel
     {
         MarkChallengeRows();
         IReadOnlySet<string> bests = _personalBests.BestFights();
+        int signature = _ownCharacters.Count;
+        foreach (string best in bests)
+        {
+            signature = HashCode.Combine(signature, StringComparer.Ordinal.GetHashCode(best));
+        }
+
         foreach (EncounterRowViewModel row in Encounters)
         {
+            if (ReferenceEquals(row.MarkedFor, row.Snapshot) && row.MarkedBests == signature)
+            {
+                continue; // unchanged (the list can hold every fight from all the logs)
+            }
+
             row.IsPersonalBest = bests.Count > 0 && row.Snapshot is { } fight
                 && fight.Participants.Any(p => _ownCharacters.ContainsKey(p.Name) && bests.Contains(PersonalBestStore.FightKey(fight, p.Name)));
+            row.MarkedFor = row.Snapshot;
+            row.MarkedBests = signature;
         }
     }
 }

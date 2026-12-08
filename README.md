@@ -21,6 +21,7 @@ as many characters as you play, without touching the game.
 - Live DPS meter from all your characters' logs (everyone, or only your group and raid), combined parses of fights you pick, a fight graph, tanking, healing, deaths, spell casts and boss abilities.
 - One-click Discord picture of any fight, or automatic posts when a boss dies.
 - Mob History with kill times, mob levels and resists shared between players, and how many players ticked each raid boss.
+- Every fight from all your logs is kept; after the first read, only what's new is read when the app opens.
 - Loot, money (coin from trades too) and raid attendance tracking.
 - Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server, or on all servers together.
 - Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
@@ -79,20 +80,18 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.13.3
-- The Server Class Ranking now sends raid boss kills from all your past logs, not just the last 30 days, as soon as the read finishes.
+### 1.14.0
+- The app reads all your logs once and keeps every fight. After that, it only reads what's new each time it opens.
+- "Historical Days to Load" is removed. Recheck All Logs loads any new or changed logs without re-reading the rest.
+- A one-time notice explains the first read: triggers and overlays keep working, and the read pauses during combat.
+- Fights older than 30 days are kept as summaries (raid bosses in full); opening one reads its details from your logs again.
+- Settings shows how much room the app's own data takes, with an Open folder button.
 
-### 1.13.2
-- Shared data no longer downloads on open after a crash or forced close when no character was played.
-
-### 1.13.1
+### 1.13.x
+- The Server Class Ranking can show all servers together, lists classes on the left with each one's top 10 and your rank, and sends raid boss kills from all your past logs.
 - Settings, Sharing shows when shared data last synced, with a Sync now button you can use once a day.
-
-### 1.13.0
-- The Server Class Ranking can show all servers together, with each player's server and a summary per server.
-- The ranking now lists classes on the left; pick one to see its top 10 and your own rank. Panes are resizable.
-- The ✓ column is now named Verified.
-- The Leveling tab shows your own XP per hour in each zone (moved from the Experience tab).
+- Shared data no longer downloads on open after a crash or forced close when no character was played.
+- The Leveling tab shows your own XP per hour in each zone; the ✓ column is now named Verified.
 
 ### 1.12.x
 - Shared data syncs when the app opens after you played, when you close it, and every 6 hours while you play.

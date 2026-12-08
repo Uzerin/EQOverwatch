@@ -213,6 +213,12 @@ public sealed record EncounterSnapshot(
     /// <summary>How many fights a combined parse of picked fights covers ("Combined (5)"); 0 for a single fight.</summary>
     public int CombinedCount { get; init; }
 
+    /// <summary>
+    /// True for an older fight kept as a summary (players' totals, deaths, server and zone; no casts, recaps, graph, healing or damage
+    /// taken). Opening it reads its few minutes from the logs again.
+    /// </summary>
+    public bool IsSummary { get; init; }
+
     /// <summary>Like <see cref="WithClasses(Func{string, string})"/>, with each class looked up on the fight's <see cref="Server"/>.</summary>
     public EncounterSnapshot WithClassesOnServer(Func<string, string, string> classOnServer)
     {

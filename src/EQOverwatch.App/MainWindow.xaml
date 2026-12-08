@@ -1698,6 +1698,9 @@
                             <DockPanel Grid.Row="0">
                                 <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap"
                                            Text="{Binding EncounterSummary}"/>
+                                <TextBlock DockPanel.Dock="Top" Style="{StaticResource HintText}" Margin="0,-4,0,8" TextWrapping="Wrap"
+                                           Text="{Binding FightDetailNote}"
+                                           Visibility="{Binding HasFightDetailNote, Converter={StaticResource BoolToVisibility}}"/>
                                 <DataGrid ItemsSource="{Binding Participants}" HorizontalAlignment="Left"
                                           AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
                                           HeadersVisibility="Column" GridLinesVisibility="Horizontal"
@@ -4673,31 +4676,31 @@
                             </StackPanel>
                         </GroupBox>
 
-                        <GroupBox Header="Historical fights &amp; DPS">
+                        <GroupBox Header="Fights &amp; logs">
                             <StackPanel Margin="4">
                                 <WrapPanel>
-                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Historical Days to Load"/>
-                                    <ComboBox Width="140" Margin="0,0,28,6"
-                                              ItemsSource="{Binding HistoricalDaysOptions}" DisplayMemberPath="Display" SelectedValuePath="Days"
-                                              SelectedValue="{Binding HistoricalDaysLimit}"/>
                                     <TextBlock Style="{StaticResource FieldLabel}" Text="Encounter Timeout Seconds"
-                                               ToolTip="An encounter ends after this many log seconds without activity. Applies to new events; reload history to re-split old fights."/>
+                                               ToolTip="An encounter ends after this many log seconds without activity. Applies to fights read from now on."/>
                                     <TextBox Width="64" VerticalAlignment="Center" Margin="0,0,0,6"
                                              Text="{Binding EncounterTimeoutSeconds, UpdateSourceTrigger=LostFocus, StringFormat=0.##}"/>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource HintText}"
-                                           Text="When the app opens it loads every character's recent log into the DPS meter, so a fight already in progress shows as if the app had been open all along. A hit seen in several logs counts once. All fights, live and imported, share one list on the DPS tab, newest first."/>
+                                           Text="The app keeps every fight from all your logs and reads only what is new each time it opens. Fights older than 30 days are kept as summaries (raid bosses in full); opening one reads its details from your logs again. A hit seen in several logs counts once."/>
                                 <WrapPanel>
                                     <CheckBox Content="Keep logs small" IsChecked="{Binding LogHousekeeping}" Margin="0,4,14,4" VerticalAlignment="Center"
-                                              ToolTip="Once a month, when the app opens while EverQuest is closed, each log's lines older than 30 days move into its Archive folder (one file per month). They're still read for drops."/>
-                                    <Button Content="Reload All Logs" Margin="0,4,12,4" Command="{Binding ReloadHistoryCommand}"
-                                            ToolTip="Reads every log written to within the Historical Days to Load again: fights, loot, drops, experience, progress and players. It waits while you fight."/>
-                                    <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Text="{Binding ImportStatus}"/>
+                                              ToolTip="Once a month, when the app opens while EverQuest is closed, each log's lines older than 30 days move into its Archive folder (one file per month). They're still read."/>
+                                    <Button Content="Recheck All Logs" Margin="0,4,12,4" Command="{Binding RecheckLogsCommand}"
+                                            ToolTip="Reads any new or changed logs (and the new lines of the others) without reading the rest again: fights, loot, drops, experience, progress and players. It waits while you fight."/>
+                                    <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Text="{Binding RecheckStatus}"/>
                                 </WrapPanel>
                                 <WrapPanel Margin="0,6,0,4">
                                     <TextBlock Text="{Binding LogsSizeText}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                     <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,10,0" Text="{Binding LogsFolder, StringFormat=· {0}}"/>
                                     <Button Content="Open folder" Style="{StaticResource SecondaryButton}" Command="{Binding OpenLogsFolderCommand}" Padding="10,2"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,2,0,6">
+                                    <TextBlock Text="{Binding AppDataSizeText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <Button Content="Open folder" Style="{StaticResource SecondaryButton}" Command="{Binding OpenDataFolderCommand}" Padding="10,2"/>
                                 </WrapPanel>
                                 <DataGrid HorizontalAlignment="Left" ItemsSource="{Binding BiggestLogs}" AutoGenerateColumns="False" CanUserAddRows="False"
                                           CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"

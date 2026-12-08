@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.13.3", read from this assembly's version.</summary>
+    /// <summary>"v1.14.0", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.13.3": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.14.0": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -631,9 +631,9 @@ public sealed partial class MainViewModel
     public Task SessionStartTask { get; private set; } = Task.CompletedTask;
 
     /// <summary>
-    /// Opening the app mid-fight: reads every character's log (the last <see cref="HistoricalDaysLimit"/> days) into the live DPS
-    /// meter as if the app had been open all along, then starts live monitoring (which then runs for as long as the app is open).
-    /// The first time, it then offers to read every log's whole history into Mob History.
+    /// Opening the app mid-fight: reads the saved fight list, then the last hour of every character's log into the live DPS meter as if
+    /// the app had been open all along, then starts live monitoring (which then runs for as long as the app is open). What the logs
+    /// gained since they were last read is then read in the background (the first time, every log).
     /// Called once by the application after the window exists; failures are reported in <see cref="ImportStatus"/>.
     /// </summary>
     public Task StartSessionAsync() => SessionStartTask = RunStartSessionAsync();
@@ -644,6 +644,7 @@ public sealed partial class MainViewModel
         {
             await HousekeepLogsAsync(); // before the logs are watched, while EverQuest is closed
             ReadJoinedChannels();
+            await LoadFightCacheAsync(_clock() - StartCatchUp);
             IReadOnlyList<string> paths = ExistingLogPaths();
             if (paths.Count > 0)
             {
@@ -672,9 +673,7 @@ public sealed partial class MainViewModel
         {
             await ReloadBuffBarsAsync(); // bars kept from the version before an update come back with this version's labels
         }
-        OfferAllLogsLoad();
-
-        // the rest of the window, behind live play (started last, so it never overlaps the start-up itself)
+        // what the logs gained since they were last read, behind live play (started last, so it never overlaps the start-up itself)
         if (ReloadOnStart && ExistingLogPaths().Count > 0)
         {
             StartReloadAll(fightsUntil: _liveFrom);
@@ -683,9 +682,11 @@ public sealed partial class MainViewModel
         {
             _startupLoadDone = true;
         }
+
+        ShowFightHistoryNotice(); // the read goes on while the notice is open
     }
 
-    /// <summary>Read the rest of the Historical Days to Load in the background after start-up (tests switch it off).</summary>
+    /// <summary>Read what the logs gained in the background after start-up (tests switch it off).</summary>
     public bool ReloadOnStart { get; set; } = true;
 
     partial void OnIsCooldownTrackerEnabledChanged(bool value)
@@ -699,34 +700,20 @@ public sealed partial class MainViewModel
 
     // ───────────────────────── history auto-import ─────────────────────────
 
-    public IReadOnlyList<HistoricalDaysOption> HistoricalDaysOptions => HistoricalDaysOption.All;
-
-    /// <summary>Days of history loaded from every log (0 = all history). Seven by default.</summary>
-    [ObservableProperty]
-    private int _historicalDaysLimit = AppSettings.DefaultHistoricalDaysLimit;
-
     /// <summary>Completes when the most recently started automatic import has finished (also on failure or cancellation).</summary>
     public Task AutoImportTask { get; private set; } = Task.CompletedTask;
 
-    private int _autoImportSequence;
-
-    partial void OnHistoricalDaysLimitChanged(int value)
+    /// <summary>Logs were added on the Characters tab: what they hold is read (after the start-up, which reads them anyway).</summary>
+    private void OnLogsAdded()
     {
-        if (_restoring)
+        if (_restoring || _isShutDown || !_fightCacheLoaded)
         {
             return;
         }
 
-        RequestSave();
-        StartReloadAll(fightsUntil: _liveFrom);
+        RecheckLogs();
+        ShowFightHistoryNotice();
     }
-
-    /// <summary>Reload All Logs: reads every character's log again for the Historical Days to Load.</summary>
-    [RelayCommand]
-    private void ReloadHistory() => StartReloadAll(fightsUntil: _liveFrom);
-
-    /// <summary>Starts loading every log's recent history (the Historical Days to Load) in the background.</summary>
-    private void QueueAutoImport() => AutoImportTask = LoadAllLogsAsync(HistoricalDaysLimit);
 }
 
 /// <summary>One line of the "additional characters" table. Its server can be changed in the list.</summary>
