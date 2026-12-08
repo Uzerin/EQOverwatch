@@ -35,6 +35,11 @@ public sealed partial class MainViewModel
     private int _syncRunningTicks;
     private bool _syncRunning;
     private string? _manualSyncDay;
+    private bool _sharedCloseNoted;
+    private DateTime _nextSharedCheckpoint;
+
+    /// <summary>How often the app saves where sharing stands, so a crash or forced stop still knows whether a character played.</summary>
+    private static readonly TimeSpan SharedCheckpointEvery = TimeSpan.FromMinutes(5);
 
     /// <summary>Settings, Sharing: when the last sync finished, "Syncing…" while one runs, or "Never".</summary>
     [ObservableProperty]
@@ -116,10 +121,22 @@ public sealed partial class MainViewModel
 
     private void SaveSharedSync(AppSettings settings)
     {
-        settings.SharedSyncClosedUtc = _sharedClosedUtc;
-        settings.SharedSyncPlayedLastSession = _sharedPlayedLastSession;
-        settings.SharedSyncUploadPending = _sharedUploadPending;
-        settings.SharedSyncLogSizes = new Dictionary<string, long>(_sharedLogSizes, StringComparer.OrdinalIgnoreCase);
+        if (_sharedSyncStarted && !_sharedCloseNoted)
+        {
+            // still running: save as if it closed now, so a crash or forced stop is judged like a normal close
+            settings.SharedSyncClosedUtc = DateTime.UtcNow;
+            settings.SharedSyncPlayedLastSession = PlayedSince(_sharedOpenUtc);
+            settings.SharedSyncUploadPending = _sharedUploadPending || PlayedSince(_lastSharedUploadUtc) || _sharedPlayedBeforeOpen;
+            settings.SharedSyncLogSizes = CurrentLogSizes();
+        }
+        else
+        {
+            settings.SharedSyncClosedUtc = _sharedClosedUtc;
+            settings.SharedSyncPlayedLastSession = _sharedPlayedLastSession;
+            settings.SharedSyncUploadPending = _sharedUploadPending;
+            settings.SharedSyncLogSizes = new Dictionary<string, long>(_sharedLogSizes, StringComparer.OrdinalIgnoreCase);
+        }
+
         settings.SharedSyncLastDoneUtc = _lastSyncDoneUtc;
         settings.SharedSyncManualDay = _manualSyncDay;
         settings.RankingBackfillRead = _rankingBackfillRead;
@@ -139,6 +156,7 @@ public sealed partial class MainViewModel
 
             _sharedSyncStarted = true;
             _sharedOpenUtc = nowUtc;
+            _nextSharedCheckpoint = nowUtc + SharedCheckpointEvery;
             _lastSharedSyncUtc = nowUtc;
             _lastSharedUploadUtc = nowUtc;
             _sharedPlayedBeforeOpen = _sharedClosedUtc is not null && SharedSyncRules.LogsChanged(_sharedLogSizes, CurrentLogSizes());
@@ -148,6 +166,12 @@ public sealed partial class MainViewModel
             }
 
             return;
+        }
+
+        if (nowUtc >= _nextSharedCheckpoint)
+        {
+            _nextSharedCheckpoint = nowUtc + SharedCheckpointEvery;
+            RequestSave();
         }
 
         if (nowUtc >= _nextSharedPlayCheck)
@@ -288,5 +312,6 @@ public sealed partial class MainViewModel
 
         _sharedClosedUtc = DateTime.UtcNow;
         _sharedLogSizes = CurrentLogSizes();
+        _sharedCloseNoted = true;
     }
 }

@@ -79,6 +79,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.13.2
+- Shared data no longer downloads on open after a crash or forced close when no character was played.
+
 ### 1.13.1
 - Settings, Sharing shows when shared data last synced, with a Sync now button you can use once a day.
 

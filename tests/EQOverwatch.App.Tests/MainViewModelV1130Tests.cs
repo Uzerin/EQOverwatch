@@ -1,3 +1,5 @@
+using System.IO;
+using EQOverwatch.Core.Settings;
 using EQOverwatch.App.ViewModels;
 using EQOverwatch.Core.Firsts;
 using Xunit;
@@ -103,5 +105,55 @@ public partial class MainViewModelTests
         }
 
         public Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public void After_a_forced_stop_without_playing_the_next_open_downloads_nothing_and_a_played_log_still_downloads()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "eqo-v1132-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string log = Path.Combine(dir, "eqlog_Kaelith_frostreaver.txt");
+            File.WriteAllText(log, "[Wed May 27 12:00:00 2026] Welcome to EverQuest!\n");
+            AppSettings saved;
+            using (var first = new Harness((s, _) => s.ShareMyDrops = true)) // first open: downloads
+            {
+                first.Vm.Logs.AddFile(log);
+                first.Vm.Refresh();
+                Assert.True(first.Vm.SharedDownloadsOpen);
+                saved = first.Vm.BuildSettings(); // a routine save; then the app is stopped without its close
+            }
+
+            Assert.NotNull(saved.SharedSyncClosedUtc);
+            AppSettings Copy(AppSettings s)
+            {
+                s.ShareMyDrops = true;
+                s.SharedSyncClosedUtc = saved.SharedSyncClosedUtc;
+                s.SharedSyncPlayedLastSession = saved.SharedSyncPlayedLastSession;
+                s.SharedSyncUploadPending = saved.SharedSyncUploadPending;
+                s.SharedSyncLogSizes = saved.SharedSyncLogSizes;
+                return s;
+            }
+
+            using (var idle = new Harness((s, _) => Copy(s)))
+            {
+                idle.Vm.Logs.AddFile(log);
+                idle.Vm.Refresh();
+                Assert.False(idle.Vm.SharedDownloadsOpen);
+                Assert.False(idle.Vm.NeedsCloseSync);
+            }
+
+            File.AppendAllText(log, "[Wed May 27 13:00:00 2026] You have entered Greater Faydark.\n"); // played without the app
+            using var played = new Harness((s, _) => Copy(s));
+            played.Vm.Logs.AddFile(log);
+            played.Vm.Refresh();
+            Assert.True(played.Vm.SharedDownloadsOpen);
+            Assert.True(played.Vm.NeedsCloseSync);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
     }
 }
