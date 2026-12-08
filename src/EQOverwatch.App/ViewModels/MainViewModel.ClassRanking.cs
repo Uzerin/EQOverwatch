@@ -46,10 +46,13 @@ public sealed partial class MainViewModel
     private bool _rankingFilling;
     private int _rankingShared;
     /// <summary>Raised when the old-log read for the ranking must run again (1.12.0's could start during the start-up history load).</summary>
-    private const int RankingBackfillRules = 1;
+    private const int RankingBackfillRules = 2; // 2: the read's kills are taken before the reload replaces them (v1.13.3)
 
     private int _rankingBackfillRead;
     private DateTime _nextRankingBackfill;
+
+    /// <summary>True when the read of old logs found kills: they are sent at once rather than at the next sync.</summary>
+    private bool _rankingSendNow;
 
     /// <summary>True once the start-up's history load finished: the ranking's read of old logs waits for it.</summary>
     private bool _startupLoadDone;
@@ -301,7 +304,7 @@ public sealed partial class MainViewModel
         }
 
         bool due = SelectedRankingServer is not null && nowUtc >= _nextRankingDownload;
-        bool upload = _rankingPending.Count > 0 && ParticipateClassRanking && SharedUploadsOpen;
+        bool upload = _rankingPending.Count > 0 && ParticipateClassRanking && (SharedUploadsOpen || _rankingSendNow);
         if (!upload && !due)
         {
             return;
@@ -317,6 +320,7 @@ public sealed partial class MainViewModel
         {
             if (upload && _rankingPending.Count > 0 && ParticipateClassRanking)
             {
+                _rankingSendNow = false; // one try; what is left goes at the next sync
                 EnsureSharingId();
                 foreach (IGrouping<string, (string Server, RankingKill Kill)> batch in _rankingPending.ToList().GroupBy(p => p.Server))
                 {
@@ -403,6 +407,9 @@ public sealed partial class MainViewModel
             startStatus: $"Reading {LogsText(paths.Count)} from the start for your past raid boss kills (Server Class Ranking)…", successSuffix: string.Empty);
         if (!ImportStatus.StartsWith("Import failed", StringComparison.Ordinal) && !ImportStatus.Contains("cancel", StringComparison.OrdinalIgnoreCase))
         {
+            // The reload below replaces the read's fights, so the ranking takes its kills now (the 5-second check could miss them).
+            QueueClassRanking(_pipeline.HistoricalDps.Snapshot.Completed);
+            _rankingSendNow = _rankingPending.Count > 0;
             _rankingBackfillRead = RankingBackfillRules; // done; a failed or stopped read tries again in 10 minutes
             RequestSave();
             StartReloadAll(fightsUntil: _liveFrom); // the fight list goes back to the Historical Days to Load

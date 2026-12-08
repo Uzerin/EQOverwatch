@@ -79,6 +79,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.13.3
+- The Server Class Ranking now sends raid boss kills from all your past logs, not just the last 30 days, as soon as the read finishes.
+
 ### 1.13.2
 - Shared data no longer downloads on open after a crash or forced close when no character was played.
 

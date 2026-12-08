@@ -156,4 +156,66 @@ public partial class MainViewModelTests
             try { Directory.Delete(dir, true); } catch (IOException) { }
         }
     }
+
+    [Fact]
+    public async Task Joining_the_ranking_sends_kills_from_every_old_log_at_once()
+    {
+        using var h = new Harness((s, _) =>
+        {
+            s.ParticipateClassRanking = true;
+            s.RankingBackfillRead = 1; // read before v1.13.3: read again
+        });
+        string eq = Path.Combine(h.Dir, "EQ");
+        Directory.CreateDirectory(Path.Combine(eq, "Resources"));
+        Directory.CreateDirectory(Path.Combine(eq, "Logs"));
+        File.WriteAllText(Path.Combine(eq, "Resources", "ZoneNames.txt"), "113^Kael Drakkel^25^0^3^3\n");
+        var lines = new List<string> { "[Fri Jun 19 22:00:00 2026] You have entered Kael Drakkel." };
+        var start = new DateTime(2026, 6, 19, 22, 1, 0);
+        for (int i = 0; i <= 75; i++)
+        {
+            lines.Add($"[{start.AddSeconds(i * 2).ToString("ddd MMM dd HH:mm:ss yyyy", System.Globalization.CultureInfo.InvariantCulture)}] You slash Lord Bob for 100 points of damage.");
+        }
+
+        lines.Add("[Fri Jun 19 22:03:31 2026] You have slain Lord Bob!");
+        string log = Path.Combine(eq, "Logs", "eqlog_Kaelith_frostreaver.txt");
+        File.WriteAllLines(log, lines);
+        var ranking = new UploadRanking();
+        h.Vm.ConfigureClassRanking(ranking);
+        h.Pipeline.Roster.Observe("[60 Warrior] Kaelith (Human)");
+        h.Vm.SetRaidBoss("Lord Bob", true);
+        await h.Vm.ApplyEqFolderAsync(eq);
+        h.Vm.Logs.AddFile(log);
+        await h.Vm.StartSessionAsync();
+
+        h.Vm.Refresh(); // starts the read of old logs
+        await h.Vm.AutoImportTask;
+        await h.Vm.RankingTask;
+        for (int i = 0; i < 200 && ranking.Sent.Count == 0; i++)
+        {
+            await Task.Delay(10); // the reload that follows the read refreshes, which sends at once: the open only downloads
+        }
+
+        await h.Vm.RankingTask;
+
+        Assert.False(h.Vm.SharedUploadsOpen);
+
+        RankingKill kill = Assert.Single(ranking.Sent);
+        Assert.Equal(("Kaelith", "Lord Bob", 3), (kill.Name, kill.Mob, kill.Expansion));
+    }
+
+    private sealed class UploadRanking : IClassRankingService
+    {
+        public List<RankingKill> Sent { get; } = new();
+
+        public Task<bool> UploadAsync(string server, string id, string key, IReadOnlyList<RankingKill> kills, CancellationToken cancellation = default)
+        {
+            Sent.AddRange(kills);
+            return Task.FromResult(true);
+        }
+
+        public Task<RankingBoard> DownloadAsync(string server, int expansion, string id, CancellationToken cancellation = default) =>
+            Task.FromResult(new RankingBoard(3, new[] { 3 }, new List<RankingClass>(), 0));
+
+        public Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default) => Task.CompletedTask;
+    }
 }
