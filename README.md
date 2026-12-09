@@ -81,7 +81,7 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 ## Changelog
 
 ### 1.14.4
-- Fixed: the app no longer freezes while it rechecks the past fights of a new raid boss, and each fight stays in its own list.
+- Fixed: the app no longer freezes while it rechecks the past fights of a new raid boss or after reading old logs, and each fight stays in its own list.
 - Favors of Fortune ranks of Domination Mastery and Improved Demand For Honor/Power lengthen their spells correctly.
 
 ### 1.14.3

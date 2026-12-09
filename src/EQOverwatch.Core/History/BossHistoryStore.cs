@@ -84,6 +84,12 @@ public sealed record BossSummary(
 public sealed class BossHistoryStore
 {
     private const int MaxFights = 20_000;
+
+    /// <summary>
+    /// Fights already recorded with the tag they were recorded under. Fights never change (a changed fight is a new one), and the whole
+    /// list is offered again each time any fight changes: only new or changed fights are looked at.
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<EncounterSnapshot, string> _seen = new();
     private const double MinSeconds = 5.0;
     private const double OverlapSlackSeconds = 8.0;
 
@@ -128,12 +134,22 @@ public sealed class BossHistoryStore
         int added = 0;
         lock (_gate)
         {
+            // Each boss's saved fights, so the overlap check below looks only at that boss (not every fight, for every fight)
+            Dictionary<string, HashSet<string>>? byBoss = null;
+            string tag = $"{character}|{server}";
             foreach (EncounterSnapshot s in snapshots)
             {
                 if (s.IsActive || s.DurationSeconds < MinSeconds)
                 {
                     continue;
                 }
+
+                if (_seen.TryGetValue(s, out string? seenTag) && seenTag == tag)
+                {
+                    continue;
+                }
+
+                _seen.AddOrUpdate(s, tag);
 
                 var fight = new BossFight(
                     s.TargetName, s.StartTime, s.DurationSeconds, s.TotalDamage,
@@ -151,9 +167,19 @@ public sealed class BossHistoryStore
                 // Two characters' logs of the same fight are kept apart; a fight with no character (saved by an older build) is
                 // replaced by the same fight from any character's log.
                 double end = fight.Seconds + OverlapSlackSeconds;
-                List<string> overlapping = _fights
-                    .Where(f => f.Value.Boss.Equals(fight.Boss, StringComparison.OrdinalIgnoreCase)
-                                && SameSource(f.Value, fight)
+                if (byBoss is null)
+                {
+                    byBoss = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+                    foreach (KeyValuePair<string, BossFight> saved in _fights)
+                    {
+                        BossKeys(byBoss, saved.Value.Boss).Add(saved.Key);
+                    }
+                }
+
+                HashSet<string> sameBoss = BossKeys(byBoss, fight.Boss);
+                List<string> overlapping = sameBoss
+                    .Select(k => new KeyValuePair<string, BossFight>(k, _fights[k]))
+                    .Where(f => SameSource(f.Value, fight)
                                 && f.Value.Start <= fight.Start.AddSeconds(end)
                                 && f.Value.Start.AddSeconds(f.Value.Seconds + OverlapSlackSeconds) >= fight.Start)
                     .Select(f => f.Key)
@@ -171,9 +197,16 @@ public sealed class BossHistoryStore
                 foreach (string old in overlapping)
                 {
                     _fights.Remove(old);
+                    sameBoss.Remove(old);
+                }
+
+                if (_fights.TryGetValue(key, out BossFight? replaced) && !replaced.Boss.Equals(fight.Boss, StringComparison.OrdinalIgnoreCase))
+                {
+                    BossKeys(byBoss, replaced.Boss).Remove(key);
                 }
 
                 _fights[key] = fight;
+                sameBoss.Add(key);
                 added++;
             }
 
@@ -199,6 +232,17 @@ public sealed class BossHistoryStore
         return added;
     }
 
+    private static HashSet<string> BossKeys(Dictionary<string, HashSet<string>> byBoss, string boss)
+    {
+        if (!byBoss.TryGetValue(boss, out HashSet<string>? keys))
+        {
+            keys = new HashSet<string>(StringComparer.Ordinal);
+            byBoss[boss] = keys;
+        }
+
+        return keys;
+    }
+
     public IReadOnlyList<BossFight> Fights()
     {
         lock (_gate)
@@ -212,6 +256,7 @@ public sealed class BossHistoryStore
         lock (_gate)
         {
             _fights.Clear();
+            _seen.Clear();
             Save();
         }
 

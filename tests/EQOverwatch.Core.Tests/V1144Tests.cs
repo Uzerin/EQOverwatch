@@ -54,3 +54,38 @@ public class V1144Tests
         return tracker.Snapshot.Completed.Single();
     }
 }
+
+public class V1144BossHistoryTests
+{
+    [Fact]
+    public void Offering_the_same_fights_again_adds_nothing_but_a_changed_fight_still_replaces_the_old_one()
+    {
+        var store = new EQOverwatch.Core.History.BossHistoryStore();
+        var start = new DateTime(2026, 6, 19, 22, 0, 0);
+        var fights = Enumerable.Range(0, 200).Select(i => Snap("Warlord Pebbletoe", start.AddMinutes(i * 10), killed: true)).ToList();
+
+        Assert.Equal(200, store.Record(fights));
+        Assert.Equal(0, store.Record(fights));
+
+        fights[5] = Snap("Warlord Pebbletoe", start.AddMinutes(50).AddSeconds(1), killed: true);
+        Assert.Equal(1, store.Record(fights));
+        Assert.Equal(200, store.Fights().Count);
+        Assert.Contains(store.Fights(), f => f.Start == start.AddMinutes(50).AddSeconds(1));
+    }
+
+    private static EncounterSnapshot Snap(string boss, DateTime start, bool killed)
+    {
+        var tracker = new LiveDpsTracker();
+        tracker.BeginBatch();
+        tracker.OnCombatEvent(new CombatEvent(start, CombatEventKind.Damage, "Kaelith", boss, 100, DamageKind.Melee, "hit"));
+        tracker.OnCombatEvent(new CombatEvent(start.AddSeconds(6), CombatEventKind.Damage, "Kaelith", boss, 100, DamageKind.Melee, "hit"));
+        if (killed)
+        {
+            tracker.OnCombatEvent(new CombatEvent(start.AddSeconds(6), CombatEventKind.Death, "Kaelith", boss, 0, DamageKind.None, null));
+        }
+
+        tracker.EndBatch();
+
+        return tracker.Snapshot.Completed.Single();
+    }
+}
