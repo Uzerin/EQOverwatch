@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -304,7 +304,9 @@ public sealed partial class MainViewModel
         {
             SharedDropsStatus = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden }
                 ? ex.Message // the service's own words: "Legends isn't supported for shared data, so its drops aren't uploaded."
-                : $"Couldn't reach the shared drops service ({ex.Message}). It tries again in a few minutes.";
+                : ex is HttpRequestException { StatusCode: not null }
+                    ? $"The shared drops service turned this down: {ex.Message} It tries again in a few minutes."
+                    : $"Couldn't reach the shared drops service ({ex.Message}). It tries again in a few minutes.";
             ReportSharing("Drops", ex.Message);
             _nextSharedDropsSyncUtc = DateTime.UtcNow + SharedDropsRetryEvery;
         }

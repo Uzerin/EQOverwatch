@@ -80,6 +80,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.14.1
+- Fixed: manual drops sync no longer fails with "Couldn't reach the shared drops service" when you have a large fight history.
+
 ### 1.14.0
 - The app reads all your logs once and keeps every fight. After that, it only reads what's new each time it opens.
 - "Historical Days to Load" is removed. Recheck All Logs loads any new or changed logs without re-reading the rest.
