@@ -116,6 +116,7 @@ public sealed partial class MainViewModel
                 _nextBossMarks = nowUtc + BossMarksEvery;
                 _bossMarks = await service.DownloadAsync(_levelingId.Length > 0 ? _levelingId : "none");
                 ShowMarkedBy();
+                RaidBossesChanged(); // a mob two installs marked counts for the ranking now
             }
 
             ReportSharing("Raid boss list", null);

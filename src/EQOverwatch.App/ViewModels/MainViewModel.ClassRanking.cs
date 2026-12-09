@@ -241,8 +241,9 @@ public sealed partial class MainViewModel
         foreach (EncounterSnapshot fight in completed)
         {
             string key = fight.TargetName + "|" + fight.StartTime.Ticks.ToString(CultureInfo.InvariantCulture);
-            if (fight.IsActive || !fight.Killed || string.IsNullOrEmpty(fight.Server) || !ParticipateClassRanking || !_rankingSeen.Add(key)
-                || !IsRankedBoss(fight.TargetName))
+            // A fight is noted as seen only once its mob counts, so a mob that becomes a raid boss later still has its kills sent.
+            if (fight.IsActive || !fight.Killed || string.IsNullOrEmpty(fight.Server) || !ParticipateClassRanking
+                || !IsRankedBoss(fight.TargetName) || !_rankingSeen.Add(key))
             {
                 continue;
             }

@@ -1,3 +1,4 @@
+using System.IO;
 using EQOverwatch.Core.Discord;
 using Xunit;
 
@@ -14,7 +15,7 @@ public partial class MainViewModelTests
 
         h.Vm.SetRaidBoss("Lord Nagafen", false);
         Assert.True(h.Vm.IsRaidBoss("Lord Nagafen"));
-        Assert.DoesNotContain("Lord Nagafen", h.Vm.BuildSettings().RaidBossesUnticked);
+        Assert.DoesNotContain("Lord Nagafen", h.Vm.BuildSettings().RaidBossesUnticked ?? new List<string>());
     }
 
     [Fact]
@@ -32,4 +33,62 @@ public partial class MainViewModelTests
         Assert.Equal(new[] { "Warlord Pebbletoe" }, saved.RaidBosses);
         Assert.Equal(new[] { "Captain Fizzwick" }, saved.RaidBossesUnticked);
     }
+}
+
+public partial class MainViewModelTests
+{
+    [Fact]
+    public async Task A_mob_marked_later_has_its_old_fight_restored_in_full_and_its_kill_queued_once()
+    {
+        using var h = new Harness((s, _) =>
+        {
+            s.ParticipateClassRanking = true;
+            s.RankingBackfillRead = 3; // the one-time read of past fights already ran
+        });
+        string eq = Path.Combine(h.Dir, "EQ");
+        Directory.CreateDirectory(Path.Combine(eq, "Resources"));
+        Directory.CreateDirectory(Path.Combine(eq, "Logs"));
+        File.WriteAllText(Path.Combine(eq, "Resources", "ZoneNames.txt"), "113^Kael Drakkel^25^0^3^3\n");
+        var lines = new List<string> { "[Fri Jun 19 22:00:00 2026] You have entered Kael Drakkel." };
+        var start = new DateTime(2026, 6, 19, 22, 1, 0);
+        for (int i = 0; i <= 75; i++)
+        {
+            lines.Add($"[{start.AddSeconds(i * 2).ToString("ddd MMM dd HH:mm:ss yyyy", System.Globalization.CultureInfo.InvariantCulture)}] You slash Warlord Pebbletoe for 100 points of damage.");
+        }
+
+        lines.Add("[Fri Jun 19 22:03:31 2026] You have slain Warlord Pebbletoe!");
+        lines.Add("[Fri Jun 19 22:10:00 2026] You slash a mossy snail for 10 points of damage."); // the newest fight: the one shown
+        lines.Add("[Fri Jun 19 22:10:02 2026] You have slain a mossy snail!");
+        string log = Path.Combine(eq, "Logs", "eqlog_Kaelith_frostreaver.txt");
+        File.WriteAllLines(log, lines);
+        h.Vm.ConfigureClassRanking(new UploadRanking());
+        h.Pipeline.Roster.Observe("[60 Warrior] Kaelith (Human)");
+        await h.Vm.ApplyEqFolderAsync(eq);
+        h.Vm.Logs.AddFile(log);
+        await h.Vm.StartSessionAsync();
+        h.Vm.RecheckLogsCommand.Execute(null);
+        await h.Vm.ReloadAllTask;
+        h.Pipeline.HistoricalDps.Summarize(_ => true); // kept as a summary, as fights older than 30 days are
+        h.Vm.Refresh();
+        await h.Vm.BossRecheckTask;
+
+        Assert.Equal(0, h.Vm.RankingPendingCount);
+        Assert.True(Fight(h).IsSummary);
+
+        h.Vm.SetRaidBoss("Warlord Pebbletoe", true);
+        h.Vm.Refresh();
+        await h.Vm.BossRecheckTask;
+        h.Vm.Refresh();
+
+        Assert.Equal(1, h.Vm.RankingPendingCount);
+        Assert.False(Fight(h).IsSummary);
+
+        h.Vm.SetRaidBoss("Warlord Pebbletoe", true); // marked again: nothing new to send
+        h.Vm.Refresh();
+        await h.Vm.BossRecheckTask;
+        Assert.Equal(1, h.Vm.RankingPendingCount);
+    }
+
+    private static Core.Models.EncounterSnapshot Fight(Harness h) =>
+        h.Pipeline.HistoricalDps.CompletedNow().Concat(h.Pipeline.LiveDps.CompletedNow()).Single(f => f.TargetName == "Warlord Pebbletoe");
 }

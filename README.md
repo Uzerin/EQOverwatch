@@ -80,6 +80,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.14.3
+- When a mob becomes a raid boss, its past fights are kept in full again and its past kills go to the Server Class Ranking.
+
 ### 1.14.2
 - Mobs from the in-game Conqueror raid achievements are always raid bosses (their tick is locked).
 - Fixed: raid bosses announced in older logs are now recognized.

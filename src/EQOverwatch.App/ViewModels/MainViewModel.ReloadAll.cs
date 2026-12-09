@@ -105,7 +105,11 @@ public sealed partial class MainViewModel
         IsHistoryLoading = _reloadingAll && _loadTotal > 0;
         if (!IsHistoryLoading)
         {
-            ShowReadJob();
+            if (!ShowReadJob())
+            {
+                ShowBossRecheck();
+            }
+
             return;
         }
 

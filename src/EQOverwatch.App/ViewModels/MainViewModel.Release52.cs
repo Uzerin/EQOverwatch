@@ -152,6 +152,7 @@ public sealed partial class MainViewModel
         RefreshServerFirsts(nowUtc);
         RefreshClassRanking(nowUtc);
         RefreshBossMarks(nowUtc);
+        RefreshBossRecheck();
         RefreshMobStats(nowUtc);
         FollowPlayedCharacter(nowUtc);
         FollowTopServer();

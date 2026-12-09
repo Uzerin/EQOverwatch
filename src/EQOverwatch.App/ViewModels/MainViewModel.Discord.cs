@@ -146,6 +146,11 @@ public sealed partial class MainViewModel
 
         ShowRaidBossTicks(mob);
         _bossMarksChanged = true;
+        if (raidBoss)
+        {
+            RaidBossesChanged();
+        }
+
         RequestSave();
     }
 
@@ -179,6 +184,7 @@ public sealed partial class MainViewModel
 
         if (changed)
         {
+            RaidBossesChanged();
             RequestSave();
         }
     }

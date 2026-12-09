@@ -224,42 +224,23 @@ public sealed partial class MainViewModel
     {
         try
         {
-            DateTime from = fight.StartTime.AddMinutes(-2);
-            DateTime to = fight.EndTime.AddMinutes(1);
-            List<string> paths = await Task.Run(() => TrackedLogPaths()
-                .Where(p => fight.Server.Length == 0 || WhoOf(p).EndsWith("|" + fight.Server.ToLowerInvariant(), StringComparison.Ordinal)
-                            || !WhoOf(p).Contains('|', StringComparison.Ordinal))
-                .Select(p => LogRecheck.Read(p, WhoOf(p)))
-                .Where(s => s.First <= to && s.Last >= from)
-                .Select(s => s.Path).ToList());
-            if (paths.Count == 0)
+            switch (await RestoreFullFightAsync(fight, imported, spans: null))
             {
-                ShowDetailNote(fight, "This fight's log is no longer there: only its summary is kept.");
-                return;
-            }
-
-            IReadOnlyList<EncounterSnapshot> found = await _pipeline.ReadWindowAsync(paths, from, to);
-            EncounterSnapshot? full = found
-                .Where(f => f.TargetName.Equals(fight.TargetName, StringComparison.OrdinalIgnoreCase)
-                            && Math.Abs((f.StartTime - fight.StartTime).TotalSeconds) <= 5)
-                .OrderByDescending(f => f.TotalDamage).FirstOrDefault();
-            if (full is null)
-            {
-                ShowDetailNote(fight, "This fight could not be found in your logs again: only its summary is kept.");
-                return;
-            }
-
-            _opened[key] = DateTime.UtcNow;
-            _opened[OpenedKey(full)] = DateTime.UtcNow;
-            full = full with { Server = fight.Server.Length > 0 ? fight.Server : full.Server };
-            bool replaced = (imported ? (Core.Services.DpsTrackerService)_pipeline.HistoricalDps : _pipeline.LiveDps).Replace(fight, full)
-                            || _pipeline.HistoricalDps.Replace(fight, full);
-            ShowDetailNote(fight, string.Empty);
-            if (replaced)
-            {
-                _lastHistoricalVersion = -1;
-                Refresh();
-                RefreshParticipants();
+                case FightRestore.LogMissing:
+                    ShowDetailNote(fight, "This fight's log is no longer there: only its summary is kept.");
+                    return;
+                case FightRestore.NotFound:
+                    ShowDetailNote(fight, "This fight could not be found in your logs again: only its summary is kept.");
+                    return;
+                case FightRestore.Restored:
+                    ShowDetailNote(fight, string.Empty);
+                    _lastHistoricalVersion = -1;
+                    Refresh();
+                    RefreshParticipants();
+                    return;
+                default:
+                    ShowDetailNote(fight, string.Empty);
+                    return;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
@@ -270,6 +251,45 @@ public sealed partial class MainViewModel
         {
             _opening.Remove(key);
         }
+    }
+
+    private enum FightRestore { Restored, LogMissing, NotFound, NotInList }
+
+    /// <summary>
+    /// Reads a summarized fight's few minutes from the logs again and puts the full fight in its place. <paramref name="spans"/> (the
+    /// first and last line times of the logs) can be worked out once for many fights; null reads them now.
+    /// </summary>
+    private async Task<FightRestore> RestoreFullFightAsync(EncounterSnapshot fight, bool imported, IReadOnlyList<LogFileState>? spans)
+    {
+        DateTime from = fight.StartTime.AddMinutes(-2);
+        DateTime to = fight.EndTime.AddMinutes(1);
+        spans ??= await Task.Run(() => TrackedLogPaths().Select(p => LogRecheck.Read(p, WhoOf(p))).ToList());
+        string server = "|" + fight.Server.ToLowerInvariant();
+        List<string> paths = spans
+            .Where(s => fight.Server.Length == 0 || s.Who.EndsWith(server, StringComparison.Ordinal) || !s.Who.Contains('|', StringComparison.Ordinal))
+            .Where(s => s.First <= to && s.Last >= from)
+            .Select(s => s.Path).ToList();
+        if (paths.Count == 0)
+        {
+            return FightRestore.LogMissing;
+        }
+
+        IReadOnlyList<EncounterSnapshot> found = await _pipeline.ReadWindowAsync(paths, from, to);
+        EncounterSnapshot? full = found
+            .Where(f => f.TargetName.Equals(fight.TargetName, StringComparison.OrdinalIgnoreCase)
+                        && Math.Abs((f.StartTime - fight.StartTime).TotalSeconds) <= 5)
+            .OrderByDescending(f => f.TotalDamage).FirstOrDefault();
+        if (full is null)
+        {
+            return FightRestore.NotFound;
+        }
+
+        _opened[OpenedKey(fight)] = DateTime.UtcNow;
+        _opened[OpenedKey(full)] = DateTime.UtcNow;
+        full = full with { Server = fight.Server.Length > 0 ? fight.Server : full.Server };
+        bool replaced = (imported ? (Core.Services.DpsTrackerService)_pipeline.HistoricalDps : _pipeline.LiveDps).Replace(fight, full)
+                        || _pipeline.HistoricalDps.Replace(fight, full);
+        return replaced ? FightRestore.Restored : FightRestore.NotInList;
     }
 
     private void ShowDetailNote(EncounterSnapshot fight, string note)
