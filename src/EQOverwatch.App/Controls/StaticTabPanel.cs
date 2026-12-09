@@ -4,25 +4,15 @@ using System.Windows.Controls;
 namespace EQOverwatch.App.Controls;
 
 /// <summary>
-/// Lays out a tab strip that never moves its rows. Up to <see cref="Columns"/> tabs that fit on one line sit left to right at
-/// their natural widths; more tabs (or ones that do not fit) form an evenly spaced grid of <see cref="Columns"/> per row, in
-/// their listed order. WPF's own
-/// TabPanel moves the selected tab's row to the bottom, which this replaces.
+/// Lays out a tab strip that never moves its rows. Tabs that fit on one line sit left to right at their natural widths; otherwise they
+/// form an evenly spaced grid with as many tabs per row as the width allows (as many rows as needed), in their listed order. The strip
+/// never asks for more width than it is given, so it never stops a window or a pane from getting narrower. WPF's own TabPanel moves the
+/// selected tab's row to the bottom, which this replaces.
 /// </summary>
 public sealed class StaticTabPanel : Panel
 {
-    /// <summary>Tabs per row once they no longer fit on one line.</summary>
-    public static readonly DependencyProperty ColumnsProperty = DependencyProperty.Register(
-        nameof(Columns), typeof(int), typeof(StaticTabPanel),
-        new FrameworkPropertyMetadata(6, FrameworkPropertyMetadataOptions.AffectsMeasure));
-
-    public int Columns
-    {
-        get => (int)GetValue(ColumnsProperty);
-        set => SetValue(ColumnsProperty, value);
-    }
-
     private bool _grid;
+    private int _columns = 1;
     private double _rowHeight;
 
     protected override Size MeasureOverride(Size availableSize)
@@ -38,20 +28,20 @@ public sealed class StaticTabPanel : Panel
             _rowHeight = Math.Max(_rowHeight, child.DesiredSize.Height);
         }
 
-        _grid = visible.Count > Columns || (visible.Count > 1 && total > availableSize.Width);
+        _grid = visible.Count > 1 && total > availableSize.Width;
         if (!_grid)
         {
-            return new Size(total, _rowHeight);
+            return new Size(double.IsInfinity(availableSize.Width) ? total : Math.Min(total, availableSize.Width), _rowHeight);
         }
 
-        var (columns, rows) = Shape(visible.Count);
-        var width = double.IsInfinity(availableSize.Width) ? widest * columns : availableSize.Width;
+        var (columns, rows) = Shape(visible.Count, availableSize.Width, widest);
+        _columns = columns;
         foreach (var child in visible)
         {
-            child.Measure(new Size(width / columns, _rowHeight));
+            child.Measure(new Size(availableSize.Width / columns, _rowHeight));
         }
 
-        return new Size(width, rows * _rowHeight);
+        return new Size(availableSize.Width, rows * _rowHeight);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
@@ -69,20 +59,31 @@ public sealed class StaticTabPanel : Panel
             return finalSize;
         }
 
-        var (columns, _) = Shape(visible.Count);
-        var cell = finalSize.Width / columns;
+        var cell = finalSize.Width / _columns;
         for (var i = 0; i < visible.Count; i++)
         {
-            visible[i].Arrange(new Rect(i % columns * cell, i / columns * _rowHeight, cell, _rowHeight));
+            visible[i].Arrange(new Rect(i % _columns * cell, i / _columns * _rowHeight, cell, _rowHeight));
         }
 
         return finalSize;
     }
 
-    private (int Columns, int Rows) Shape(int count)
+    /// <summary>
+    /// Tabs per row and rows for <paramref name="count"/> tabs in <paramref name="width"/>: as many per row as fit the widest tab, then
+    /// spread evenly over the rows that takes (7 tabs that fit 5 a row make rows of 4 and 3, not 5 and 2).
+    /// </summary>
+    public static (int Columns, int Rows) Shape(int count, double width, double widest)
     {
-        var columns = Math.Max(1, Math.Min(Columns, count));
-        return (columns, (count + columns - 1) / columns);
+        if (count <= 0)
+        {
+            return (1, 0);
+        }
+
+        int fit = widest <= 0 || double.IsInfinity(width) ? count : (int)Math.Floor(width / widest);
+        int columns = Math.Clamp(fit, 1, count);
+        int rows = (count + columns - 1) / columns;
+        columns = (count + rows - 1) / rows;
+        return (columns, rows);
     }
 
     private List<UIElement> Visible()

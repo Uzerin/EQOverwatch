@@ -461,7 +461,7 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <controls:StaticTabPanel Grid.Row="0" IsItemsHost="True" Columns="6" Margin="0,0,0,8" Background="Transparent"
+                        <controls:StaticTabPanel Grid.Row="0" IsItemsHost="True" Margin="0,0,0,8" Background="Transparent"
                                                   KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle"/>
                         <Border Grid.Row="1" CornerRadius="10" BorderThickness="1" Padding="4"
                                 Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSoftBrush}">

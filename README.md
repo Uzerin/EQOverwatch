@@ -80,6 +80,11 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.14.5
+- Tabs and sub tabs wrap to the window width, using as many rows as they need.
+- The Encounter DPS fight list can be dragged wider, and panes beside a divider keep their share of the space as the window resizes.
+- Server Class Ranking shows each player's server when All servers is picked.
+
 ### 1.14.4
 - Fixed: the app no longer freezes while it rechecks the past fights of a new raid boss or after reading old logs, and each fight stays in its own list.
 - Favors of Fortune ranks of Domination Mastery and Improved Demand For Honor/Power lengthen their spells correctly.

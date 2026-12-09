@@ -50,7 +50,7 @@ public sealed class LayoutCustomizerTests
     {
         OnSta(() =>
         {
-            var panel = new StaticTabPanel { Columns = 6 };
+            var panel = new StaticTabPanel();
             var a = new Border { Width = 50, Height = 20 };
             var b = new Border { Width = 50, Height = 20 };
             var c = new Border { Width = 50, Height = 20 };
@@ -140,6 +140,109 @@ public sealed class LayoutCustomizerTests
             Assert.Equal(3, splitters.Count);
             GridSplitter between = splitters.First(s => Grid.GetColumn(s) == 1);
             Assert.Equal((1, 1), (Grid.GetRow(between), Grid.GetRowSpan(between))); // beside the tables only, not over the header or bottom table
+        });
+    }
+
+    [Theory]
+    [InlineData(7, 2000, 100, 7, 1)]
+    [InlineData(7, 500, 100, 4, 2)]
+    [InlineData(7, 300, 100, 3, 3)]
+    [InlineData(7, 50, 100, 1, 7)]
+    [InlineData(9, 650, 100, 5, 2)]
+    public void Tabs_wrap_to_as_many_rows_as_the_width_needs(int count, double width, double widest, int columns, int rows) =>
+        Assert.Equal((columns, rows), StaticTabPanel.Shape(count, width, widest));
+
+    [Fact]
+    public void A_tab_strip_never_asks_for_more_width_than_it_is_given()
+    {
+        OnSta(() =>
+        {
+            var panel = new StaticTabPanel();
+            for (int i = 0; i < 9; i++)
+            {
+                panel.Children.Add(new Border { Width = 120, Height = 20 });
+            }
+
+            panel.Measure(new Size(300, 1000));
+            Assert.True(panel.DesiredSize.Width <= 300);
+            Assert.Equal(20 * 5, panel.DesiredSize.Height); // 2 a row
+            panel.Measure(new Size(5000, 1000));
+            Assert.Equal((1080.0, 20.0), (panel.DesiredSize.Width, panel.DesiredSize.Height));
+        });
+    }
+
+    private sealed class ShowServer : System.ComponentModel.INotifyPropertyChanged
+    {
+        private bool _show;
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+        public bool Show
+        {
+            get => _show;
+            set
+            {
+                _show = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Show)));
+            }
+        }
+    }
+
+    [Fact]
+    public void A_column_the_app_shows_and_hides_keeps_following_the_app_after_the_layout_is_applied()
+    {
+        OnSta(() =>
+        {
+            var model = new ShowServer();
+            var grid = new DataGrid { AutoGenerateColumns = false, ItemsSource = new[] { "a" } };
+            var name = new DataGridTextColumn { Header = "Name" };
+            var server = new DataGridTextColumn { Header = "Server" };
+            System.Windows.Data.BindingOperations.SetBinding(server, DataGridColumn.VisibilityProperty,
+                new System.Windows.Data.Binding(nameof(ShowServer.Show)) { Source = model, Converter = new BooleanToVisibilityConverter() });
+            grid.Columns.Add(name);
+            grid.Columns.Add(server);
+            var tabs = new TabControl();
+            tabs.Items.Add(new TabItem { Header = "Raid", Content = grid });
+            var window = new Window { Content = tabs, Width = 800, Height = 600, ShowInTaskbar = false, WindowStyle = WindowStyle.None, Left = -3000 };
+            var store = new EQOverwatch.Core.Settings.UiLayoutStore();
+            LayoutCustomizer.Attach(window, store, _ => false, _ => null, (_, _) => { });
+            window.Show();
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Assert.True(grid.IsLoaded);
+            Assert.Equal(Visibility.Collapsed, server.Visibility);
+            model.Show = true;
+            Assert.Equal(Visibility.Visible, server.Visibility);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void Panes_beside_a_divider_share_the_space_so_a_narrow_window_still_shows_both()
+    {
+        OnSta(() =>
+        {
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 200 });
+            var left = new DataGrid { Width = 500 };
+            var right = new DataGrid();
+            Grid.SetColumn(right, 2);
+            grid.Children.Add(left);
+            grid.Children.Add(right);
+            var tabs = new TabControl();
+            tabs.Items.Add(new TabItem { Header = "Encounter DPS", Content = grid });
+            var window = new Window { Content = tabs, Width = 1000, Height = 600, ShowInTaskbar = false, WindowStyle = WindowStyle.None, Left = -3000 };
+            var store = new EQOverwatch.Core.Settings.UiLayoutStore();
+            LayoutCustomizer.Attach(window, store, _ => false, _ => null, (_, _) => { });
+            window.Show();
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Assert.True(grid.ColumnDefinitions[0].Width.IsStar && grid.ColumnDefinitions[2].Width.IsStar);
+            window.Width = 600;
+            window.UpdateLayout();
+            Assert.True(grid.ColumnDefinitions[2].ActualWidth >= 200);
+            Assert.True(grid.ColumnDefinitions[0].ActualWidth + 12 + grid.ColumnDefinitions[2].ActualWidth <= grid.ActualWidth + 1);
+            window.Close();
         });
     }
 }

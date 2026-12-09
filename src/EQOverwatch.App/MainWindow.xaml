@@ -1594,9 +1594,9 @@
                     <!-- Encounter browser + participant breakdown -->
                     <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" MaxWidth="560"/>
+                            <ColumnDefinition Width="Auto" MinWidth="200"/>
                             <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*" MinWidth="400"/>
                         </Grid.ColumnDefinitions>
 
                         <!-- Fight list, with a date filter above it. -->

@@ -401,7 +401,11 @@ public sealed class LayoutCustomizer
                 Grid.SetColumnSpan(splitter, Math.Max(1, sides.Count == 0 ? grid.ColumnDefinitions.Count : to - from + 1));
             }
 
-            splitter.DragCompleted += (_, _) => SaveSplit(info);
+            splitter.DragCompleted += (_, _) =>
+            {
+                ShareSpace(info);
+                SaveSplit(info);
+            };
             grid.Children.Add(splitter);
             ApplySplit(info);
         }
@@ -461,6 +465,63 @@ public sealed class LayoutCustomizer
             grid.RowDefinitions[info.Index - 1].Height = before;
             grid.RowDefinitions[info.Index + 1].Height = after;
         }
+
+        if (before.IsStar != after.IsStar)
+        {
+            // A pane sized to its contents (or saved by an older build as a fixed size) beside a stretching pane: shared out once the
+            // panes have their sizes, so neither is pushed out of view when the window gets narrower.
+            if (grid.IsLoaded)
+            {
+                grid.Dispatcher.BeginInvoke(() => ShareSpace(info), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+            else
+            {
+                void Loaded(object? sender, RoutedEventArgs e)
+                {
+                    grid.Loaded -= Loaded;
+                    grid.Dispatcher.BeginInvoke(() => ShareSpace(info), System.Windows.Threading.DispatcherPriority.Loaded);
+                }
+
+                grid.Loaded += Loaded;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes the panes on either side of a divider share the space in the sizes they have now, so both grow and shrink with the window
+    /// (a fixed size on one side would push the other side out of view in a narrow window). False when they have no size yet.
+    /// </summary>
+    private static bool ShareSpace(SplitInfo info)
+    {
+        if (!info.Grid.TryGetTarget(out Grid? grid))
+        {
+            return false;
+        }
+
+        if (info.Columns)
+        {
+            ColumnDefinition a = grid.ColumnDefinitions[info.Index - 1], b = grid.ColumnDefinitions[info.Index + 1];
+            if (a.ActualWidth <= 0 || b.ActualWidth <= 0 || (a.Width.IsStar && b.Width.IsStar))
+            {
+                return false;
+            }
+
+            a.Width = new GridLength(a.ActualWidth, GridUnitType.Star);
+            b.Width = new GridLength(b.ActualWidth, GridUnitType.Star);
+        }
+        else
+        {
+            RowDefinition a = grid.RowDefinitions[info.Index - 1], b = grid.RowDefinitions[info.Index + 1];
+            if (a.ActualHeight <= 0 || b.ActualHeight <= 0 || (a.Height.IsStar && b.Height.IsStar))
+            {
+                return false;
+            }
+
+            a.Height = new GridLength(a.ActualHeight, GridUnitType.Star);
+            b.Height = new GridLength(b.ActualHeight, GridUnitType.Star);
+        }
+
+        return true;
     }
 
     private static string Length(GridLength length) => length.GridUnitType switch
@@ -605,13 +666,21 @@ public sealed class LayoutCustomizer
                 if (saved.TryGetValue(ColumnId(column, i), out var state))
                 {
                     column.Width = ParseColumnWidth(state.Width) ?? original.Width;
-                    column.Visibility = state.Visible ? Visibility.Visible : Visibility.Collapsed;
+                    if (!ShownByApp(column))
+                    {
+                        column.Visibility = state.Visible ? Visibility.Visible : Visibility.Collapsed;
+                    }
+
                     order.Add((column, state.Index));
                 }
                 else
                 {
                     column.Width = original.Width;
-                    column.Visibility = original.Visibility;
+                    if (!ShownByApp(column))
+                    {
+                        column.Visibility = original.Visibility;
+                    }
+
                     order.Add((column, original.DisplayIndex + 0.5));
                 }
             }
@@ -744,11 +813,17 @@ public sealed class LayoutCustomizer
         TableMenu(grid).IsOpen = true;
     }
 
+    /// <summary>
+    /// A column the app shows or hides itself (its visibility is bound, like the All servers ranking's Server column): the saved layout
+    /// and the Hide/Show Columns menu leave it alone, since setting it would cut the binding.
+    /// </summary>
+    private static bool ShownByApp(DataGridColumn column) => BindingOperations.IsDataBound(column, DataGridColumn.VisibilityProperty);
+
     private ContextMenu TableMenu(DataGrid grid)
     {
         var menu = new ContextMenu { PlacementTarget = grid, Placement = PlacementMode.MousePoint };
         var columns = new MenuItem { Header = "Hide/Show Columns" };
-        foreach (DataGridColumn column in grid.Columns.OrderBy(c => c.DisplayIndex))
+        foreach (DataGridColumn column in grid.Columns.Where(c => !ShownByApp(c)).OrderBy(c => c.DisplayIndex))
         {
             string title = HeaderText(column.Header);
             var item = new MenuItem
