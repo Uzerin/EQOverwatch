@@ -178,10 +178,20 @@ public static class RaidBossAnnouncementParser
 {
     private const string Marker = " has been defeated by a group of hardy adventurers!";
 
+    /// <summary>Older logs start the announcement with this.</summary>
+    private const string SystemWide = "<SYSTEMWIDE_MESSAGE>:";
+
     public static bool TryParse(ReadOnlySpan<char> message, out string boss)
     {
         int at = message.IndexOf(Marker, StringComparison.Ordinal);
-        boss = at > 0 ? message[..at].Trim().ToString() : string.Empty;
+        boss = at > 0 ? CleanName(message[..at].ToString()) : string.Empty;
         return boss.Length is > 0 and <= 64;
+    }
+
+    /// <summary>The mob's name without the "&lt;SYSTEMWIDE_MESSAGE&gt;:" prefix older logs put in front of it.</summary>
+    public static string CleanName(string name)
+    {
+        string trimmed = name.Trim();
+        return trimmed.StartsWith(SystemWide, StringComparison.OrdinalIgnoreCase) ? trimmed[SystemWide.Length..].Trim() : trimmed;
     }
 }

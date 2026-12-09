@@ -1645,8 +1645,23 @@
                                     <DataGridTemplateColumn Header="Raid Boss" SortMemberPath="IsRaidBoss" Width="Auto">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <CheckBox IsChecked="{Binding IsRaidBoss, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                          Click="RaidBoss_Click" ToolTip="Tick to mark this mob as a raid boss. Every fight of the mob shows the same tick."/>
+                                                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <CheckBox IsChecked="{Binding IsRaidBoss, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                              Click="RaidBoss_Click" ToolTip="Tick to mark this mob as a raid boss. Every fight of the mob shows the same tick.">
+                                                        <CheckBox.Style>
+                                                            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsConquerorBoss}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </CheckBox.Style>
+                                                    </CheckBox>
+                                                    <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="13" Opacity="0.75" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Background="Transparent" ToolTip="Conqueror achievement mob: always a raid boss."
+                                                               Visibility="{Binding IsConquerorBoss, Converter={StaticResource BoolToVisibility}}"/>
+                                                </Grid>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>

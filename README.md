@@ -80,6 +80,10 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.14.2
+- Mobs from the in-game Conqueror raid achievements are always raid bosses (their tick is locked).
+- Fixed: raid bosses announced in older logs are now recognized.
+
 ### 1.14.1
 - Fixed: manual drops sync no longer fails with "Couldn't reach the shared drops service" when you have a large fight history.
 

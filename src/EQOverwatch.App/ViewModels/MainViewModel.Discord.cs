@@ -106,9 +106,14 @@ public sealed partial class MainViewModel
 
     // ───────────── raid bosses ─────────────
 
-    /// <summary>True when <paramref name="mob"/> is ticked as a raid boss.</summary>
+    /// <summary>True when <paramref name="mob"/> is ticked as a raid boss or is a Conqueror achievement mob (always a raid boss).</summary>
     public bool IsRaidBoss(string mob)
     {
+        if (Core.Discord.ConquerorBosses.Contains(mob))
+        {
+            return true;
+        }
+
         lock (_raidBosses)
         {
             return _raidBosses.Contains(mob.Trim());
@@ -119,6 +124,12 @@ public sealed partial class MainViewModel
     public void SetRaidBoss(string mob, bool raidBoss)
     {
         mob = mob.Trim();
+        if (!raidBoss && Core.Discord.ConquerorBosses.Contains(mob))
+        {
+            ShowRaidBossTicks(mob); // Conqueror achievement mobs can't be unticked
+            return;
+        }
+
         lock (_raidBosses)
         {
             if (raidBoss)
@@ -178,8 +189,11 @@ public sealed partial class MainViewModel
         {
             _raidBosses.Clear();
             _raidBossesUnticked.Clear();
-            _raidBosses.UnionWith(settings.RaidBosses ?? new List<string>());
-            _raidBossesUnticked.UnionWith(settings.RaidBossesUnticked ?? new List<string>());
+            // Names saved from older logs carried the "<SYSTEMWIDE_MESSAGE>:" prefix; Conqueror mobs can't stay unticked.
+            _raidBosses.UnionWith((settings.RaidBosses ?? new List<string>())
+                .Select(Core.Discord.RaidBossAnnouncementParser.CleanName).Where(m => m.Length > 0));
+            _raidBossesUnticked.UnionWith((settings.RaidBossesUnticked ?? new List<string>())
+                .Select(Core.Discord.RaidBossAnnouncementParser.CleanName).Where(m => m.Length > 0 && !Core.Discord.ConquerorBosses.Contains(m)));
         }
 
         RestoreBossZones(settings.BossZonesChecked ? settings.BossZones : null);
