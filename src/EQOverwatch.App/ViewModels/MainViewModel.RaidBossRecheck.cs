@@ -37,7 +37,9 @@ public sealed partial class MainViewModel
         }
 
         _bossRecheckDue = false;
-        List<EncounterSnapshot> all = _pipeline.HistoricalDps.CompletedNow().Concat(_pipeline.LiveDps.CompletedNow()).ToList();
+        IReadOnlyList<EncounterSnapshot> history = _pipeline.HistoricalDps.CompletedNow();
+        IReadOnlyList<EncounterSnapshot> live = _pipeline.LiveDps.CompletedNow();
+        List<EncounterSnapshot> all = history.Concat(live).ToList();
         var bosses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var looked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (EncounterSnapshot fight in all)
@@ -55,27 +57,43 @@ public sealed partial class MainViewModel
         }
 
         _bossesRechecked.UnionWith(bosses);
-        List<EncounterSnapshot> fights = all.Where(f => bosses.Contains(f.TargetName.Trim())).ToList();
-        QueueClassRanking(fights); // sent at the next sync; kills sent before are skipped
-        List<EncounterSnapshot> summaries = fights.Where(f => f.IsSummary).OrderByDescending(f => f.StartTime).ToList();
+        QueueClassRanking(all.Where(f => bosses.Contains(f.TargetName.Trim())).ToList()); // sent at the next sync; sent kills are skipped
+
+        // Each summary is put back in the list that holds it (the live and the history list number their fights separately).
+        var summaries = new List<(EncounterSnapshot Fight, bool Live)>();
+        summaries.AddRange(history.Where(f => f.IsSummary && bosses.Contains(f.TargetName.Trim())).Select(f => (f, false)));
+        summaries.AddRange(live.Where(f => f.IsSummary && bosses.Contains(f.TargetName.Trim())).Select(f => (f, true)));
         if (summaries.Count > 0)
         {
-            BossRecheckTask = RestoreBossFightsAsync(summaries, bosses.Count == 1 ? bosses.First() : string.Empty);
+            BossRecheckTask = RestoreBossFightsAsync(summaries.OrderByDescending(s => s.Fight.StartTime).ToList(),
+                bosses.Count == 1 ? bosses.First() : string.Empty);
         }
     }
 
+    /// <summary>How many restored fights are put back at once: the fight list is rebuilt once per batch, not once per fight.</summary>
+    internal const int BossRecheckBatch = 100;
+
     /// <summary>Reads the raid boss fights kept as summaries from the logs again, one at a time, waiting while you fight.</summary>
-    private async Task RestoreBossFightsAsync(List<EncounterSnapshot> summaries, string name)
+    private async Task RestoreBossFightsAsync(List<(EncounterSnapshot Fight, bool Live)> summaries, string name)
     {
         _bossRecheckBusy = true;
         _bossRecheckDone = 0;
         _bossRecheckTotal = summaries.Count;
         _bossRecheckName = name;
         int restored = 0;
+        var history = new List<(EncounterSnapshot Old, EncounterSnapshot Fuller)>();
+        var live = new List<(EncounterSnapshot Old, EncounterSnapshot Fuller)>();
+        void Apply()
+        {
+            restored += _pipeline.HistoricalDps.ReplaceMany(history) + _pipeline.LiveDps.ReplaceMany(live);
+            history.Clear();
+            live.Clear();
+        }
+
         try
         {
             List<LogFileState> spans = await Task.Run(() => TrackedLogPaths().Select(p => LogRecheck.Read(p, WhoOf(p))).ToList());
-            foreach (EncounterSnapshot fight in summaries)
+            foreach ((EncounterSnapshot fight, bool inLive) in summaries)
             {
                 while (HistoryThrottle.Busy?.Invoke() == true && !_isShutDown)
                 {
@@ -89,9 +107,9 @@ public sealed partial class MainViewModel
 
                 try
                 {
-                    if (await RestoreFullFightAsync(fight, imported: false, spans) == FightRestore.Restored)
+                    if (await FindFullFightAsync(fight, spans) is (FightRestore.Restored, { } full))
                     {
-                        restored++;
+                        (inLive ? live : history).Add((fight, full));
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
@@ -100,7 +118,13 @@ public sealed partial class MainViewModel
                 }
 
                 _bossRecheckDone++;
+                if (history.Count + live.Count >= BossRecheckBatch)
+                {
+                    Apply();
+                }
             }
+
+            Apply();
         }
         finally
         {
@@ -110,8 +134,6 @@ public sealed partial class MainViewModel
 
         if (restored > 0 && !_isShutDown)
         {
-            _lastHistoricalVersion = -1;
-            Refresh();
             SaveFightCacheSoon();
         }
     }

@@ -238,6 +238,8 @@ public sealed partial class MainViewModel
     private void QueueClassRanking(IReadOnlyList<EncounterSnapshot> completed)
     {
         ZoneDirectory? zones = null;
+        Dictionary<string, string>? mobZones = null; // looked up once per call: a recheck can queue thousands of fights
+        HashSet<(string Server, RankingKill Kill)>? pending = null;
         foreach (EncounterSnapshot fight in completed)
         {
             string key = fight.TargetName + "|" + fight.StartTime.Ticks.ToString(CultureInfo.InvariantCulture);
@@ -249,8 +251,19 @@ public sealed partial class MainViewModel
             }
 
             zones ??= LevelingZones();
-            string zone = fight.Zone.Length > 0 ? fight.Zone
-                : _mobLevels.All().FirstOrDefault(l => l.Zone is not null && l.Mob.Equals(fight.TargetName, StringComparison.OrdinalIgnoreCase))?.Zone ?? string.Empty;
+            if (fight.Zone.Length == 0 && mobZones is null)
+            {
+                mobZones = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var level in _mobLevels.All())
+                {
+                    if (level.Zone is not null)
+                    {
+                        mobZones.TryAdd(level.Mob, level.Zone);
+                    }
+                }
+            }
+
+            string zone = fight.Zone.Length > 0 ? fight.Zone : mobZones!.GetValueOrDefault(fight.TargetName) ?? string.Empty;
             int? expansion = zone.Length > 0 ? LevelingRanking.ExpansionOf(zones, zone) : null;
             DateOnly day = TlpServers.Today(DateTime.SpecifyKind(fight.StartTime, DateTimeKind.Local).ToUniversalTime());
             int? newest = TlpServers.Find(fight.Server)?.OpenExpansions(day) is { Count: > 0 } open ? open.Max() : null;
@@ -258,7 +271,8 @@ public sealed partial class MainViewModel
             IEnumerable<string> mine = Logs.Where(l => string.Equals(l.ServerName, fight.Server, StringComparison.OrdinalIgnoreCase)).Select(l => l.CharacterName);
             foreach (RankingKill kill in ClassRankingRules.Build(fight.WithClassesOnServer(ClassLabelOnServer), mine, zone, expansion, newest))
             {
-                if (!RankingSent().Contains(SentKey(server, kill)) && !_rankingPending.Any(p => p.Server == server && p.Kill == kill))
+                pending ??= new HashSet<(string Server, RankingKill Kill)>(_rankingPending);
+                if (!RankingSent().Contains(SentKey(server, kill)) && pending.Add((server, kill)))
                 {
                     _rankingPending.Add((server, kill));
                 }

@@ -211,6 +211,46 @@ public partial class DpsTrackerService : IDpsEventSink
         }
     }
 
+    /// <summary>
+    /// Puts many fuller fights in place of the fights they came from, with one update of the snapshot (so a long list doesn't rebuild
+    /// the fight list once per fight). Only fights this tracker holds are replaced; returns how many were.
+    /// </summary>
+    public int ReplaceMany(IReadOnlyList<(EncounterSnapshot Old, EncounterSnapshot Fuller)> pairs)
+    {
+        ArgumentNullException.ThrowIfNull(pairs);
+        if (pairs.Count == 0)
+        {
+            return 0;
+        }
+
+        int replaced = 0;
+        lock (_gate)
+        {
+            var at = new Dictionary<EncounterSnapshot, int>(ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < _completed.Count; i++)
+            {
+                at[_completed[i]] = i;
+            }
+
+            foreach ((EncounterSnapshot old, EncounterSnapshot fuller) in pairs)
+            {
+                if (at.TryGetValue(old, out int i))
+                {
+                    _completed[i] = fuller with { Id = _completed[i].Id };
+                    replaced++;
+                }
+            }
+
+            if (replaced > 0)
+            {
+                _completedDirty = true;
+                Publish();
+            }
+        }
+
+        return replaced;
+    }
+
     /// <summary>One copy of each fight (mob, server and start to the second): the one with the most damage, then the fuller one.</summary>
     private void DedupeLocked()
     {

@@ -261,6 +261,20 @@ public sealed partial class MainViewModel
     /// </summary>
     private async Task<FightRestore> RestoreFullFightAsync(EncounterSnapshot fight, bool imported, IReadOnlyList<LogFileState>? spans)
     {
+        (FightRestore found, EncounterSnapshot? full) = await FindFullFightAsync(fight, spans);
+        if (full is null)
+        {
+            return found;
+        }
+
+        bool replaced = (imported ? (Core.Services.DpsTrackerService)_pipeline.HistoricalDps : _pipeline.LiveDps).Replace(fight, full)
+                        || _pipeline.HistoricalDps.Replace(fight, full);
+        return replaced ? FightRestore.Restored : FightRestore.NotInList;
+    }
+
+    /// <summary>Reads a summarized fight's few minutes from the logs again: the full fight, or why there is none (nothing is replaced).</summary>
+    private async Task<(FightRestore Result, EncounterSnapshot? Full)> FindFullFightAsync(EncounterSnapshot fight, IReadOnlyList<LogFileState>? spans)
+    {
         DateTime from = fight.StartTime.AddMinutes(-2);
         DateTime to = fight.EndTime.AddMinutes(1);
         spans ??= await Task.Run(() => TrackedLogPaths().Select(p => LogRecheck.Read(p, WhoOf(p))).ToList());
@@ -271,7 +285,7 @@ public sealed partial class MainViewModel
             .Select(s => s.Path).ToList();
         if (paths.Count == 0)
         {
-            return FightRestore.LogMissing;
+            return (FightRestore.LogMissing, null);
         }
 
         IReadOnlyList<EncounterSnapshot> found = await _pipeline.ReadWindowAsync(paths, from, to);
@@ -281,15 +295,12 @@ public sealed partial class MainViewModel
             .OrderByDescending(f => f.TotalDamage).FirstOrDefault();
         if (full is null)
         {
-            return FightRestore.NotFound;
+            return (FightRestore.NotFound, null);
         }
 
         _opened[OpenedKey(fight)] = DateTime.UtcNow;
         _opened[OpenedKey(full)] = DateTime.UtcNow;
-        full = full with { Server = fight.Server.Length > 0 ? fight.Server : full.Server };
-        bool replaced = (imported ? (Core.Services.DpsTrackerService)_pipeline.HistoricalDps : _pipeline.LiveDps).Replace(fight, full)
-                        || _pipeline.HistoricalDps.Replace(fight, full);
-        return replaced ? FightRestore.Restored : FightRestore.NotInList;
+        return (FightRestore.Restored, full with { Server = fight.Server.Length > 0 ? fight.Server : full.Server });
     }
 
     private void ShowDetailNote(EncounterSnapshot fight, string note)
