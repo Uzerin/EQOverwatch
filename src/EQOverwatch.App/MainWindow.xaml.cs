@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using EQOverwatch.App.Interop;
@@ -17,6 +17,72 @@ public partial class MainWindow : Window
 
     // The page's tables are full height, so the wheel scrolls the whole page even over a table.
     private void Search_Click(object sender, RoutedEventArgs e) => new SearchWindow(_viewModel) { Owner = this }.ShowDialog();
+
+    private HelpWindow? _help;
+
+    /// <summary>Opens the Help window on the page for the tab (and sub tab) that is showing.</summary>
+    private void Help_Click(object sender, RoutedEventArgs e)
+    {
+        (string? tab, string? page) = CurrentTabPath();
+        if (_help is null || !_help.IsLoaded)
+        {
+            _help = new HelpWindow { Owner = this };
+            _help.Closed += (_, _) => _help = null;
+            _help.Show();
+        }
+
+        _help.ShowPage(tab, page);
+        _help.Activate();
+    }
+
+    /// <summary>The header of the main tab showing and of the selected sub tab inside it.</summary>
+    private (string? Tab, string? Page) CurrentTabPath()
+    {
+        if (MainTabs.SelectedItem is not TabItem tab)
+        {
+            return (null, null);
+        }
+
+        string? sub = FirstTabControl(tab.Content) is { SelectedItem: TabItem selected } ? HeaderText(selected) : null;
+        return (HeaderText(tab), sub);
+    }
+
+    /// <summary>A tab's name: its header text, or the Tag (or text) of a header made of several parts.</summary>
+    internal static string? HeaderText(TabItem tab) => tab.Header switch
+    {
+        string text => text,
+        FrameworkElement { Tag: string tag } => tag,
+        TextBlock block => block.Text,
+        _ => System.Windows.Automation.AutomationProperties.GetName(tab) is { Length: > 0 } name ? name : null,
+    };
+
+    private static TabControl? FirstTabControl(object? root)
+    {
+        var queue = new Queue<object>();
+        if (root is not null)
+        {
+            queue.Enqueue(root);
+        }
+
+        while (queue.Count > 0)
+        {
+            object node = queue.Dequeue();
+            if (node is TabControl found)
+            {
+                return found;
+            }
+
+            if (node is DependencyObject d)
+            {
+                foreach (object child in LogicalTreeHelper.GetChildren(d))
+                {
+                    queue.Enqueue(child);
+                }
+            }
+        }
+
+        return null;
+    }
 
     // Ctrl+F anywhere in the main window opens Search everything.
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)

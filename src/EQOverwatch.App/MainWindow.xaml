@@ -144,6 +144,9 @@
                     </Border>
                 </StackPanel>
 
+                <Button DockPanel.Dock="Right" Content="Help" Click="Help_Click" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
+                        Margin="10,3,0,3" Padding="14,4" ToolTip="Instructions for every tab. Opens on the page for the tab you are on."/>
+
                 <Button DockPanel.Dock="Right" Style="{StaticResource DiscordButton}" Command="{Binding OpenDiscordCommand}" VerticalAlignment="Center"
                         Margin="14,3,0,3" ToolTip="Join the EQ Overwatch Discord server: news, help and ideas.">
                     <StackPanel Orientation="Horizontal">
@@ -304,7 +307,7 @@
             </StatusBarItem>
         </StatusBar>
 
-        <TabControl Margin="8" SelectedIndex="{Binding SelectedMainTab, Mode=TwoWay}">
+        <TabControl x:Name="MainTabs" Margin="8" SelectedIndex="{Binding SelectedMainTab, Mode=TwoWay}">
 
             <!-- ═════════ Characters ═════════ -->
             <TabItem Header="Characters">

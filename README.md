@@ -69,6 +69,7 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Tips
 
+- Click **Help** at the top right for instructions; it opens on the page for the tab you are on.
 - Run `/who all` to fill in classes and levels; target a pet and type `/pet leader` to count its damage with its owner.
 - Run `/outputfile inventory`, `spellbook` and `missingspells` in game to fill in character data. Right-click a character's profile
   window and pick **Add Overwatch Data socials** (while that character is logged out) to get two socials that run them all.
@@ -79,6 +80,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
   same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
+
+### 1.15.0
+- Added a Help window with instructions for every page
 
 ### 1.14.9
 - Missing Spells also uses prices from merchant windows

@@ -1,0 +1,283 @@
+// The Help window's pages. "# Tab" is a tab of the main window, "## Page" one of its sub tabs (or the tab itself when it has none),
+// "### Heading" starts a section and the lines under it are its text. Lines starting "//" are comments.
+// Every tab and sub tab of the main window needs a page (a test checks it). Update these pages with every release that changes the app.
+
+# Getting Started
+## Welcome
+### What EQ Overwatch is
+A companion app for EverQuest. It reads your log files and gives you triggers and timers, DPS parsing, buff and song timers, raid tools, loot and drop tables, maps, leveling help and your characters' data.
+### It only reads your logs
+Nothing is sent to the game and nothing is injected into it. The app reads the text EverQuest writes to your log files, the same way a log parser does.
+### Finding your way
+The tabs across the top match the pages of this Help window. Click Help on any tab to open the page for it. Most buttons, boxes and column headers also explain themselves when you hover over them.
+
+## First Setup
+### 1. Turn on logging
+In EverQuest, type /log on. The game remembers it, so each character only needs it once.
+### 2. Pick your EverQuest folder
+Settings, General, Set EverQuest Folder. The app reads every character's log in its Logs folder, including old ones, so your past fights, loot and experience show up too.
+### 3. Play
+Every character with a log shows up on the Characters tab. A character counts as logged in while its log had a line in the last minute; timers and overlays only show for logged-in characters.
+### 4. Place your overlays
+Settings, Overlays: tick the overlays you want, unlock them, drag them where you like and lock them again. Locked overlays let the mouse click through to EverQuest.
+
+## Character Data
+### Inventory, spellbook and missing spells
+The game writes these files when you ask: type /outputfile inventory, /outputfile spellbook and /outputfile missingspells on each character. Loot, Items & Scrolls has a button that copies all three so you can make a game macro of them.
+### Data Buttons
+The Characters tab can add EQ Overwatch's buttons to hotbar 6 for a character (it has to be logged out). They run every command the app reads, so one click keeps a character's data fresh.
+
+# Characters
+## Characters
+### Your characters
+Every character with a log the app can read: server, account, guild, level, class and when it last played. The first column shows which ones are logged in: their log had a line in the last minute.
+### Character window
+Click Inventory / Profile to open a character's own window: inventory, spellbook, missing spells (with the vendors that sell them and their prices), key ring, focus effects, skills, tradeskills, faction, flags, achievements, AAs, played time and the epic quest.
+### Per character
+Enable Triggers turns a character's triggers on or off. Tank stops the aggro alert for that character. Same As joins a copied log to the character it really is.
+### Logs in other places
+Add log file and Add logs folder watch logs outside your EverQuest Logs folder, for example a second install.
+### Other people's characters
+Additional characters to monitor: buffs landing on these characters start timer bars too. Treat As My Characters times them like your own; OOG (out of group) times only the spells ticked OOG on the Spells tab.
+### Retiring a character
+Retire hides a character and turns its triggers off but keeps its data. Show retired brings it back.
+
+# Triggers
+## Custom
+### What a trigger does
+It watches your logs for a line and then shows flash text, speaks, plays a sound, starts a timer bar or copies text to the clipboard.
+### Make one
+Add trigger, then give it a name and the pattern to look for. Tick Use regular expression for patterns with wildcards; named groups such as (?<mob>.+) can be used later as ${mob}.
+### Timers
+Timer (seconds) starts a countdown bar. You can add a warning a number of seconds before it ends, an alert when it ends, lines that end it early, and repeats.
+### Conditions
+Only after fires only if another line came shortly before. Number check and Only when (variables) narrow it down further.
+### Sharing and importing
+Share copies a trigger as an {EQO:...} token for raid chat; other EQ Overwatch users get asked whether to accept it. Import reads triggers from GINA, EQLogParser or NAG.
+### Grouping
+The list is grouped by expansion and zone, or by your own folders when Group by my own folders is ticked.
+
+## Raid
+### Raid boss timers
+Timers for a boss's abilities: pick the boss, search the spell, set its recast time, and choose an overlay and spoken warnings.
+### Recommended
+Recommended looks through your fights against the boss for spells it cast again and again at about the same interval, and offers them as timers.
+### Learned boss timers
+After 2 logged kills, the app counts down to each boss ability on its own from the times in your past fights. Your own timers above win for the same spell.
+### Packs
+Copy pack copies every timer for a boss as {EQO:...} lines; Import pack reads them from the clipboard.
+
+## Spells
+### Buff and debuff timers
+The spells timed on the Buffs and Debuffs overlays. Add one with Track a buff or debuff, then pick whose casts it times: My Characters, Group, Raid or OOG.
+### Songs
+Bard songs go to the Songs overlay on their own. Show songs from all bards adds every bard your characters see.
+### Reload buff bars
+Starts the bars again from the last 3 hours of your logs, with the current durations.
+
+## AAs & Discs
+### Ability timers
+Each time a tracked AA or discipline is used, an active bar (how long it lasts) and a cooldown bar (until it can be used again) start for the person who used it.
+### Add one
+Type the ability, its duration and cooldown, whose use to show and the overlays for each bar. Class cooldowns can be tracked all at once with the built-in trackers.
+
+# Encounter DPS
+## Encounter DPS
+### Fights
+Every fight from your logs is listed on the left. A fight ends after a set number of seconds with no combat (Settings, General). Filter by date or mob name; Ctrl-click or Shift-click several fights to see them as one.
+### The damage table
+Each player's damage, DPS, scaled DPS (over the whole fight), max hit, crits and hit rate, with class ranks. Pet damage counts under its owner when that is on (Raid, Players & Pets).
+### Raid bosses
+Tick Raid Boss to mark a mob as a raid boss. Marked by shows how many players marked it.
+### Sharing a fight
+Copy Top 12 for EQ Chat copies text for the game. Copy Image for Discord copies a picture of the fight; Copy Compact Image a smaller one. Send to Discord sends it to the keys said in raid chat. Colors sets the picture's colors.
+### My group only
+Auto-detect my group and raid leaves out players outside your characters' groups and raids.
+
+## Damage Taken
+### Summary
+Damage taken by each player, with Avoid % split into Dodge, Parry, Block, Riposte, Miss and Other. Damage shields count as damage taken.
+### Last 20 Seconds
+Every hit and heal on the selected player in the last 20 seconds of the fight, for working out a death.
+### Tank Timeline
+Who the boss was meleeing through the fight. A gap of 6 seconds or more ends a turn.
+### Lost Control
+Charms, fears and mind control on your characters during the fight.
+
+## Graph
+### Damage over time
+DPS through the fight: the whole group and the top five. Red lines are deaths, yellow ticks the boss's casts, shading marks burns and the dashed line the boss's estimated health.
+
+## Boss Abilities
+### Boss Abilities
+Every spell the mob cast in the fight, how often, the time between casts and when each came.
+
+## Deaths
+### Deaths
+Who died, when, what killed them and the killing blow.
+
+## Healing
+### Healing
+Each healer's HPS, total, effective heals, overheals, casts and biggest heal.
+
+## Uptime
+### Uptime
+How long each buff and debuff was up during the fight, as a share of the fight.
+
+## Spell Casts
+### Spell Casts
+Every spell cast in the fight, by player, by spell, or on a timeline. The Spell box filters by name, for example slow.
+
+# Loot
+## Loot Log
+### Loot
+Every item looted by anyone your characters saw, with the looter, the mob and the roll. Search finds items, looters and mobs; put a phrase in quotes to keep it together.
+### More views
+Coin splits, trades and the best mobs for an item are here too. Copy copies the list for Discord.
+### Discord
+Send loot list sends the last list linked to raid chat; Send unlooted sends what the last raid boss's corpse still has.
+
+## Drop Table
+### What it shows
+For each mob: how many were killed and what it dropped, how often. By Item turns it around: which mobs drop an item.
+### Servers
+Each server's drops are kept apart. All others combines every server with normal loot; servers with their own loot rules have their own entry.
+### Shared drops
+With anonymous sharing on (Settings, Sharing), your kills and drops are pooled with every EQ Overwatch player on your server. No character names are sent.
+### Drops files
+Export and import a server's drop table as a file, for example to share in a Discord channel.
+
+## Items & Scrolls
+### Find an item
+Searches the inventory files of all your characters. The files come from /outputfile inventory; the game commands are at the top.
+### Scrolls and missing spells
+Scrolls you carry that one of your characters still needs, and a shopping list of missing spells nobody has a scroll for.
+
+## Posted Loot
+### Posted Loot
+Loot lists linked to raid chat within 15 minutes of a raid boss kill, newest first.
+
+# Raid
+## Attendance
+### Raids
+Raids are read from the files the game's Raid window writes when you click Dump. Pick one to see who was there, its groups, and guild members who missed it.
+### Totals
+Each player's attendance over the raids you choose. Copy totals pastes into a spreadsheet.
+### Idle in boss fights
+Raid members who did no damage, healing or casting in the boss kills near the selected raid.
+
+## Mob History
+### Mobs
+Every mob you fought: attempts, fastest and average kill, best DPS, estimated HP and the trend of your clear times. Double-click a kill to open it on Encounter DPS.
+### Resists
+Resist rates from your characters' spells, and from other EQ Overwatch users who shared theirs in raid or guild chat (Share resists).
+### Server Firsts
+The first kill of each raid boss on your server and the guilds behind them, from players who share their raid fights.
+
+## Players & Pets
+### Players
+Everyone your characters have seen: level, class and guild. Classes come from /who.
+### Pets
+To link a pet to its owner, target the pet and type /pet leader. Count a pet's damage under its owner merges pet damage into the owner's row.
+
+## Guild
+### Guild
+Every guild you have a roster for, from /outputfile guild: members, levels, ranks, alts and when they were last seen.
+
+## Server Class Ranking
+### Server Class Ranking
+Who tops each class on your server, from the raid boss kills of players taking part. Score is each player's best SDPS on each boss as a share of the best of their class on it, averaged over 3 or more bosses.
+### Taking part
+Turn it on in Settings, Sharing. Only your own characters' names, classes and damage on raid boss kills are sent.
+
+# Progress
+## Experience
+### Experience
+XP and AA gained this session for each character, per hour, and the time to the next level or AA. Reset session starts counting again.
+### By mob and over time
+The XP each mob gave, hours played per day and every ding.
+
+## Session
+### Session
+Each character's play time, XP, platinum, kills and skill-ups by day, with a timeline of the zones visited and plat by zone.
+
+## Leveling
+### Best zones
+Zones ranked by XP per hour for a level, solo or in a group, from your own play and shared data. Pick the expansions open on your server.
+### Leveling path
+The best zone for each level in turn.
+
+## Plat Per Hour
+### Plat Per Hour
+Platinum per hour in each zone for a character over the period you pick, with the potential rate.
+
+## Resource Hunter
+### Resource Hunter
+Today's bonus zones on servers with Resource Hunter in their rules. Copy picture puts the tables on the clipboard for Discord.
+
+## TLP
+### TLP
+Your server's unlock schedule and level caps, from your in-game /calendar export, and the challenge achievements.
+
+## Spell Stats
+### Spell Stats
+Today's casts for each character and spell: fizzles, interrupts, spells that didn't take hold and resists. Pick a mob to see how your spells did on it.
+
+# Maps
+## Maps
+### The map pack
+Install/Update Overwatch Maps installs the free Overwatch map pack in your EverQuest maps folder, so the in-game map uses it. Files you edited are only replaced if you say so.
+### Spawns
+Pick a zone to see its mobs, levels, spawn spots, respawn times and named mobs. Copy /waypoint copies a spot to paste in game; Show on map opens the map with the spot marked.
+### Editing labels
+Open a layer, then drag labels, or click the map to add one. Save layer writes it to the map file.
+
+# Logs
+## Chat
+### Chat
+Every chat channel your characters saw, with a tab per channel. Search finds messages and speakers in every channel.
+### Tells
+Your tells, with unanswered ones marked. Mark all read clears them.
+
+## Log Search
+### Log Search
+Searches every line of your logs. Every word must be in the line; put a phrase in quotes to keep it together.
+
+# Settings
+## General
+### Look and layout
+Interface size, compact mode, minimizing to the tray, the start-up tab and saved layouts. Drag dividers, columns and tabs; right-click a table or tab to hide, show or pop it out.
+### EverQuest folder
+Where the app finds your logs and game files.
+### Fights and logs
+Encounter Timeout Seconds sets when a fight ends. Recheck All Logs reads new or changed logs. Keep logs small moves log lines older than 30 days into an Archive folder once a month.
+### Backup and updates
+Back up saves your data in one zip file; Restore puts it back. The app checks for new versions and can install them for you (never during combat).
+
+## Overlays
+### Overlay windows
+Tick the overlays to show. Unlock them to move and resize, then lock them so the mouse reaches EverQuest. Test overlays shows sample alerts and bars.
+### Your overlays
+Make your own timer and text overlays and pick them in a trigger.
+### Floating combat text
+Damage and heals as floating numbers; tick what you want to see.
+### Fading and layouts
+How see-through overlays get out of combat, when the DPS overlay hides, and saved overlay layouts for different monitor setups.
+### Theme and colors
+Pick a theme, or click a swatch to choose your own colors.
+
+## Alerts
+### Alerts
+Spoken and flashing warnings: aggro on a non-tank, out of range, stunned, lost control, low food and drink, stopped following, pet buffs fading, resist streaks, failed feign death, broken root or mez, unlooted items and a log going quiet.
+### Notifications
+Windows notifications for tells, level-ups and personal bests while EverQuest is not the active window.
+
+## Sharing
+### Anonymous sharing
+Sends your kills and drops, raid boss ticks, experience, mob stats and zone bonuses, and uses everyone's. No names leave your PC; each install shares under a random id. Delete everything I shared removes it.
+### Server First and Server Class Ranking
+Not anonymous: these share character names (and guilds for Server First). Each is off until you turn it on.
+### Phone
+Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi.
+### Discord
+Sends fight pictures and loot lists to the Discord keys said in raid chat, automatically or with the Send to Discord buttons.
