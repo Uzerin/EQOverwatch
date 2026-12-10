@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -85,7 +85,7 @@ public sealed partial class DropStore : ITriggerLineSink
     private static partial Regex LeftRegex();
 
     /// <summary>Goes up when the way logs are read changes, so every log is read again once.</summary>
-    private const int ReadRules = 4; // 3: a player or pet slain by a mob is not a kill; 4: shared again with the 30-minute loot window (a corpse lasts 30 minutes)
+    private const int ReadRules = 5; // 3: a player or pet slain by a mob is not a kill; 4: shared again with the 30-minute loot window (a corpse lasts 30 minutes); 5: no junk or "(via Personal Loot)" item names
 
     [GeneratedRegex(@"^\S+ won the (?:need|greed) roll on \d+ item\(s\): (?<item>.+) with a roll of \d+\.$", RegexOptions.CultureInvariant)]
     private static partial Regex RollWonRegex();
@@ -325,11 +325,14 @@ public sealed partial class DropStore : ITriggerLineSink
 
     private static string CleanItem(string text) => CleanItem(text, out _);
 
-    /// <summary>The item's name without "a", "an" or a count; <paramref name="stack"/> is the count ("3 Bone Chips" is 3).</summary>
+    /// <summary>
+    /// The item's name without "a", "an" or a count; <paramref name="stack"/> is the count ("3 Bone Chips" is 3). A "(via Personal Loot)"
+    /// tag is dropped, and a line that lost its item name ("--a  was left on ...", leaving just "a" or "7") gives an empty name.
+    /// </summary>
     private static string CleanItem(string text, out int stack)
     {
         stack = 1;
-        string item = text.Trim();
+        string item = StripVia(text.Trim());
         if (item.StartsWith("a ", StringComparison.Ordinal))
         {
             item = item[2..];
@@ -348,7 +351,34 @@ public sealed partial class DropStore : ITriggerLineSink
             }
         }
 
-        return item.Trim();
+        item = item.Trim();
+        return IsJunkItem(item) ? string.Empty : item;
+    }
+
+    /// <summary>"(via Personal Loot) a Bat Wing" → "a Bat Wing".</summary>
+    private static string StripVia(string text) =>
+        text.StartsWith("(via ", StringComparison.OrdinalIgnoreCase) && text.IndexOf(')') is int close and > 0 ? text[(close + 1)..].TrimStart() : text;
+
+    /// <summary>A name that is no item: empty, a bare count or a bare article.</summary>
+    internal static bool IsJunkItem(string item) =>
+        item.Length == 0 || item.All(char.IsAsciiDigit)
+        || item.Equals("a", StringComparison.OrdinalIgnoreCase) || item.Equals("an", StringComparison.OrdinalIgnoreCase)
+        || item.Equals("the", StringComparison.OrdinalIgnoreCase) || item.Equals("some", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// An item name from shared or imported data, made the same as a name read from a log: a "(via Personal Loot) a ..." name loses the
+    /// tag and the article; empty for a junk name.
+    /// </summary>
+    internal static string SharedItem(string name)
+    {
+        string trimmed = name.Trim();
+        string item = StripVia(trimmed);
+        if (item.Length != trimmed.Length)
+        {
+            item = CleanItem(item, out _);
+        }
+
+        return IsJunkItem(item) ? string.Empty : item;
     }
 
     // ───────────────────────── log history ─────────────────────────
@@ -963,7 +993,7 @@ public sealed partial class DropStore : ITriggerLineSink
             foreach (long[] drop in file.Drops)
             {
                 if (drop.Length >= 4 && Name(file.Zones, drop[1]) is { } zone && Name(file.Mobs, drop[2]) is { Length: > 0 } mob
-                    && Name(file.Items, drop[3]) is { Length: > 0 } item)
+                    && Name(file.Items, drop[3]) is { } rawItem && SharedItem(rawItem) is { Length: > 0 } item)
                 {
                     _events.Add(new Event(EventKind.Drop, drop[0], server, _names.Zone(zone), _names.Mob(mob), _names.Item(item), observer, source));
                     drops++;
@@ -1128,7 +1158,7 @@ public sealed partial class DropStore : ITriggerLineSink
             foreach (long[] drop in file.Drops)
             {
                 if (drop.Length >= 4 && Backed(drop[0], drop[1], drop[2]) && Name(file.Zones, drop[1]) is { } zone
-                    && Name(file.Mobs, drop[2]) is { Length: > 0 } mob && Name(file.Items, drop[3]) is { Length: > 0 } item)
+                    && Name(file.Mobs, drop[2]) is { Length: > 0 } mob && Name(file.Items, drop[3]) is { } rawItem && SharedItem(rawItem) is { Length: > 0 } item)
                 {
                     _events.Add(new Event(EventKind.Drop, drop[0], serverId, _names.Zone(zone), _names.Mob(mob), _names.Item(item), observer, source));
                     drops++;

@@ -256,9 +256,12 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Level" Binding="{Binding Level, Mode=OneWay}" Width="Auto"
                                                 ElementStyle="{StaticResource NumericCell}"/>
-                            <DataGridTextColumn Header="Spell" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
-                            <DataGridTextColumn Header="Scroll on hand (same server)" Binding="{Binding Scroll, Mode=OneWay}" Width="Auto"/>
-                            <DataGridTextColumn Header="Vendors (median price)" Binding="{Binding Vendors, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Spell" Binding="{Binding Name, Mode=OneWay}" Width="2*" MinWidth="120"
+                                                ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Scroll on hand (same server)" Binding="{Binding Scroll, Mode=OneWay}" Width="2*" MinWidth="120"
+                                                ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Vendors (median price)" Binding="{Binding Vendors, Mode=OneWay}" Width="3*" MinWidth="160"
+                                                ElementStyle="{StaticResource WrapCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

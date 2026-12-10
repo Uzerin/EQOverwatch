@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using EQOverwatch.Core.Parsing;
@@ -24,7 +24,7 @@ public static partial class LootLineParser
 {
     // "--Warshield has looted a Mnemonic of Khati Sha from Lord Inquisitor Seru's corpse.--"  /  "--You have looted ..."
     [GeneratedRegex(
-        @"^--(?<looter>.+?) (?:has|have) looted (?:an? )?(?<item>.+?) from (?<mob>.+?)(?:'s corpse)?\.--$",
+        @"^--(?<looter>.+?) (?:has|have) looted (?:\(via [^)]*\) )?(?:an? )?(?<item>.+?) from (?<mob>.+?)(?:'s corpse)?\.--$",
         RegexOptions.CultureInvariant)]
     private static partial Regex LootRegex();
 

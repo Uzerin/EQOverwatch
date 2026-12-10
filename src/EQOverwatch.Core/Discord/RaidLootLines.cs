@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace EQOverwatch.Core.Discord;
 
@@ -23,7 +23,7 @@ public static partial class RaidLootLines
     [GeneratedRegex(@"^(?:(?:An?|Some|The) |(?<n>\d+) )?(?<item>.+?) (?:was|were) given to (?<who>you|[A-Z][a-z]+)\.$", RegexOptions.CultureInvariant)]
     private static partial Regex Given();
 
-    [GeneratedRegex(@"^--(?<who>You|[A-Z][a-z]+) (?:has|have) looted (?:(?:an?|some|the) |(?<n>\d+) )?(?<item>.+?) from (?<corpse>.+?)'s corpse\.--$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^--(?<who>You|[A-Z][a-z]+) (?:has|have) looted (?:\(via [^)]*\) )?(?:(?:an?|some|the) |(?<n>\d+) )?(?<item>.+?) from (?<corpse>.+?)'s corpse\.--$", RegexOptions.CultureInvariant)]
     private static partial Regex Looted();
 
     [GeneratedRegex(@"^No one was interested in the (?<n>\d+) item\(s\): (?<item>.+?)\. These items can be randomed again", RegexOptions.CultureInvariant)]

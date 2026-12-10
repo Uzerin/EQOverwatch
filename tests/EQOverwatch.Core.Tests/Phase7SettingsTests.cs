@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using EQOverwatch.Core;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Settings;
@@ -126,8 +126,8 @@ public sealed class Phase7SettingsTests : IDisposable
     [Fact]
     public void The_app_version_is_1_0_0()
     {
-        Assert.Equal("v1.14.7", AppInfo.Version);
-        Assert.Equal($"{Edition.Name} v1.14.7", AppInfo.Title);
+        Assert.Equal("v1.14.8", AppInfo.Version);
+        Assert.Equal($"{Edition.Name} v1.14.8", AppInfo.Title);
         Assert.Equal(Edition.Name, AppInfo.Name);
     }
 

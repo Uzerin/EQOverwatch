@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
     Platform-neutral core: parsing, pipeline, tailing, import, (Phase 2) DPS + trigger engines.
@@ -12,9 +12,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>EQOverwatch.Core</RootNamespace>
     <AnalysisLevel>latest</AnalysisLevel>
-    <Version>1.14.7</Version>
-    <AssemblyVersion>1.14.7.0</AssemblyVersion>
-    <FileVersion>1.14.7.0</FileVersion>
+    <Version>1.14.8</Version>
+    <AssemblyVersion>1.14.8.0</AssemblyVersion>
+    <FileVersion>1.14.8.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>

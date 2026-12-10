@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text.Json;
 
 namespace EQOverwatch.Core.Drops;
@@ -264,7 +264,7 @@ public sealed partial class DropStore
         foreach (long[] d in file.Drops)
         {
             if (d.Length >= 4 && Name(file.Zones, d[0]) is { } zone && Name(file.Mobs, d[1]) is { Length: > 0 } mob
-                && Name(file.Items, d[2]) is { Length: > 0 } item && d[3] > 0)
+                && Name(file.Items, d[2]) is { } rawItem && SharedItem(rawItem) is { Length: > 0 } item && d[3] > 0)
             {
                 (int, int, int) key = (_names.Zone(zone), _names.Mob(mob), _names.Item(item));
                 merged.Drops[key] = merged.Drops.GetValueOrDefault(key) + (int)Math.Min(d[3], int.MaxValue / 2);

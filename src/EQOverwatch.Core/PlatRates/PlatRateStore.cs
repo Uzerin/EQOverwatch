@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -116,7 +116,7 @@ public sealed partial class PlatRateStore
     [GeneratedRegex(@"^.+? told you, 'I'll give you (?<amount>.+?) (?:for the|per) (?<item>.+?)\.?'$", RegexOptions.CultureInvariant)]
     private static partial Regex QuoteRegex();
 
-    [GeneratedRegex(@"^--You have looted (?:(?<n>\d+)|an?|the) (?<item>.+?) from .+?'s corpse\.--$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^--You have looted (?:\(via [^)]*\) )?(?:(?<n>\d+)|an?|the) (?<item>.+?) from .+?'s corpse\.--$", RegexOptions.CultureInvariant)]
     private static partial Regex LootRegex();
 
     [GeneratedRegex(@"(?<n>\d+) (?<coin>platinum|gold|silver|copper)", RegexOptions.CultureInvariant)]

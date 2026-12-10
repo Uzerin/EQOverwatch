@@ -1,4 +1,4 @@
-![EQ Overwatch](docs/EQOverwatch-logo.jpg)
+﻿![EQ Overwatch](docs/EQOverwatch-logo.jpg)
 
 # EQ Overwatch
 
@@ -79,6 +79,10 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
   same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
+
+### 1.14.8
+- Fixed junk and duplicate item names in the Drop Table
+- Missing Spells columns wrap
 
 ### 1.14.7
 - Missing Spells shows known vendors and the median price

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace EQOverwatch.Core.Epics;
@@ -53,7 +53,7 @@ public static partial class EpicCatalog
     public static bool IsEpicItem(string item) => Items.Value.Contains(item);
 
     // "--You have looted a Heart of Frost from a goblin wizard's corpse.--", "--You have looted 2 Crushed Nephrite from ...--"
-    [GeneratedRegex(@"^--You have looted (?:(?<count>\d+) |an? |some |the )?(?<item>.+?) from .+\.--$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^--You have looted (?:\(via [^)]*\) )?(?:(?<count>\d+) |an? |some |the )?(?<item>.+?) from .+\.--$", RegexOptions.CultureInvariant)]
     private static partial Regex LootedRegex();
 
     // "You have scrounged up a Rose of Firiona."

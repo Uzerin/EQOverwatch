@@ -869,6 +869,21 @@ async function placeUnzonedEvents(env) {
   }
 }
 
+// An item name as the app reads it from a log: "(via Personal Loot) a Bat Wing" is "Bat Wing"; a bare count or article ("2", "a"),
+// left by a loot line that lost its item name, is no item (null).
+function cleanItem(item) {
+  if (typeof item !== "string") return null;
+  let name = item.trim();
+  if (/^\(via [^)]*\)/i.test(name)) {
+    name = name.slice(name.indexOf(")") + 1).trim();
+    if (name.startsWith("a ")) name = name.slice(2);
+    else if (name.startsWith("an ")) name = name.slice(3);
+    name = name.trim();
+  }
+  if (name === "" || /^\d+$/.test(name) || /^(?:a|an|the|some)$/i.test(name)) return null;
+  return name;
+}
+
 async function ingest(env, server, contributor, file) {
   const name = (list, index) => (Number.isInteger(index) && index >= 0 && index < list.length && typeof list[index] === "string"
     ? list[index].trim().slice(0, 120) : null);
@@ -895,7 +910,7 @@ async function ingest(env, server, contributor, file) {
     if (!Array.isArray(d) || d.length < 4 || !Number.isInteger(d[0])) continue;
     const zone = name(zones, d[1]);
     const mob = name(mobs, d[2]);
-    const item = name(items, d[3]);
+    const item = cleanItem(name(items, d[3]));
     if (zone === null || !mob || !item) continue;
     if (!backed(killTimes.get(`${zone.toLowerCase()}|${mob.toLowerCase()}`), d[0])) continue;
     events.push({ kind: 1, zone, mob, item, t: d[0] });
