@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -355,7 +355,9 @@ public sealed partial class MainViewModel
             () => _pipeline.Progress.EpicSeen(character, server),
             () => _pipeline.Progress.EpicHand(character, server),
             (key, on) => { _pipeline.Progress.SetEpicHand(character, server, key, on); _ = Task.Run(_pipeline.Progress.Flush); },
-            rows => { if (_pipeline.Progress.NoteEpicInventory(character, server, rows)) { _ = Task.Run(_pipeline.Progress.Flush); } }));
+            rows => { if (_pipeline.Progress.NoteEpicInventory(character, server, rows)) { _ = Task.Run(_pipeline.Progress.Flush); } }),
+        VendorsText,
+        () => VendorScanStatus);
 
     private IReadOnlyList<EQOverwatch.Core.Spells.AaInfo>? _aaCatalog;
     private string? _aaCatalogFolder;

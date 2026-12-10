@@ -47,6 +47,22 @@ public sealed record ServerBest(
     [property: JsonPropertyName("f")] double FastestSeconds,
     [property: JsonPropertyName("dps")] double BestDps);
 
+/// <summary>A purchase from a merchant: the item, the merchant, its zone, the price of one (copper) and when (no names).</summary>
+public sealed record SharedBuy(
+    [property: JsonPropertyName("i")] string Item,
+    [property: JsonPropertyName("v")] string Vendor,
+    [property: JsonPropertyName("z"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Zone,
+    [property: JsonPropertyName("c")] long Copper,
+    [property: JsonPropertyName("t")] long Time);
+
+/// <summary>A merchant that sells an item: its zone, its median price of one (copper) and how many purchases that comes from.</summary>
+public sealed record SharedVendor(
+    [property: JsonPropertyName("i")] string Item,
+    [property: JsonPropertyName("v")] string Vendor,
+    [property: JsonPropertyName("z")] string? Zone,
+    [property: JsonPropertyName("p")] long Copper,
+    [property: JsonPropertyName("n")] int Purchases);
+
 /// <summary>Everyone's pooled mob stats: regen and levels and resists over every server, best kills on one.</summary>
 public sealed class SharedMobStats
 {
@@ -57,8 +73,10 @@ public sealed class SharedMobStats
     private readonly ILookup<string, SharedResist> _resists;
     private readonly Dictionary<string, ServerBest> _best;
 
-    public SharedMobStats(IEnumerable<SharedRegen> regen, IEnumerable<SharedLevel> levels, IEnumerable<SharedResist> resists, IEnumerable<ServerBest> best, long updated)
+    public SharedMobStats(IEnumerable<SharedRegen> regen, IEnumerable<SharedLevel> levels, IEnumerable<SharedResist> resists, IEnumerable<ServerBest> best, long updated,
+        IEnumerable<SharedVendor>? vendors = null)
     {
+        Vendors = (vendors ?? Array.Empty<SharedVendor>()).ToList();
         _regen = regen.GroupBy(r => RegenKey(r.Mob, r.Zone), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         Levels = levels.ToList();
         _levels = Levels.ToLookup(l => l.Mob, StringComparer.OrdinalIgnoreCase);
@@ -71,6 +89,9 @@ public sealed class SharedMobStats
     public long Updated { get; }
 
     public IReadOnlyList<SharedLevel> Levels { get; }
+
+    /// <summary>Everyone's merchants and their median prices, over every server.</summary>
+    public IReadOnlyList<SharedVendor> Vendors { get; }
 
     /// <summary>Everyone's estimate for the mob in the zone; with no zone, the one from kills shared without a zone.</summary>
     public MobRegen? Regen(string mob, string? zone = null) =>
@@ -108,7 +129,8 @@ public sealed class SharedMobStats
 }
 
 /// <summary>What one install sends for mob stats: its new kills, and its current level ranges and resist counts.</summary>
-public sealed record MobStatsUpload(IReadOnlyList<SharedKill> Kills, IReadOnlyList<SharedLevel> Levels, IReadOnlyList<SharedResist> Resists);
+public sealed record MobStatsUpload(IReadOnlyList<SharedKill> Kills, IReadOnlyList<SharedLevel> Levels, IReadOnlyList<SharedResist> Resists,
+    IReadOnlyList<SharedBuy>? Buys = null);
 
 /// <summary>The shared mob stats service (the drops worker's /v1/mobs endpoints).</summary>
 public interface IMobStatsService
@@ -140,7 +162,7 @@ public sealed class HttpMobStatsService : IMobStatsService
         new(_base, $"v1/mobs/{Uri.EscapeDataString(server.ToLowerInvariant())}" + (id is null ? string.Empty : "/" + Uri.EscapeDataString(id)));
 
     public static string Pack(MobStatsUpload upload) =>
-        JsonSerializer.Serialize(new { format = Format, version = 1, kills = upload.Kills, levels = upload.Levels, resists = upload.Resists });
+        JsonSerializer.Serialize(new { format = Format, version = 1, kills = upload.Kills, levels = upload.Levels, resists = upload.Resists, buys = upload.Buys ?? Array.Empty<SharedBuy>() });
 
     public async Task<bool> UploadAsync(string server, string id, string key, MobStatsUpload upload, CancellationToken cancellation = default)
     {
@@ -175,7 +197,8 @@ public sealed class HttpMobStatsService : IMobStatsService
         }
     }
 
-    private sealed record Wire(List<SharedRegen>? Regen, List<SharedLevel>? Levels, List<SharedResist>? Resists, List<ServerBest>? Best, long Updated);
+    private sealed record Wire(List<SharedRegen>? Regen, List<SharedLevel>? Levels, List<SharedResist>? Resists, List<ServerBest>? Best, long Updated,
+        List<SharedVendor>? Vendors = null);
 
     /// <summary>Reads the service's answer: { regen: [...], levels: [...], resists: [...], best: [...], updated }.</summary>
     public static SharedMobStats Parse(string json)
@@ -188,7 +211,8 @@ public sealed class HttpMobStatsService : IMobStatsService
                 (wire.Levels ?? new()).Where(l => !string.IsNullOrEmpty(l.Mob) && !string.IsNullOrEmpty(l.Zone)),
                 (wire.Resists ?? new()).Where(r => !string.IsNullOrEmpty(r.Mob)),
                 (wire.Best ?? new()).Where(b => !string.IsNullOrEmpty(b.Mob)),
-                wire.Updated);
+                wire.Updated,
+                (wire.Vendors ?? new()).Where(v => !string.IsNullOrEmpty(v.Item) && !string.IsNullOrEmpty(v.Vendor) && v.Copper > 0));
     }
 
     private static async Task ThrowIfFailed(HttpResponseMessage response, CancellationToken cancellation)

@@ -170,6 +170,18 @@ CREATE TABLE IF NOT EXISTS mob_resists (
   PRIMARY KEY (contributor, mob, type)
 );
 
+-- Vendor purchases, added in 1.14.7: the price of one of an item at a merchant (copper). Pooled across servers but Legends.
+CREATE TABLE IF NOT EXISTS vendor_buys (
+  server TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  item TEXT NOT NULL COLLATE NOCASE,
+  vendor TEXT NOT NULL COLLATE NOCASE,
+  t INTEGER NOT NULL,
+  zone TEXT,
+  copper INTEGER NOT NULL,
+  PRIMARY KEY (server, contributor, item, vendor, t)
+);
+
 CREATE TABLE IF NOT EXISTS mobs_uploads (
   server TEXT NOT NULL,
   id TEXT NOT NULL,

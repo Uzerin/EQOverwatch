@@ -145,7 +145,7 @@ public sealed partial class MainViewModel
             {
                 _nextMobStatsUpload[server] = Core.Settings.PacificDay.NextMidnightUtc(nowUtc); // once a Pacific day
                 (MobStatsUpload body, long through) = await Task.Run(() => BuildMobStatsUpload(server));
-                if (body.Kills.Count + body.Levels.Count + body.Resists.Count == 0)
+                if (body.Kills.Count + body.Levels.Count + body.Resists.Count + (body.Buys?.Count ?? 0) == 0)
                 {
                     continue;
                 }
@@ -210,7 +210,7 @@ public sealed partial class MainViewModel
             }
         }
 
-        return (new MobStatsUpload(kills, levels, resists.Take(20_000).ToList()), kills.Count > 0 ? kills[^1].Start : since);
+        return (new MobStatsUpload(kills, levels, resists.Take(20_000).ToList(), SharedBuys(server)), kills.Count > 0 ? kills[^1].Start : since);
     }
 
     /// <summary>Everyone's pooled stats (the same on every server but for best kills); null before any download.</summary>

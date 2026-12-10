@@ -17,7 +17,7 @@
 //   DELETE /v1/leveling/{server}/{id}    take your leveling down          (X-Install-Key)
 //   PUT    /v1/firsts/{server}/{id}      share raid fights for Server First, WITH names and guilds (X-Install-Key)  up to 200 a day
 //   GET    /v1/firsts/{server}[?me=id]   each mob's first kill, open raid targets and class benchmarks
-//   PUT    /v1/mobs/{server}/{id}        share mob stats: kills, /con levels by zone, resist counts (no names)  once a day
+//   PUT    /v1/mobs/{server}/{id}        share mob stats: kills, /con levels by zone, resist counts, vendor purchases (no names)  once a day
 //   GET    /v1/mobs/{server}             pooled regen/HP, levels and resists (every server) and best kills on this server
 //   DELETE /v1/mobs/{server}/{id}        take your mob stats down
 //   DELETE /v1/firsts/{server}/{id}      take your Server First fights down (X-Install-Key)
@@ -1016,6 +1016,7 @@ async function takeDown(env, server, id) {
     env.DB.prepare("DELETE FROM boss_marks WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM leveling_extra WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM mob_kills WHERE server = ? AND contributor = ?").bind(server, id),
+    env.DB.prepare("DELETE FROM vendor_buys WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM mob_levels WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM mob_resists WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM mobs_uploads WHERE server = ? AND id = ?").bind(server, id),
@@ -1145,6 +1146,7 @@ async function removeMine(request, env, server, id, kind) {
   } else if (kind === "mobs") {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM mob_kills WHERE server = ? AND contributor = ?").bind(server, id),
+    env.DB.prepare("DELETE FROM vendor_buys WHERE server = ? AND contributor = ?").bind(server, id),
       env.DB.prepare("DELETE FROM mob_levels WHERE contributor = ?").bind(id),
       env.DB.prepare("DELETE FROM mob_resists WHERE contributor = ?").bind(id),
       env.DB.prepare("DELETE FROM mobs_uploads WHERE server = ? AND id = ?").bind(server, id),
@@ -1168,6 +1170,7 @@ function count(v) {
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ shared mob stats â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const MOBS_FORMAT = "EQOverwatchMobs";
+const LEGENDS_SERVERS = new Set(["erudin", "freeport", "halas", "neriak", "oggok", "paineel", "qeynos", "rivervale"]);
 const MOBS_CACHE_SECONDS = 6 * 3600;
 const REGEN_KILLS = 80; // the newest kills of each mob used for its regen
 
@@ -1225,6 +1228,11 @@ async function mobsUpload(request, env, server, id) {
     && l.lo >= 1 && l.hi <= 255 && l.lo <= l.hi && mobName(l.m));
   const resists = file.resists.filter((r) => r && text(r.m) && Number.isInteger(r.r) && r.r >= 0 && r.r <= 20 && count(r.l) + count(r.x) > 0
     && mobName(r.m));
+  // Vendor purchases (item, merchant, zone, price of one in copper): every server has the same prices, so they are pooled. Legends
+  // servers have their own.
+  const buys = (Array.isArray(file.buys) && file.buys.length <= 20000 && !LEGENDS_SERVERS.has(server) ? file.buys : []).filter((b) => b && text(b.i)
+    && text(b.v) && (b.z === undefined || b.z === null || text(b.z)) && count(b.c) > 0 && b.c < 1e10
+    && Number.isInteger(b.t) && b.t > now - 10 * 365 * 86400 && b.t <= now + 86400);
 
   if (!install) {
     await env.DB.batch([
@@ -1240,7 +1248,10 @@ async function mobsUpload(request, env, server, id) {
     "ON CONFLICT(contributor, mob, zone) DO UPDATE SET lo = excluded.lo, hi = excluded.hi");
   const resist = env.DB.prepare("INSERT INTO mob_resists (contributor, mob, type, landed, resisted) VALUES (?, ?, ?, ?, ?) " +
     "ON CONFLICT(contributor, mob, type) DO UPDATE SET landed = excluded.landed, resisted = excluded.resisted");
+  const buy = env.DB.prepare("INSERT INTO vendor_buys (server, contributor, item, vendor, t, zone, copper) VALUES (?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(server, contributor, item, vendor, t) DO UPDATE SET zone = COALESCE(excluded.zone, vendor_buys.zone)");
   const statements = kills.map((k) => kill.bind(server, id, k.m, k.t, k.s, k.d, k.p, k.z || null))
+    .concat(buys.map((b) => buy.bind(server, id, b.i, b.v, b.t, b.z || null, b.c)))
     .concat(levels.map((l) => level.bind(id, l.m, l.z, l.lo, l.hi)))
     .concat(resists.map((r) => resist.bind(id, r.m, r.r, count(r.l), count(r.x))));
   for (let i = 0; i < statements.length; i += 100) {
@@ -1250,7 +1261,7 @@ async function mobsUpload(request, env, server, id) {
   await env.DB.prepare("INSERT INTO mobs_uploads (server, id, updated) VALUES (?, ?, ?) ON CONFLICT(server, id) DO UPDATE SET updated = excluded.updated")
     .bind(server, id, now).run();
   await clearMobsCache(env);
-  return json({ ok: true, kills: kills.length, levels: levels.length, resists: resists.length });
+  return json({ ok: true, kills: kills.length, levels: levels.length, resists: resists.length, buys: buys.length });
 }
 
 const BONUS_KEYS = new Set(["experience", "aa", "loot", "coin", "rare", "respawn", "skill", "faction"]);
@@ -1684,7 +1695,26 @@ async function mobsDownload(env, server) {
     `SELECT mob AS m, zone AS z, MIN(lo) AS lo, MAX(hi) AS hi FROM mob_levels WHERE contributor NOT IN (${blocked}) GROUP BY mob, zone`).all()).results || []);
   const resists = ((await env.DB.prepare(
     `SELECT mob AS m, type AS r, SUM(landed) AS l, SUM(resisted) AS x FROM mob_resists WHERE contributor NOT IN (${blocked}) GROUP BY mob, type`).all()).results || []);
-  const body = JSON.stringify({ regen, levels, resists, best, updated: Math.floor(Date.now() / 1000) });
+  // Each vendor's median price of one of each item, with how many purchases it comes from (prices differ by faction and charisma).
+  const buyRows = ((await env.DB.prepare(
+    `SELECT item, vendor, zone, copper FROM vendor_buys WHERE contributor NOT IN (${blocked}) ORDER BY item, vendor`).all()).results || []);
+  const byVendor = new Map();
+  for (const b of buyRows) {
+    const key = b.item.toLowerCase() + "|" + b.vendor.toLowerCase();
+    if (!byVendor.has(key)) byVendor.set(key, { i: b.item, v: b.vendor, zones: new Map(), prices: [] });
+    const v = byVendor.get(key);
+    v.prices.push(b.copper);
+    if (b.zone) v.zones.set(b.zone, (v.zones.get(b.zone) || 0) + 1);
+  }
+  const vendors = [];
+  for (const v of byVendor.values()) {
+    const row = { i: v.i, v: v.v, p: Math.round(median(v.prices)), n: v.prices.length };
+    const zone = [...v.zones.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (zone) row.z = zone[0];
+    vendors.push(row);
+  }
+
+  const body = JSON.stringify({ regen, levels, resists, best, vendors, updated: Math.floor(Date.now() / 1000) });
   await env.FILES.put(cacheKey, body, { expirationTtl: MOBS_CACHE_SECONDS });
   return new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
 }

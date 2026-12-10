@@ -121,6 +121,7 @@ public sealed partial class MainViewModel : ObservableObject
         InitializeParty();
         InitializeV180();
         InitializePlat();
+        InitializeVendors();
         _characterData.SetPersonaResolver(PersonaWhenWritten); // worn gear is filed under the persona that was on
         _characterData.SetAccountResolver(AccountOf); // shared banks are kept per account
         _characterData.ScanAll(EqFolderPath); // output files written while the app was closed

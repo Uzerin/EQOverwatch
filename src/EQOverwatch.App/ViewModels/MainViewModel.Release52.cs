@@ -155,6 +155,7 @@ public sealed partial class MainViewModel
         RefreshBossRecheck();
         RefreshMobStats(nowUtc);
         RefreshKillZones();
+        TickVendors(nowUtc);
         FollowPlayedCharacter(nowUtc);
         FollowTopServer();
         if (nowUtc.Second < 2)

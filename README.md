@@ -80,6 +80,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.14.7
+- Missing Spells shows known vendors and the median price
+
 ### 1.14.6
 - Fixed bestiary to be by zone
 - Drop Table layout updated

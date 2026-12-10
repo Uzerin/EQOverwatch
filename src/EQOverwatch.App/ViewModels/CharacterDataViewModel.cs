@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EQOverwatch.Core.Characters;
@@ -10,7 +10,8 @@ public sealed record InventoryRow(string Where, string Item, int ItemId, int Cou
 public sealed record SpellRow(int Level, string Name);
 
 /// <summary>A spell the character has not scribed, with the scroll for it when one is in the bags or banks.</summary>
-public sealed record MissingSpellRow(int Level, string Name, string Scroll);
+/// <summary>A missing spell: its scroll on hand, and the merchants known to sell it with each one's median price (one per line).</summary>
+public sealed record MissingSpellRow(int Level, string Name, string Scroll, string Vendors = "—");
 
 /// <summary>A key ring row; <paramref name="ItemId"/> is empty for Special keys, which come from achievements and the log.</summary>
 public sealed record KeyRingRow(string Type, string Name, string ItemId);
@@ -86,7 +87,9 @@ public sealed record CharacterProgressSource(
     Func<bool>? IsLoggedIn = null,
     Func<EQOverwatch.Core.History.RaidDpsTrend?>? RaidDps = null,
     Func<Func<CancellationToken, IReadOnlyList<EQOverwatch.Core.Session.PlayedDay>>>? Played = null,
-    EpicSource? Epic = null);
+    EpicSource? Epic = null,
+    Func<string, string>? VendorsFor = null,
+    Func<string>? VendorStatus = null);
 
 /// <summary>
 /// One character's data window: inventory, spellbook, missing spells and key ring, read from the character's <c>/outputfile</c> files.
@@ -335,6 +338,10 @@ public sealed partial class CharacterDataViewModel : ObservableObject
 
     [ObservableProperty]
     private IReadOnlyList<MissingSpellRow> _missingRows = Array.Empty<MissingSpellRow>();
+
+    /// <summary>"Reading merchant prices from your logs: 3 of 40…" while the one-time read runs, then empty.</summary>
+    [ObservableProperty]
+    private string _missingVendorNote = string.Empty;
 
     [ObservableProperty]
     private IReadOnlyList<KeyRingRow> _keyRingRows = Array.Empty<KeyRingRow>();
@@ -748,7 +755,7 @@ public sealed partial class CharacterDataViewModel : ObservableObject
             .Where(m => Match(m.Name))
             .OrderByDescending(m => m.Level)
             .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(m => new MissingSpellRow(m.Level, m.Name, scrolls.GetValueOrDefault(m.Name) ?? None))
+            .Select(m => new MissingSpellRow(m.Level, m.Name, scrolls.GetValueOrDefault(m.Name) ?? None, _progress?.VendorsFor?.Invoke(m.Name) ?? None))
             .Where(m => !OnlyWithScroll || m.Scroll != None)
             .ToList();
 
@@ -772,6 +779,7 @@ public sealed partial class CharacterDataViewModel : ObservableObject
                 ? $"No missing spells for the {PersonaName} persona yet: type /outputfile missingspells in game while it is on."
                 : "Missing spells have not been read yet.")
             : $"Scribed: {books.Spellbook.Count:N0} · Missing: {missing.Count:N0} · Scrolls on hand for missing spells: {withScroll:N0}";
+        MissingVendorNote = _progress?.VendorStatus?.Invoke() ?? string.Empty;
         SpellbookNote = books?.SpellbookUtc is null && code.Length > 0
             ? $"No spellbook for the {PersonaName} persona yet: type /outputfile spellbook in game while it is on."
             : string.Empty;

@@ -1,4 +1,4 @@
-<Window x:Class="EQOverwatch.App.CharacterDataWindow"
+﻿<Window x:Class="EQOverwatch.App.CharacterDataWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ctl="clr-namespace:EQOverwatch.App.Controls"
@@ -240,6 +240,17 @@
                                   VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding MissingSummary}" VerticalAlignment="Center"/>
                     </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" Text="{Binding MissingVendorNote}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding MissingVendorNote}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <DataGrid ItemsSource="{Binding MissingRows}" AutoGenerateColumns="False" CanUserAddRows="False"
                               CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
@@ -247,6 +258,7 @@
                                                 ElementStyle="{StaticResource NumericCell}"/>
                             <DataGridTextColumn Header="Spell" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
                             <DataGridTextColumn Header="Scroll on hand (same server)" Binding="{Binding Scroll, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Vendors (median price)" Binding="{Binding Vendors, Mode=OneWay}" Width="Auto"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
