@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using EQOverwatch.Core.Models;
@@ -350,6 +350,9 @@ public sealed partial class AppSettings
     /// <summary>Per server: the newest kill already shared for mob stats (Unix seconds).</summary>
     public Dictionary<string, long> MobStatsSharedThrough { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The logs have been read once for the zones of kills saved before kills kept their zone (1.14.6).</summary>
+    public bool KillZonesScanned { get; set; }
+
     /// <summary>The Leveling tab ranks group zones (false: solo).</summary>
     public bool LevelingGroup { get; set; } = true;
 
@@ -507,6 +510,9 @@ public sealed partial class AppSettings
 
     /// <summary>Misses and resists show as small gray words ("Dodge", "Resisted").</summary>
     public bool FctShowMisses { get; set; } = true;
+
+    /// <summary>What the floating combat text leaves out (FloatingKinds keys); null until first saved, which hides damage shields.</summary>
+    public List<string>? FctHidden { get; set; }
 
     /// <summary>The floating text's font family and weight ("Segoe UI", "SemiBold").</summary>
     public string FctFont { get; set; } = "Segoe UI";

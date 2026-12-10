@@ -1,3 +1,4 @@
+﻿using EQOverwatch.Core.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -254,6 +255,29 @@ public sealed partial class MainViewModel
         SaveUnlessRestoring();
     }
 
+    /// <summary>The floating text's "what shows" checkboxes, one row per group.</summary>
+    public IReadOnlyList<FctShowGroup> FctShowGroups { get; private set; } = Array.Empty<FctShowGroup>();
+
+    /// <summary>The keys of the unticked boxes, as saved.</summary>
+    public List<string> FctHidden => FctShowGroups.SelectMany(g => g.Choices).Where(c => !c.IsShown).Select(c => c.Key).ToList();
+
+    private void RestoreFctShow(List<string>? saved, bool showMisses)
+    {
+        var hidden = new HashSet<string>(saved ?? FloatingKinds.HiddenByDefault.Concat(showMisses ? Array.Empty<string>() : FloatingKinds.AllMisses), StringComparer.Ordinal);
+        FctShowGroups = FloatingKinds.Groups
+            .Select(g => new FctShowGroup(g.Label, g.Choices.Select(c => new FctShowChoice(c.Key, c.Label, !hidden.Contains(c.Key), OnFctShowChanged)).ToList()))
+            .ToList();
+        _pipeline.FloatingCombat.Hidden = hidden;
+        _pipeline.FloatingCombat.ShowMisses = true; // each miss word has its own box now
+        OnPropertyChanged(nameof(FctShowGroups));
+    }
+
+    private void OnFctShowChanged()
+    {
+        _pipeline.FloatingCombat.Hidden = FctHidden.ToHashSet(StringComparer.Ordinal);
+        SaveUnlessRestoring();
+    }
+
     partial void OnFctFontChanged(string value)
     {
         _fctFontFamily = null;
@@ -327,4 +351,30 @@ public sealed partial class MainViewModel
 
         return string.Create(CultureInfo.CurrentCulture, $"{(percent > 0 ? "Faster" : "Slower")} {Math.Abs(percent):0}%");
     }
+}
+
+/// <summary>One row of floating text checkboxes ("Misses on you": Miss, Dodge, ...).</summary>
+public sealed record FctShowGroup(string Label, IReadOnlyList<FctShowChoice> Choices);
+
+/// <summary>One "what shows" checkbox of the floating combat text.</summary>
+public sealed partial class FctShowChoice : ObservableObject
+{
+    private readonly Action _changed;
+
+    public FctShowChoice(string key, string label, bool isShown, Action changed)
+    {
+        Key = key;
+        Label = label;
+        _isShown = isShown;
+        _changed = changed;
+    }
+
+    public string Key { get; }
+
+    public string Label { get; }
+
+    [ObservableProperty]
+    private bool _isShown;
+
+    partial void OnIsShownChanged(bool value) => _changed();
 }

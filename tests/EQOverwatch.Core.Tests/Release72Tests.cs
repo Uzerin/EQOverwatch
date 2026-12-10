@@ -1,4 +1,4 @@
-using EQOverwatch.Core.Characters;
+﻿using EQOverwatch.Core.Characters;
 using EQOverwatch.Core.History;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Parsing;
@@ -122,6 +122,28 @@ public sealed class Release72Tests : IDisposable
         feed.OnLogOwner("Stackprime");
         feed.OnCombatEvent(in dodge);
         Assert.Empty(feed.TakeAll());
+    }
+
+    [Fact]
+    public void Floating_text_leaves_out_what_the_player_unticks_and_damage_shields_by_default()
+    {
+        var feed = new FloatingCombatFeed(name => name == "Stackprime");
+        feed.OnLogOwner("Stackprime");
+        CombatEvent shield = Parse("A frost giant is burned by YOUR flames for 5 points of non-melee damage.", "Stackprime");
+        CombatEvent slash = Parse("You slash a frost giant for 200 points of damage.", "Stackprime");
+        CombatEvent dodge = Parse("A frost giant tries to hit YOU, but YOU dodge!", "Stackprime");
+        CombatEvent parry = Parse("A frost giant tries to hit YOU, but YOU parry!", "Stackprime");
+
+        feed.OnCombatEvent(in shield);
+        feed.OnCombatEvent(in slash);
+        Assert.Equal(new[] { 200 }, feed.TakeAll().Select(n => n.Amount)); // damage shields are off until picked
+
+        feed.Hidden = new HashSet<string> { "InMiss.Dodge", "Out.Melee" };
+        feed.OnCombatEvent(in shield);
+        feed.OnCombatEvent(in slash);
+        feed.OnCombatEvent(in dodge);
+        feed.OnCombatEvent(in parry);
+        Assert.Equal(new[] { "5:", "0:Parry" }, feed.TakeAll().Select(n => $"{n.Amount}:{n.Word}"));
     }
 
     [Fact]

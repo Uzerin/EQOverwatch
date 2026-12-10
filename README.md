@@ -24,7 +24,7 @@ as many characters as you play, without touching the game.
 - Every fight from all your logs is kept; after the first read, only what's new is read when the app opens.
 - Loot, money (coin from trades too) and raid attendance tracking.
 - Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server, or on all servers together.
-- Drop Table: drop rates by mob and item for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
+- Drop Table: pick a mob or an item on the left to see its drops or the mobs that drop it, with drop rates for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
 
 **Leveling and TLP servers**
 - Leveling: the best zones for your level from your logs and other players', with XP and AA per hour.
@@ -79,6 +79,11 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
   same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
+
+### 1.14.6
+- Fixed bestiary to be by zone
+- Drop Table layout updated
+- Floating Combat Text overlays now have settings for various items
 
 ### 1.14.5
 - Tabs and sub tabs wrap to the window width, using as many rows as they need.

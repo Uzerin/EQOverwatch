@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -203,7 +203,7 @@ public sealed partial class MainViewModel
                 {
                     ServerFirst = FirstsOn(ToolsServerFilter).Find(s.Boss) is { IsOpen: false } first ? HttpServerFirstService.DateText(first.FirstKill) : string.Empty,
                     ServerBest = ServerBestText(s.Boss, ToolsServerFilter),
-                    Regen = RegenFor(s.Boss) is { } regen ? regen.RegenText : "–",
+                    Regen = RegenFor(s.Boss) is { RegenKnown: true } regen ? regen.RegenText : "–",
                     Hp = RegenFor(s.Boss) is { } estimate ? estimate.HpText : "–",
                     Trend = KillTrendText(BossHistoryStore.Trend(fights.Concat(loaded)
                         .Where(f => f.Boss.Equals(s.Boss, StringComparison.OrdinalIgnoreCase) && f.Players >= BossHistoryMinPlayers)

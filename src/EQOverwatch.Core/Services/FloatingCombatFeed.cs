@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using EQOverwatch.Core.Models;
@@ -75,6 +75,20 @@ public sealed partial class FloatingCombatFeed : IDpsEventSink
     /// <summary>False stops collecting (all three overlays off).</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// What the overlays leave out, as <see cref="FloatingKinds"/> keys ("Out.DamageShield", "InMiss.Dodge", "Heal.Out"). Damage shields
+    /// are left out until the player picks them.
+    /// </summary>
+    public IReadOnlySet<string> Hidden
+    {
+        get => _hidden;
+        set => _hidden = new HashSet<string>(value ?? (IEnumerable<string>)Array.Empty<string>(), StringComparer.Ordinal);
+    }
+
+    private volatile HashSet<string> _hidden = new(FloatingKinds.HiddenByDefault, StringComparer.Ordinal);
+
+    private bool Shows(string key) => !_hidden.Contains(key);
+
     public void BeginBatch()
     {
     }
@@ -118,11 +132,16 @@ public sealed partial class FloatingCombatFeed : IDpsEventSink
             : string.Empty;
         if (dealer.Length > 0 && !e.Target.Equals(_owner, StringComparison.OrdinalIgnoreCase) && _isOwn(_owner))
         {
-            Add(new FloatingNumber(FloatingPanel.Dealt, dealer, e.Amount, StyleOf(e), crit, e.Target));
+            FloatingStyle style = StyleOf(e);
+            if (Shows("Out." + style))
+            {
+                Add(new FloatingNumber(FloatingPanel.Dealt, dealer, e.Amount, style, crit, e.Target));
+            }
+
             return;
         }
 
-        if (e.Target.Equals(_owner, StringComparison.OrdinalIgnoreCase) && _isOwn(_owner))
+        if (e.Target.Equals(_owner, StringComparison.OrdinalIgnoreCase) && _isOwn(_owner) && Shows("In." + IncomingKind(e)))
         {
             Add(new FloatingNumber(FloatingPanel.Taken, _owner, e.Amount, FloatingStyle.Taken, crit, e.Source));
         }
@@ -149,11 +168,11 @@ public sealed partial class FloatingCombatFeed : IDpsEventSink
         };
         bool mine = e.Source.Equals(_owner, StringComparison.OrdinalIgnoreCase)
                     || (_petOwner(e.Source) is { } owner && owner.Equals(_owner, StringComparison.OrdinalIgnoreCase));
-        if (mine && !e.Target.Equals(_owner, StringComparison.OrdinalIgnoreCase))
+        if (mine && !e.Target.Equals(_owner, StringComparison.OrdinalIgnoreCase) && Shows("OutMiss." + word))
         {
             Add(new FloatingNumber(FloatingPanel.Dealt, _owner, 0, FloatingStyle.Melee, false, e.Target, word));
         }
-        else if (e.Target.Equals(_owner, StringComparison.OrdinalIgnoreCase))
+        else if (e.Target.Equals(_owner, StringComparison.OrdinalIgnoreCase) && Shows("InMiss." + word))
         {
             Add(new FloatingNumber(FloatingPanel.Taken, _owner, 0, FloatingStyle.Taken, false, e.Source, word));
         }
@@ -172,12 +191,22 @@ public sealed partial class FloatingCombatFeed : IDpsEventSink
             int resisted = message.IndexOf(" resisted your ", StringComparison.Ordinal);
             if (resisted > 0 && message.EndsWith("!"))
             {
+                if (!Shows("OutMiss.Resisted"))
+                {
+                    return;
+                }
+
                 Add(new FloatingNumber(FloatingPanel.Dealt, _owner, 0, FloatingStyle.Spell, false, message[..resisted].Trim().ToString(), "Resisted"));
                 return;
             }
 
             if (message.StartsWith("You resist the ", StringComparison.Ordinal) && message.EndsWith("!"))
             {
+                if (!Shows("InMiss.Resisted"))
+                {
+                    return;
+                }
+
                 Add(new FloatingNumber(FloatingPanel.Taken, _owner, 0, FloatingStyle.Taken, false, string.Empty, "Resisted"));
                 return;
             }
@@ -213,13 +242,25 @@ public sealed partial class FloatingCombatFeed : IDpsEventSink
         string healer = match.Groups["healer"].Value;
         if (toMe)
         {
+            if (!Shows("Heal.In"))
+            {
+                return;
+            }
+
             Add(new FloatingNumber(FloatingPanel.Healed, _owner, amount, FloatingStyle.Heal, critical, healer));
         }
-        else if (healer.Equals("You", StringComparison.OrdinalIgnoreCase) || healer.Equals(_owner, StringComparison.OrdinalIgnoreCase))
+        else if ((healer.Equals("You", StringComparison.OrdinalIgnoreCase) || healer.Equals(_owner, StringComparison.OrdinalIgnoreCase)) && Shows("Heal.Out"))
         {
             Add(new FloatingNumber(FloatingPanel.HealDone, _owner, amount, FloatingStyle.Heal, critical, target));
         }
     }
+
+    private static string IncomingKind(in CombatEvent e) => e.DamageKind switch
+    {
+        DamageKind.DamageShield => "DamageShield",
+        DamageKind.NonMelee or DamageKind.DamageOverTime => "Spell",
+        _ => "Melee",
+    };
 
     private static FloatingStyle StyleOf(in CombatEvent e) => e.DamageKind switch
     {
@@ -311,4 +352,27 @@ public sealed class FanOutDpsSink : IDpsEventSink
             s.OnLogServer(serverName);
         }
     }
+}
+
+/// <summary>The things the floating combat text overlays can show, as the keys <see cref="FloatingCombatFeed.Hidden"/> uses.</summary>
+public static class FloatingKinds
+{
+    /// <summary>The miss and resist words, in the order the settings list them.</summary>
+    public static readonly IReadOnlyList<string> MissWords = new[] { "Miss", "Dodge", "Parry", "Block", "Riposte", "Absorb", "Resisted" };
+
+    /// <summary>The settings rows: a label and its (key, label) choices.</summary>
+    public static readonly IReadOnlyList<(string Label, IReadOnlyList<(string Key, string Label)> Choices)> Groups = new[]
+    {
+        ("Damage you deal", (IReadOnlyList<(string, string)>)new[] { ("Out.Melee", "Melee"), ("Out.Ranged", "Ranged"), ("Out.Spell", "Spells"), ("Out.DamageShield", "Damage shields") }),
+        ("Damage you take", new[] { ("In.Melee", "Melee"), ("In.Spell", "Spells"), ("In.DamageShield", "Damage shields") }),
+        ("Your misses", MissWords.Select(w => ("OutMiss." + w, w)).ToArray()),
+        ("Misses on you", MissWords.Select(w => ("InMiss." + w, w)).ToArray()),
+        ("Heals", new[] { ("Heal.In", "On you"), ("Heal.Out", "You cast") }),
+    };
+
+    /// <summary>Left out until picked: damage shields would flood the overlay with fast hits.</summary>
+    public static readonly IReadOnlyList<string> HiddenByDefault = new[] { "Out.DamageShield", "In.DamageShield" };
+
+    /// <summary>Every miss and resist key, for players who had "Show misses" off.</summary>
+    public static IEnumerable<string> AllMisses => MissWords.SelectMany(w => new[] { "OutMiss." + w, "InMiss." + w });
 }

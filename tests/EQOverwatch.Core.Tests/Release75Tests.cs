@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using EQOverwatch.Core.History;
 using Xunit;
 
@@ -33,7 +33,9 @@ public class Release75Tests
     public void No_estimate_with_too_few_kills_too_little_spread_or_kills_that_disagree()
     {
         Assert.Null(MobRegenEstimator.Estimate(new[] { Kill(20, 10_400, 1), Kill(80, 11_600, 2) }, "a temple guard"));
-        Assert.Null(MobRegenEstimator.Estimate(new[] { Kill(20, 10_400, 1), Kill(30, 10_600, 2), Kill(40, 10_800, 3) }, "a temple guard")); // 20 s spread
+        MobRegen hpOnly = MobRegenEstimator.Estimate(new[] { Kill(20, 10_400, 1), Kill(30, 10_600, 2), Kill(40, 10_800, 3) }, "a temple guard")!; // 20 s spread
+        Assert.False(hpOnly.RegenKnown); // too little spread for regen: the hit points only
+        Assert.Equal(10_600, hpOnly.HitPoints);
         Assert.Null(MobRegenEstimator.Estimate(new[] { Kill(20, 10_000, 1), Kill(60, 16_000, 2), Kill(100, 10_500, 3), Kill(140, 17_000, 4) }, "a temple guard"));
         Assert.Null(MobRegenEstimator.Estimate(new[] { Kill(20, 10_400, 1), Kill(60, 11_200, 2), Kill(120, 12_400, 3) }, "a temple guard", "other server"));
     }

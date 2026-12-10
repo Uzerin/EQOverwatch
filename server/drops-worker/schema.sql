@@ -146,8 +146,10 @@ CREATE TABLE IF NOT EXISTS mob_kills (
   seconds REAL NOT NULL,
   damage INTEGER NOT NULL,
   players INTEGER NOT NULL,
+  zone TEXT,
   PRIMARY KEY (server, contributor, mob, t)
 );
+-- Added in 1.14.6 (existing databases): ALTER TABLE mob_kills ADD COLUMN zone TEXT;
 CREATE INDEX IF NOT EXISTS mob_kills_by_mob ON mob_kills (mob, t);
 
 CREATE TABLE IF NOT EXISTS mob_levels (

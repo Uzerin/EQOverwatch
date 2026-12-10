@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -54,8 +54,19 @@ public sealed partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(IsDropTableView), nameof(IsDropSharingView), nameof(DropFirstColumn), nameof(DropSecondColumn))]
     private int _dropView;
 
+    /// <summary>The list on the left: mobs (By Mob) or items (By Item), alphabetical.</summary>
     [ObservableProperty]
     private IReadOnlyList<DropRowView> _dropRows = Array.Empty<DropRowView>();
+
+    /// <summary>The mob or item picked on the left.</summary>
+    [ObservableProperty]
+    private DropRowView? _selectedDropRow;
+
+    /// <summary>The table on the right: the picked mob's items, or the mobs that drop the picked item, highest drop rate first.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<DropRowView> _dropDetailRows = Array.Empty<DropRowView>();
+
+    private Dictionary<DropRowView, IReadOnlyList<DropRowView>> _dropDetails = new();
 
     [ObservableProperty]
     private string _dropStatus = "Fills in from your logs: kills, and items looted from corpses. Each kill or drop counts once, however many of your logs saw it.";
@@ -109,7 +120,17 @@ public sealed partial class MainViewModel
         }
     }
 
-    public string DropFirstColumn => DropView == 1 ? "Item / mob" : "Mob / item";
+    public string DropFirstColumn => DropView == 1 ? "Item" : "Mob";
+
+    /// <summary>The heading over the right-hand table: "Drops from orc pawn (Crushbone)" or "Mobs that drop Torch".</summary>
+    public string DropDetailTitle => SelectedDropRow is not { } row ? string.Empty
+        : DropView == 1 ? $"Mobs that drop {row.Name}" : $"Drops from {row.Name}" + (row.Zone.Length > 0 ? $" ({row.Zone})" : string.Empty);
+
+    partial void OnSelectedDropRowChanged(DropRowView? value)
+    {
+        DropDetailRows = value is not null && _dropDetails.TryGetValue(value, out IReadOnlyList<DropRowView>? rows) ? rows : Array.Empty<DropRowView>();
+        OnPropertyChanged(nameof(DropDetailTitle));
+    }
 
     public string DropSecondColumn => "Zone";
 
@@ -376,35 +397,50 @@ public sealed partial class MainViewModel
         bool Matches(string text) => search.Length == 0 || text.Contains(search, StringComparison.OrdinalIgnoreCase);
         IEnumerable<DropMobRow> mobs = _dropTable.Where(r => SelectedDropZone == AllDropZones || string.Equals(r.Zone, SelectedDropZone, StringComparison.OrdinalIgnoreCase));
         var rows = new List<DropRowView>();
+        var details = new Dictionary<DropRowView, IReadOnlyList<DropRowView>>();
         if (DropView == 1)
         {
-            // By item: each item, then the mobs that dropped it.
+            // By item: each item on the left; the mobs that dropped it on the right.
             var byItem = mobs.SelectMany(m => m.Items.Select(i => (Item: i.Item, Mob: m, i.Drops)))
                 .GroupBy(x => x.Item, StringComparer.OrdinalIgnoreCase)
                 .Where(g => Matches(g.Key) || g.Any(x => Matches(x.Mob.Mob)))
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
             foreach (IGrouping<string, (string Item, DropMobRow Mob, int Drops)> item in byItem)
             {
-                rows.Add(new DropRowView(item.Key, string.Empty, string.Empty, Count(item.Sum(x => x.Drops)), string.Empty, 0, true, item.Key));
-                foreach ((string _, DropMobRow mob, int drops) in item.OrderByDescending(x => (double)x.Drops / x.Mob.Kills))
-                {
-                    rows.Add(new DropRowView(mob.Mob, mob.Zone, Count(mob.Kills), Count(drops), Rate(drops, mob.Kills), Bar(drops, mob.Kills), false, null));
-                }
+                var row = new DropRowView(item.Key, string.Empty, string.Empty, Count(item.Sum(x => x.Drops)), string.Empty, 0, true, item.Key);
+                rows.Add(row);
+                details[row] = item.OrderByDescending(x => (double)x.Drops / Math.Max(1, x.Mob.Kills)).ThenBy(x => x.Mob.Mob, StringComparer.OrdinalIgnoreCase)
+                    .Select(x => new DropRowView(x.Mob.Mob, x.Mob.Zone, Count(x.Mob.Kills), Count(x.Drops), Rate(x.Drops, x.Mob.Kills), Bar(x.Drops, x.Mob.Kills), false, null))
+                    .ToList();
             }
         }
         else
         {
-            foreach (DropMobRow mob in mobs.Where(m => Matches(m.Mob) || m.Items.Any(i => Matches(i.Item))))
+            // By mob: each mob on the left; the items it dropped on the right.
+            foreach (DropMobRow mob in mobs.Where(m => Matches(m.Mob) || m.Items.Any(i => Matches(i.Item)))
+                         .OrderBy(m => m.Mob, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Zone, StringComparer.OrdinalIgnoreCase))
             {
-                rows.Add(new DropRowView(mob.Mob, mob.Zone, Count(mob.Kills), string.Empty, string.Empty, 0, true, null));
-                foreach (DropItemRow item in mob.Items)
-                {
-                    rows.Add(new DropRowView(item.Item, string.Empty, string.Empty, Count(item.Drops), Rate(item.Drops, mob.Kills), Bar(item.Drops, mob.Kills), false, item.Item));
-                }
+                var row = new DropRowView(mob.Mob, mob.Zone, Count(mob.Kills), string.Empty, string.Empty, 0, true, null);
+                rows.Add(row);
+                details[row] = mob.Items.OrderByDescending(i => i.Drops).ThenBy(i => i.Item, StringComparer.OrdinalIgnoreCase)
+                    .Select(i => new DropRowView(i.Item, string.Empty, string.Empty, Count(i.Drops), Rate(i.Drops, mob.Kills), Bar(i.Drops, mob.Kills), false, i.Item))
+                    .ToList();
             }
         }
 
+        // Keep the picked mob or item when it is still listed; otherwise pick the first, so the right-hand table is never empty.
+        DropRowView? keep = SelectedDropRow is { } picked
+            ? rows.FirstOrDefault(r => r.Name.Equals(picked.Name, StringComparison.OrdinalIgnoreCase) && r.Zone.Equals(picked.Zone, StringComparison.OrdinalIgnoreCase))
+            : null;
+        if (DropView == 1 && search.Length > 0)
+        {
+            keep = rows.FirstOrDefault(r => r.Name.Equals(search, StringComparison.OrdinalIgnoreCase)) ?? keep;
+        }
+
+        _dropDetails = details;
         DropRows = rows;
+        SelectedDropRow = null;
+        SelectedDropRow = keep ?? rows.FirstOrDefault();
 
         static string Count(int n) => n.ToString("N0", CultureInfo.CurrentCulture);
 

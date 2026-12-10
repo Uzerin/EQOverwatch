@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -154,6 +154,7 @@ public sealed partial class MainViewModel
         RefreshBossMarks(nowUtc);
         RefreshBossRecheck();
         RefreshMobStats(nowUtc);
+        RefreshKillZones();
         FollowPlayedCharacter(nowUtc);
         FollowTopServer();
         if (nowUtc.Second < 2)

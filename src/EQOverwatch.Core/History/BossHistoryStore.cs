@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EQOverwatch.Core.Models;
@@ -15,9 +15,10 @@ namespace EQOverwatch.Core.History;
 /// <param name="Killed">True when the boss died.</param>
 /// <param name="Character">The character whose log the fight came from. Kept in the background and never shown; null for fights saved by older versions.</param>
 /// <param name="Server">The server of that character's log (kept with <paramref name="Character"/>).</param>
+/// <param name="Zone">The zone the fight was in ("You have entered ..."); null when it is not known.</param>
 public sealed record BossFight(
     string Boss, DateTime Start, double Seconds, long Damage, int Players, int Deaths, bool Killed,
-    string? Character = null, string? Server = null)
+    string? Character = null, string? Server = null, string? Zone = null)
 {
     /// <summary>The raid's damage per second over the fight.</summary>
     [JsonIgnore]
@@ -155,11 +156,17 @@ public sealed class BossHistoryStore
                     s.TargetName, s.StartTime, s.DurationSeconds, s.TotalDamage,
                     s.Participants.Count, s.DeathRows.Count, s.Killed,
                     string.IsNullOrWhiteSpace(character) ? null : character.Trim(),
-                    !string.IsNullOrWhiteSpace(server) ? server.Trim() : string.IsNullOrWhiteSpace(s.Server) ? null : s.Server.Trim());
+                    !string.IsNullOrWhiteSpace(server) ? server.Trim() : string.IsNullOrWhiteSpace(s.Server) ? null : s.Server.Trim(),
+                    string.IsNullOrWhiteSpace(s.Zone) ? null : s.Zone.Trim());
                 string key = Key(fight);
-                if (_fights.TryGetValue(key, out BossFight? same) && same == fight)
+                if (_fights.TryGetValue(key, out BossFight? same) && (same == fight || (fight.Zone is null && same.Zone is not null && same == fight with { Zone = same.Zone })))
                 {
-                    continue;
+                    continue; // the same fight, or the same one read again without its zone
+                }
+
+                if (fight.Zone is null && same?.Zone is not null && same.Boss.Equals(fight.Boss, StringComparison.OrdinalIgnoreCase))
+                {
+                    fight = fight with { Zone = same.Zone }; // keep a zone found earlier
                 }
 
                 // The same boss in the same stretch of time (names compared without regard to capitals) is one fight. Older builds
@@ -241,6 +248,39 @@ public sealed class BossHistoryStore
         }
 
         return keys;
+    }
+
+    /// <summary>
+    /// Fills in the zone of saved fights that have none, using <paramref name="zoneOf"/> (null: still unknown). Saves once and returns how
+    /// many fights got a zone.
+    /// </summary>
+    public int FillZones(Func<BossFight, string?> zoneOf)
+    {
+        ArgumentNullException.ThrowIfNull(zoneOf);
+        int filled = 0;
+        lock (_gate)
+        {
+            foreach (KeyValuePair<string, BossFight> pair in _fights.Where(f => f.Value.Zone is null).ToList())
+            {
+                if (zoneOf(pair.Value) is { Length: > 0 } zone)
+                {
+                    _fights[pair.Key] = pair.Value with { Zone = zone.Trim() };
+                    filled++;
+                }
+            }
+
+            if (filled > 0)
+            {
+                Save();
+            }
+        }
+
+        if (filled > 0)
+        {
+            Changed?.Invoke();
+        }
+
+        return filled;
     }
 
     public IReadOnlyList<BossFight> Fights()

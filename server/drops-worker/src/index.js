@@ -1214,7 +1214,7 @@ async function mobsUpload(request, env, server, id) {
   }
 
   const text = (v) => typeof v === "string" && v.length > 0 && v.length <= 64;
-  const kills = file.kills.filter((k) => k && text(k.m) && typeof k.s === "number" && k.s > 0 && k.s <= 36000 && count(k.d) > 0
+  const kills = file.kills.filter((k) => k && text(k.m) && (k.z === undefined || k.z === null || text(k.z)) && typeof k.s === "number" && k.s > 0 && k.s <= 36000 && count(k.d) > 0
     && Number.isInteger(k.p) && k.p >= 1 && k.p <= 200 && Number.isInteger(k.t) && k.t > now - 5 * 365 * 86400 && k.t <= now + 86400);
   // No player names: /con works on players too, and players can have surnames. A level or resist is kept only for a mob this install
   // has a kill of (in this upload or an earlier one).
@@ -1233,12 +1233,14 @@ async function mobsUpload(request, env, server, id) {
     ]);
   }
 
-  const kill = env.DB.prepare("INSERT OR IGNORE INTO mob_kills (server, contributor, mob, t, seconds, damage, players) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  // A kill sent again with its zone (1.14.6 sends old kills again once their zone is found) fills the zone in.
+  const kill = env.DB.prepare("INSERT INTO mob_kills (server, contributor, mob, t, seconds, damage, players, zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(server, contributor, mob, t) DO UPDATE SET zone = COALESCE(excluded.zone, mob_kills.zone)");
   const level = env.DB.prepare("INSERT INTO mob_levels (contributor, mob, zone, lo, hi) VALUES (?, ?, ?, ?, ?) " +
     "ON CONFLICT(contributor, mob, zone) DO UPDATE SET lo = excluded.lo, hi = excluded.hi");
   const resist = env.DB.prepare("INSERT INTO mob_resists (contributor, mob, type, landed, resisted) VALUES (?, ?, ?, ?, ?) " +
     "ON CONFLICT(contributor, mob, type) DO UPDATE SET landed = excluded.landed, resisted = excluded.resisted");
-  const statements = kills.map((k) => kill.bind(server, id, k.m, k.t, k.s, k.d, k.p))
+  const statements = kills.map((k) => kill.bind(server, id, k.m, k.t, k.s, k.d, k.p, k.z || null))
     .concat(levels.map((l) => level.bind(id, l.m, l.z, l.lo, l.hi)))
     .concat(resists.map((r) => resist.bind(id, r.m, r.r, count(r.l), count(r.x))));
   for (let i = 0; i < statements.length; i += 100) {
@@ -1632,7 +1634,11 @@ async function clearMobsCache(env) {
   await Promise.all(listed.keys.map((k) => env.FILES.delete(k.name)));
 }
 
-/** Pooled regen/HP, levels and resists over every server, and the best kills on this server. Worked out at most every 6 hours. */
+/**
+ * Pooled regen/HP per mob and zone (a mob has the same hit points on every server, but one name can be different mobs in different
+ * zones; kills sent without a zone are pooled on their own), levels and resists over every server, and the best kills on this server.
+ * Worked out at most every 6 hours.
+ */
 async function mobsDownload(env, server) {
   const cacheKey = `mobs/${server}`;
   const cached = await env.FILES.get(cacheKey);
@@ -1642,13 +1648,17 @@ async function mobsDownload(env, server) {
 
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const killRows = (await env.DB.prepare(
-    `SELECT mob, t, seconds, damage, server FROM mob_kills WHERE contributor NOT IN (${blocked}) ORDER BY mob, t DESC`).all()).results || [];
+    `SELECT mob, t, seconds, damage, server, zone FROM mob_kills WHERE contributor NOT IN (${blocked}) ORDER BY mob, t DESC`).all()).results || [];
   const byMob = new Map();
+  const byZone = new Map();
   for (const k of killRows) {
     const key = k.mob.toLowerCase();
-    if (!byMob.has(key)) byMob.set(key, { mob: k.mob, kills: [], best: null });
+    if (!byMob.has(key)) byMob.set(key, { mob: k.mob, best: null });
     const m = byMob.get(key);
-    if (m.kills.length < REGEN_KILLS) m.kills.push(k);
+    const zkey = key + "|" + (k.zone || "").toLowerCase();
+    if (!byZone.has(zkey)) byZone.set(zkey, { mob: k.mob, zone: k.zone || null, kills: [] });
+    const z = byZone.get(zkey);
+    if (z.kills.length < REGEN_KILLS) z.kills.push(k);
     if (k.server === server && k.seconds > 0) {
       const dps = k.damage / k.seconds;
       m.best = m.best ? { f: Math.min(m.best.f, k.seconds), dps: Math.max(m.best.dps, dps) } : { f: k.seconds, dps };
@@ -1657,9 +1667,16 @@ async function mobsDownload(env, server) {
 
   const regen = [];
   const best = [];
+  for (const z of byZone.values()) {
+    const r = estimateRegen(z.kills.map((k) => [k.seconds, k.damage]), true);
+    if (r) {
+      const row = { m: z.mob, r: Math.round(r.regen * 10) / 10, hp: r.hp, k: r.kills };
+      if (z.zone) row.z = z.zone;
+      if (!r.regenKnown) row.rk = false;
+      regen.push(row);
+    }
+  }
   for (const m of byMob.values()) {
-    const r = estimateRegen(m.kills.map((k) => [k.seconds, k.damage]));
-    if (r) regen.push({ m: m.mob, r: Math.round(r.regen * 10) / 10, hp: r.hp, k: r.kills });
     if (m.best) best.push({ m: m.mob, f: Math.round(m.best.f * 10) / 10, dps: Math.round(m.best.dps) });
   }
 
@@ -1674,9 +1691,10 @@ async function mobsDownload(env, server) {
 
 /**
  * A mob's regen and hit points from kills of different lengths, the same way the app works it out: leave out kills that saw only part
- * of the damage, take the median of the pairwise slopes, and give nothing when the kills disagree. [seconds, damage] pairs.
+ * of the damage, take the median of the pairwise slopes, and give nothing when the kills disagree. [seconds, damage] pairs. With
+ * hpOnly, kills that all took about as long still give the hit points (regenKnown false).
  */
-function estimateRegen(kills) {
+function estimateRegen(kills, hpOnly = false) {
   const all = kills.filter(([s, d]) => s >= 5 && d > 0);
   if (all.length < 3) return null;
   const fast = [...all].sort((a, b) => a[0] - b[0]).slice(0, Math.max(3, Math.floor(all.length / 3))).map((k) => k[1]).sort((a, b) => a - b);
@@ -1684,7 +1702,12 @@ function estimateRegen(kills) {
   const kept = all.filter(([, d]) => d >= 0.85 * complete);
   if (kept.length < 3) return null;
   const times = kept.map((k) => k[0]);
-  if (Math.max(...times) - Math.min(...times) < 30) return null;
+  if (Math.max(...times) - Math.min(...times) < 30) {
+    if (!hpOnly) return null;
+    const damage = median(kept.map((k) => k[1]));
+    const off = median(kept.map((k) => Math.abs(k[1] - damage)));
+    return damage <= 0 || off > 0.15 * damage ? null : { regen: 0, hp: Math.round(damage), kills: kept.length, regenKnown: false };
+  }
   const slopes = [];
   for (let i = 0; i < kept.length; i++) {
     for (let j = i + 1; j < kept.length; j++) {
@@ -1698,7 +1721,7 @@ function estimateRegen(kills) {
   const hp = median(kept.map(([s, d]) => d - regen * s));
   const spread = median(kept.map(([s, d]) => Math.abs(d - regen * s - hp)));
   if (hp <= 0 || spread > 0.15 * hp) return null;
-  return { regen, hp: Math.round(hp), kills: kept.length };
+  return { regen, hp: Math.round(hp), kills: kept.length, regenKnown: true };
 }
 
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Server First â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

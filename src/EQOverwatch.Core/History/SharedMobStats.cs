@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -6,13 +6,14 @@ using System.Text.Json.Serialization;
 
 namespace EQOverwatch.Core.History;
 
-/// <summary>A kill shared for mob stats: how long it took, the damage it took and how many attacked (no names).</summary>
+/// <summary>A kill shared for mob stats: how long it took, the damage it took, how many attacked and the zone (no names).</summary>
 public sealed record SharedKill(
     [property: JsonPropertyName("m")] string Mob,
     [property: JsonPropertyName("s")] double Seconds,
     [property: JsonPropertyName("d")] long Damage,
     [property: JsonPropertyName("p")] int Players,
-    [property: JsonPropertyName("t")] long Start);
+    [property: JsonPropertyName("t")] long Start,
+    [property: JsonPropertyName("z"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Zone = null);
 
 /// <summary>A mob's level range in a zone, from /con.</summary>
 public sealed record SharedLevel(
@@ -28,12 +29,17 @@ public sealed record SharedResist(
     [property: JsonPropertyName("l")] int Landed,
     [property: JsonPropertyName("x")] int Resisted);
 
-/// <summary>A mob's pooled regen and hit points, from everyone's kills on every server.</summary>
+/// <summary>
+/// A mob's pooled regen and hit points in one zone, from everyone's kills on every server. No zone: kills shared without one (older
+/// versions). No regen known (<c>rk</c> false): the kills all took about as long, so only the hit points are known.
+/// </summary>
 public sealed record SharedRegen(
     [property: JsonPropertyName("m")] string Mob,
     [property: JsonPropertyName("r")] double Regen,
     [property: JsonPropertyName("hp")] long HitPoints,
-    [property: JsonPropertyName("k")] int Kills);
+    [property: JsonPropertyName("k")] int Kills,
+    [property: JsonPropertyName("z")] string? Zone = null,
+    [property: JsonPropertyName("rk")] bool? RegenKnown = null);
 
 /// <summary>The fastest kill and best raid DPS anyone has logged on a mob, on one server.</summary>
 public sealed record ServerBest(
@@ -53,7 +59,7 @@ public sealed class SharedMobStats
 
     public SharedMobStats(IEnumerable<SharedRegen> regen, IEnumerable<SharedLevel> levels, IEnumerable<SharedResist> resists, IEnumerable<ServerBest> best, long updated)
     {
-        _regen = regen.GroupBy(r => r.Mob, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        _regen = regen.GroupBy(r => RegenKey(r.Mob, r.Zone), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         Levels = levels.ToList();
         _levels = Levels.ToLookup(l => l.Mob, StringComparer.OrdinalIgnoreCase);
         _resists = resists.ToLookup(r => r.Mob, StringComparer.OrdinalIgnoreCase);
@@ -66,8 +72,17 @@ public sealed class SharedMobStats
 
     public IReadOnlyList<SharedLevel> Levels { get; }
 
-    public MobRegen? Regen(string mob) =>
-        _regen.TryGetValue(mob.Trim(), out SharedRegen? r) ? new MobRegen(r.Regen, r.HitPoints, r.Kills) : null;
+    /// <summary>Everyone's estimate for the mob in the zone; with no zone, the one from kills shared without a zone.</summary>
+    public MobRegen? Regen(string mob, string? zone = null) =>
+        _regen.TryGetValue(RegenKey(mob, zone), out SharedRegen? r) ? new MobRegen(r.Regen, r.HitPoints, r.Kills, r.RegenKnown ?? true) : null;
+
+    /// <summary>The zones the mob is known in, from everyone's /con levels and kills.</summary>
+    public IEnumerable<string> ZonesOf(string mob) =>
+        _levels[mob.Trim()].Select(l => l.Zone)
+            .Concat(_regen.Values.Where(r => r.Zone is { Length: > 0 } && r.Mob.Equals(mob.Trim(), StringComparison.OrdinalIgnoreCase)).Select(r => r.Zone!))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private static string RegenKey(string mob, string? zone) => mob.Trim() + "|" + (zone ?? string.Empty).Trim();
 
     /// <summary>The mob's level range in <paramref name="zone"/>, or over every zone when that zone has none.</summary>
     public MobLevels? LevelRange(string mob, string? zone)

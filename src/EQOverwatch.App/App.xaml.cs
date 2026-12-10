@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Diagnostics;
 using System.Windows;
 using EQOverwatch.App.Overlays;
@@ -201,7 +201,7 @@ public partial class CompanionApp : Application
             dpsVm.CopyChatRequested += encounter => vm.CopyChat(encounter);
             dpsVm.CopyImageRequested += encounter => vm.CopyImage(encounter);
             dpsVm.Progress = vm.FightProgressFor; // how far along a fight is, from the recorded kills of the same mob
-            dpsVm.Regen = e => vm.RegenFor(e.TargetName); // the mob's estimated regen and hit points (every server)
+            dpsVm.Regen = e => vm.RegenFor(e.TargetName, e.Zone); // the mob's estimated regen and hit points in its zone (every server)
             dpsVm.FirstPossible = vm.ServerFirstPossible; // a boss nobody on the server has killed yet
             dpsVm.HpBarColor = vm.MobHpBarHex;
             vm.MobHpBarColorChanged += hex => dpsVm.HpBarColor = hex;

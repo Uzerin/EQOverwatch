@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using EQOverwatch.App.ViewModels;
 using EQOverwatch.Core.Drops;
 using Xunit;
@@ -38,28 +38,42 @@ public partial class MainViewModelTests
         Assert.Equal(new[] { "frostreaver", "oakwynd" }, h.Vm.DropServers);
         Assert.Equal("frostreaver", h.Vm.SelectedDropServer);
         Assert.Equal(new[] { MainViewModel.AllDropZones, "Clan Crushbone" }, h.Vm.DropZones);
+        // By mob: mobs alphabetical on the left; the picked mob's items on the right, highest rate first
         Assert.Equal(
             new[]
             {
-                new DropRowView("orc pawn", "Clan Crushbone", "4", string.Empty, string.Empty, 0, true, null),
-                new DropRowView("Orc Scalp", string.Empty, string.Empty, "4", "100.0%", 60, false, "Orc Scalp"),
-                new DropRowView("Torch", string.Empty, string.Empty, "1", "25.0%", 15, false, "Torch"),
                 new DropRowView("Emperor Crush", "Clan Crushbone", "1", string.Empty, string.Empty, 0, true, null),
-                new DropRowView("Torch", string.Empty, string.Empty, "1", "100.0%", 60, false, "Torch"),
+                new DropRowView("orc pawn", "Clan Crushbone", "4", string.Empty, string.Empty, 0, true, null),
             },
             h.Vm.DropRows);
+        Assert.Equal("Emperor Crush", h.Vm.SelectedDropRow!.Name); // the first is picked, so the right side is never empty
+        h.Vm.SelectedDropRow = h.Vm.DropRows[1];
+        Assert.Equal(
+            new[]
+            {
+                new DropRowView("Orc Scalp", string.Empty, string.Empty, "4", "100.0%", 60, false, "Orc Scalp"),
+                new DropRowView("Torch", string.Empty, string.Empty, "1", "25.0%", 15, false, "Torch"),
+            },
+            h.Vm.DropDetailRows);
+        Assert.Equal("Drops from orc pawn (Clan Crushbone)", h.Vm.DropDetailTitle);
 
+        // By item: items alphabetical on the left; the mobs that drop the picked one on the right, highest rate first
         h.Vm.IsDropsByItem = true;
-        Assert.Equal("Item / mob", h.Vm.DropFirstColumn);
-        Assert.Equal(new[] { "Orc Scalp", "orc pawn", "Torch", "Emperor Crush", "orc pawn" }, h.Vm.DropRows.Select(r => r.Name));
-        Assert.Equal("2", h.Vm.DropRows[2].Drops); // Torch in all
+        Assert.Equal("Item", h.Vm.DropFirstColumn);
+        Assert.Equal(new[] { "Orc Scalp", "Torch" }, h.Vm.DropRows.Select(r => r.Name));
+        Assert.Equal("2", h.Vm.DropRows[1].Drops); // Torch in all
+        h.Vm.SelectedDropRow = h.Vm.DropRows[1];
+        Assert.Equal(new[] { "Emperor Crush", "orc pawn" }, h.Vm.DropDetailRows.Select(r => r.Name));
+        Assert.Equal(new[] { "100.0%", "25.0%" }, h.Vm.DropDetailRows.Select(r => r.Rate));
+        Assert.Equal("Mobs that drop Torch", h.Vm.DropDetailTitle);
 
         h.Vm.DropSearch = "crush";
-        Assert.Equal(new[] { "Torch", "Emperor Crush", "orc pawn" }, h.Vm.DropRows.Select(r => r.Name)); // an item one of whose mobs matches
+        Assert.Equal(new[] { "Torch" }, h.Vm.DropRows.Select(r => r.Name)); // an item one of whose mobs matches
 
         h.Vm.SelectedDropServer = "oakwynd";
         h.Vm.DropSearch = string.Empty;
-        Assert.Equal(new[] { "Torch", "orc pawn" }, h.Vm.DropRows.Select(r => r.Name));
+        Assert.Equal(new[] { "Torch" }, h.Vm.DropRows.Select(r => r.Name));
+        Assert.Equal(new[] { "orc pawn" }, h.Vm.DropDetailRows.Select(r => r.Name));
 
         h.Vm.OpenItemStatsCommand.Execute("Crown of Rile");
         Assert.Equal("https://everquest.allakhazam.com/search.html?q=Crown%20of%20Rile", h.OpenedUrls.Single());

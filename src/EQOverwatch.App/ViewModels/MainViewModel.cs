@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -1186,7 +1186,7 @@ public sealed partial class MainViewModel : ObservableObject
         EncounterSummary =
             $"{encounter.TargetName} — {encounter.StartTime:yyyy-MM-dd HH:mm:ss}, {OverlayFormat.Duration(encounter.DurationSeconds)}, " +
             $"{encounter.TotalDamage:N0} damage, group DPS {groupDps:N0}" + (encounter.IsActive ? " (in progress)" : string.Empty) +
-            (RegenFor(encounter.TargetName) is { } regen ? " · " + regen.Describe() : string.Empty);
+            (RegenFor(encounter.TargetName, encounter.Zone) is { } regen ? " · " + regen.Describe() : string.Empty);
     }
 
     private void UpdateLiveStatus()
@@ -1705,6 +1705,7 @@ public sealed partial class MainViewModel : ObservableObject
             _savedGuildChoice = settings.GuildPick ?? string.Empty;
             FctMergeHits = settings.FctMergeHits;
             FctShowMisses = settings.FctShowMisses;
+            RestoreFctShow(settings.FctHidden, settings.FctShowMisses);
             FctFont = string.IsNullOrWhiteSpace(settings.FctFont) ? "Segoe UI" : settings.FctFont;
             FctWeight = string.IsNullOrWhiteSpace(settings.FctWeight) ? "SemiBold" : settings.FctWeight;
             _characterAccounts = new Dictionary<string, string>(settings.CharacterAccounts ?? new(), StringComparer.OrdinalIgnoreCase);
@@ -1845,6 +1846,7 @@ public sealed partial class MainViewModel : ObservableObject
         GuildPick = _savedGuildChoice,
         FctMergeHits = FctMergeHits,
         FctShowMisses = FctShowMisses,
+        FctHidden = FctShowGroups.Count == 0 ? null : FctHidden,
         FctFont = FctFont,
         FctWeight = FctWeight,
         CharacterAccounts = new Dictionary<string, string>(_characterAccounts, StringComparer.OrdinalIgnoreCase),
@@ -1919,6 +1921,7 @@ public sealed partial class MainViewModel : ObservableObject
         UseSharedMobStats = UseSharedMobStats,
         ShareMyMobStats = ShareMyMobStats,
         MobStatsSharedThrough = new Dictionary<string, long>(_mobStatsSharedThrough, StringComparer.OrdinalIgnoreCase),
+        KillZonesScanned = _killZonesScanned,
         ShareMyLeveling = ShareMyLeveling,
         LevelingId = _levelingId,
         LevelingKey = _levelingKey,

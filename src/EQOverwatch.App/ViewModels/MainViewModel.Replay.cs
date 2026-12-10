@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.App.Services;
@@ -57,7 +57,7 @@ public sealed partial class MainViewModel
         bool atEnd = ReplaySeconds >= ReplayMax - 0.001;
         _timelineSource = source;
         _timelineFight = fight;
-        EncounterTimeline = source is not null && encounter is not null && RegenFor(encounter.TargetName) is { } regen
+        EncounterTimeline = source is not null && encounter is not null && RegenFor(encounter.TargetName, encounter.Zone) is { } regen
             ? source.WithBossHp(regen.HitPoints, regen.RegenPerSecond)
             : source;
 

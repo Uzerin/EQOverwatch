@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -111,6 +111,7 @@ public sealed partial class MainViewModel
         UseSharedMobStats = settings.UseSharedMobStats;
         ShareMyMobStats = settings.ShareMyMobStats;
         _mobStatsSharedThrough = new Dictionary<string, long>(settings.MobStatsSharedThrough ?? new(), StringComparer.OrdinalIgnoreCase);
+        _killZonesScanned = settings.KillZonesScanned;
     }
 
     // ───────────── shared mob stats ─────────────
@@ -187,7 +188,7 @@ public sealed partial class MainViewModel
             .Where(f => f.Killed && f.Seconds > 0 && f.Damage > 0 && string.Equals(f.Server, server, StringComparison.OrdinalIgnoreCase))
             .Where(f => !IsPlayerOrPet(f.Boss))
             .Select(f => new SharedKill(f.Boss, Math.Round(f.Seconds, 1), f.Damage, Math.Max(1, f.Players),
-                new DateTimeOffset(DateTime.SpecifyKind(f.Start, DateTimeKind.Local)).ToUnixTimeSeconds()))
+                new DateTimeOffset(DateTime.SpecifyKind(f.Start, DateTimeKind.Local)).ToUnixTimeSeconds(), f.Zone))
             .Where(k => k.Start > since)
             .OrderBy(k => k.Start)
             .Take(50_000)

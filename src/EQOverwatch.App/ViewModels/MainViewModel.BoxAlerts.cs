@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.App.Services;
 using EQOverwatch.Core.Drops;
@@ -92,7 +92,20 @@ public partial class MainViewModel
 
     /// <summary>The estimate shown on the DPS overlay for a fight in progress, or null (too few recorded kills).</summary>
     public FightEstimate? FightProgressFor(EncounterSnapshot encounter) =>
-        FightProgress.Estimate(_bossHistory.Fights(), encounter.TargetName, server: null, encounter.TotalDamage, encounter.DurationSeconds);
+        FightProgress.Estimate(FightsInZone(encounter.TargetName, encounter.Zone), encounter.TargetName, server: null, encounter.TotalDamage, encounter.DurationSeconds);
+
+    /// <summary>Your recorded fights of the mob in the zone (kills with no zone count when the mob has no fights known to be there).</summary>
+    private IReadOnlyList<BossFight> FightsInZone(string mob, string? zone)
+    {
+        List<BossFight> fights = _bossHistory.Fights().Where(f => f.Boss.Equals(mob, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (string.IsNullOrWhiteSpace(zone))
+        {
+            return fights;
+        }
+
+        List<BossFight> here = fights.Where(f => f.Zone is not null && f.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase)).ToList();
+        return here.Count > 0 ? here : fights.Where(f => f.Zone is null).ToList();
+    }
 
     private readonly object _regenGate = new();
     private readonly Dictionary<string, MobRegen?> _regenCache = new(StringComparer.OrdinalIgnoreCase);
@@ -100,17 +113,18 @@ public partial class MainViewModel
     private bool _regenHooked;
 
     /// <summary>
-    /// The mob's estimated regen and hit points from its recorded kills on every server (a mob is the same on every server), or null
-    /// with too few kills. Kept until a fight is recorded, since the DPS overlay asks several times a second.
+    /// The mob's estimated regen and hit points in <paramref name="zone"/>, from its recorded kills there on every server (a mob is the
+    /// same on every server, but one name can be different mobs in different zones), then everyone's shared kills there. With no zone, the
+    /// zone most of your kills of it were in. Kept until a fight is recorded, since the DPS overlay asks several times a second.
     /// </summary>
-    public MobRegen? RegenFor(string mob)
+    public MobRegen? RegenFor(string mob, string? zone = null)
     {
         if (string.IsNullOrWhiteSpace(mob) || mob == DpsOverlayViewModel.IdleTitle)
         {
             return null;
         }
 
-        string key = mob.Trim();
+        string name = mob.Trim();
         lock (_regenGate)
         {
             if (!_regenHooked)
@@ -127,14 +141,57 @@ public partial class MainViewModel
             }
 
             _regenFights ??= _bossHistory.Fights().ToLookup(f => f.Boss.Trim(), StringComparer.OrdinalIgnoreCase);
+            BossFight[] kills = _regenFights[name].ToArray();
+            string? where = string.IsNullOrWhiteSpace(zone) ? MainZone(kills) : zone.Trim();
+            string key = name + "|" + where;
             if (!_regenCache.TryGetValue(key, out MobRegen? regen))
             {
-                regen = MobRegenEstimator.Estimate(_regenFights[mob.Trim()], mob) ?? SharedMobs()?.Regen(mob); // your own kills first
+                regen = MobRegenEstimator.EstimateInZone(kills, name, where) ?? PooledRegen(name, where, kills); // your own kills first
                 _regenCache[key] = regen;
             }
 
             return regen;
         }
+    }
+
+    /// <summary>The zone most kills of a mob were in, or null when none has a zone.</summary>
+    private static string? MainZone(IEnumerable<BossFight> kills) =>
+        kills.Where(f => f.Zone is not null).GroupBy(f => f.Zone!, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+
+    /// <summary>
+    /// Everyone's pooled estimate for the mob in the zone. Kills shared without a zone (older versions) are used only when the mob is
+    /// known in just that one zone, so a name used by two different mobs does not mix them.
+    /// </summary>
+    private MobRegen? PooledRegen(string mob, string? zone, IReadOnlyList<BossFight> ownKills)
+    {
+        if (SharedMobs() is not { } shared)
+        {
+            return null;
+        }
+
+        if (zone is not null && shared.Regen(mob, zone) is { } here)
+        {
+            return here;
+        }
+
+        var zones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (BossFight f in ownKills.Where(f => f.Zone is not null))
+        {
+            zones.Add(f.Zone!);
+        }
+
+        foreach (string z in shared.ZonesOf(mob))
+        {
+            zones.Add(z);
+        }
+
+        if (zone is not null)
+        {
+            zones.Add(zone);
+        }
+
+        return zones.Count <= 1 ? shared.Regen(mob, null) : null;
     }
 
     /// <summary>Forgets the worked-out regen (after shared mob stats arrive).</summary>
@@ -148,7 +205,7 @@ public partial class MainViewModel
 
     /// <summary>The fight with its mob's estimated regen and hit points attached, for the Discord picture.</summary>
     private EncounterSnapshot WithRegen(EncounterSnapshot encounter) =>
-        RegenFor(encounter.TargetName) is { } regen
+        RegenFor(encounter.TargetName, encounter.Zone) is { } regen
             ? encounter with { RegenText = regen.Describe(), Timeline = encounter.Timeline?.WithBossHp(regen.HitPoints, regen.RegenPerSecond) }
             : encounter;
 
@@ -291,7 +348,7 @@ public partial class MainViewModel
             lines.Add(first);
         }
 
-        if (RegenFor(mob) is { } regen) // no kill-time estimate here: that is on the DPS overlay during the fight
+        if (RegenFor(mob, zone) is { } regen) // no kill-time estimate here: that is on the DPS overlay during the fight
         {
             lines.Add(regen.Describe());
         }
