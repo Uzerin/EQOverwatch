@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -32,11 +32,26 @@ public sealed partial class VendorPriceStore
     [GeneratedRegex(@"^You purchased (?:(?<n>\d+) )?(?<item>.+?) from (?<vendor>.+?) for (?<price>(?: *\d+ (?:platinum|gold|silver|copper))+)\.$", RegexOptions.CultureInvariant)]
     private static partial Regex PurchaseRegex();
 
+    // "Assa Leafwind told you, 'That'll be 5 silver 3 copper per Spell: Light Healing.'": the price shown when an item is clicked in the
+    // merchant's window.
+    [GeneratedRegex(@"^(?<vendor>.+?) told you, 'That'll be (?<price>(?: *\d+ (?:platinum|gold|silver|copper))+) per (?<item>.+?)\.'$", RegexOptions.CultureInvariant)]
+    private static partial Regex QuoteRegex();
+
+    /// <summary>Clicking or buying the same item from the same merchant again within this long counts once.</summary>
+    private static readonly TimeSpan SameLook = TimeSpan.FromMinutes(1);
+
+    /// <summary>Goes up when the way logs are read changes, so every log is read again once (2: merchant window prices).</summary>
+    private const int ReadFormat = 2;
+
     private sealed class LogState
     {
         public long Offset { get; set; }
 
         public string? Zone { get; set; }
+
+        /// <summary>When each merchant|item was last counted in this log.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public Dictionary<string, DateTime> LastSeen { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private sealed class SavedBuy
@@ -140,6 +155,28 @@ public sealed partial class VendorPriceStore
         return item.Length > 0 && vendor.Length > 0 && copperEach > 0;
     }
 
+    /// <summary>Reads a merchant window's price line: the item, the merchant and the price of one (copper).</summary>
+    public static bool TryParseQuote(ReadOnlySpan<char> message, out string item, out string vendor, out long copperEach)
+    {
+        item = vendor = string.Empty;
+        copperEach = 0;
+        if (message.IndexOf(" told you, 'That'll be ", StringComparison.Ordinal) < 0)
+        {
+            return false;
+        }
+
+        Match m = QuoteRegex().Match(message.ToString());
+        if (!m.Success)
+        {
+            return false;
+        }
+
+        item = m.Groups["item"].Value.Trim();
+        vendor = m.Groups["vendor"].Value.Trim();
+        copperEach = PlatRateStore.Copper(m.Groups["price"].Value);
+        return item.Length > 0 && vendor.Length > 0 && copperEach > 0;
+    }
+
     /// <summary>Reads what is new in one log; <paramref name="pause"/> is called now and then (to wait out a fight). Returns the purchases added.</summary>
     public int ScanLog(string path, string server, Action? pause = null)
     {
@@ -231,12 +268,22 @@ public sealed partial class VendorPriceStore
 
     private static void Line(ReadOnlySpan<char> line, string server, LogState state, List<VendorPurchase> found)
     {
-        if (line.Length <= LogLineFormat.MessageOffset || line[LogLineFormat.MessageOffset] != 'Y')
+        if (line.Length <= LogLineFormat.MessageOffset)
         {
             return;
         }
 
         ReadOnlySpan<char> m = line[LogLineFormat.MessageOffset..];
+        if (m[0] != 'Y')
+        {
+            if (TryParseQuote(m, out string quoted, out string seller, out long price) && LogLineFormat.TryParseTimestamp(line, out DateTime at))
+            {
+                Found(new VendorPurchase(server.ToLowerInvariant(), quoted, seller, state.Zone, price, at), state, found);
+            }
+
+            return;
+        }
+
         if (m.StartsWith("You have entered ", StringComparison.Ordinal))
         {
             if (ZoneTracker.ParseZone(m) is { } zone)
@@ -250,7 +297,25 @@ public sealed partial class VendorPriceStore
         if (m.StartsWith("You purchased ", StringComparison.Ordinal) && TryParse(m, out string item, out string vendor, out long copper)
             && LogLineFormat.TryParseTimestamp(line, out DateTime time))
         {
-            found.Add(new VendorPurchase(server.ToLowerInvariant(), item, vendor, state.Zone, copper, time));
+            Found(new VendorPurchase(server.ToLowerInvariant(), item, vendor, state.Zone, copper, time), state, found);
+        }
+    }
+
+    /// <summary>Keeps a price unless the same item was clicked or bought from the same merchant within <see cref="SameLook"/>.</summary>
+    private static void Found(VendorPurchase p, LogState state, List<VendorPurchase> found)
+    {
+        string key = p.Vendor + "|" + p.Item;
+        DateTime? last = state.LastSeen.TryGetValue(key, out DateTime t) ? t : null;
+        state.LastSeen[key] = p.Time;
+        if (last is { } previous && p.Time >= previous && p.Time - previous < SameLook)
+        {
+            return;
+        }
+
+        found.Add(p);
+        if (state.LastSeen.Count > 2000)
+        {
+            state.LastSeen.Clear();
         }
     }
 
@@ -401,6 +466,12 @@ public sealed partial class VendorPriceStore
 
         _file.Logs = new Dictionary<string, LogState>(_file.Logs ?? new(), StringComparer.OrdinalIgnoreCase);
         _file.Buys ??= new();
+        if (_file.Format < ReadFormat)
+        {
+            // Read every log again under the new rules.
+            _file = new SavedFile { Format = ReadFormat };
+        }
+
         foreach (SavedBuy b in _file.Buys)
         {
             _seen.Add(Key(b.S, b.I, b.V, b.T));

@@ -80,6 +80,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.14.9
+- Missing Spells also uses prices from merchant windows
+
 ### 1.14.8
 - Fixed junk and duplicate item names in the Drop Table
 - Missing Spells columns wrap
