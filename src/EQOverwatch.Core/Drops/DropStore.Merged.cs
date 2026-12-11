@@ -34,6 +34,8 @@ public sealed partial class DropStore
         public Dictionary<(int Zone, int Mob), int> Kills { get; } = new();
 
         public Dictionary<(int Zone, int Mob, int Item), int> Drops { get; } = new();
+
+        public Dictionary<(int Zone, int Mob), CoinStats> Coin { get; } = new();
     }
 
     /// <summary>The merged file's contents: names, then [zone, mob, count, last seen] kills and [zone, mob, item, count, last seen] drops.</summary>
@@ -58,6 +60,9 @@ public sealed partial class DropStore
         public List<long[]> Kills { get; set; } = new();
 
         public List<long[]> Drops { get; set; } = new();
+
+        /// <summary>[zone, mob, kills, total, lowest, highest]: coin from corpses nobody shared (copper).</summary>
+        public List<long[]> Coin { get; set; } = new();
     }
 
     /// <summary>The merged table held for a server, or null.</summary>
@@ -268,6 +273,17 @@ public sealed partial class DropStore
             {
                 (int, int, int) key = (_names.Zone(zone), _names.Mob(mob), _names.Item(item));
                 merged.Drops[key] = merged.Drops.GetValueOrDefault(key) + (int)Math.Min(d[3], int.MaxValue / 2);
+            }
+        }
+
+        foreach (long[] c in file.Coin ?? new List<long[]>())
+        {
+            if (c.Length >= 6 && Name(file.Zones, c[0]) is { } zone && Name(file.Mobs, c[1]) is { Length: > 0 } mob && c[2] > 0 && c[3] > 0
+                && c[4] > 0 && c[5] >= c[4])
+            {
+                (int, int) key = (_names.Zone(zone), _names.Mob(mob));
+                var stats = new CoinStats((int)Math.Min(c[2], int.MaxValue / 2), c[3], c[4], c[5]);
+                merged.Coin[key] = merged.Coin.TryGetValue(key, out CoinStats? had) ? had.Plus(stats) : stats;
             }
         }
 

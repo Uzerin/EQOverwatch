@@ -37,6 +37,18 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_by_key ON events (server, kind, zone, mob, item, t);
 CREATE INDEX IF NOT EXISTS events_by_contributor ON events (server, contributor, t);
 
+-- Coin from corpses nobody shared ("You receive ... from the corpse."), one row per kill; merged as each mob's count, total, lowest
+-- and highest.
+CREATE TABLE IF NOT EXISTS coin (
+  server TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  zone TEXT NOT NULL COLLATE NOCASE,
+  mob TEXT NOT NULL COLLATE NOCASE,
+  copper INTEGER NOT NULL,
+  t INTEGER NOT NULL,
+  PRIMARY KEY (server, contributor, mob, t)
+);
+
 -- Mob/item counts that changed since the last merge.
 CREATE TABLE IF NOT EXISTS dirty (
   server TEXT NOT NULL,

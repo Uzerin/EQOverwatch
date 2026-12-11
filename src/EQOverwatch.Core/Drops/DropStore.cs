@@ -13,7 +13,20 @@ namespace EQOverwatch.Core.Drops;
 public sealed record DropItemRow(string Item, int Drops);
 
 /// <summary>A mob in the drop table: its zone, how many times it was killed, and what it dropped.</summary>
-public sealed record DropMobRow(string Zone, string Mob, int Kills, IReadOnlyList<DropItemRow> Items);
+public sealed record DropMobRow(string Zone, string Mob, int Kills, IReadOnlyList<DropItemRow> Items, Core.Drops.CoinStats? Coin = null);
+
+/// <summary>
+/// The coin a mob gave when it was not split ("You receive … from the corpse."): how many kills, their total, lowest and highest (copper).
+/// </summary>
+public sealed record CoinStats(int Kills, long Total, long Lowest, long Highest)
+{
+    /// <summary>The average coin per kill (copper).</summary>
+    public long Average => Kills == 0 ? 0 : (long)Math.Round((double)Total / Kills);
+
+    /// <summary>Both together.</summary>
+    public CoinStats Plus(CoinStats other) => Kills == 0 ? other : other.Kills == 0 ? this
+        : new CoinStats(Kills + other.Kills, Total + other.Total, Math.Min(Lowest, other.Lowest), Math.Max(Highest, other.Highest));
+}
 
 /// <summary>Drops imported from someone else's file.</summary>
 public sealed record DropSource(string Tag, string Server, int Kills, int Drops, DateTime ImportedUtc);
@@ -85,7 +98,14 @@ public sealed partial class DropStore : ITriggerLineSink
     private static partial Regex LeftRegex();
 
     /// <summary>Goes up when the way logs are read changes, so every log is read again once.</summary>
-    private const int ReadRules = 5; // 3: a player or pet slain by a mob is not a kill; 4: shared again with the 30-minute loot window (a corpse lasts 30 minutes); 5: no junk or "(via Personal Loot)" item names
+    private const int ReadRules = 6; // 6: coin from corpses not split; 3: a player or pet slain by a mob is not a kill; 4: shared again with the 30-minute loot window (a corpse lasts 30 minutes); 5: no junk or "(via Personal Loot)" item names
+
+    /// <summary>"You receive 5 platinum, 1 gold and 7 silver from the corpse (with a bonus)." (coin nobody shared).</summary>
+    [GeneratedRegex(@"^You receive (?<amount>.+?) from the corpse(?: \(with a bonus\))?\.$", RegexOptions.CultureInvariant)]
+    private static partial Regex CorpseCoinRegex();
+
+    /// <summary>Unsplit coin comes in the same second as its kill line (just before or after); this far apart still counts.</summary>
+    public const int CoinKillSeconds = 2;
 
     [GeneratedRegex(@"^\S+ won the (?:need|greed) roll on \d+ item\(s\): (?<item>.+) with a roll of \d+\.$", RegexOptions.CultureInvariant)]
     private static partial Regex RollWonRegex();
@@ -215,7 +235,8 @@ public sealed partial class DropStore : ITriggerLineSink
         && ((message[^1] == '!' && message.Contains(" slain ", StringComparison.Ordinal))
             || message.StartsWith("--", StringComparison.Ordinal)
             || message.Contains(" roll on ", StringComparison.Ordinal)
-            || message.StartsWith("You cannot choose to need or greed on ", StringComparison.Ordinal));
+            || message.StartsWith("You cannot choose to need or greed on ", StringComparison.Ordinal)
+            || (message.StartsWith("You receive ", StringComparison.Ordinal) && message.Contains(" from the corpse", StringComparison.Ordinal)));
 
     /// <summary>Reads one line of a log into events.</summary>
     private void Read(LogState state, ReadOnlySpan<char> message, long time, string zone, int observer, List<Event> into)
@@ -236,6 +257,28 @@ public sealed partial class DropStore : ITriggerLineSink
             into.Add(new Event(EventKind.Kill, time, _names.Server(state.Server), zoneId, mobId, -1, observer, OwnSource));
             state.Kills.Add((time, mobId, zoneId));
             state.Kills.RemoveAll(k => k.Time < time - SeenKillSeconds);
+
+            // Unsplit coin read just before this kill line is this mob's (the game writes the coin first).
+            if (state.Coin.Count > 0)
+            {
+                (long coinTime, long copper) = state.Coin[^1];
+                into.Add(new Event(EventKind.Coin, coinTime, _names.Server(state.Server), zoneId, mobId, (int)Math.Min(copper, int.MaxValue), observer, OwnSource));
+                state.Coin.Clear();
+            }
+
+            return;
+        }
+
+        if (text.StartsWith("You receive ", StringComparison.Ordinal) && CorpseCoinRegex().Match(text) is { Success: true } coin)
+        {
+            long copper = PlatRates.PlatRateStore.Copper(coin.Groups["amount"].Value);
+            if (copper <= 0)
+            {
+                return;
+            }
+
+            state.Coin.Clear(); // a second coin line with no kill between: the first one's mob can't be told
+            state.Coin.Add((time, copper)); // its kill line comes next
             return;
         }
 
@@ -294,6 +337,18 @@ public sealed partial class DropStore : ITriggerLineSink
     /// <summary>Advanced-loot items still without a loot line after <see cref="SeenWaitSeconds"/> count as dropped by the one mob killed just before.</summary>
     private void Expire(LogState state, long now, int observer, List<Event> into)
     {
+        // Coin with no kill line after it: the kill line just before it, when only one kind of mob died then.
+        foreach ((long coinTime, long copper) in state.Coin.Where(c => now - c.Time > CoinKillSeconds).ToList())
+        {
+            state.Coin.Remove((coinTime, copper));
+            var before = state.Kills.Where(k => k.Time >= coinTime - CoinKillSeconds && k.Time <= coinTime).ToList();
+            if (before.Count > 0 && before.All(k => k.Mob == before[0].Mob))
+            {
+                (_, int mob, int zone) = before[^1];
+                into.Add(new Event(EventKind.Coin, coinTime, _names.Server(state.Server), zone, mob, (int)Math.Min(copper, int.MaxValue), observer, OwnSource));
+            }
+        }
+
         for (int i = state.Pending.Count - 1; i >= 0; i--)
         {
             (long time, string item) = state.Pending[i];
@@ -661,7 +716,14 @@ public sealed partial class DropStore : ITriggerLineSink
             var kills = new Dictionary<(int Zone, int Mob), int>();
             var drops = new Dictionary<(int Zone, int Mob), Dictionary<int, int>>();
             var lootTimes = new Dictionary<(int Zone, int Mob), List<long>>();
-            foreach (IGrouping<(EventKind Kind, int Zone, int Mob, int Item), Event> group in events.GroupBy(e => (e.Kind, e.Zone, e.Mob, e.Item)))
+            var coin = new Dictionary<(int Zone, int Mob), CoinStats>();
+            List<Event> listed = events.ToList();
+            foreach (IGrouping<(int Zone, int Mob), Event> group in listed.Where(e => e.Kind == EventKind.Coin).GroupBy(e => (e.Zone, e.Mob)))
+            {
+                coin[group.Key] = new CoinStats(group.Count(), group.Sum(e => (long)e.Item), group.Min(e => e.Item), group.Max(e => e.Item));
+            }
+
+            foreach (IGrouping<(EventKind Kind, int Zone, int Mob, int Item), Event> group in listed.Where(e => e.Kind != EventKind.Coin).GroupBy(e => (e.Kind, e.Zone, e.Mob, e.Item)))
             {
                 int count = Count(group);
                 if (group.Key.Kind == EventKind.Kill)
@@ -713,6 +775,16 @@ public sealed partial class DropStore : ITriggerLineSink
 
                     items[item] = items.GetValueOrDefault(item) + count;
                 }
+
+                foreach (((int zone, int mob), CoinStats stats) in table.Coin)
+                {
+                    coin[(zone, mob)] = coin.TryGetValue((zone, mob), out CoinStats? had) ? had.Plus(stats) : stats;
+                }
+            }
+
+            foreach ((int, int) key in coin.Keys.Where(k => !drops.ContainsKey(k)))
+            {
+                drops[key] = new Dictionary<int, int>(); // a mob that gave coin and no items
             }
 
             var rows = new List<DropMobRow>();
@@ -729,7 +801,8 @@ public sealed partial class DropStore : ITriggerLineSink
                     _names.MobName(mob),
                     killCount,
                     items.OrderByDescending(i => i.Value).ThenBy(i => _names.ItemName(i.Key), StringComparer.OrdinalIgnoreCase)
-                        .Select(i => new DropItemRow(_names.ItemName(i.Key), i.Value)).ToList()));
+                        .Select(i => new DropItemRow(_names.ItemName(i.Key), i.Value)).ToList(),
+                    coin.GetValueOrDefault((zone, mob))));
             }
 
             return rows.OrderByDescending(r => r.Kills).ThenBy(r => r.Mob, StringComparer.OrdinalIgnoreCase).ToList();
@@ -878,7 +951,7 @@ public sealed partial class DropStore : ITriggerLineSink
             }
         }
 
-        if (file.Kills.Count + file.Drops.Count == 0)
+        if (file.Kills.Count + file.Drops.Count + file.Coin.Count == 0)
         {
             return null;
         }
@@ -919,6 +992,10 @@ public sealed partial class DropStore : ITriggerLineSink
             if (e.Kind == EventKind.Kill)
             {
                 file.Kills.Add(new[] { e.Time, zone, mob });
+            }
+            else if (e.Kind == EventKind.Coin)
+            {
+                file.Coin.Add(new[] { e.Time, zone, mob, (long)e.Item });
             }
             else
             {
@@ -997,6 +1074,14 @@ public sealed partial class DropStore : ITriggerLineSink
                 {
                     _events.Add(new Event(EventKind.Drop, drop[0], server, _names.Zone(zone), _names.Mob(mob), _names.Item(item), observer, source));
                     drops++;
+                }
+            }
+
+            foreach (long[] c in file.Coin ?? new List<long[]>())
+            {
+                if (c.Length >= 4 && c[3] > 0 && c[3] <= int.MaxValue && Name(file.Zones, c[1]) is { } zone && Name(file.Mobs, c[2]) is { Length: > 0 } mob)
+                {
+                    _events.Add(new Event(EventKind.Coin, c[0], server, _names.Zone(zone), _names.Mob(mob), (int)c[3], observer, source));
                 }
             }
 
@@ -1165,6 +1250,15 @@ public sealed partial class DropStore : ITriggerLineSink
                 }
             }
 
+            foreach (long[] c in file.Coin ?? new List<long[]>())
+            {
+                if (c.Length >= 4 && c[3] > 0 && c[3] <= int.MaxValue && Backed(c[0], c[1], c[2]) && Name(file.Zones, c[1]) is { } zone
+                    && Name(file.Mobs, c[2]) is { Length: > 0 } mob)
+                {
+                    _events.Add(new Event(EventKind.Coin, c[0], serverId, _names.Zone(zone), _names.Mob(mob), (int)c[3], observer, source));
+                }
+            }
+
             Changed();
             return drops;
         }
@@ -1267,7 +1361,12 @@ public sealed partial class DropStore : ITriggerLineSink
             }
 
             var kind = (EventKind)e[0];
-            int item = kind == EventKind.Drop && e[5] >= 0 && e[5] < items.Length ? items[e[5]] : -1;
+            if (kind is not (EventKind.Kill or EventKind.Drop or EventKind.Coin) || (kind == EventKind.Coin && (e[5] <= 0 || e[5] > int.MaxValue)))
+            {
+                continue;
+            }
+
+            int item = kind == EventKind.Coin ? (int)e[5] : kind == EventKind.Drop && e[5] >= 0 && e[5] < items.Length ? items[e[5]] : -1;
             if (kind == EventKind.Drop && item < 0)
             {
                 continue;
@@ -1414,6 +1513,9 @@ public sealed partial class DropStore : ITriggerLineSink
     {
         Kill = 0,
         Drop = 1,
+
+        /// <summary>Coin from a corpse nobody shared; the event's Item holds the copper.</summary>
+        Coin = 2,
     }
 
     /// <summary>A kill or a drop, seen by one log (observer) of this PC or of an imported file (source). Item is -1 for kills.</summary>
@@ -1432,6 +1534,9 @@ public sealed partial class DropStore : ITriggerLineSink
         public List<(long Time, int Mob, int Zone)> Kills { get; } = new();
 
         public List<(long Time, string Item)> Pending { get; } = new();
+
+        /// <summary>Unsplit coin waiting for its kill line (time, copper).</summary>
+        public List<(long Time, long Copper)> Coin { get; } = new();
 
         public HashSet<(long Time, int Mob, int Item)> Claimed { get; } = new();
     }
@@ -1528,6 +1633,9 @@ public sealed partial class DropStore : ITriggerLineSink
 
         /// <summary>[unix time, zone, mob, item]</summary>
         public List<long[]> Drops { get; set; } = new();
+
+        /// <summary>[unix time, zone, mob, copper]: coin from a corpse nobody shared.</summary>
+        public List<long[]> Coin { get; set; } = new();
     }
 
     public sealed class SavedSource

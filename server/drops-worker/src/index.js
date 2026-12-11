@@ -702,6 +702,7 @@ async function upload(request, env, server, id) {
         "INSERT OR IGNORE INTO dirty (server, kind, zone, mob, item) SELECT DISTINCT server, kind, zone, mob, item FROM events " +
         "WHERE server = ? AND contributor = ?").bind(server, id),
       env.DB.prepare("DELETE FROM events WHERE server = ? AND contributor = ?").bind(server, id),
+      env.DB.prepare("DELETE FROM coin WHERE server = ? AND contributor = ?").bind(server, id),
       env.DB.prepare("DELETE FROM uploads WHERE server = ? AND id = ?").bind(server, id),
       env.DB.prepare("INSERT INTO merged (server, pending) VALUES (?, 1) ON CONFLICT(server) DO UPDATE SET pending = 1").bind(server),
     ]);
@@ -916,6 +917,36 @@ async function ingest(env, server, contributor, file) {
     events.push({ kind: 1, zone, mob, item, t: d[0] });
   }
 
+  // Coin from corpses nobody shared: [t, zone, mob, copper], kept when the upload has that kill within two seconds.
+  const coin = [];
+  for (const c of Array.isArray(file.Coin) ? file.Coin.slice(0, MAX_EVENTS) : []) {
+    if (!Array.isArray(c) || c.length < 4 || !Number.isInteger(c[0]) || !Number.isInteger(c[3]) || c[3] <= 0 || c[3] > 2147483647) continue;
+    const zone = name(zones, c[1]);
+    const mob = name(mobs, c[2]);
+    if (zone === null || !mob) continue;
+    const times = killTimes.get(`${zone.toLowerCase()}|${mob.toLowerCase()}`);
+    if (!times || !times.some((t) => Math.abs(t - c[0]) <= 2)) continue;
+    coin.push({ zone, mob, copper: c[3], t: c[0] });
+  }
+
+  if (coin.length > 0) {
+    const coinStatements = [];
+    for (let i = 0; i < coin.length; i += 16) {
+      const rows = coin.slice(i, i + 16);
+      const values = [];
+      for (const c of rows) values.push(server, contributor, c.zone, c.mob, c.copper, c.t);
+      coinStatements.push(env.DB.prepare(
+        "INSERT OR IGNORE INTO coin (server, contributor, zone, mob, copper, t) VALUES " + rows.map(() => "(?, ?, ?, ?, ?, ?)").join(", "))
+        .bind(...values));
+    }
+
+    coinStatements.push(env.DB.prepare(
+      "INSERT INTO merged (server, pending) VALUES (?, 1) ON CONFLICT(server) DO UPDATE SET pending = 1").bind(server));
+    for (let i = 0; i < coinStatements.length; i += 50) {
+      await env.DB.batch(coinStatements.slice(i, i + 50));
+    }
+  }
+
   if (events.length === 0) {
     return { kills: 0, drops: 0 };
   }
@@ -1023,6 +1054,7 @@ async function takeDown(env, server, id) {
       "INSERT OR IGNORE INTO dirty (server, kind, zone, mob, item) SELECT DISTINCT server, kind, zone, mob, item FROM events " +
       "WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM events WHERE server = ? AND contributor = ?").bind(server, id),
+    env.DB.prepare("DELETE FROM coin WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM uploads WHERE server = ? AND id = ?").bind(server, id),
     env.DB.prepare("DELETE FROM leveling WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM leveling_uploads WHERE server = ? AND id = ?").bind(server, id),
@@ -2387,7 +2419,7 @@ async function writeMerged(env, server) {
   const zones = new Names();
   const mobs = new Names();
   const items = new Names();
-  const file = { Format: MERGED_FORMAT, Version: 1, Server: server, Updated: Math.floor(Date.now() / 1000), Players: 0, Zones: zones.list, Mobs: mobs.list, Items: items.list, Kills: [], Drops: [] };
+  const file = { Format: MERGED_FORMAT, Version: 1, Server: server, Updated: Math.floor(Date.now() / 1000), Players: 0, Zones: zones.list, Mobs: mobs.list, Items: items.list, Kills: [], Drops: [], Coin: [] };
   let kills = 0;
   let drops = 0;
   for (const r of results) {
@@ -2399,6 +2431,12 @@ async function writeMerged(env, server) {
       drops += r.count;
     }
   }
+
+  // Coin from corpses nobody shared, per mob: [zone, mob, kills, total, lowest, highest] (copper).
+  const { results: coin } = await env.DB.prepare(
+    "SELECT zone, mob, COUNT(*) AS n, SUM(copper) AS total, MIN(copper) AS lo, MAX(copper) AS hi FROM coin WHERE server = ? GROUP BY zone, mob")
+    .bind(server).all();
+  for (const c of coin || []) file.Coin.push([zones.of(c.zone), mobs.of(c.mob), c.n, c.total, c.lo, c.hi]);
 
   const players = await env.DB.prepare("SELECT COUNT(DISTINCT contributor) AS n FROM events WHERE server = ?").bind(server).first();
   file.Players = players ? players.n : 0;

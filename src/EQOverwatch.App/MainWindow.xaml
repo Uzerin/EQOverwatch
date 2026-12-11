@@ -2413,6 +2413,13 @@
                                             <DataGridTextColumn Header="Mob" Binding="{Binding Name, Mode=OneWay}" Width="Auto" MinWidth="140"/>
                                             <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
                                             <DataGridTextColumn Header="Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Average Coin" Binding="{Binding AverageCoin, Mode=OneWay}" Width="Auto" MinWidth="90">
+                                                <DataGridTextColumn.CellStyle>
+                                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                                        <Setter Property="ToolTip" Value="{Binding CoinTip}"/>
+                                                    </Style>
+                                                </DataGridTextColumn.CellStyle>
+                                            </DataGridTextColumn>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                     <DataGrid Grid.Column="0" x:Name="DropItemList" ItemsSource="{Binding DropRows}" SelectedItem="{Binding SelectedDropRow, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Tag="{Binding}"

@@ -13,7 +13,7 @@ namespace EQOverwatch.App.ViewModels;
 
 /// <summary>One row of the drop table: a mob (or item) heading, or an item (or mob) under it.</summary>
 public sealed record DropRowView(string Name, string Zone, string Kills, string Drops, string Rate, double RateBar, bool IsHeading, string? StatsItem,
-    string Buy = "", string Sell = "", string? BuyTip = null);
+    string Buy = "", string Sell = "", string? BuyTip = null, string AverageCoin = "", string? CoinTip = null);
 
 /// <summary>An imported drops file in the sharing view.</summary>
 public sealed record DropSourceView(string Tag, string Server, string Text);
@@ -422,7 +422,14 @@ public sealed partial class MainViewModel
             foreach (DropMobRow mob in mobs.Where(m => Matches(m.Mob) || m.Items.Any(i => Matches(i.Item)))
                          .OrderBy(m => m.Mob, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Zone, StringComparer.OrdinalIgnoreCase))
             {
-                var row = new DropRowView(mob.Mob, mob.Zone, Count(mob.Kills), string.Empty, string.Empty, 0, true, null);
+                var row = new DropRowView(mob.Mob, mob.Zone, Count(mob.Kills), string.Empty, string.Empty, 0, true, null)
+                {
+                    AverageCoin = mob.Coin is { Kills: > 0 } c ? $"{EQOverwatch.Core.Vendors.VendorPriceStore.PriceText(c.Average)} ({Count(c.Kills)})" : "—",
+                    CoinTip = mob.Coin is { Kills: > 0 } t
+                        ? $"Average {EQOverwatch.Core.Vendors.VendorPriceStore.PriceText(t.Average)} over {Count(t.Kills)} kill{(t.Kills == 1 ? string.Empty : "s")} whose coin was not split"
+                          + Environment.NewLine + $"Lowest {EQOverwatch.Core.Vendors.VendorPriceStore.PriceText(t.Lowest)} · highest {EQOverwatch.Core.Vendors.VendorPriceStore.PriceText(t.Highest)}"
+                        : "No coin seen from this mob without a group split yet.",
+                };
                 rows.Add(row);
                 details[row] = mob.Items.OrderByDescending(i => i.Drops).ThenBy(i => i.Item, StringComparer.OrdinalIgnoreCase)
                     .Select(i => priced(i.Item, new DropRowView(i.Item, string.Empty, string.Empty, Count(i.Drops), Rate(i.Drops, mob.Kills), Bar(i.Drops, mob.Kills), false, i.Item)))

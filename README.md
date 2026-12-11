@@ -81,6 +81,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.16.1
+- Drop Table shows each mob's average coin when not split
+
 ### 1.16.0
 - Drop Table shows buy and sell prices
 - Right-click an item for its vendors and prices

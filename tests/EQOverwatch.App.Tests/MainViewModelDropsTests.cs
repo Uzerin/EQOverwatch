@@ -42,8 +42,8 @@ public partial class MainViewModelTests
         Assert.Equal(
             new[]
             {
-                new DropRowView("Emperor Crush", "Clan Crushbone", "1", string.Empty, string.Empty, 0, true, null),
-                new DropRowView("orc pawn", "Clan Crushbone", "4", string.Empty, string.Empty, 0, true, null),
+                new DropRowView("Emperor Crush", "Clan Crushbone", "1", string.Empty, string.Empty, 0, true, null) { AverageCoin = "—", CoinTip = "No coin seen from this mob without a group split yet." },
+                new DropRowView("orc pawn", "Clan Crushbone", "4", string.Empty, string.Empty, 0, true, null) { AverageCoin = "—", CoinTip = "No coin seen from this mob without a group split yet." },
             },
             h.Vm.DropRows);
         Assert.Equal("Emperor Crush", h.Vm.SelectedDropRow!.Name); // the first is picked, so the right side is never empty

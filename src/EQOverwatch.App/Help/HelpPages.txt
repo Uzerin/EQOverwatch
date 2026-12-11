@@ -148,6 +148,8 @@ Each server's drops are kept apart. All others combines every server with normal
 With anonymous sharing on (Settings, Sharing), your kills and drops are pooled with every EQ Overwatch player on your server. No character names are sent.
 ### Drops files
 Export and import a server's drop table as a file, for example to share in a Discord channel.
+### Average Coin
+By Mob shows each mob's average coin, from kills whose coin was not split ("You receive ... from the corpse."), with how many kills it came from. Hover over it for the lowest and highest. With anonymous sharing on, everyone's kills count.
 ### Buy and Sell
 Buy is the cheapest merchant's median price; hover over it to see every merchant that sells the item. Sell is the median price merchants have paid you for it. — means no price is known yet. Right-click an item for Vendors and prices.
 
