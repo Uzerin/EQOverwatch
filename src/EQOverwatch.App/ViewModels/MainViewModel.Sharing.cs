@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Input;
 using EQOverwatch.Core.Export;
@@ -254,7 +254,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        encounter = encounter.WithClassesOnServer(ClassLabelOnServer);
+        encounter = encounter.WithClassesAt(ClassLabelAt);
         try
         {
             _clipboard.SetText(EncounterExport.BuildChatText(encounter, EncounterExport.DefaultTopCount));
@@ -275,7 +275,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        encounter = WithRegen(encounter.WithClassesOnServer(ClassLabelOnServer));
+        encounter = WithRegen(encounter.WithClassesAt(ClassLabelAt));
         try
         {
             _clipboard.SetEncounterImage(encounter, ActivePalette, WindowTitle, EncounterExport.AllAttackers);

@@ -1,4 +1,4 @@
-namespace EQOverwatch.Core.Settings;
+﻿namespace EQOverwatch.Core.Settings;
 
 /// <summary>A player the app has seen for certain on one server (in a /who list, or as the owner of a pet), with their class when known.</summary>
 public sealed class RosterPlayerEntry
@@ -19,6 +19,16 @@ public sealed class RosterPlayerEntry
 
     /// <summary>The day the player was last seen (null in settings saved before it was kept).</summary>
     public DateTime? LastSeen { get; set; }
+
+    /// <summary>Each class the player had from when (UTC), oldest first; null in settings saved before it was kept.</summary>
+    public List<RosterClassMark>? ClassHistory { get; set; }
+}
+
+/// <summary>"A Ranger from this moment on" (until the next mark): a /who, roster dump or persona switch that said so.</summary>
+public sealed class RosterClassMark
+{
+    public DateTime At { get; set; }
+    public string Class { get; set; } = string.Empty;
 }
 
 /// <summary>A pet and the player it belongs to.</summary>

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using EQOverwatch.Core.Pipeline;
@@ -109,7 +109,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
     /// Raised (outside the lock) when a live line switches a character's persona or changes its level: character, server, persona
     /// (class name) and level (0 when not known).
     /// </summary>
-    public event Action<string, string, string, int>? PersonaChanged;
+    public event Action<string, string, string, int, DateTime>? PersonaChanged;
 
     /// <summary>The character's known class, for the lines before a log names a persona.</summary>
     public void SetClassProvider(Func<string, string, string> classOf) => _classOf = classOf;
@@ -226,7 +226,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
 
         if (after != before && after.Persona.Length > 0)
         {
-            PersonaChanged?.Invoke(characterName, serverName, after.Persona, after.Level);
+            PersonaChanged?.Invoke(characterName, serverName, after.Persona, after.Level, LogHistoryReader.FromUnix(time));
         }
     }
 
@@ -711,6 +711,17 @@ public sealed partial class ProgressStore : ITriggerLineSink
 
             PersonaMark? on = state.Timeline.LastOrDefault(m => m.Since <= time);
             return (on ?? state.Timeline[0]).Persona;
+        }
+    }
+
+    /// <summary>Every persona switch a log showed: the persona and when (UTC), oldest first.</summary>
+    public IReadOnlyList<(string Persona, DateTime At)> PersonaSwitches(string character, string server)
+    {
+        lock (_gate)
+        {
+            return _characters.TryGetValue(Key(character, server), out CharacterState? state) && state.Timeline is { } timeline
+                ? timeline.Where(m => m.Since > 0 && m.Persona.Length > 0).Select(m => (m.Persona, LogHistoryReader.FromUnix(m.Since))).ToList()
+                : new List<(string, DateTime)>();
         }
     }
 

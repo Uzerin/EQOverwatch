@@ -17,7 +17,7 @@
 //   DELETE /v1/leveling/{server}/{id}    take your leveling down          (X-Install-Key)
 //   PUT    /v1/firsts/{server}/{id}      share raid fights for Server First, WITH names and guilds (X-Install-Key)  up to 200 a day
 //   GET    /v1/firsts/{server}[?me=id]   each mob's first kill, open raid targets and class benchmarks
-//   PUT    /v1/mobs/{server}/{id}        share mob stats: kills, /con levels by zone, resist counts, vendor purchases (no names)  once a day
+//   PUT    /v1/mobs/{server}/{id}        share mob stats: kills, /con levels by zone, resist counts, vendor purchases, spell eras (no names)  once a day
 //   GET    /v1/mobs/{server}             pooled regen/HP, levels and resists (every server) and best kills on this server
 //   DELETE /v1/mobs/{server}/{id}        take your mob stats down
 //   DELETE /v1/firsts/{server}/{id}      take your Server First fights down (X-Install-Key)
@@ -1064,6 +1064,7 @@ async function takeDown(env, server, id) {
     env.DB.prepare("DELETE FROM leveling_extra WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM mob_kills WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM vendor_buys WHERE server = ? AND contributor = ?").bind(server, id),
+    env.DB.prepare("DELETE FROM spell_eras WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM mob_levels WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM mob_resists WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM mobs_uploads WHERE server = ? AND id = ?").bind(server, id),
@@ -1194,6 +1195,7 @@ async function removeMine(request, env, server, id, kind) {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM mob_kills WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM vendor_buys WHERE server = ? AND contributor = ?").bind(server, id),
+    env.DB.prepare("DELETE FROM spell_eras WHERE server = ? AND contributor = ?").bind(server, id),
       env.DB.prepare("DELETE FROM mob_levels WHERE contributor = ?").bind(id),
       env.DB.prepare("DELETE FROM mob_resists WHERE contributor = ?").bind(id),
       env.DB.prepare("DELETE FROM mobs_uploads WHERE server = ? AND id = ?").bind(server, id),
@@ -1280,6 +1282,10 @@ async function mobsUpload(request, env, server, id) {
   const buys = (Array.isArray(file.buys) && file.buys.length <= 20000 && !LEGENDS_SERVERS.has(server) ? file.buys : []).filter((b) => b && text(b.i)
     && text(b.v) && (b.z === undefined || b.z === null || text(b.z)) && count(b.c) > 0 && b.c < 1e10
     && Number.isInteger(b.t) && b.t > now - 10 * 365 * 86400 && b.t <= now + 86400);
+  // Spell eras (1.16.3): the earliest expansion (1 = Classic) a spell was seen in on this TLP server, per source (0 drop, 1 merchant,
+  // 2 research). The app works the expansion out from the server's unlock days; no names, no times.
+  const eras = (Array.isArray(file.eras) && file.eras.length <= 20000 && !LEGENDS_SERVERS.has(server) ? file.eras : []).filter((e) => e && text(e.i)
+    && Number.isInteger(e.k) && e.k >= 0 && e.k <= 2 && Number.isInteger(e.x) && e.x >= 1 && e.x <= 60);
 
   if (!install) {
     await env.DB.batch([
@@ -1297,8 +1303,11 @@ async function mobsUpload(request, env, server, id) {
     "ON CONFLICT(contributor, mob, type) DO UPDATE SET landed = excluded.landed, resisted = excluded.resisted");
   const buy = env.DB.prepare("INSERT INTO vendor_buys (server, contributor, item, vendor, t, zone, copper) VALUES (?, ?, ?, ?, ?, ?, ?) " +
     "ON CONFLICT(server, contributor, item, vendor, t) DO UPDATE SET zone = COALESCE(excluded.zone, vendor_buys.zone)");
+  const era = env.DB.prepare("INSERT INTO spell_eras (server, contributor, item, kind, x) VALUES (?, ?, ?, ?, ?) " +
+    "ON CONFLICT(server, contributor, item, kind) DO UPDATE SET x = MIN(excluded.x, spell_eras.x)");
   const statements = kills.map((k) => kill.bind(server, id, k.m, k.t, k.s, k.d, k.p, k.z || null))
     .concat(buys.map((b) => buy.bind(server, id, b.i, b.v, b.t, b.z || null, b.c)))
+    .concat(eras.map((e) => era.bind(server, id, e.i, e.k, e.x)))
     .concat(levels.map((l) => level.bind(id, l.m, l.z, l.lo, l.hi)))
     .concat(resists.map((r) => resist.bind(id, r.m, r.r, count(r.l), count(r.x))));
   for (let i = 0; i < statements.length; i += 100) {
@@ -1308,7 +1317,7 @@ async function mobsUpload(request, env, server, id) {
   await env.DB.prepare("INSERT INTO mobs_uploads (server, id, updated) VALUES (?, ?, ?) ON CONFLICT(server, id) DO UPDATE SET updated = excluded.updated")
     .bind(server, id, now).run();
   await clearMobsCache(env);
-  return json({ ok: true, kills: kills.length, levels: levels.length, resists: resists.length, buys: buys.length });
+  return json({ ok: true, kills: kills.length, levels: levels.length, resists: resists.length, buys: buys.length, eras: eras.length });
 }
 
 const BONUS_KEYS = new Set(["experience", "aa", "loot", "coin", "rare", "respawn", "skill", "faction"]);
@@ -1744,24 +1753,34 @@ async function mobsDownload(env, server) {
     `SELECT mob AS m, type AS r, SUM(landed) AS l, SUM(resisted) AS x FROM mob_resists WHERE contributor NOT IN (${blocked}) GROUP BY mob, type`).all()).results || []);
   // Each vendor's median price of one of each item, with how many purchases it comes from (prices differ by faction and charisma).
   const buyRows = ((await env.DB.prepare(
-    `SELECT item, vendor, zone, copper FROM vendor_buys WHERE contributor NOT IN (${blocked}) ORDER BY item, vendor`).all()).results || []);
-  const byVendor = new Map();
-  for (const b of buyRows) {
-    const key = b.item.toLowerCase() + "|" + b.vendor.toLowerCase();
-    if (!byVendor.has(key)) byVendor.set(key, { i: b.item, v: b.vendor, zones: new Map(), prices: [] });
-    const v = byVendor.get(key);
-    v.prices.push(b.copper);
-    if (b.zone) v.zones.set(b.zone, (v.zones.get(b.zone) || 0) + 1);
-  }
-  const vendors = [];
-  for (const v of byVendor.values()) {
-    const row = { i: v.i, v: v.v, p: Math.round(median(v.prices)), n: v.prices.length };
-    const zone = [...v.zones.entries()].sort((a, b) => b[1] - a[1])[0];
-    if (zone) row.z = zone[0];
-    vendors.push(row);
-  }
+    `SELECT item, vendor, zone, copper, server FROM vendor_buys WHERE contributor NOT IN (${blocked}) ORDER BY item, vendor`).all()).results || []);
+  // vendors: every server pooled (what apps before 1.16.3 read); here: only purchases on this server, so a merchant from another
+  // server's era never shows.
+  const pool = (rows) => {
+    const byVendor = new Map();
+    for (const b of rows) {
+      const key = b.item.toLowerCase() + "|" + b.vendor.toLowerCase();
+      if (!byVendor.has(key)) byVendor.set(key, { i: b.item, v: b.vendor, zones: new Map(), prices: [] });
+      const v = byVendor.get(key);
+      v.prices.push(b.copper);
+      if (b.zone) v.zones.set(b.zone, (v.zones.get(b.zone) || 0) + 1);
+    }
+    const out = [];
+    for (const v of byVendor.values()) {
+      const row = { i: v.i, v: v.v, p: Math.round(median(v.prices)), n: v.prices.length };
+      const zone = [...v.zones.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (zone) row.z = zone[0];
+      out.push(row);
+    }
+    return out;
+  };
+  const vendors = pool(buyRows);
+  const here = pool(buyRows.filter((b) => b.server === server));
+  // Each spell's earliest expansion per source over every TLP server (k: 0 drop, 1 merchant, 2 research).
+  const eras = ((await env.DB.prepare(
+    `SELECT item AS i, kind AS k, MIN(x) AS x FROM spell_eras WHERE contributor NOT IN (${blocked}) GROUP BY item COLLATE NOCASE, kind`).all()).results || []);
 
-  const body = JSON.stringify({ regen, levels, resists, best, vendors, updated: Math.floor(Date.now() / 1000) });
+  const body = JSON.stringify({ regen, levels, resists, best, vendors, here, eras, updated: Math.floor(Date.now() / 1000) });
   await env.FILES.put(cacheKey, body, { expirationTtl: MOBS_CACHE_SECONDS });
   return new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
 }

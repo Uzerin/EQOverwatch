@@ -238,6 +238,9 @@
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <CheckBox DockPanel.Dock="Right" Content="Only spells with a scroll on hand" IsChecked="{Binding OnlyWithScroll}"
                                   VerticalAlignment="Center"/>
+                        <CheckBox DockPanel.Dock="Right" Margin="0,0,16,0" Content="{Binding OnlyAvailableText}" IsChecked="{Binding OnlyAvailable}"
+                                  VerticalAlignment="Center"
+                                  ToolTip="Hides spells not seen dropping, sold or researched on any TLP server while it was in the expansion this server has reached (or above its level cap). Spells seen on this server always show."/>
                         <TextBlock Text="{Binding MissingSummary}" VerticalAlignment="Center"/>
                     </DockPanel>
                     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" Text="{Binding MissingVendorNote}">
@@ -251,6 +254,27 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+                    <Expander DockPanel.Dock="Bottom" Margin="0,6,0,0" Header="{Binding HiddenMissingHeader}" IsExpanded="False">
+                        <Expander.Style>
+                            <Style TargetType="Expander">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HiddenMissingHeader}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Expander.Style>
+                        <DataGrid ItemsSource="{Binding HiddenMissingRows}" AutoGenerateColumns="False" CanUserAddRows="False" MaxHeight="260"
+                                  CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Level" Binding="{Binding Level, Mode=OneWay}" Width="Auto"
+                                                    ElementStyle="{StaticResource NumericCell}"/>
+                                <DataGridTextColumn Header="Spell" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Since" Binding="{Binding Since, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Source" Binding="{Binding SourceTip, Mode=OneWay}" Width="Auto"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Expander>
                     <DataGrid ItemsSource="{Binding MissingRows}" AutoGenerateColumns="False" CanUserAddRows="False"
                               CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>
@@ -262,6 +286,14 @@
                                                 ElementStyle="{StaticResource WrapCell}"/>
                             <DataGridTextColumn Header="Vendors (median price)" Binding="{Binding Vendors, Mode=OneWay}" Width="3*" MinWidth="160"
                                                 ElementStyle="{StaticResource WrapCell}"/>
+                            <DataGridTextColumn Header="Since" Binding="{Binding Since, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Source" Binding="{Binding Source, Mode=OneWay}" Width="Auto">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="ToolTip" Value="{Binding SourceTip}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

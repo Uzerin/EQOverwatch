@@ -353,6 +353,9 @@ public sealed partial class AppSettings
     /// <summary>The logs have been read once for the zones of kills saved before kills kept their zone (1.14.6).</summary>
     public bool KillZonesScanned { get; set; }
 
+    /// <summary>The logs have been read once to date old /who classes, persona switches, dumps and Research combines (1.16.3).</summary>
+    public bool HistorySightingsRead { get; set; }
+
     /// <summary>The Leveling tab ranks group zones (false: solo).</summary>
     public bool LevelingGroup { get; set; } = true;
 

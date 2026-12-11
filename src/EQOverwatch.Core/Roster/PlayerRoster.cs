@@ -1,4 +1,4 @@
-using EQOverwatch.Core.Pipeline;
+﻿using EQOverwatch.Core.Pipeline;
 using EQOverwatch.Core.Services;
 using EQOverwatch.Core.Settings;
 
@@ -30,7 +30,13 @@ public sealed class PlayerRoster : ITriggerLineSink
     public const string PetLabel = "Pet";
 
     private readonly object _gate = new();
-    private readonly record struct PlayerInfo(string Class, int Level, long Seen, DateTime Day);
+    private readonly record struct PlayerInfo(string Class, int Level, long Seen, DateTime Day, ClassMark[]? History = null);
+
+    /// <summary>"<see cref="Class"/> from <see cref="At"/> (UTC) on", until the next mark.</summary>
+    private readonly record struct ClassMark(DateTime At, string Class);
+
+    /// <summary>How many class changes are kept per player.</summary>
+    internal const int MaxClassMarks = 16;
     private readonly record struct PetInfo(string Owner, long Seen, DateTime Day);
 
     /// <summary>Today's date for "last seen" (tests set their own clock).</summary>
@@ -39,6 +45,55 @@ public sealed class PlayerRoster : ITriggerLineSink
     private DateTime Today => Clock().Date;
 
     private static DateTime Later(DateTime a, DateTime b) => a >= b ? a : b;
+
+    /// <summary>A log time (local wall clock) or a UTC time, as UTC.</summary>
+    private static DateTime ToUtc(DateTime t) => t.Kind == DateTimeKind.Utc ? t : DateTime.SpecifyKind(t, DateTimeKind.Local).ToUniversalTime();
+
+    /// <summary>
+    /// The history with "<paramref name="cls"/> at <paramref name="at"/>" in it (the same array when it already says so). Sightings arrive
+    /// in any order (logs are read again), so each goes where its time puts it, and a run of the same class keeps its earliest time.
+    /// </summary>
+    private static ClassMark[]? AddMark(ClassMark[]? history, DateTime at, string cls)
+    {
+        var list = history?.ToList() ?? new List<ClassMark>();
+        int before = list.FindLastIndex(m => m.At <= at);
+        if (before >= 0 && list[before].Class == cls)
+        {
+            return history;
+        }
+
+        if (before < 0 && list.Count > 0 && list[0].Class == cls)
+        {
+            list[0] = new ClassMark(at, cls); // the same class, seen earlier
+            return list.ToArray();
+        }
+
+        list.Insert(before + 1, new ClassMark(at, cls));
+        if (before + 2 < list.Count && list[before + 2].Class == cls)
+        {
+            list.RemoveAt(before + 2); // the next run was the same class: it starts here now
+        }
+
+        if (list.Count > MaxClassMarks)
+        {
+            list.RemoveRange(0, list.Count - MaxClassMarks);
+        }
+
+        return list.ToArray();
+    }
+
+    /// <summary>The class at <paramref name="at"/>: the mark before it, or the earliest one for a time before any sighting.</summary>
+    private static string ClassAt(PlayerInfo info, DateTime? at)
+    {
+        if (info.History is not { Length: > 0 } history || at is not { } when)
+        {
+            return info.Class;
+        }
+
+        DateTime utc = ToUtc(when);
+        int index = Array.FindLastIndex(history, m => m.At <= utc);
+        return history[Math.Max(0, index)].Class;
+    }
 
     private readonly Dictionary<RosterKey, PlayerInfo> _players = new(RosterKey.Comparer); // class "" and level 0 when unknown
     private readonly Dictionary<RosterKey, PetInfo> _pets = new(RosterKey.Comparer);       // pet -> owner (same server)
@@ -150,13 +205,16 @@ public sealed class PlayerRoster : ITriggerLineSink
     public string GetClassLabel(string name) => GetClassLabel(name, null);
 
     /// <summary>The Class column for a name on <paramref name="server"/> (any server when empty).</summary>
-    public string GetClassLabel(string name, string? server)
+    public string GetClassLabel(string name, string? server) => GetClassLabel(name, server, null);
+
+    /// <summary>The Class column for a name on a server at a time (a fight's start): the class the player had then.</summary>
+    public string GetClassLabel(string name, string? server, DateTime? at)
     {
         lock (_gate)
         {
             if (FindPlayerLocked(name, server, out _, out PlayerInfo info))
             {
-                return EqClass.Abbreviate(info.Class);
+                return EqClass.Abbreviate(ClassAt(info, at));
             }
 
             return FindPetLocked(name, server, out _) ? PetLabel : string.Empty;
@@ -164,12 +222,12 @@ public sealed class PlayerRoster : ITriggerLineSink
     }
 
     /// <summary>Remembers a player (and their class and level when given). Returns true when something changed.</summary>
-    public bool LearnPlayer(string name, string? className = null, int level = 0, string? server = null)
+    public bool LearnPlayer(string name, string? className = null, int level = 0, string? server = null, DateTime? classAt = null)
     {
         bool changed;
         lock (_gate)
         {
-            changed = LearnPlayerLocked(name, className, level, server);
+            changed = LearnPlayerLocked(name, className, level, server, classAt: classAt);
         }
 
         if (changed)
@@ -181,6 +239,38 @@ public sealed class PlayerRoster : ITriggerLineSink
     }
 
     /// <summary>
+    /// Adds a dated class sighting from old history (a /who line or a persona switch read again) to a player already in the roster,
+    /// without counting as seeing them now. True when the class history changed.
+    /// </summary>
+    public bool LearnClassAt(string name, string? className, string? server, DateTime at)
+    {
+        if (!EqClass.TryNormalize(className, out string cls))
+        {
+            return false;
+        }
+
+        bool changed = false;
+        lock (_gate)
+        {
+            var key = new RosterKey(Clean(server), name?.Trim() ?? string.Empty);
+            if (_players.TryGetValue(key, out PlayerInfo info))
+            {
+                ClassMark[]? history = AddMark(info.History, ToUtc(at), cls);
+                if (!ReferenceEquals(history, info.History))
+                {
+                    _players[key] = info with { History = history, Class = history![^1].Class };
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>Raises <see cref="Changed"/> (after a batch of <see cref="LearnClassAt"/>).</summary>
+    public void NotifyChanged() => Changed?.Invoke();
+
+    /// <summary>
     /// Remembers the players of a guild or raid roster dump on <paramref name="server"/>. A dump can be older than a /who, so a level
     /// already seen higher is kept. One <see cref="Changed"/> for the batch. Returns how many entries changed.
     /// </summary>
@@ -188,7 +278,11 @@ public sealed class PlayerRoster : ITriggerLineSink
         LearnFromDump(players.Select(p => (p.Name, p.Class, p.Level, (DateTime?)null)), server);
 
     /// <summary>Like the other overload, with the day each player was last on (a guild dump's last-on date; null for today).</summary>
-    public int LearnFromDump(IEnumerable<(string Name, string Class, int Level, DateTime? LastOn)> players, string? server)
+    public int LearnFromDump(IEnumerable<(string Name, string Class, int Level, DateTime? LastOn)> players, string? server) =>
+        LearnFromDump(players, server, taken: null);
+
+    /// <summary>Like the other overloads, with when the dump was taken: it says each class from then on.</summary>
+    public int LearnFromDump(IEnumerable<(string Name, string Class, int Level, DateTime? LastOn)> players, string? server, DateTime? taken)
     {
         int changed = 0;
         lock (_gate)
@@ -201,7 +295,7 @@ public sealed class PlayerRoster : ITriggerLineSink
                     keep = existing.Level;
                 }
 
-                if (LearnPlayerLocked(name, className, keep, server, day: lastOn?.Date))
+                if (LearnPlayerLocked(name, className, keep, server, day: lastOn?.Date, classAt: taken))
                 {
                     changed++;
                 }
@@ -326,7 +420,10 @@ public sealed class PlayerRoster : ITriggerLineSink
     public bool Observe(ReadOnlySpan<char> message) => Observe(message, null);
 
     /// <summary>Reads a log message from a log on <paramref name="server"/>; true when it taught the roster something new.</summary>
-    public bool Observe(ReadOnlySpan<char> message, string? server)
+    public bool Observe(ReadOnlySpan<char> message, string? server) => Observe(message, server, null);
+
+    /// <summary>Like the other overload, with when the line was written (a /who class is dated by it).</summary>
+    public bool Observe(ReadOnlySpan<char> message, string? server, DateTime? at)
     {
         if (!RosterLineParser.TryParse(message, out RosterObservation observation))
         {
@@ -335,7 +432,7 @@ public sealed class PlayerRoster : ITriggerLineSink
 
         return observation.Kind == RosterObservationKind.Pet
             ? LearnPet(observation.Name, observation.Owner, server)
-            : LearnPlayer(observation.Name, observation.Class, observation.Level, server);
+            : LearnPlayer(observation.Name, observation.Class, observation.Level, server, at);
     }
 
     /// <summary>Every trigger-enabled log's lines arrive here: /who and /pet leader lines, and the log owner's level-ups.</summary>
@@ -344,7 +441,7 @@ public sealed class PlayerRoster : ITriggerLineSink
 
     void ITriggerLineSink.OnLine(string characterName, string serverName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
-        if (Observe(message, serverName))
+        if (Observe(message, serverName, receivedUtc))
         {
             return;
         }
@@ -390,11 +487,18 @@ public sealed class PlayerRoster : ITriggerLineSink
                 var key = new RosterKey(server, old.Key.Name);
                 if (_players.TryGetValue(key, out PlayerInfo existing))
                 {
+                    ClassMark[]? history = existing.History;
+                    foreach (ClassMark mark in old.Value.History ?? Array.Empty<ClassMark>())
+                    {
+                        history = AddMark(history, mark.At, mark.Class);
+                    }
+
                     _players[key] = new PlayerInfo(
-                        existing.Class.Length > 0 ? existing.Class : old.Value.Class,
+                        history is { Length: > 0 } ? history[^1].Class : existing.Class.Length > 0 ? existing.Class : old.Value.Class,
                         existing.Level > 0 ? existing.Level : old.Value.Level,
                         Math.Max(existing.Seen, old.Value.Seen),
-                        Later(existing.Day, old.Value.Day));
+                        Later(existing.Day, old.Value.Day),
+                        history);
                 }
                 else
                 {
@@ -515,6 +619,18 @@ public sealed class PlayerRoster : ITriggerLineSink
                 if (entry is not null)
                 {
                     LearnPlayerLocked(entry.Name, entry.Class, entry.Level, entry.Server, entry.Seen, entry.LastSeen?.Date);
+                    var key = new RosterKey(Clean(entry.Server), entry.Name?.Trim() ?? string.Empty);
+                    if (entry.ClassHistory is { Count: > 0 } marks && _players.TryGetValue(key, out PlayerInfo loaded))
+                    {
+                        ClassMark[]? history = null;
+                        foreach (RosterClassMark mark in marks.Where(m => EqClass.TryNormalize(m.Class, out _)))
+                        {
+                            EqClass.TryNormalize(mark.Class, out string cls);
+                            history = AddMark(history, DateTime.SpecifyKind(mark.At, DateTimeKind.Utc), cls);
+                        }
+
+                        _players[key] = history is null ? loaded : loaded with { History = history, Class = history[^1].Class };
+                    }
                 }
             }
 
@@ -538,7 +654,8 @@ public sealed class PlayerRoster : ITriggerLineSink
                 Players = _players
                     .OrderBy(p => p.Key.Name, StringComparer.Ordinal)
                     .ThenBy(p => p.Key.Server, StringComparer.OrdinalIgnoreCase)
-                    .Select(p => new RosterPlayerEntry { Name = p.Key.Name, Server = p.Key.Server, Class = p.Value.Class, Level = p.Value.Level, Seen = p.Value.Seen, LastSeen = p.Value.Day })
+                    .Select(p => new RosterPlayerEntry { Name = p.Key.Name, Server = p.Key.Server, Class = p.Value.Class, Level = p.Value.Level, Seen = p.Value.Seen, LastSeen = p.Value.Day,
+                        ClassHistory = p.Value.History?.Select(m => new RosterClassMark { At = m.At, Class = m.Class }).ToList() })
                     .ToList(),
                 Pets = _pets
                     .OrderBy(p => p.Key.Name, StringComparer.Ordinal)
@@ -614,7 +731,8 @@ public sealed class PlayerRoster : ITriggerLineSink
     }
 
     /// <param name="lostLevel">True only for "You LOST a level!": the one line that may lower a known level.</param>
-    private bool LearnPlayerLocked(string? name, string? className, int level, string? server, long seen = 0, DateTime? day = null, bool lostLevel = false)
+    private bool LearnPlayerLocked(string? name, string? className, int level, string? server, long seen = 0, DateTime? day = null, bool lostLevel = false,
+        DateTime? classAt = null)
     {
         name = name?.Trim() ?? string.Empty;
         server = Clean(server);
@@ -632,14 +750,32 @@ public sealed class PlayerRoster : ITriggerLineSink
             // A sighting without a class or level never wipes what is known, and levels only go up (old dings and /who lines are read
             // again, in any order, when logs are reloaded) unless the character lost a level after a death.
             int kept = level > 0 && (lostLevel || level > existing.Level) ? level : existing.Level;
-            var merged = new PlayerInfo(normalized.Length > 0 ? normalized : existing.Class, kept, existing.Seen, existing.Day);
+            // A dated class goes into the history and the newest one is shown (logs are read again in any order, and a character can
+            // change class); an undated one only stands in while nothing dated is known.
+            ClassMark[]? history = existing.History;
+            string cls = existing.Class;
+            if (normalized.Length > 0)
+            {
+                if (classAt is { } at)
+                {
+                    history = AddMark(history, ToUtc(at), normalized);
+                    cls = history![^1].Class;
+                }
+                else if (history is not { Length: > 0 })
+                {
+                    cls = normalized;
+                }
+            }
+
+            var merged = new PlayerInfo(cls, kept, existing.Seen, existing.Day, history);
             bool changed = merged != existing;
             _players[key] = merged with { Seen = stamp, Day = Later(existing.Day, day ?? Today) };
             MarkLatestPlayer(name, server);
             return changed;
         }
 
-        _players[key] = new PlayerInfo(normalized, level, stamp, day ?? Today);
+        _players[key] = new PlayerInfo(normalized, level, stamp, day ?? Today,
+            normalized.Length > 0 && classAt is { } first ? new[] { new ClassMark(ToUtc(first), normalized) } : null);
         MarkLatestPlayer(name, server);
         return true;
     }

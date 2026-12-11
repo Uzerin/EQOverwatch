@@ -81,6 +81,11 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.16.3
+- Vendor prices only show merchants seen on your server
+- Missing Spells hides spells from expansions your server hasn't reached
+- Fixed players showing their old class after changing class; past fights keep the class they had then
+
 ### 1.16.2
 - Fixed the app slowing down while it loads history
 - Mob card shows estimated HP whenever the DPS overlay can

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace EQOverwatch.Core.Attendance;
@@ -83,6 +83,47 @@ public static partial class GuildRoster
         }
     }
 
+    /// <summary>Every guild dump in the game folder: the guild, server, when it was taken and its members (unreadable files left out).</summary>
+    public static IEnumerable<(string Guild, string Server, DateTime Taken, List<GuildMember> Members)> ReadAll(string? eqFolder)
+    {
+        if (string.IsNullOrWhiteSpace(eqFolder) || !Directory.Exists(eqFolder))
+        {
+            yield break;
+        }
+
+        List<string> files;
+        try
+        {
+            files = Directory.EnumerateFiles(eqFolder, "*_*-*-*.txt").ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            yield break;
+        }
+
+        foreach (string file in files)
+        {
+            if (!TryParseFileName(file, out string guild, out string server, out DateTime taken))
+            {
+                continue;
+            }
+
+            List<GuildMember>? members = null;
+            try
+            {
+                members = Parse(File.ReadLines(file));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            if (members is not null)
+            {
+                yield return (guild, server, taken, members);
+            }
+        }
+    }
+
     /// <summary>The newest dump of <paramref name="guild"/> on <paramref name="server"/>, or null.</summary>
     public static (string Guild, DateTime Taken, List<GuildMember> Members)? ReadNewest(string? eqFolder, string server, string guild) =>
         ReadNewest(eqFolder, server, g => g.Equals(guild, StringComparison.OrdinalIgnoreCase));
@@ -122,6 +163,26 @@ public static partial class GuildRoster
 /// <summary>Puts the class and level from guild and raid roster dumps into the player roster, so the Class column and labels know them.</summary>
 public static class DumpRosterImport
 {
+    /// <summary>
+    /// Dates every class in every raid and guild dump (class history for old fights), for players already in the roster. Returns how
+    /// many class histories changed.
+    /// </summary>
+    public static int LearnClassHistory(EQOverwatch.Core.Roster.PlayerRoster roster, string? eqFolder, IEnumerable<RaidAttendance> raids)
+    {
+        int changed = 0;
+        foreach (RaidAttendance raid in raids.Where(r => r.Server.Length > 0))
+        {
+            changed += raid.Members.Count(m => roster.LearnClassAt(m.Name, m.Class, raid.Server, raid.Taken));
+        }
+
+        foreach ((_, string server, DateTime taken, List<GuildMember> members) in GuildRoster.ReadAll(eqFolder))
+        {
+            changed += members.Count(m => roster.LearnClassAt(m.Name, m.Class, server, taken));
+        }
+
+        return changed;
+    }
+
     /// <summary>Learns the newest raid dump of each server, then the newest dump of each guild. Returns how many entries changed.</summary>
     public static int Learn(EQOverwatch.Core.Roster.PlayerRoster roster, string? eqFolder, IEnumerable<RaidAttendance> raids)
     {
@@ -129,7 +190,7 @@ public static class DumpRosterImport
         foreach (RaidAttendance raid in raids.Where(r => r.Server.Length > 0).GroupBy(r => r.Server, StringComparer.OrdinalIgnoreCase)
                      .Select(g => g.OrderByDescending(r => r.Taken).First()))
         {
-            changed += roster.LearnFromDump(raid.Members.Select(m => (m.Name, m.Class, m.Level, (DateTime?)raid.Taken)), raid.Server);
+            changed += roster.LearnFromDump(raid.Members.Select(m => (m.Name, m.Class, m.Level, (DateTime?)raid.Taken)), raid.Server, raid.Taken);
         }
 
         // The newest dump of every guild (several of your characters can be in different guilds on one server).
@@ -137,7 +198,7 @@ public static class DumpRosterImport
         {
             if (GuildRoster.ReadNewest(eqFolder, server, guildName) is { } guild)
             {
-                changed += roster.LearnFromDump(guild.Members.Select(m => (m.Name, m.Class, m.Level, m.LastOn ?? (DateTime?)null)), server);
+                changed += roster.LearnFromDump(guild.Members.Select(m => (m.Name, m.Class, m.Level, m.LastOn ?? (DateTime?)null)), server, guild.Taken);
             }
         }
 

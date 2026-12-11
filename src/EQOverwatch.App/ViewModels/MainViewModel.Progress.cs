@@ -356,8 +356,11 @@ public sealed partial class MainViewModel
             () => _pipeline.Progress.EpicHand(character, server),
             (key, on) => { _pipeline.Progress.SetEpicHand(character, server, key, on); _ = Task.Run(_pipeline.Progress.Flush); },
             rows => { if (_pipeline.Progress.NoteEpicInventory(character, server, rows)) { _ = Task.Run(_pipeline.Progress.Flush); } }),
-        VendorsText,
-        () => VendorScanStatus);
+        name => VendorsText(name, server),
+        () => HistorySightingsStatus.Length > 0 ? HistorySightingsStatus : VendorScanStatus,
+        name => SpellAvailabilityOn(server).GetValueOrDefault(EQOverwatch.Core.Spells.SpellEras.Key(name)),
+        () => EQOverwatch.Core.Spells.SpellEras.ExpansionAt(server, DateTime.UtcNow) is { } x ? EQOverwatch.Core.Maps.ZoneDirectory.ExpansionName(x) : string.Empty,
+        () => EQOverwatch.Core.Tlp.TlpServers.Find(server)?.LevelCap(EQOverwatch.Core.Tlp.TlpServers.Today(DateTime.UtcNow)));
 
     private IReadOnlyList<EQOverwatch.Core.Spells.AaInfo>? _aaCatalog;
     private string? _aaCatalogFolder;

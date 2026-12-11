@@ -122,6 +122,7 @@ public sealed partial class MainViewModel : ObservableObject
         InitializeV180();
         InitializePlat();
         InitializeVendors();
+        InitializeResearch();
         _characterData.SetPersonaResolver(PersonaWhenWritten); // worn gear is filed under the persona that was on
         _characterData.SetAccountResolver(AccountOf); // shared banks are kept per account
         _characterData.ScanAll(EqFolderPath); // output files written while the app was closed
@@ -1141,7 +1142,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        IReadOnlyList<ParticipantSnapshot> ranked = encounter.WithClassesOnServer(ClassLabelOnServer).Participants;
+        IReadOnlyList<ParticipantSnapshot> ranked = encounter.WithClassesAt(ClassLabelAt).Participants;
         long topDealt = ranked.Count > 0 ? ranked.Max(p => p.TotalDamage) : 0;
         for (int i = 0; i < ranked.Count; i++)
         {
@@ -1928,6 +1929,7 @@ public sealed partial class MainViewModel : ObservableObject
         ShareMyMobStats = ShareMyMobStats,
         MobStatsSharedThrough = new Dictionary<string, long>(_mobStatsSharedThrough, StringComparer.OrdinalIgnoreCase),
         KillZonesScanned = _killZonesScanned,
+        HistorySightingsRead = _historySightingsRead,
         ShareMyLeveling = ShareMyLeveling,
         LevelingId = _levelingId,
         LevelingKey = _levelingKey,
@@ -2056,6 +2058,7 @@ public sealed partial class MainViewModel : ObservableObject
         _isShutDown = true;
         _pipeline.TimerPause.Save();
         _pipeline.Drops.Flush();
+        _pipeline.Research.Flush();
         _pipeline.Progress.Flush();
         _pipeline.TellInbox.Flush();
         _pipeline.MobHits.Flush();

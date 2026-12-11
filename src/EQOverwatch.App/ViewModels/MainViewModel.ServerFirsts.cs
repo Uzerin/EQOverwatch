@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -165,7 +165,7 @@ public sealed partial class MainViewModel
                             && f.Start < fight.StartTime && f.Start >= fight.StartTime - ServerFirstRules.TrashWindow
                             && (string.IsNullOrEmpty(f.Server) || f.Server.Equals(fight.Server, StringComparison.OrdinalIgnoreCase)))
                 .Select(f => f.Damage);
-            EncounterSnapshot classed = fight.WithClassesOnServer(ClassLabelOnServer);
+            EncounterSnapshot classed = fight.WithClassesAt(ClassLabelAt);
             if (ServerFirstRules.Qualifies(classed, earlier))
             {
                 string server = fight.Server.ToLowerInvariant();

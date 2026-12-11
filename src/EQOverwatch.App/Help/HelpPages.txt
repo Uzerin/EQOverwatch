@@ -35,6 +35,8 @@ The Characters tab can add EQ Overwatch's buttons to hotbar 6 for a character (i
 Every character with a log the app can read: server, account, guild, level, class and when it last played. The first column shows which ones are logged in: their log had a line in the last minute.
 ### Character window
 Click Inventory / Profile to open a character's own window: inventory, spellbook, missing spells (with the vendors that sell them and their prices), key ring, focus effects, skills, tradeskills, faction, flags, achievements, AAs, played time and the epic quest.
+### Missing spells by expansion
+Only spells your server can have yet are listed: each scroll seen dropping, sold by a merchant or made by Research is dated by the expansion its TLP server was in then, from your logs and shared info. Since shows the earliest expansion; Source shows where it comes from (hover for each source's expansion). Spells from later expansions, above the level cap, or never seen go in the list underneath; untick Only spells available to show them all. Merchants and prices are only those seen on the character's server.
 ### Per character
 Enable Triggers turns a character's triggers on or off. Tank stops the aggro alert for that character. Same As joins a copied log to the character it really is.
 ### Logs in other places
@@ -186,7 +188,7 @@ The first kill of each raid boss on your server and the guilds behind them, from
 
 ## Players & Pets
 ### Players
-Everyone your characters have seen: level, class and guild. Classes come from /who.
+Everyone your characters have seen: level, class and guild. Classes come from /who, raid and guild dumps and persona switches; each change is dated, so a player who changes class shows the new class on later fights and the old one on earlier fights.
 ### Pets
 To link a pet to its owner, target the pet and type /pet leader. Count a pet's damage under its owner merges pet damage into the owner's row.
 

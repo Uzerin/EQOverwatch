@@ -1,4 +1,4 @@
-using EQOverwatch.Core.Characters;
+﻿using EQOverwatch.Core.Characters;
 using EQOverwatch.Core.Progress;
 using Xunit;
 
@@ -28,7 +28,7 @@ public sealed class PersonaAndInventoryTests : IDisposable
     {
         var store = new ProgressStore(T0.AddHours(-1));
         var switches = new List<(string Persona, int Level)>();
-        store.PersonaChanged += (_, _, persona, level) => switches.Add((persona, level));
+        store.PersonaChanged += (_, _, persona, level, _) => switches.Add((persona, level));
 
         Line(store, "You have become better at Meditate! (235)", 0); // before any persona line
         Line(store, "Your faction standing with Clerics of Tunare has been adjusted by 50.", 1);

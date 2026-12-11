@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EQOverwatch.Core.Roster;
@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>The Class column for a fight's participant, looked up on the server of the log that recorded the fight.</summary>
-    private string ClassLabelOnServer(string name, string server) => _pipeline.Roster.GetClassLabel(name, server);
+    private string ClassLabelAt(string name, string server, DateTime at) => _pipeline.Roster.GetClassLabel(name, server, at);
 
     /// <summary>The roster changed on a pipeline thread: mark it, and let the UI timer refresh the lists and save.</summary>
     private void OnRosterChanged() => Interlocked.Exchange(ref _rosterDirty, 1);

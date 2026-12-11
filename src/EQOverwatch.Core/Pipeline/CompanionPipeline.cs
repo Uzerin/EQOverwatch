@@ -1,4 +1,4 @@
-using EQOverwatch.Core.Drops;
+﻿using EQOverwatch.Core.Drops;
 using EQOverwatch.Core.Progress;
 using EQOverwatch.Core.Experience;
 using EQOverwatch.Core.Loot;
@@ -61,6 +61,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         Zones = new ZoneTracker();
         ResourceHunter = new ResourceHunter.ResourceHunterStore();
         Drops = new DropStore();
+        Research = new Spells.SpellResearchStore();
         Progress = new ProgressStore();
         TellInbox = new TellInbox();
         DynamicZones = new EQOverwatch.Core.Progress.DynamicZoneTracker();
@@ -75,7 +76,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
         // Every sink sees every line of every trigger-enabled log. Historical imports use none of them.
         var triggerSinks = new CompositeTriggerSink(
-            new ITriggerLineSink[] { Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Experience, MobExperience, Resists, Zones, Drops, Progress, TellInbox, DynamicZones, RaidDiscord, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }, RaiseError);
+            new ITriggerLineSink[] { Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Experience, MobExperience, Resists, Zones, Drops, Research, Progress, TellInbox, DynamicZones, RaidDiscord, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }, RaiseError);
         Activity = new CharacterActivityService();
         Songs.SetOwnCharacterProbe(IsMonitoredCharacter);
         Songs.SetActivityProbe(Activity.IsActive);
@@ -89,7 +90,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         Drops.SetPlayerProbe(name => IsMonitoredCharacter(name) || Roster.IsVerifiedPlayer(name) || Roster.IsPet(name));
         TellInbox.SetOwnCharacterProbe(IsMonitoredCharacter);
         Progress.SetClassProvider((name, server) => Roster.GetClass(name, server));
-        Progress.PersonaChanged += (name, server, persona, level) => Roster.LearnPlayer(name, persona, level, server); // the class follows the persona
+        Progress.PersonaChanged += (name, server, persona, level, at) => Roster.LearnPlayer(name, persona, level, server, at); // the class follows the persona
         Progress.SetPlayerProbe(name => IsMonitoredCharacter(name) || Roster.IsVerifiedPlayer(name) || Roster.IsPet(name));
         PlayerRoster roster = Roster;
         FloatingCombat = new FloatingCombatFeed(IsMonitoredCharacter,
@@ -185,6 +186,9 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
     /// <summary>The drop table: which mobs drop which items and how often, per server.</summary>
     public DropStore Drops { get; }
+
+    /// <summary>Spell scrolls Research combines made or were tried for, per server (for when a spell was out).</summary>
+    public Spells.SpellResearchStore Research { get; }
 
     /// <summary>Skill-ups, tradeskill combines and faction changes per character.</summary>
     public ProgressStore Progress { get; }

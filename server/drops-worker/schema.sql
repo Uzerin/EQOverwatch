@@ -323,3 +323,14 @@ CREATE TABLE IF NOT EXISTS boss_marks (
   PRIMARY KEY (contributor, mob)
 );
 CREATE INDEX IF NOT EXISTS boss_marks_by_mob ON boss_marks (mob);
+
+-- Spell eras, added in 1.16.3: the earliest expansion (1 = Classic) each install saw a spell in on a TLP server, per source (0 drop,
+-- 1 merchant, 2 research). The app works the expansion out from the server's unlock days. Never Legends.
+CREATE TABLE IF NOT EXISTS spell_eras (
+  server TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  item TEXT NOT NULL COLLATE NOCASE,
+  kind INTEGER NOT NULL,
+  x INTEGER NOT NULL,
+  PRIMARY KEY (server, contributor, item, kind)
+);

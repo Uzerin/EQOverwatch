@@ -227,7 +227,7 @@ public sealed partial class MainViewModel
         if (fight is not null)
         {
             HashSet<string> mine = MyNames();
-            EncounterSnapshot named = fight.WithClassesOnServer(ClassLabelOnServer);
+            EncounterSnapshot named = fight.WithClassesAt(ClassLabelAt);
             double top = named.Participants.Count > 0 ? named.Participants.Max(p => p.Dps) : 0;
             shown = new
             {
@@ -294,7 +294,7 @@ public sealed partial class MainViewModel
             return null;
         }
 
-        EncounterSnapshot s = raw.WithClassesOnServer(ClassLabelOnServer);
+        EncounterSnapshot s = raw.WithClassesAt(ClassLabelAt);
         long top = s.Participants.Count > 0 ? s.Participants.Max(p => p.TotalDamage) : 0;
         return new
         {

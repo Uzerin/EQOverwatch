@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 
 namespace EQOverwatch.Core.Models;
 
@@ -225,6 +225,15 @@ public sealed record EncounterSnapshot(
         ArgumentNullException.ThrowIfNull(classOnServer);
         string server = Server;
         return WithClasses(name => classOnServer(name, server));
+    }
+
+    /// <summary>Like <see cref="WithClassesOnServer"/>, with the class each player had when the fight started (a class can change).</summary>
+    public EncounterSnapshot WithClassesAt(Func<string, string, DateTime, string> classAt)
+    {
+        ArgumentNullException.ThrowIfNull(classAt);
+        string server = Server;
+        DateTime start = StartTime;
+        return WithClasses(name => classAt(name, server, start));
     }
 
     public EncounterSnapshot WithClasses(Func<string, string> classOf)

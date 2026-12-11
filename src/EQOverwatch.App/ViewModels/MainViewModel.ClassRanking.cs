@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -269,7 +269,7 @@ public sealed partial class MainViewModel
             int? newest = TlpServers.Find(fight.Server)?.OpenExpansions(day) is { Count: > 0 } open ? open.Max() : null;
             string server = fight.Server.ToLowerInvariant();
             IEnumerable<string> mine = Logs.Where(l => string.Equals(l.ServerName, fight.Server, StringComparison.OrdinalIgnoreCase)).Select(l => l.CharacterName);
-            foreach (RankingKill kill in ClassRankingRules.Build(fight.WithClassesOnServer(ClassLabelOnServer), mine, zone, expansion, newest))
+            foreach (RankingKill kill in ClassRankingRules.Build(fight.WithClassesAt(ClassLabelAt), mine, zone, expansion, newest))
             {
                 pending ??= new HashSet<(string Server, RankingKill Kill)>(_rankingPending);
                 if (!RankingSent().Contains(SentKey(server, kill)) && pending.Add((server, kill)))

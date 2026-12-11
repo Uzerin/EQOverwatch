@@ -665,6 +665,40 @@ public sealed partial class DropStore : ITriggerLineSink
         }
     }
 
+    /// <summary>
+    /// The first time (UTC) each item <paramref name="wanted"/> picks dropped on each server, in this PC's logs and in imported and
+    /// shared files (for the expansion a spell scroll was out in).
+    /// </summary>
+    public IReadOnlyList<(string Server, string Item, DateTime FirstUtc)> FirstDrops(Func<string, bool> wanted)
+    {
+        lock (_gate)
+        {
+            var first = new Dictionary<(int Server, int Item), long>();
+            var keep = new Dictionary<int, bool>();
+            foreach (Event e in _events)
+            {
+                if (e.Kind != EventKind.Drop || e.Item < 0)
+                {
+                    continue;
+                }
+
+                if (!keep.TryGetValue(e.Item, out bool yes))
+                {
+                    keep[e.Item] = yes = wanted(_names.ItemName(e.Item));
+                }
+
+                if (yes && (!first.TryGetValue((e.Server, e.Item), out long t) || e.Time < t))
+                {
+                    first[(e.Server, e.Item)] = e.Time;
+                }
+            }
+
+            return first.Select(p => (_names.ServerName(p.Key.Server), _names.ItemName(p.Key.Item), DateTimeOffset.FromUnixTimeSeconds(p.Value).UtcDateTime))
+                .Where(p => p.Item1.Length > 0)
+                .ToList();
+        }
+    }
+
     public IReadOnlyList<string> Servers()
     {
         lock (_gate)

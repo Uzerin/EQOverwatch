@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using EQOverwatch.Core.Spells;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -74,9 +75,11 @@ public sealed class SharedMobStats
     private readonly Dictionary<string, ServerBest> _best;
 
     public SharedMobStats(IEnumerable<SharedRegen> regen, IEnumerable<SharedLevel> levels, IEnumerable<SharedResist> resists, IEnumerable<ServerBest> best, long updated,
-        IEnumerable<SharedVendor>? vendors = null)
+        IEnumerable<SharedVendor>? vendors = null, IEnumerable<SharedVendor>? vendorsHere = null, IEnumerable<SharedSpellEra>? eras = null)
     {
         Vendors = (vendors ?? Array.Empty<SharedVendor>()).ToList();
+        VendorsHere = vendorsHere?.ToList();
+        Eras = (eras ?? Array.Empty<SharedSpellEra>()).ToList();
         _regen = regen.GroupBy(r => RegenKey(r.Mob, r.Zone), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         Levels = levels.ToList();
         _levels = Levels.ToLookup(l => l.Mob, StringComparer.OrdinalIgnoreCase);
@@ -92,6 +95,12 @@ public sealed class SharedMobStats
 
     /// <summary>Everyone's merchants and their median prices, over every server.</summary>
     public IReadOnlyList<SharedVendor> Vendors { get; }
+
+    /// <summary>Everyone's merchants on the downloaded server only (null from a service before 1.16.3).</summary>
+    public IReadOnlyList<SharedVendor>? VendorsHere { get; }
+
+    /// <summary>Each spell's earliest expansion per source over every TLP server.</summary>
+    public IReadOnlyList<SharedSpellEra> Eras { get; }
 
     /// <summary>Everyone's estimate for the mob in the zone; with no zone, the one from kills shared without a zone.</summary>
     public MobRegen? Regen(string mob, string? zone = null) =>
@@ -130,7 +139,7 @@ public sealed class SharedMobStats
 
 /// <summary>What one install sends for mob stats: its new kills, and its current level ranges and resist counts.</summary>
 public sealed record MobStatsUpload(IReadOnlyList<SharedKill> Kills, IReadOnlyList<SharedLevel> Levels, IReadOnlyList<SharedResist> Resists,
-    IReadOnlyList<SharedBuy>? Buys = null);
+    IReadOnlyList<SharedBuy>? Buys = null, IReadOnlyList<SharedSpellEra>? Eras = null);
 
 /// <summary>The shared mob stats service (the drops worker's /v1/mobs endpoints).</summary>
 public interface IMobStatsService
@@ -162,7 +171,8 @@ public sealed class HttpMobStatsService : IMobStatsService
         new(_base, $"v1/mobs/{Uri.EscapeDataString(server.ToLowerInvariant())}" + (id is null ? string.Empty : "/" + Uri.EscapeDataString(id)));
 
     public static string Pack(MobStatsUpload upload) =>
-        JsonSerializer.Serialize(new { format = Format, version = 1, kills = upload.Kills, levels = upload.Levels, resists = upload.Resists, buys = upload.Buys ?? Array.Empty<SharedBuy>() });
+        JsonSerializer.Serialize(new { format = Format, version = 1, kills = upload.Kills, levels = upload.Levels, resists = upload.Resists, buys = upload.Buys ?? Array.Empty<SharedBuy>(),
+            eras = upload.Eras ?? Array.Empty<SharedSpellEra>() });
 
     public async Task<bool> UploadAsync(string server, string id, string key, MobStatsUpload upload, CancellationToken cancellation = default)
     {
@@ -198,7 +208,7 @@ public sealed class HttpMobStatsService : IMobStatsService
     }
 
     private sealed record Wire(List<SharedRegen>? Regen, List<SharedLevel>? Levels, List<SharedResist>? Resists, List<ServerBest>? Best, long Updated,
-        List<SharedVendor>? Vendors = null);
+        List<SharedVendor>? Vendors = null, List<SharedVendor>? Here = null, List<SharedSpellEra>? Eras = null);
 
     /// <summary>Reads the service's answer: { regen: [...], levels: [...], resists: [...], best: [...], updated }.</summary>
     public static SharedMobStats Parse(string json)
@@ -212,7 +222,9 @@ public sealed class HttpMobStatsService : IMobStatsService
                 (wire.Resists ?? new()).Where(r => !string.IsNullOrEmpty(r.Mob)),
                 (wire.Best ?? new()).Where(b => !string.IsNullOrEmpty(b.Mob)),
                 wire.Updated,
-                (wire.Vendors ?? new()).Where(v => !string.IsNullOrEmpty(v.Item) && !string.IsNullOrEmpty(v.Vendor) && v.Copper > 0));
+                (wire.Vendors ?? new()).Where(v => !string.IsNullOrEmpty(v.Item) && !string.IsNullOrEmpty(v.Vendor) && v.Copper > 0),
+                wire.Here?.Where(v => !string.IsNullOrEmpty(v.Item) && !string.IsNullOrEmpty(v.Vendor) && v.Copper > 0),
+                (wire.Eras ?? new()).Where(e => !string.IsNullOrEmpty(e.Item) && e.Expansion >= 1));
     }
 
     private static async Task ThrowIfFailed(HttpResponseMessage response, CancellationToken cancellation)

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -465,7 +465,7 @@ public sealed partial class MainViewModel
     {
         try
         {
-            byte[] png = EncounterImageRenderer.RenderPng(WithRegen(fight.WithClassesOnServer(ClassLabelOnServer)), ActivePalette, WindowTitle);
+            byte[] png = EncounterImageRenderer.RenderPng(WithRegen(fight.WithClassesAt(ClassLabelAt)), ActivePalette, WindowTitle);
             string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "EQ Overwatch");
             Directory.CreateDirectory(folder);
             string name = fight.EndTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " "
@@ -516,7 +516,7 @@ public sealed partial class MainViewModel
 
     private Task SendKill(EncounterSnapshot fight, bool manual)
     {
-        EncounterSnapshot shown = WithRegen(fight.WithClassesOnServer(ClassLabelOnServer));
+        EncounterSnapshot shown = WithRegen(fight.WithClassesAt(ClassLabelAt));
         byte[] png;
         try
         {

@@ -98,10 +98,12 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>The merchants that sell what teaches <paramref name="name"/>, one per line: "Wellin Brookleap (Greater Faydark) · 5s 3c".</summary>
-    public string VendorsText(string name)
+    public string VendorsText(string name) => VendorsText(name, null);
+
+    /// <summary>Like <see cref="VendorsText(string)"/>, with only the merchants seen on <paramref name="server"/> (every server when null).</summary>
+    public string VendorsText(string name, string? server)
     {
-        IReadOnlyList<VendorPrice> prices = VendorPriceStore.PricesFor(name, _vendors.Purchases(),
-            SharedMobs()?.Vendors ?? (IReadOnlyList<SharedVendor>)Array.Empty<SharedVendor>());
+        IReadOnlyList<VendorPrice> prices = VendorPriceStore.PricesFor(name, PurchasesOn(server), SharedVendorsOn(server));
         return prices.Count == 0
             ? "No vendor known"
             : string.Join(Environment.NewLine, prices.Select(p => p.Vendor + (string.IsNullOrEmpty(p.Zone) ? string.Empty : $" ({p.Zone})")
@@ -114,9 +116,8 @@ public sealed partial class MainViewModel
     /// </summary>
     private Func<string, DropRowView, DropRowView> ItemPricer(string? server)
     {
-        Dictionary<string, IReadOnlyList<VendorPrice>> book = VendorPriceStore.PriceBook(_vendors.Purchases(),
-            SharedMobs()?.Vendors ?? (IReadOnlyList<SharedVendor>)Array.Empty<SharedVendor>());
         string? sellServer = server is null ? null : DropServerKey(server);
+        Dictionary<string, IReadOnlyList<VendorPrice>> book = VendorPriceStore.PriceBook(PurchasesOn(sellServer), SharedVendorsOn(sellServer));
         IReadOnlyDictionary<string, long> sells = _plat.SellPrices(sellServer); // one pass for the whole table
         return (item, row) =>
         {
@@ -140,9 +141,8 @@ public sealed partial class MainViewModel
     /// <summary>"Buy: … / Sell: …": an item's merchants and what merchants pay for it, for the right-click Prices window.</summary>
     public string ItemPricesText(string item)
     {
-        IReadOnlyList<VendorPrice> buys = VendorPriceStore.PricesForItem(item, _vendors.Purchases(),
-            SharedMobs()?.Vendors ?? (IReadOnlyList<SharedVendor>)Array.Empty<SharedVendor>());
         string? server = SelectedDropServer is { } picked ? DropServerKey(picked) : LastPlayedLog()?.ServerName;
+        IReadOnlyList<VendorPrice> buys = VendorPriceStore.PricesForItem(item, PurchasesOn(server), SharedVendorsOn(server));
         long? sell = _plat.SellPrice(server, item.Trim());
         string buyText = buys.Count == 0 ? "Buy: no merchant known" : "Buy:" + Environment.NewLine + VendorLines(buys);
         string sellText = "Sell: " + (sell is long s ? VendorPriceStore.PriceText(s) + " (median)" : "never sold");
@@ -176,6 +176,24 @@ public sealed partial class MainViewModel
     };
 
     /// <summary>This PC's purchases on a server, newest first, for the daily mob stats share (no names).</summary>
+    /// <summary>This PC's purchases on a server (every server when null): another server's era may sell what this one can't.</summary>
+    private IReadOnlyList<VendorPurchase> PurchasesOn(string? server) =>
+        server is null ? _vendors.Purchases() : _vendors.Purchases(server);
+
+    /// <summary>Everyone's merchants on a server (pooled over every server when null, or from a service before 1.16.3).</summary>
+    private IReadOnlyList<SharedVendor> SharedVendorsOn(string? server)
+    {
+        SharedMobStats? shared = SharedMobs(server);
+        if (shared is null)
+        {
+            return Array.Empty<SharedVendor>();
+        }
+
+        return server is null ? shared.Vendors
+            : _sharedMobs.ContainsKey(server) ? shared.VendorsHere ?? shared.Vendors
+            : Array.Empty<SharedVendor>(); // that server's list isn't downloaded
+    }
+
     private List<SharedBuy> SharedBuys(string server) =>
         _vendors.Purchases(server)
             .OrderByDescending(p => p.Time)

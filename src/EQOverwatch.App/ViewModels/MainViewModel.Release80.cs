@@ -112,6 +112,7 @@ public sealed partial class MainViewModel
         ShareMyMobStats = settings.ShareMyMobStats;
         _mobStatsSharedThrough = new Dictionary<string, long>(settings.MobStatsSharedThrough ?? new(), StringComparer.OrdinalIgnoreCase);
         _killZonesScanned = settings.KillZonesScanned;
+        _historySightingsRead = settings.HistorySightingsRead;
     }
 
     // ───────────── shared mob stats ─────────────
@@ -210,7 +211,7 @@ public sealed partial class MainViewModel
             }
         }
 
-        return (new MobStatsUpload(kills, levels, resists.Take(20_000).ToList(), SharedBuys(server)), kills.Count > 0 ? kills[^1].Start : since);
+        return (new MobStatsUpload(kills, levels, resists.Take(20_000).ToList(), SharedBuys(server), SharedEras(server)), kills.Count > 0 ? kills[^1].Start : since);
     }
 
     /// <summary>Everyone's pooled stats (the same on every server but for best kills); null before any download.</summary>

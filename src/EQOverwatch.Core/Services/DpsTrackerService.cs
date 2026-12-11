@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Pipeline;
@@ -765,7 +765,7 @@ public partial class DpsTrackerService : IDpsEventSink
             clock = _logClock;
         }
 
-        _roster?.Observe(message, server);
+        _roster?.Observe(message, server, clock == default ? null : clock);
         Party.Observe(owner, message, clock);
         if (message.Length > 0 && message[0] == '[')
         {
