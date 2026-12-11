@@ -1719,6 +1719,7 @@ public sealed partial class MainViewModel : ObservableObject
             _savedAccountColors = new Dictionary<string, string>(settings.AccountColors ?? new(), StringComparer.OrdinalIgnoreCase);
             TellToast = settings.TellToast;
             LevelUpToast = settings.LevelUpToast;
+            LevelUpSpellsNotice = settings.LevelUpSpellsNotice;
             FollowAlert = settings.FollowAlert;
             PetBuffAlert = settings.PetBuffAlert;
             OnlyPartyInParse = settings.PartyFilterReset && settings.OnlyPartyInParse; // 1.8.8 switched it off once for everyone
@@ -1860,6 +1861,7 @@ public sealed partial class MainViewModel : ObservableObject
         AccountColors = AccountColorsToSave(),
         TellToast = TellToast,
         LevelUpToast = LevelUpToast,
+        LevelUpSpellsNotice = LevelUpSpellsNotice,
         FollowAlert = FollowAlert,
         PetBuffAlert = PetBuffAlert,
         OnlyPartyInParse = OnlyPartyInParse,

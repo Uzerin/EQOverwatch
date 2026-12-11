@@ -12,9 +12,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>EQOverwatch.Core</RootNamespace>
     <AnalysisLevel>latest</AnalysisLevel>
-    <Version>1.16.3</Version>
-    <AssemblyVersion>1.16.3.0</AssemblyVersion>
-    <FileVersion>1.16.3.0</FileVersion>
+    <Version>1.16.4</Version>
+    <AssemblyVersion>1.16.4.0</AssemblyVersion>
+    <FileVersion>1.16.4.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Spells\AaDurations.json" LogicalName="EQOverwatch.Core.Spells.AaDurations.json" />
+    <EmbeddedResource Include="Spells\SpellListSeed.json" LogicalName="EQOverwatch.Core.Spells.SpellListSeed.json" />
     <EmbeddedResource Include="Maps\SpawnLocations.json.gz" LogicalName="EQOverwatch.Core.Maps.SpawnLocations.json.gz" />
     <EmbeddedResource Include="Epics\Epics.json" LogicalName="EQOverwatch.Core.Epics.Epics.json" />
   </ItemGroup>

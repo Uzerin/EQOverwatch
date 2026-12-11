@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using EQOverwatch.App.Services;
 using EQOverwatch.Core.Characters;
 using EQOverwatch.Core.Models;
@@ -183,6 +183,7 @@ public partial class MainViewModelTests
         Assert.Equal("Desiccated Hedgerow Leaf", Assert.Single(vm.KeyRingRows).Name);
 
         // Scrolls in the bags and the shared bank are matched to the missing spells.
+        vm.OnlyAvailable = false;
         Assert.Equal(
             new[] { ("Judgment", "Spell: Judgment · Shared bank 4 · slot 6"),
                     ("Blessing of Piety", "Spell: Blessing of Piety · General 1 · slot 5"), ("Sanctuary", "—") },
@@ -244,6 +245,7 @@ public partial class MainViewModelTests
         h.Vm.OpenMissingSpellsCommand.Execute(reamiiv);
 
         CharacterDataViewModel vm = Assert.Single(h.CharacterPresenter.Shown);
+        vm.OnlyAvailable = false; // every missing spell, whichever expansion it is from
         Assert.Equal(
             new[]
             {

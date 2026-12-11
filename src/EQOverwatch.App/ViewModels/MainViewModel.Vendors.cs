@@ -3,6 +3,8 @@ using EQOverwatch.Core.History;
 using EQOverwatch.Core.Pipeline;
 using EQOverwatch.Core.Vendors;
 
+using EQOverwatch.Core.Spells;
+
 namespace EQOverwatch.App.ViewModels;
 
 /// <summary>
@@ -104,6 +106,11 @@ public sealed partial class MainViewModel
     public string VendorsText(string name, string? server)
     {
         IReadOnlyList<VendorPrice> prices = VendorPriceStore.PricesFor(name, PurchasesOn(server), SharedVendorsOn(server));
+        if (prices.Count == 0 && SpellListSeed.VendorsFor(name, server is null ? null : SpellEras.ExpansionAt(server, DateTime.UtcNow)) is { Count: > 0 } listed)
+        {
+            return string.Join(Environment.NewLine, listed); // from the starting data, no price until someone buys there
+        }
+
         return prices.Count == 0
             ? "No vendor known"
             : string.Join(Environment.NewLine, prices.Select(p => p.Vendor + (string.IsNullOrEmpty(p.Zone) ? string.Empty : $" ({p.Zone})")

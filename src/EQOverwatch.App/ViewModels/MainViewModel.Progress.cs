@@ -360,7 +360,8 @@ public sealed partial class MainViewModel
         () => HistorySightingsStatus.Length > 0 ? HistorySightingsStatus : VendorScanStatus,
         name => SpellAvailabilityOn(server).GetValueOrDefault(EQOverwatch.Core.Spells.SpellEras.Key(name)),
         () => EQOverwatch.Core.Spells.SpellEras.ExpansionAt(server, DateTime.UtcNow) is { } x ? EQOverwatch.Core.Maps.ZoneDirectory.ExpansionName(x) : string.Empty,
-        () => EQOverwatch.Core.Tlp.TlpServers.Find(server)?.LevelCap(EQOverwatch.Core.Tlp.TlpServers.Today(DateTime.UtcNow)));
+        () => EQOverwatch.Core.Tlp.TlpServers.Find(server)?.LevelCap(EQOverwatch.Core.Tlp.TlpServers.Today(DateTime.UtcNow)),
+        () => NewSpellsLineFor(character, server));
 
     private IReadOnlyList<EQOverwatch.Core.Spells.AaInfo>? _aaCatalog;
     private string? _aaCatalogFolder;

@@ -1,4 +1,4 @@
-using EQOverwatch.Core.Models;
+﻿using EQOverwatch.Core.Models;
 
 namespace EQOverwatch.Core.Spells;
 
@@ -126,8 +126,60 @@ public sealed record AbilityInfo(int SpellId, string Name, int RecastSeconds, in
 }
 
 /// <summary>Immutable, indexed set of duration spells. Indexes that can match several spells list the longest-lasting first.</summary>
+/// <summary>A spell some class can scribe: its name and the level each class gets it at (index 0 = Warrior … 15 = Berserker; 0 = never).</summary>
+public sealed record ClassSpell(string Name, byte[] Levels)
+{
+    /// <summary>The classes in spell file order.</summary>
+    public static IReadOnlyList<string> ClassCodes { get; } =
+        new[] { "WAR", "CLR", "PAL", "RNG", "SHD", "DRU", "MNK", "BRD", "ROG", "SHM", "NEC", "WIZ", "MAG", "ENC", "BST", "BER" };
+
+    /// <summary>The spell's class levels from <paramref name="level"/> (by class index), or null when no class gets it.</summary>
+    public static ClassSpell? Read(string name, Func<int, int> level)
+    {
+        byte[]? levels = null;
+        for (int c = 0; c < 16; c++)
+        {
+            if (level(c) is var l and > 0 and < 255)
+            {
+                levels ??= new byte[16];
+                levels[c] = (byte)l;
+            }
+        }
+
+        return levels is null ? null : new ClassSpell(name, levels);
+    }
+
+    /// <summary>The class's index from "RNG" or "Ranger" (-1: unknown).</summary>
+    public static int ClassIndex(string? classCodeOrName)
+    {
+        if (string.IsNullOrWhiteSpace(classCodeOrName))
+        {
+            return -1;
+        }
+
+        string code = EQOverwatch.Core.Characters.HotbarButtons.ClassCode(classCodeOrName) is { Length: 3 } c ? c : classCodeOrName.Trim();
+        for (int i = 0; i < ClassCodes.Count; i++)
+        {
+            if (ClassCodes[i].Equals(code, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+}
+
 public sealed class SpellDatabase
 {
+    /// <summary>Every spell some class can scribe, with its class levels.</summary>
+    public IReadOnlyList<ClassSpell> ClassSpells { get; init; } = Array.Empty<ClassSpell>();
+
+    /// <summary>The spells <paramref name="classIndex"/> gets at exactly <paramref name="level"/>.</summary>
+    public IEnumerable<string> SpellsAt(int classIndex, int level) =>
+        classIndex is < 0 or > 15 ? Enumerable.Empty<string>()
+        : ClassSpells.Where(s => s.Levels[classIndex] == level).Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase);
+
     public static readonly SpellDatabase Empty = new(Array.Empty<SpellInfo>(), SpellDatabaseService.DefaultCasterLevel);
 
     private static readonly SpellInfo[] NoSpells = Array.Empty<SpellInfo>();

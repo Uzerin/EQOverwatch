@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.Core.Experience;
 using EQOverwatch.Core.Parsing;
@@ -126,6 +126,11 @@ public partial class MainViewModel
         if (OnControlNotice(character, notice, now))
         {
             return;
+        }
+
+        if (notice.Kind == NoticeKind.LevelUp && _ownCharacters.ContainsKey(character))
+        {
+            NoticeNewSpells(character, notice.Value, now);
         }
 
         switch (notice.Kind)

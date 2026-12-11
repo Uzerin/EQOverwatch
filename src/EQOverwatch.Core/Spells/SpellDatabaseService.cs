@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using EQOverwatch.Core.Models;
 
@@ -139,6 +139,7 @@ public sealed class SpellDatabaseService
         var definitions = new Dictionary<int, SpellDefinition>();
         var foci = new List<DurationFocus>();
         var itemFoci = new List<ItemFocus>();
+        var classSpells = new List<ClassSpell>();
         int rowsRead = 0, skipped = 0, malformed = 0;
 
         using (var reader = new StreamReader(fullPath, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, bufferSize: 1 << 16))
@@ -174,6 +175,10 @@ public sealed class SpellDatabaseService
                 bool detrimental = columns.TryInt(goodEffectColumn, out int good) && good == 0;
                 int resistAdjust = columns.TryInt(split ? SplitResistAdjust : LegacyResistAdjust, out int adjust) ? adjust : 0;
                 definitions[id] = new SpellDefinition(id, name, castOnYou, castOnOther, resistType, castTimeMs, detrimental, resistAdjust);
+                if (name.Length > 0 && ClassSpell.Read(name, c => columns.TryInt(bardColumn - 7 + c, out int level) ? level : 255) is { } learnable)
+                {
+                    classSpells.Add(learnable);
+                }
 
                 if (split && name.Length > 0 && columns.TryInt(SplitRecastMs, out int recastMs) && recastMs >= MinAbilityRecastSeconds * 1000)
                 {
@@ -249,7 +254,7 @@ public sealed class SpellDatabaseService
 
         IEnumerable<AbilityInfo> abilities = recasts.Select(r =>
             new AbilityInfo(r.Key, r.Value.Name, r.Value.Seconds, kept.TryGetValue(r.Key, out SpellInfo? lasting) ? lasting.BaseDurationSeconds : 0));
-        var database = new SpellDatabase(kept.Values, casterLevel, definitions.Values, abilities, foci, itemFoci);
+        var database = new SpellDatabase(kept.Values, casterLevel, definitions.Values, abilities, foci, itemFoci) { ClassSpells = classSpells };
         Volatile.Write(ref _database, database);
         DatabaseChanged?.Invoke();
 

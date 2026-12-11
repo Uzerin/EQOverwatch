@@ -534,6 +534,9 @@ public sealed partial class AppSettings
     /// <summary>A Windows notification when one of your characters gains a level while EverQuest is not the active window.</summary>
     public bool LevelUpToast { get; set; } = true;
 
+    /// <summary>When one of your characters levels, the spells it can now scribe show on the Tells overlay for 30 seconds.</summary>
+    public bool LevelUpSpellsNotice { get; set; } = true;
+
     /// <summary>Speak "X stopped following" when one of your characters stops auto-following.</summary>
     public bool FollowAlert { get; set; } = true;
 

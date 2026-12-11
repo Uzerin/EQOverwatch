@@ -5148,6 +5148,8 @@
                                           ToolTip="Once a day, when a character logs in on a Resource Hunter server, a pop-up lists today's bonus zones that fit its level."/>
                                 <CheckBox Content="Rolls and linkdead on the Tells overlay" IsChecked="{Binding TellsOverlayNotices}" Margin="0,0,0,6"
                                           ToolTip="Shows /random rolls and players gone linkdead on the Tells overlay for 30 seconds."/>
+                                <CheckBox Content="New spells on level up on the Tells overlay" IsChecked="{Binding LevelUpSpellsNotice}" Margin="0,0,0,6"
+                                          ToolTip="When one of your characters gains a level, the spells it can now scribe (out on its server, not in its spellbook) and where to get them show on the Tells overlay for 30 seconds."/>
                                 <CheckBox Content="Zone bonuses on the Tells overlay" IsChecked="{Binding ResourceHunterNotices}" Margin="0,0,0,6"
                                           ToolTip="Shows &quot;Karnor's Castle: AA bonus&quot; on the Tells overlay when one of your characters enters a Resource Hunter bonus zone."/>
                             </StackPanel>

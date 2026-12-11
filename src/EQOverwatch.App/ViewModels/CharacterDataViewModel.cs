@@ -92,7 +92,8 @@ public sealed record CharacterProgressSource(
     Func<string>? VendorStatus = null,
     Func<string, EQOverwatch.Core.Spells.SpellAvailability?>? SpellAvailable = null,
     Func<string>? ServerExpansion = null,
-    Func<int?>? LevelCap = null);
+    Func<int?>? LevelCap = null,
+    Func<string>? NewSpellsLine = null);
 
 /// <summary>
 /// One character's data window: inventory, spellbook, missing spells and key ring, read from the character's <c>/outputfile</c> files.
@@ -355,6 +356,10 @@ public sealed partial class CharacterDataViewModel : ObservableObject
 
     [ObservableProperty]
     private string _onlyAvailableText = "Only spells available now";
+
+    /// <summary>"New at level 52: Spell A (Merchant (Zone)) · Spell B (Quest)", or empty.</summary>
+    [ObservableProperty]
+    private string _newSpellsLine = string.Empty;
 
     partial void OnOnlyAvailableChanged(bool value) => Rebuild();
 
@@ -777,7 +782,7 @@ public sealed partial class CharacterDataViewModel : ObservableObject
         var shown = new List<MissingSpellRow>();
         var hidden = new List<MissingSpellRow>();
         Dictionary<string, EQOverwatch.Core.Spells.SpellAvailability?> known = Availability(missing, _progress);
-        bool anySeen = known.Values.Any(a => a is not null); // with nothing seen at all yet (no shared info), nothing is hidden
+        bool anySeen = era.Length > 0 && known.Values.Any(a => a is not null); // a server that is not a TLP has everything: nothing is hidden
         foreach (SpellListEntry m in missing.Where(m => Match(m.Name)).OrderByDescending(m => m.Level).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
         {
             EQOverwatch.Core.Spells.SpellAvailability? found = known.GetValueOrDefault(m.Name);
@@ -798,6 +803,7 @@ public sealed partial class CharacterDataViewModel : ObservableObject
             : $"{hidden.Count:N0} spell{(hidden.Count == 1 ? string.Empty : "s")} not available on {EQOverwatch.Core.Tlp.ServerNames.Display(ServerName)}"
               + (era.Length > 0 ? $" in {era}" : string.Empty) + " yet, or never seen";
         OnlyAvailableText = era.Length > 0 ? $"Only spells available in {era}" : "Only spells seen on this server";
+        NewSpellsLine = _progress?.NewSpellsLine?.Invoke() ?? string.Empty;
 
         if (_progress is not null)
         {
@@ -830,7 +836,7 @@ public sealed partial class CharacterDataViewModel : ObservableObject
             .ToDictionary(n => n, n => source?.SpellAvailable?.Invoke(n), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Shown when nothing is filtered, or the spell is out on the server now and not above its level cap (unless seen there).</summary>
-    private static bool IsShown(EQOverwatch.Core.Spells.SpellAvailability? found, int level, bool filter, int? cap, bool onlyAvailable) =>
+    public static bool IsShown(EQOverwatch.Core.Spells.SpellAvailability? found, int level, bool filter, int? cap, bool onlyAvailable) =>
         !onlyAvailable || !filter || (found?.Available == true && (cap is not { } c || level <= c || found.SeenHere));
 
     /// <summary>Each missing spell and whether Missing Spells shows it (false: in the hidden list).</summary>
@@ -838,7 +844,7 @@ public sealed partial class CharacterDataViewModel : ObservableObject
     {
         List<SpellListEntry> list = missing.ToList();
         Dictionary<string, EQOverwatch.Core.Spells.SpellAvailability?> known = Availability(list, source);
-        bool filter = known.Values.Any(a => a is not null);
+        bool filter = !string.IsNullOrEmpty(source?.ServerExpansion?.Invoke()) && known.Values.Any(a => a is not null);
         int? cap = source?.LevelCap?.Invoke();
         return list.Select(m => (m.Name, IsShown(known.GetValueOrDefault(m.Name), m.Level, filter, cap, onlyAvailable))).ToList();
     }

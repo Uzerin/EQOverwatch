@@ -81,6 +81,10 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.16.4
+- Provided starting data for spell locations
+- New spells you can scribe after leveling show in Missing Spells and on the Tells overlay for 30 seconds
+
 ### 1.16.3
 - Vendor prices only show merchants seen on your server
 - Missing Spells hides spells from expansions your server hasn't reached

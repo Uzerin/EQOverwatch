@@ -243,6 +243,18 @@
                                   ToolTip="Hides spells not seen dropping, sold or researched on any TLP server while it was in the expansion this server has reached (or above its level cap). Spells seen on this server always show."/>
                         <TextBlock Text="{Binding MissingSummary}" VerticalAlignment="Center"/>
                     </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" Text="{Binding NewSpellsLine}" TextWrapping="Wrap" Foreground="#E8D48A"
+                               ToolTip="Spells this character can scribe at its level, not in its spellbook, that are out on this server, and where to get them.">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NewSpellsLine}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" Text="{Binding MissingVendorNote}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">

@@ -9,6 +9,7 @@ public enum SpellSource
     Drop = 0,
     Merchant = 1,
     Research = 2,
+    Quest = 3,
 }
 
 /// <summary>A spell scroll ("Spell: Gate") seen on a server at a time (UTC).</summary>
@@ -27,6 +28,9 @@ public sealed record SharedSpellEra(
 /// </summary>
 public sealed record SpellAvailability(bool Available, bool SeenHere, int? Since, IReadOnlyList<(SpellSource Source, int? Expansion)> Sources)
 {
+    /// <summary>The expansion the built-in starting list gives (null: not on it).</summary>
+    public int? Listed { get; init; }
+
     public static SpellAvailability Unknown { get; } = new(false, false, null, Array.Empty<(SpellSource, int?)>());
 
     /// <summary>"Merchant, Research": the sources available now (every source when none is dated).</summary>
@@ -34,8 +38,9 @@ public sealed record SpellAvailability(bool Available, bool SeenHere, int? Since
         string.Join(", ", Sources.Where(s => SeenHere || current is null || s.Expansion is null || s.Expansion <= current).Select(s => s.Source.ToString()).Distinct());
 
     /// <summary>"Research: Velious · Merchant: Luclin".</summary>
-    public string Tip => string.Join(" · ", Sources.OrderBy(s => s.Expansion ?? int.MaxValue)
-        .Select(s => s.Source + ": " + (s.Expansion is { } x ? Maps.ZoneDirectory.ExpansionName(x) : "not on a TLP")));
+    public string Tip => string.Join(" · ", (Listed is { } l ? new[] { "Starting data: " + Maps.ZoneDirectory.ExpansionName(l) } : Array.Empty<string>())
+        .Concat(Sources.OrderBy(s => s.Expansion ?? int.MaxValue)
+            .Select(s => s.Source + ": " + (s.Expansion is { } x ? Maps.ZoneDirectory.ExpansionName(x) : "not on a TLP"))));
 }
 
 /// <summary>Spell scroll sightings stamped with the expansion their TLP server was in at the time.</summary>
@@ -76,10 +81,11 @@ public static class SpellEras
 
     /// <summary>
     /// Each spell's availability on <paramref name="server"/> at <paramref name="nowUtc"/>, from this install's sightings (any server)
-    /// and everyone's shared eras. A server that is not a TLP has every expansion, so everything seen anywhere is available there.
+    /// and everyone's shared eras, starting from the built-in list (<paramref name="seed"/>; null: <see cref="SpellListSeed.All"/>), whose
+    /// expansion a sighting in an earlier one beats. A server that is not a TLP has every expansion, so everything known is available there.
     /// </summary>
     public static IReadOnlyDictionary<string, SpellAvailability> Build(IEnumerable<SpellSighting> sightings, IEnumerable<SharedSpellEra> shared,
-        string server, DateTime nowUtc)
+        string server, DateTime nowUtc, IReadOnlyDictionary<string, SeedSpell>? seed = null)
     {
         int? current = ExpansionAt(server, nowUtc);
         var eras = new Dictionary<string, Dictionary<SpellSource, int?>>(StringComparer.Ordinal);
@@ -115,14 +121,36 @@ public static class SpellEras
             }
         }
 
+        var listed = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach ((string key, SeedSpell spell) in seed ?? SpellListSeed.All)
+        {
+            listed[key] = spell.Expansion;
+            if (!eras.ContainsKey(key))
+            {
+                eras[key] = new Dictionary<SpellSource, int?>();
+            }
+
+            foreach (int kind in spell.Sources ?? Array.Empty<int>())
+            {
+                if (Enum.IsDefined(typeof(SpellSource), kind))
+                {
+                    Add(key, (SpellSource)kind, spell.Expansion);
+                }
+            }
+        }
+
         var result = new Dictionary<string, SpellAvailability>(StringComparer.Ordinal);
         foreach ((string key, Dictionary<SpellSource, int?> bySource) in eras)
         {
-            int? since = bySource.Values.Where(x => x is not null).Select(x => x!.Value).DefaultIfEmpty(0).Min() is int m and > 0 ? m : null;
+            int? since = bySource.Values.Where(x => x is not null).Select(x => x!.Value)
+                .Concat(listed.TryGetValue(key, out int l) ? new[] { l } : Array.Empty<int>()).DefaultIfEmpty(0).Min() is int m and > 0 ? m : null;
             bool seenHere = here.Contains(key);
             bool available = seenHere || current is null || (since is { } x && x <= current);
             result[key] = new SpellAvailability(available, seenHere, since,
-                bySource.OrderBy(p => p.Value ?? int.MaxValue).Select(p => (p.Key, p.Value)).ToList());
+                bySource.OrderBy(p => p.Value ?? int.MaxValue).Select(p => (p.Key, p.Value)).ToList())
+            {
+                Listed = listed.TryGetValue(key, out int li) ? li : null,
+            };
         }
 
         return result;

@@ -36,7 +36,7 @@ Every character with a log the app can read: server, account, guild, level, clas
 ### Character window
 Click Inventory / Profile to open a character's own window: inventory, spellbook, missing spells (with the vendors that sell them and their prices), key ring, focus effects, skills, tradeskills, faction, flags, achievements, AAs, played time and the epic quest.
 ### Missing spells by expansion
-Only spells your server can have yet are listed: each scroll seen dropping, sold by a merchant or made by Research is dated by the expansion its TLP server was in then, from your logs and shared info. Since shows the earliest expansion; Source shows where it comes from (hover for each source's expansion). Spells from later expansions, above the level cap, or never seen go in the list underneath; untick Only spells available to show them all. Merchants and prices are only those seen on the character's server.
+Only spells your server can have yet are listed: each scroll seen dropping, sold by a merchant or made by Research is dated by the expansion its TLP server was in then, from your logs and shared info. Since shows the earliest expansion; Source shows where it comes from (hover for each source's expansion). Spells from later expansions, above the level cap, or never seen go in the list underneath; untick Only spells available to show them all. Merchants and prices are only those seen on the character's server. Built-in starting data gives about 1,700 spells their expansion, sources (including quests) and merchants before anyone has seen them; a spell seen in an earlier expansion overrides it. The line at the top lists the spells the character can scribe at its level and where to get them.
 ### Per character
 Enable Triggers turns a character's triggers on or off. Tank stops the aggro alert for that character. Same As joins a copied log to the character it really is.
 ### Logs in other places
@@ -284,7 +284,7 @@ Pick a theme, or click a swatch to choose your own colors.
 ### Alerts
 Spoken and flashing warnings: aggro on a non-tank, out of range, stunned, lost control, low food and drink, stopped following, pet buffs fading, resist streaks, failed feign death, broken root or mez, unlooted items and a log going quiet.
 ### Notifications
-Windows notifications for tells, level-ups and personal bests while EverQuest is not the active window.
+Windows notifications for tells, level-ups and personal bests while EverQuest is not the active window. New spells on level up shows the spells a character can now scribe, and where to get them, on the Tells overlay for 30 seconds.
 
 ## Sharing
 ### Anonymous sharing
