@@ -1,4 +1,4 @@
-namespace EQOverwatch.Core.History;
+﻿namespace EQOverwatch.Core.History;
 
 /// <summary>How far along a fight is: the share of a usual kill's damage done so far, and the time left at the raid's DPS so far.</summary>
 /// <param name="Fraction">0 to 0.99 (never 100% while the mob is alive).</param>
@@ -32,6 +32,25 @@ public static class FightProgress
     /// </summary>
     public static FightEstimate? Estimate(IEnumerable<BossFight> fights, string mob, string? server, long damageSoFar, double secondsSoFar)
     {
+        if (Usual(fights, mob, server) is not { } known)
+        {
+            return null;
+        }
+
+        double usual = known.Damage;
+        double done = Math.Max(0, damageSoFar);
+        double fraction = Math.Min(0.99, done / usual);
+        double rate = secondsSoFar > 0 ? done / secondsSoFar : 0;
+        double? left = done >= usual ? 0 : rate > 0 ? (usual - done) / rate : null;
+        return new FightEstimate(fraction, left, known.Kills);
+    }
+
+    /// <summary>
+    /// The damage a usual kill of <paramref name="mob"/> takes (the median of its recorded kills on <paramref name="server"/>) and how many
+    /// kills that is from, or null with fewer than <see cref="MinKills"/>. The DPS overlay's HP % and the mob card's estimated HP use it.
+    /// </summary>
+    public static (double Damage, int Kills)? Usual(IEnumerable<BossFight> fights, string mob, string? server)
+    {
         ArgumentNullException.ThrowIfNull(fights);
         if (string.IsNullOrWhiteSpace(mob))
         {
@@ -52,10 +71,6 @@ public static class FightProgress
         double usual = kills.Length % 2 == 1
             ? kills[kills.Length / 2]
             : (kills[kills.Length / 2 - 1] + kills[kills.Length / 2]) / 2.0;
-        double done = Math.Max(0, damageSoFar);
-        double fraction = Math.Min(0.99, done / usual);
-        double rate = secondsSoFar > 0 ? done / secondsSoFar : 0;
-        double? left = done >= usual ? 0 : rate > 0 ? (usual - done) / rate : null;
-        return new FightEstimate(fraction, left, kills.Length);
+        return (usual, kills.Length);
     }
 }

@@ -133,29 +133,34 @@ public sealed partial class MainViewModel
             _bossHistoryDirty = true;
         }
 
-        if (_pipeline.Experience.Version != _experienceVersionShown || nowUtc - _lastExperienceRefresh >= TimeSpan.FromSeconds(5))
+        bool hold = HoldTables; // while history loads, only Encounter DPS and the overlays stay live
+        if (!hold && (_pipeline.Experience.Version != _experienceVersionShown || nowUtc - _lastExperienceRefresh >= TimeSpan.FromSeconds(5)))
         {
             _experienceVersionShown = _pipeline.Experience.Version;
             _lastExperienceRefresh = nowUtc;
             RebuildExperience(nowUtc);
         }
 
-        RefreshMobExperience(nowUtc);
         RefreshMaps();
         RefreshDrops(nowUtc);
-        RefreshProgress(nowUtc);
-        RefreshDayStats(nowUtc);
         RefreshRelease70(nowUtc);
-        RefreshLeveling(nowUtc);
         RefreshPhoneItems(nowUtc);
         RefreshPhoneView(nowUtc);
-        RefreshServerFirsts(nowUtc);
-        RefreshClassRanking(nowUtc);
-        RefreshBossMarks(nowUtc);
         RefreshBossRecheck();
-        RefreshMobStats(nowUtc);
-        RefreshKillZones();
-        TickVendors(nowUtc);
+        if (!hold)
+        {
+            RefreshMobExperience(nowUtc);
+            RefreshProgress(nowUtc);
+            RefreshDayStats(nowUtc);
+            RefreshLeveling(nowUtc);
+            RefreshServerFirsts(nowUtc);
+            RefreshClassRanking(nowUtc);
+            RefreshBossMarks(nowUtc);
+            RefreshMobStats(nowUtc);
+            RefreshKillZones();
+            TickVendors(nowUtc);
+        }
+
         FollowPlayedCharacter(nowUtc);
         FollowTopServer();
         if (nowUtc.Second < 2)

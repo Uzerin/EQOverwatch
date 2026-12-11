@@ -307,6 +307,27 @@
             </StatusBarItem>
         </StatusBar>
 
+        <Border DockPanel.Dock="Top" Margin="8,8,8,0" Padding="12,6" CornerRadius="6" BorderThickness="1"
+                Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSoftBrush}"
+                Visibility="{Binding ShowTablesHeld, Converter={StaticResource BoolToVisibility}}"
+                ToolTip="While history loads, only Encounter DPS and the overlays update live, so playing stays smooth. This tab catches up as soon as the load is complete.">
+            <TextBlock Text="Updates when history finishes loading" Foreground="{DynamicResource TextMutedBrush}"/>
+        </Border>
+
+        <Border DockPanel.Dock="Top" Margin="8,8,8,0" Padding="12,6" CornerRadius="6" BorderThickness="1"
+                Background="#3A2F14" BorderBrush="#8A6A1C"
+                Visibility="{Binding ShowNotShared, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center">
+                    <Hyperlink Command="{Binding OpenSharingSettingsCommand}" Foreground="#8FC3FF">Turn on in Settings › Sharing</Hyperlink>
+                </TextBlock>
+                <TextBlock VerticalAlignment="Center" Foreground="#F3D58A" TextWrapping="Wrap">
+                    <Run Text="⚠ Not from shared info" FontWeight="SemiBold" Foreground="#FFE6A3"/>
+                    <Run Text=" — "/><Run Text="{Binding NotSharedText, Mode=OneWay}"/>
+                </TextBlock>
+            </DockPanel>
+        </Border>
+
         <TabControl x:Name="MainTabs" Margin="8" SelectedIndex="{Binding SelectedMainTab, Mode=TwoWay}">
 
             <!-- ═════════ Characters ═════════ -->

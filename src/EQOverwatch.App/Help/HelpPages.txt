@@ -1,4 +1,4 @@
-// The Help window's pages. "# Tab" is a tab of the main window, "## Page" one of its sub tabs (or the tab itself when it has none),
+﻿// The Help window's pages. "# Tab" is a tab of the main window, "## Page" one of its sub tabs (or the tab itself when it has none),
 // "### Heading" starts a section and the lines under it are its text. Lines starting "//" are comments.
 // Every tab and sub tab of the main window needs a page (a test checks it). Update these pages with every release that changes the app.
 
@@ -18,6 +18,8 @@ In EverQuest, type /log on. The game remembers it, so each character only needs 
 Settings, General, Set EverQuest Folder. The app reads every character's log in its Logs folder, including old ones, so your past fights, loot and experience show up too.
 ### 3. Play
 Every character with a log shows up on the Characters tab. A character counts as logged in while its log had a line in the last minute; timers and overlays only show for logged-in characters.
+### Loading history
+After the first start and each update, the app reads your old logs in the background. Until it finishes, only Encounter DPS and the overlays update live, so playing stays smooth; other tabs say "Updates when history finishes loading" and catch up as soon as it is done.
 ### 4. Place your overlays
 Settings, Overlays: tick the overlays you want, unlock them, drag them where you like and lock them again. Locked overlays let the mouse click through to EverQuest.
 
@@ -265,6 +267,8 @@ Back up saves your data in one zip file; Restore puts it back. The app checks fo
 ## Overlays
 ### Overlay windows
 Tick the overlays to show. Unlock them to move and resize, then lock them so the mouse reaches EverQuest. Test overlays shows sample alerts and bars.
+### Mob card
+When you /con a mob, it shows what the app knows about it: your kills, its estimated HP (from its regen, or the damage your usual kill of it takes, like the DPS overlay's HP %), resists, its biggest hit and its drops.
 ### Your overlays
 Make your own timer and text overlays and pick them in a trigger.
 ### Floating combat text
@@ -283,6 +287,8 @@ Windows notifications for tells, level-ups and personal bests while EverQuest is
 ## Sharing
 ### Anonymous sharing
 Sends your kills and drops, raid boss ticks, experience, mob stats and zone bonuses, and uses everyone's. No names leave your PC; each install shares under a random id. Delete everything I shared removes it.
+### Not from shared info
+A tab that normally includes everyone's shared data (Drop Table, Mob History, Server Class Ranking, Leveling, Plat Per Hour, Resource Hunter, TLP) shows this warning when that sharing is off, so you know it shows only what your own logs saw. Overlays never show it.
 ### Server First and Server Class Ranking
 Not anonymous: these share character names (and guilds for Server First). Each is off until you turn it on.
 ### Phone

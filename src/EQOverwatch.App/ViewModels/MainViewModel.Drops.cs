@@ -291,7 +291,10 @@ public sealed partial class MainViewModel
             EndReadJob(job);
         }
 
-        RebuildDrops(tableToo: true);
+        if (!HoldTables)
+        {
+            RebuildDrops(tableToo: true); // during the history load the table catches up once it is complete
+        }
     }
 
     private void RefreshDrops(DateTime nowUtc)
@@ -309,7 +312,7 @@ public sealed partial class MainViewModel
         PruneOldFights(nowUtc);
         RefreshFightHistory(nowUtc);
         UpdateHistoryLoad(nowUtc);
-        if (_pipeline.Drops.Version != _dropsVersionShown && nowUtc - _lastDropsRebuild >= DropsRebuildEvery)
+        if (!HoldTables && _pipeline.Drops.Version != _dropsVersionShown && nowUtc - _lastDropsRebuild >= DropsRebuildEvery)
         {
             RebuildDrops(tableToo: true);
         }

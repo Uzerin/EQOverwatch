@@ -285,7 +285,13 @@ public sealed partial class DropStore : ITriggerLineSink
         if (text.StartsWith("--", StringComparison.Ordinal) && LootRegex().Match(text) is { Success: true } loot)
         {
             string item = CleanItem(loot.Groups["item"].Value, out int stack);
-            if (item.Length == 0 || CoinRegex().IsMatch(item))
+            string lootMob = loot.Groups["mob"].Value.Trim();
+            if (lootMob.EndsWith("'s corpse", StringComparison.Ordinal))
+            {
+                lootMob = lootMob[..^"'s corpse".Length].Trim(); // "from 's corpse": no name before it
+            }
+
+            if (item.Length == 0 || lootMob.Length == 0 || CoinRegex().IsMatch(item))
             {
                 return;
             }
@@ -293,7 +299,7 @@ public sealed partial class DropStore : ITriggerLineSink
             state.Pending.RemoveAll(p => string.Equals(p.Item, item, StringComparison.OrdinalIgnoreCase));
             for (int i = 0; i < stack; i++)
             {
-                into.Add(new Event(EventKind.Drop, time, _names.Server(state.Server), _names.Zone(zone), _names.Mob(loot.Groups["mob"].Value.Trim()),
+                into.Add(new Event(EventKind.Drop, time, _names.Server(state.Server), _names.Zone(zone), _names.Mob(lootMob),
                     _names.Item(item), observer, OwnSource));
             }
 
@@ -303,9 +309,15 @@ public sealed partial class DropStore : ITriggerLineSink
         if (text.StartsWith("--", StringComparison.Ordinal) && LeftRegex().Match(text) is { Success: true } left)
         {
             string item = CleanItem(left.Groups["item"].Value, out int stack);
-            int mobId = _names.Mob(left.Groups["mob"].Value.Trim());
+            string leftMob = left.Groups["mob"].Value.Trim();
+            if (item.Length == 0 || leftMob.Length == 0 || CoinRegex().IsMatch(item))
+            {
+                return; // a blank name is no drop
+            }
+
+            int mobId = _names.Mob(leftMob);
             int itemId = _names.Item(item);
-            if (item.Length == 0 || CoinRegex().IsMatch(item) || state.Claimed.Any(c => c.Mob == mobId && c.Item == itemId))
+            if (state.Claimed.Any(c => c.Mob == mobId && c.Item == itemId))
             {
                 return; // already counted as a won roll nobody looted
             }
@@ -1595,7 +1607,7 @@ public sealed partial class DropStore : ITriggerLineSink
 
             if (_index.TryGetValue(text, out int index))
             {
-                if (preferLower && char.IsUpper(All[index][0]) && char.IsLower(text[0]))
+                if (preferLower && All[index].Length > 0 && text.Length > 0 && char.IsUpper(All[index][0]) && char.IsLower(text[0]))
                 {
                     All[index] = text;
                 }

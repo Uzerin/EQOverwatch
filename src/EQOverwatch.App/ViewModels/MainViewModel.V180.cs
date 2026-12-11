@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -389,7 +389,7 @@ public partial class MainViewModel
     }
 
     /// <summary>The Resource Hunter tab under Progress.</summary>
-    public const int ResourceHunterTab = 3;
+    public const int ResourceHunterTab = 4;
 
     // ───────────────────────── coin by source ─────────────────────────
 

@@ -286,6 +286,10 @@ public partial class MainViewModel
         }
     }
 
+    /// <summary>"HP ~1.2M (from 3 kills)".</summary>
+    public static string MobCardHpLine(double damage, int kills) =>
+        $"HP ~{MobRegen.Compact((long)Math.Round(damage))} (from {kills.ToString(CultureInfo.CurrentCulture)} kill{(kills == 1 ? string.Empty : "s")})";
+
     /// <summary>"Lure of Ice 25% of 8 · Tashania 10% of 10": your spells cast at least <see cref="MobCardMinCasts"/> times on the mob this week.</summary>
     internal string YourSpellResists(string mob)
     {
@@ -351,6 +355,11 @@ public partial class MainViewModel
         if (RegenFor(mob, zone) is { } regen) // no kill-time estimate here: that is on the DPS overlay during the fight
         {
             lines.Add(regen.Describe());
+        }
+        else if (FightProgress.Usual(FightsInZone(mob, zone), mob, server: null) is { } usual)
+        {
+            // the same estimate the DPS overlay's HP % uses: the damage a usual kill takes
+            lines.Add(MobCardHpLine(usual.Damage, usual.Kills));
         }
 
         if (LastKilledLine(mob, culture, withCount: fights.Length == 0) is { } lastKilled) // the boss line already counts the kills

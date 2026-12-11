@@ -284,6 +284,52 @@ public sealed partial class PlatRateStore
         }
     }
 
+    /// <summary>
+    /// Every item's <see cref="SellPrice"/> at once (item name, any case → copper), for pricing a whole table: one pass over the prices
+    /// instead of one per item.
+    /// </summary>
+    public IReadOnlyDictionary<string, long> SellPrices(string? server)
+    {
+        lock (_gate)
+        {
+            var servers = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (string key in _file.Sales.Keys.Concat(_file.Quotes.Keys))
+            {
+                string[] k = key.Split('|', 2);
+                if (k.Length != 2)
+                {
+                    continue;
+                }
+
+                if (!servers.TryGetValue(k[1], out HashSet<string>? on))
+                {
+                    servers[k[1]] = on = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                }
+
+                on.Add(k[0]);
+            }
+
+            var result = new Dictionary<string, long>(servers.Count, StringComparer.OrdinalIgnoreCase);
+            foreach ((string item, HashSet<string> on) in servers)
+            {
+                if (server is not null && PriceLocked(server, item) is long here)
+                {
+                    result[item] = here;
+                    continue;
+                }
+
+                List<long> prices = on.Select(sv => PriceLocked(sv, item)).OfType<long>().Order().ToList();
+                if (prices.Count > 0)
+                {
+                    int mid = prices.Count / 2;
+                    result[item] = prices.Count % 2 == 1 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2;
+                }
+            }
+
+            return result;
+        }
+    }
+
     private static string PriceKey(string server, string item) => server.ToLowerInvariant() + "|" + item;
 
     private long? PriceLocked(string server, string item)

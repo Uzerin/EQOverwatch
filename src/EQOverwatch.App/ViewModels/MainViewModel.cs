@@ -887,9 +887,13 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateKnownMobs();
         DrainRosterChanges();
         RefreshEdition();
-        RefreshRelease82(DateTime.UtcNow);
-        TickV180(DateTime.UtcNow);
-        TickPlat(DateTime.UtcNow);
+        if (!HoldTables)
+        {
+            RefreshRelease82(DateTime.UtcNow);
+            TickV180(DateTime.UtcNow);
+            TickPlat(DateTime.UtcNow);
+        }
+
         _pipeline.TimerPause.Tick(DateTime.UtcNow);
         RefreshRaidNight();
         RefreshReleaseFeatures();
@@ -897,6 +901,7 @@ public sealed partial class MainViewModel : ObservableObject
         TickItemFoci(DateTime.UtcNow);
         TickDiscord(DateTime.UtcNow);
         TickBossZones();
+        UpdateNotShared();
         ApplyOverlayFade();
         _ = TickUpdateCheck(DateTime.UtcNow);
 

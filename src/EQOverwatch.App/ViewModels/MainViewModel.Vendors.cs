@@ -117,10 +117,11 @@ public sealed partial class MainViewModel
         Dictionary<string, IReadOnlyList<VendorPrice>> book = VendorPriceStore.PriceBook(_vendors.Purchases(),
             SharedMobs()?.Vendors ?? (IReadOnlyList<SharedVendor>)Array.Empty<SharedVendor>());
         string? sellServer = server is null ? null : DropServerKey(server);
+        IReadOnlyDictionary<string, long> sells = _plat.SellPrices(sellServer); // one pass for the whole table
         return (item, row) =>
         {
             IReadOnlyList<VendorPrice> buys = book.GetValueOrDefault(item.Trim()) ?? Array.Empty<VendorPrice>();
-            long? sell = _plat.SellPrice(sellServer, item.Trim());
+            long? sell = sells.TryGetValue(item.Trim(), out long price) ? price : null;
             return row with
             {
                 Buy = buys.Count == 0 ? NoPrice : VendorPriceStore.PriceText(buys[0].Copper),
@@ -145,7 +146,9 @@ public sealed partial class MainViewModel
         long? sell = _plat.SellPrice(server, item.Trim());
         string buyText = buys.Count == 0 ? "Buy: no merchant known" : "Buy:" + Environment.NewLine + VendorLines(buys);
         string sellText = "Sell: " + (sell is long s ? VendorPriceStore.PriceText(s) + " (median)" : "never sold");
-        return buyText + Environment.NewLine + Environment.NewLine + sellText;
+        string text = buyText + Environment.NewLine + Environment.NewLine + sellText;
+        return UseSharedMobStats ? text : "⚠ Not from shared info: sharing is off, so only merchants your own logs saw are listed."
+                                          + Environment.NewLine + Environment.NewLine + text;
     }
 
     /// <summary>Asks the window to show an item's prices next to the mouse (item, text).</summary>

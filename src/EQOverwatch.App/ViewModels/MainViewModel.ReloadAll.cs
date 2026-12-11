@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -36,7 +36,17 @@ public sealed partial class MainViewModel
 
     /// <summary>True while the logs' history is being read (the bar at the top).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTablesHeld))]
     private bool _isHistoryLoading;
+
+    /// <summary>
+    /// While history loads, only the Encounter DPS tab and the overlays keep updating; every other table waits and catches up once the
+    /// load is complete (its changes are kept, so the next tick after the load rebuilds it).
+    /// </summary>
+    public bool HoldTables => _reloadingAll;
+
+    /// <summary>"Updates when history finishes loading" above a tab whose tables wait for the load.</summary>
+    public bool ShowTablesHeld => IsHistoryLoading && SelectedMainTab is 0 or LootTab or RaidTab or ProgressTab;
 
     [ObservableProperty]
     private double _historyLoadPercent;

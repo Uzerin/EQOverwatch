@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -99,7 +99,7 @@ public sealed partial class MainViewModel
         RefreshSyncStatus();
         RefreshArchive();
 
-        if (_lootDirty)
+        if (_lootDirty && !HoldTables)
         {
             _lootDirty = false;
             RebuildLoot();
@@ -132,6 +132,7 @@ public sealed partial class MainViewModel
 
     partial void OnSelectedMainTabChanged(int value)
     {
+        OnPropertyChanged(nameof(ShowTablesHeld));
         ClearBadgeFor(value);
         if (value == SettingsMainTab)
         {
@@ -218,8 +219,8 @@ public sealed partial class MainViewModel
     {
         SelectedTriggersTab = Math.Clamp(settings.LastTriggersTab, 0, 3);
         SelectedLootTab = Math.Clamp(settings.LastLootTab, 0, 3);
-        SelectedRaidTab = Math.Clamp(settings.LastRaidTab, 0, GuildRaidTab);
-        SelectedProgressTab = Math.Clamp(settings.LastProgressTab, 0, 3);
+        SelectedRaidTab = Math.Clamp(settings.LastRaidTab, 0, ClassRankingRaidTab);
+        SelectedProgressTab = Math.Clamp(settings.LastProgressTab, 0, 6);
         SelectedLogsTab = Math.Clamp(settings.LastLogsTab, 0, 1);
 
         (int main, int sub) = AppSettings.MigrateTabIndex(settings.LastTabIndex, settings.TabLayout);

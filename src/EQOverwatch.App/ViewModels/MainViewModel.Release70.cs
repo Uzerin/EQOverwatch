@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.Core.Attendance;
@@ -28,7 +28,7 @@ public sealed partial class MainViewModel
         RunLearnedBossTimers(nowUtc);
         RefreshChat();
         RefreshRelease72(nowUtc);
-        if (nowUtc - _lastPlayedRefresh >= PlayedRefreshEvery)
+        if (!HoldTables && nowUtc - _lastPlayedRefresh >= PlayedRefreshEvery)
         {
             _lastPlayedRefresh = nowUtc;
             RefreshAccountColumns(nowUtc);
