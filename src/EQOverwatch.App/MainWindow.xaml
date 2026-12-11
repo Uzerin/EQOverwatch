@@ -2135,6 +2135,9 @@
                                             <MenuItem Header="Best mobs for this item"
                                                       Command="{Binding PlacementTarget.Tag.BestMobsForCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                       CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                <MenuItem Header="Vendors and prices"
+                                                          Command="{Binding PlacementTarget.Tag.ShowItemPricesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                         </ContextMenu>
                                     </DataGrid.ContextMenu>
                                     <DataGrid.Style>
@@ -2165,7 +2168,14 @@
                                 </DataGrid>
 
                                 <DataGrid ItemsSource="{Binding LootMobRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" Tag="{Binding}">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Vendors and prices"
+                                                          Command="{Binding PlacementTarget.Tag.ShowItemPricesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
                                     <DataGrid.Style>
                                         <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -2185,7 +2195,14 @@
                                 </DataGrid>
 
                                 <DataGrid ItemsSource="{Binding LootSummaryRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" Tag="{Binding}">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Vendors and prices"
+                                                          Command="{Binding PlacementTarget.Tag.ShowItemPricesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
                                     <DataGrid.Style>
                                         <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -2205,7 +2222,14 @@
                                 </DataGrid>
 
                                 <DataGrid ItemsSource="{Binding LootCharacterRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" Tag="{Binding}">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Vendors and prices"
+                                                          Command="{Binding PlacementTarget.Tag.ShowItemPricesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
                                     <DataGrid.Style>
                                         <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -2398,11 +2422,22 @@
                                                 <MenuItem Header="Best mobs for this item"
                                                           Command="{Binding PlacementTarget.Tag.BestMobsForCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                           CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                <MenuItem Header="Vendors and prices"
+                                                          Command="{Binding PlacementTarget.Tag.ShowItemPricesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                             </ContextMenu>
                                         </DataGrid.ContextMenu>
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="Item" Binding="{Binding Name, Mode=OneWay}" Width="Auto" MinWidth="160"/>
                                             <DataGridTextColumn Header="Drops" Binding="{Binding Drops, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Buy" Binding="{Binding Buy, Mode=OneWay}" Width="Auto" MinWidth="60">
+                                                <DataGridTextColumn.CellStyle>
+                                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                                        <Setter Property="ToolTip" Value="{Binding BuyTip}"/>
+                                                    </Style>
+                                                </DataGridTextColumn.CellStyle>
+                                            </DataGridTextColumn>
+                                            <DataGridTextColumn Header="Sell" Binding="{Binding Sell, Mode=OneWay}" Width="Auto" MinWidth="60"/>
                                             <DataGridTemplateColumn Header="" Width="Auto" CanUserSort="False">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
@@ -2426,6 +2461,9 @@
                                                         <MenuItem Header="Best mobs for this item"
                                                                   Command="{Binding PlacementTarget.Tag.BestMobsForCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                   CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                <MenuItem Header="Vendors and prices"
+                                                          Command="{Binding PlacementTarget.Tag.ShowItemPricesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                                     </ContextMenu>
                                                 </DataGrid.ContextMenu>
                                                 <DataGrid.Columns>
@@ -2441,7 +2479,15 @@
                                                             </DataTemplate>
                                                         </DataGridTemplateColumn.CellTemplate>
                                                     </DataGridTemplateColumn>
-                                                    <DataGridTemplateColumn Header="" Width="Auto" CanUserSort="False">
+                                                    <DataGridTextColumn Header="Buy" Binding="{Binding Buy, Mode=OneWay}" Width="Auto" MinWidth="60">
+                                                <DataGridTextColumn.CellStyle>
+                                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                                        <Setter Property="ToolTip" Value="{Binding BuyTip}"/>
+                                                    </Style>
+                                                </DataGridTextColumn.CellStyle>
+                                            </DataGridTextColumn>
+                                            <DataGridTextColumn Header="Sell" Binding="{Binding Sell, Mode=OneWay}" Width="Auto" MinWidth="60"/>
+                                            <DataGridTemplateColumn Header="" Width="Auto" CanUserSort="False">
                                                         <DataGridTemplateColumn.CellTemplate>
                                                             <DataTemplate>
                                                                 <TextBlock Margin="4,0" VerticalAlignment="Center">
@@ -2582,7 +2628,14 @@
                                          Text="{Binding ItemSearchText, UpdateSourceTrigger=PropertyChanged}"/>
                                 <TextBlock DockPanel.Dock="Top" Style="{StaticResource HintText}" Margin="0,0,0,6" Text="{Binding ItemSearchStatus}"/>
                                 <DataGrid ItemsSource="{Binding ItemHits}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled">
+                                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled" Tag="{Binding}">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Vendors and prices"
+                                                          Command="{Binding PlacementTarget.Tag.ShowItemPricesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Character" Binding="{Binding Character, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Where" Binding="{Binding Where, Mode=OneWay}" Width="Auto" MaxWidth="220" ElementStyle="{StaticResource WrapCell}"/>
@@ -3925,7 +3978,17 @@
             </TabItem>
 
             <!-- ═════════ Maps ═════════ -->
-            <TabItem Header="Maps">
+            <TabItem AutomationProperties.Name="Maps">
+                <TabItem.Header>
+                    <!-- "new" while a newer Overwatch map pack than the installed one is published. -->
+                    <StackPanel Orientation="Horizontal" Tag="Maps">
+                        <TextBlock Text="Maps" VerticalAlignment="Center"/>
+                        <Border Margin="6,0,0,0" Padding="5,0" CornerRadius="7" Background="#EF4444" VerticalAlignment="Center"
+                                Visibility="{Binding Maps.HasNewPack, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="new" FontSize="10" FontWeight="SemiBold" Foreground="White"/>
+                        </Border>
+                    </StackPanel>
+                </TabItem.Header>
                 <Grid Margin="6" DataContext="{Binding Maps}">
                     <Grid.Resources>
                         <BooleanToVisibilityConverter x:Key="MapsVisible"/>

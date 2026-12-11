@@ -9,7 +9,7 @@ A companion app for EverQuest. It reads your log files and gives you triggers an
 ### It only reads your logs
 Nothing is sent to the game and nothing is injected into it. The app reads the text EverQuest writes to your log files, the same way a log parser does.
 ### Finding your way
-The tabs across the top match the pages of this Help window. Click Help on any tab to open the page for it. Most buttons, boxes and column headers also explain themselves when you hover over them.
+The tabs across the top match the pages of this Help window. Click Help on any tab to open the page for it. Most buttons, boxes and column headers also explain themselves when you hover over them. Search (Ctrl+F) also finds these Help pages.
 
 ## First Setup
 ### 1. Turn on logging
@@ -134,6 +134,8 @@ Every spell cast in the fight, by player, by spell, or on a timeline. The Spell 
 Every item looted by anyone your characters saw, with the looter, the mob and the roll. Search finds items, looters and mobs; put a phrase in quotes to keep it together.
 ### More views
 Coin splits, trades and the best mobs for an item are here too. Copy copies the list for Discord.
+### Prices
+Right-click an item and pick Vendors and prices to see the merchants that sell it, their prices, and what merchants pay for it.
 ### Discord
 Send loot list sends the last list linked to raid chat; Send unlooted sends what the last raid boss's corpse still has.
 
@@ -146,12 +148,16 @@ Each server's drops are kept apart. All others combines every server with normal
 With anonymous sharing on (Settings, Sharing), your kills and drops are pooled with every EQ Overwatch player on your server. No character names are sent.
 ### Drops files
 Export and import a server's drop table as a file, for example to share in a Discord channel.
+### Buy and Sell
+Buy is the cheapest merchant's median price; hover over it to see every merchant that sells the item. Sell is the median price merchants have paid you for it. — means no price is known yet. Right-click an item for Vendors and prices.
 
 ## Items & Scrolls
 ### Find an item
 Searches the inventory files of all your characters. The files come from /outputfile inventory; the game commands are at the top.
 ### Scrolls and missing spells
 Scrolls you carry that one of your characters still needs, and a shopping list of missing spells nobody has a scroll for.
+### Prices
+Right-click a found item and pick Vendors and prices to see who sells it and what merchants pay for it.
 
 ## Posted Loot
 ### Posted Loot
@@ -226,7 +232,7 @@ Today's casts for each character and spell: fizzles, interrupts, spells that did
 # Maps
 ## Maps
 ### The map pack
-Install/Update Overwatch Maps installs the free Overwatch map pack in your EverQuest maps folder, so the in-game map uses it. Files you edited are only replaced if you say so.
+Install/Update Overwatch Maps installs the free Overwatch map pack in your EverQuest maps folder, so the in-game map uses it. Files you edited are only replaced if you say so. When a newer pack is published, the Maps tab shows a new badge and the button names the new pack.
 ### Spawns
 Pick a zone to see its mobs, levels, spawn spots, respawn times and named mobs. Copy /waypoint copies a spot to paste in game; Show on map opens the map with the spot marked.
 ### Editing labels
@@ -278,6 +284,6 @@ Sends your kills and drops, raid boss ticks, experience, mob stats and zone bonu
 ### Server First and Server Class Ranking
 Not anonymous: these share character names (and guilds for Server First). Each is off until you turn it on.
 ### Phone
-Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi.
+Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi, including these Help pages.
 ### Discord
 Sends fight pictures and loot lists to the Discord keys said in raid chat, automatically or with the Send to Discord buttons.

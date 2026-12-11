@@ -12,7 +12,8 @@ using EQOverwatch.Core.Pipeline;
 namespace EQOverwatch.App.ViewModels;
 
 /// <summary>One row of the drop table: a mob (or item) heading, or an item (or mob) under it.</summary>
-public sealed record DropRowView(string Name, string Zone, string Kills, string Drops, string Rate, double RateBar, bool IsHeading, string? StatsItem);
+public sealed record DropRowView(string Name, string Zone, string Kills, string Drops, string Rate, double RateBar, bool IsHeading, string? StatsItem,
+    string Buy = "", string Sell = "", string? BuyTip = null);
 
 /// <summary>An imported drops file in the sharing view.</summary>
 public sealed record DropSourceView(string Tag, string Server, string Text);
@@ -398,6 +399,7 @@ public sealed partial class MainViewModel
         IEnumerable<DropMobRow> mobs = _dropTable.Where(r => SelectedDropZone == AllDropZones || string.Equals(r.Zone, SelectedDropZone, StringComparison.OrdinalIgnoreCase));
         var rows = new List<DropRowView>();
         var details = new Dictionary<DropRowView, IReadOnlyList<DropRowView>>();
+        Func<string, DropRowView, DropRowView> priced = ItemPricer(SelectedDropServer);
         if (DropView == 1)
         {
             // By item: each item on the left; the mobs that dropped it on the right.
@@ -407,7 +409,7 @@ public sealed partial class MainViewModel
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
             foreach (IGrouping<string, (string Item, DropMobRow Mob, int Drops)> item in byItem)
             {
-                var row = new DropRowView(item.Key, string.Empty, string.Empty, Count(item.Sum(x => x.Drops)), string.Empty, 0, true, item.Key);
+                var row = priced(item.Key, new DropRowView(item.Key, string.Empty, string.Empty, Count(item.Sum(x => x.Drops)), string.Empty, 0, true, item.Key));
                 rows.Add(row);
                 details[row] = item.OrderByDescending(x => (double)x.Drops / Math.Max(1, x.Mob.Kills)).ThenBy(x => x.Mob.Mob, StringComparer.OrdinalIgnoreCase)
                     .Select(x => new DropRowView(x.Mob.Mob, x.Mob.Zone, Count(x.Mob.Kills), Count(x.Drops), Rate(x.Drops, x.Mob.Kills), Bar(x.Drops, x.Mob.Kills), false, null))
@@ -423,7 +425,7 @@ public sealed partial class MainViewModel
                 var row = new DropRowView(mob.Mob, mob.Zone, Count(mob.Kills), string.Empty, string.Empty, 0, true, null);
                 rows.Add(row);
                 details[row] = mob.Items.OrderByDescending(i => i.Drops).ThenBy(i => i.Item, StringComparer.OrdinalIgnoreCase)
-                    .Select(i => new DropRowView(i.Item, string.Empty, string.Empty, Count(i.Drops), Rate(i.Drops, mob.Kills), Bar(i.Drops, mob.Kills), false, i.Item))
+                    .Select(i => priced(i.Item, new DropRowView(i.Item, string.Empty, string.Empty, Count(i.Drops), Rate(i.Drops, mob.Kills), Bar(i.Drops, mob.Kills), false, i.Item)))
                     .ToList();
             }
         }

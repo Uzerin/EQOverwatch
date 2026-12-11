@@ -29,7 +29,8 @@ Stop a running `EQOverwatch` process first. Core tests must be Linux-safe and us
 - Every release: bump SemVer in both csproj (Version/AssemblyVersion/FileVersion), the doc comments in `Core/AppInfo.cs` and
   `App/ViewModels/MainViewModel.Characters.cs`, the version asserts in `tests/EQOverwatch.App.Tests/MainViewModelPhase7Tests.cs` and
   `tests/EQOverwatch.Core.Tests/Phase7SettingsTests.cs`, and add a README changelog entry (plain language, no "Phase" numbers).
-  Also update the Help window's pages for anything the release adds, changes or removes (new tabs, settings, renamed buttons).
+  When the release starts a new minor (X.Y.0), fold all of the previous minor's entries into one "X.(Y-1).x" section in the
+  same commit. Also update the Help window's pages for anything the release adds, changes or removes (new tabs, settings, renamed buttons).
   A change without a version bump uses a "b" suffix. Until the user has reported test results for a version, further changes are
   rolled into that same version; afterwards they go in the next one.
 - After tests are green the user releases: copy the build to the repo folder, commit "EQ Overwatch vX", push, `git tag vX`,

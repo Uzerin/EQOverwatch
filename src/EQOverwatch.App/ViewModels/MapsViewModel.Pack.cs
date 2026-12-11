@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -27,6 +27,17 @@ public sealed partial class MapsViewModel
     public const string PackButtonDefault = "Install/Update Overwatch Maps";
     public const string PackButtonNew = "Update Overwatch Maps (new)";
 
+    /// <summary>"Update Overwatch Maps (2026-12-09b, new)": the button's text when a newer pack is published.</summary>
+    public static string PackButtonNewFor(string tag)
+    {
+        string name = tag.StartsWith("maps-", StringComparison.OrdinalIgnoreCase) ? tag[5..] : tag;
+        return name.Length == 0 ? PackButtonNew : $"Update Overwatch Maps ({name}, new)";
+    }
+
+    /// <summary>True while a newer published pack than the installed one waits: the Maps tab shows a "new" badge.</summary>
+    [ObservableProperty]
+    private bool _hasNewPack;
+
     /// <summary>The button's text: it says "(new)" when a newer pack than the one installed is published.</summary>
     [ObservableProperty]
     private string _packButtonText = PackButtonDefault;
@@ -52,7 +63,8 @@ public sealed partial class MapsViewModel
             MapPackRelease? release = await installer.FindLatestAsync(timeout.Token);
             if (release is not null && !IsInstallingPack)
             {
-                PackButtonText = record.IsOutdated(release.Tag) ? PackButtonNew : PackButtonDefault;
+                HasNewPack = record.IsOutdated(release.Tag);
+                PackButtonText = HasNewPack ? PackButtonNewFor(release.Tag) : PackButtonDefault;
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException)
@@ -148,6 +160,7 @@ public sealed partial class MapsViewModel
             record.Tag = release.Tag;
             record.Save(recordPath);
             PackButtonText = PackButtonDefault;
+            HasNewPack = false;
             PackProgress = 100;
             PackStatus = Describe(result, release.Tag);
             Reload();

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using EQOverwatch.Core.History;
 using EQOverwatch.Core.Pipeline;
 using EQOverwatch.Core.Vendors;
@@ -107,6 +107,70 @@ public sealed partial class MainViewModel
             : string.Join(Environment.NewLine, prices.Select(p => p.Vendor + (string.IsNullOrEmpty(p.Zone) ? string.Empty : $" ({p.Zone})")
                                                                   + " · " + VendorPriceStore.PriceText(p.Copper)));
     }
+
+    /// <summary>
+    /// Fills a drop row's Buy (the cheapest merchant's median price, every merchant in its tooltip) and Sell (what merchants pay, median)
+    /// columns; "—" when no price is known.
+    /// </summary>
+    private Func<string, DropRowView, DropRowView> ItemPricer(string? server)
+    {
+        Dictionary<string, IReadOnlyList<VendorPrice>> book = VendorPriceStore.PriceBook(_vendors.Purchases(),
+            SharedMobs()?.Vendors ?? (IReadOnlyList<SharedVendor>)Array.Empty<SharedVendor>());
+        string? sellServer = server is null ? null : DropServerKey(server);
+        return (item, row) =>
+        {
+            IReadOnlyList<VendorPrice> buys = book.GetValueOrDefault(item.Trim()) ?? Array.Empty<VendorPrice>();
+            long? sell = _plat.SellPrice(sellServer, item.Trim());
+            return row with
+            {
+                Buy = buys.Count == 0 ? NoPrice : VendorPriceStore.PriceText(buys[0].Copper),
+                BuyTip = buys.Count == 0 ? null : VendorLines(buys),
+                Sell = sell is long s ? VendorPriceStore.PriceText(s) : NoPrice,
+            };
+        };
+    }
+
+    private const string NoPrice = "—";
+
+    private static string VendorLines(IEnumerable<VendorPrice> prices) =>
+        string.Join(Environment.NewLine, prices.Select(p => p.Vendor + (string.IsNullOrEmpty(p.Zone) ? string.Empty : $" ({p.Zone})")
+                                                          + " · " + VendorPriceStore.PriceText(p.Copper)));
+
+    /// <summary>"Buy: … / Sell: …": an item's merchants and what merchants pay for it, for the right-click Prices window.</summary>
+    public string ItemPricesText(string item)
+    {
+        IReadOnlyList<VendorPrice> buys = VendorPriceStore.PricesForItem(item, _vendors.Purchases(),
+            SharedMobs()?.Vendors ?? (IReadOnlyList<SharedVendor>)Array.Empty<SharedVendor>());
+        string? server = SelectedDropServer is { } picked ? DropServerKey(picked) : LastPlayedLog()?.ServerName;
+        long? sell = _plat.SellPrice(server, item.Trim());
+        string buyText = buys.Count == 0 ? "Buy: no merchant known" : "Buy:" + Environment.NewLine + VendorLines(buys);
+        string sellText = "Sell: " + (sell is long s ? VendorPriceStore.PriceText(s) + " (median)" : "never sold");
+        return buyText + Environment.NewLine + Environment.NewLine + sellText;
+    }
+
+    /// <summary>Asks the window to show an item's prices next to the mouse (item, text).</summary>
+    public event Action<string, string>? ShowItemPricesRequested;
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void ShowItemPrices(object? row)
+    {
+        string? item = ItemOf(row);
+        if (!string.IsNullOrWhiteSpace(item))
+        {
+            ShowItemPricesRequested?.Invoke(item.Trim(), ItemPricesText(item));
+        }
+    }
+
+    /// <summary>The item a grid row is about (loot lines, drop rows, item search hits, scrolls), or null.</summary>
+    private string? ItemOf(object? row) => row switch
+    {
+        LootLineRow l => l.Item,
+        DropRowView d => d.StatsItem ?? (IsDropsByItem && d.IsHeading ? d.Name : null),
+        EQOverwatch.Core.Characters.ItemHit h => h.Item,
+        string s => s,
+        null => null,
+        _ => row.GetType().GetProperty("Item")?.GetValue(row) as string,
+    };
 
     /// <summary>This PC's purchases on a server, newest first, for the daily mob stats share (no names).</summary>
     private List<SharedBuy> SharedBuys(string server) =>

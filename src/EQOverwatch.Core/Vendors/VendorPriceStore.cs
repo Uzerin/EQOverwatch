@@ -403,6 +403,47 @@ public sealed partial class VendorPriceStore
         return result.Values.OrderByDescending(v => v.Purchases).ThenBy(v => v.Vendor, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>
+    /// The merchants known to sell exactly <paramref name="item"/>, cheapest first: everyone's shared prices, plus merchants only this PC's
+    /// logs know (their median price).
+    /// </summary>
+    public static IReadOnlyList<VendorPrice> PricesForItem(string item, IEnumerable<VendorPurchase> mine, IEnumerable<SharedVendor> shared)
+    {
+        string wanted = item.Trim();
+        var result = new Dictionary<string, VendorPrice>(StringComparer.OrdinalIgnoreCase);
+        foreach (SharedVendor v in shared.Where(v => v.Item.Trim().Equals(wanted, StringComparison.OrdinalIgnoreCase)))
+        {
+            result[v.Vendor] = result.TryGetValue(v.Vendor, out VendorPrice? had) && had.Purchases >= v.Purchases ? had : new VendorPrice(v.Vendor, v.Zone, v.Copper, v.Purchases);
+        }
+
+        foreach (IGrouping<string, VendorPurchase> g in mine.Where(p => p.Item.Trim().Equals(wanted, StringComparison.OrdinalIgnoreCase))
+                     .GroupBy(p => p.Vendor, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!result.ContainsKey(g.Key))
+            {
+                string? zone = g.Where(p => p.Zone is not null).GroupBy(p => p.Zone!, StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(z => z.Count()).Select(z => z.Key).FirstOrDefault();
+                result[g.Key] = new VendorPrice(g.Key, zone, Median(g.Select(p => p.Copper)), g.Count());
+            }
+        }
+
+        return result.Values.OrderBy(v => v.Copper).ThenBy(v => v.Vendor, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Every item's merchants (as <see cref="PricesForItem"/>), keyed by item name, for many look-ups at once.</summary>
+    public static Dictionary<string, IReadOnlyList<VendorPrice>> PriceBook(IEnumerable<VendorPurchase> mine, IEnumerable<SharedVendor> shared)
+    {
+        var buys = mine.GroupBy(p => p.Item.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+        var sells = shared.GroupBy(v => v.Item.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+        var book = new Dictionary<string, IReadOnlyList<VendorPrice>>(StringComparer.OrdinalIgnoreCase);
+        foreach (string item in buys.Keys.Union(sells.Keys, StringComparer.OrdinalIgnoreCase))
+        {
+            book[item] = PricesForItem(item, buys.GetValueOrDefault(item) ?? new List<VendorPurchase>(), sells.GetValueOrDefault(item) ?? new List<SharedVendor>());
+        }
+
+        return book;
+    }
+
     /// <summary>"5s 3c", "89p 6g 9s 5c": a price in copper, short.</summary>
     public static string PriceText(long copper)
     {

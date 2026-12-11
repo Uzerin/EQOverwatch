@@ -81,49 +81,24 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.15.0
+### 1.16.0
+- Drop Table shows buy and sell prices
+- Right-click an item for its vendors and prices
+- Search finds Help pages, and Help opens once after setup
+- Maps tab shows when a new map pack is out
+- Help on the phone view
+
+### 1.15.x
 - Added a Help window with instructions for every page
 
-### 1.14.9
-- Missing Spells also uses prices from merchant windows
-
-### 1.14.8
-- Fixed junk and duplicate item names in the Drop Table
-- Missing Spells columns wrap
-
-### 1.14.7
-- Missing Spells shows known vendors and the median price
-
-### 1.14.6
-- Fixed bestiary to be by zone
-- Drop Table layout updated
-- Floating Combat Text overlays now have settings for various items
-
-### 1.14.5
-- Tabs and sub tabs wrap to the window width, using as many rows as they need.
-- The Encounter DPS fight list can be dragged wider, and panes beside a divider keep their share of the space as the window resizes.
-- Server Class Ranking shows each player's server when All servers is picked.
-
-### 1.14.4
-- Fixed: the app no longer freezes while it rechecks the past fights of a new raid boss or after reading old logs, and each fight stays in its own list.
-- Favors of Fortune ranks of Domination Mastery and Improved Demand For Honor/Power lengthen their spells correctly.
-
-### 1.14.3
-- When a mob becomes a raid boss, its past fights are kept in full again and its past kills go to the Server Class Ranking.
-
-### 1.14.2
-- Mobs from the in-game Conqueror raid achievements are always raid bosses (their tick is locked).
-- Fixed: raid bosses announced in older logs are now recognized.
-
-### 1.14.1
-- Fixed: manual drops sync no longer fails with "Couldn't reach the shared drops service" when you have a large fight history.
-
-### 1.14.0
-- The app reads all your logs once and keeps every fight. After that, it only reads what's new each time it opens.
-- "Historical Days to Load" is removed. Recheck All Logs loads any new or changed logs without re-reading the rest.
-- A one-time notice explains the first read: triggers and overlays keep working, and the read pauses during combat.
-- Fights older than 30 days are kept as summaries (raid bosses in full); opening one reads its details from your logs again.
-- Settings shows how much room the app's own data takes, with an Open folder button.
+### 1.14.x
+- The app reads all your logs once, keeps every fight, and then only reads what's new; older fights are kept as summaries.
+- Missing Spells shows known vendors and their median prices, from purchases and merchant windows.
+- The bestiary is by zone, and the Drop Table has a new layout without junk or duplicate item names.
+- Floating Combat Text overlays have settings for what they show.
+- Tabs wrap to the window width, and panes keep their share of the space as the window resizes.
+- Conqueror achievement mobs are always raid bosses, and a new raid boss's past kills count for the Server Class Ranking.
+- Fixed freezes while past fights are rechecked, and manual drops sync failing with a large fight history.
 
 ### 1.13.x
 - The Server Class Ranking can show all servers together, lists classes on the left with each one's top 10 and your rank, and sends raid boss kills from all your past logs.

@@ -63,8 +63,12 @@ public partial class CompanionApp : Application
         try
         {
             var welcome = new WelcomeWindow(MainViewModel.WelcomeOverlayDefaults) { Owner = owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            welcome.ShowDialog();
+            bool started = welcome.ShowDialog() == true;
             await _viewModel.ApplyWelcomeAsync(welcome.Folder, welcome.AnonymousSharingOn, welcome.ServerFirstOn, welcome.Overlays, welcome.ClassRankingOn);
+            if (started && owner is MainWindow main)
+            {
+                main.OpenHelp("Getting Started", null); // once: the welcome window never shows again
+            }
         }
         catch (Exception ex)
         {

@@ -1,4 +1,4 @@
-using EQOverwatch.Core.Maps;
+﻿using EQOverwatch.Core.Maps;
 using EQOverwatch.Core.Characters;
 using EQOverwatch.Core.Models;
 
@@ -116,8 +116,27 @@ public sealed partial class MainViewModel
             }));
         }
 
+        // Help last: sections whose heading or text has the words, heading matches first.
+        foreach ((Help.HelpTab tab, Help.HelpPage page, Help.HelpSection section) in HelpIndex()
+                     .Where(x => Has(x.Section.Heading) || Has(x.Section.Text))
+                     .OrderBy(x => Has(x.Section.Heading) ? 0 : 1)
+                     .Take(MaxSearchHitsPerKind))
+        {
+            string tabName = tab.Name, pageName = page.Name;
+            hits.Add(new SearchHit("Help", section.Heading, tabName == pageName ? tabName : $"{tabName} › {pageName}",
+                () => ShowHelpRequested?.Invoke(tabName, pageName)));
+        }
+
         return hits;
     }
+
+    private IReadOnlyList<(Help.HelpTab Tab, Help.HelpPage Page, Help.HelpSection Section)>? _helpIndex;
+
+    private IReadOnlyList<(Help.HelpTab Tab, Help.HelpPage Page, Help.HelpSection Section)> HelpIndex() =>
+        _helpIndex ??= Help.HelpPages.Load().SelectMany(t => t.Pages.SelectMany(p => p.Sections.Select(s => (t, p, s)))).ToList();
+
+    /// <summary>Asks the window to open Help on a tab's page (tab, page).</summary>
+    public event Action<string?, string?>? ShowHelpRequested;
 
     private const int MapsMainTab = 6;
 

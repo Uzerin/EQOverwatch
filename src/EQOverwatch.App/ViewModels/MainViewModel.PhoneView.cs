@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Net.Sockets;
 using System.Windows.Threading;
@@ -201,7 +201,18 @@ public sealed partial class MainViewModel
         "char" => PhoneCharacter(query.GetValueOrDefault("name") ?? string.Empty),
         "chat" => PhoneChat(query.GetValueOrDefault("ch") ?? "all", query),
         "plat" => PhonePlat(query),
+        "help" => PhoneHelp(),
         _ => null,
+    };
+
+    /// <summary>The Help pages, as the app's Help window shows them.</summary>
+    private static object PhoneHelp() => new
+    {
+        tabs = Help.HelpPages.Load().Select(t => new
+        {
+            name = t.Name,
+            pages = t.Pages.Select(p => new { name = p.Name, sections = p.Sections.Select(x => new { heading = x.Heading, text = x.Text }).ToList() }).ToList(),
+        }).ToList(),
     };
 
     private HashSet<string> MyNames() => Logs.Select(l => l.CharacterName).ToHashSet(StringComparer.OrdinalIgnoreCase);

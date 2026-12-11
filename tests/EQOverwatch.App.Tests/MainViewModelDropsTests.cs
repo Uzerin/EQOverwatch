@@ -51,8 +51,8 @@ public partial class MainViewModelTests
         Assert.Equal(
             new[]
             {
-                new DropRowView("Orc Scalp", string.Empty, string.Empty, "4", "100.0%", 60, false, "Orc Scalp"),
-                new DropRowView("Torch", string.Empty, string.Empty, "1", "25.0%", 15, false, "Torch"),
+                new DropRowView("Orc Scalp", string.Empty, string.Empty, "4", "100.0%", 60, false, "Orc Scalp", "—", "—"),
+                new DropRowView("Torch", string.Empty, string.Empty, "1", "25.0%", 15, false, "Torch", "—", "—"),
             },
             h.Vm.DropDetailRows);
         Assert.Equal("Drops from orc pawn (Clan Crushbone)", h.Vm.DropDetailTitle);

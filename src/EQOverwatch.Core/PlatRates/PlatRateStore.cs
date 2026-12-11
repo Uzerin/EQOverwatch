@@ -256,6 +256,34 @@ public sealed partial class PlatRateStore
         }
     }
 
+    /// <summary>
+    /// What merchants pay for one of an item (copper): on <paramref name="server"/> when it was sold there, otherwise the median over every
+    /// server it was sold on; null when it was never sold.
+    /// </summary>
+    public long? SellPrice(string? server, string item)
+    {
+        lock (_gate)
+        {
+            if (server is not null && PriceLocked(server, item) is long here)
+            {
+                return here;
+            }
+
+            var prices = _file.Sales.Keys.Concat(_file.Quotes.Keys)
+                .Select(k => k.Split('|', 2))
+                .Where(k => k.Length == 2 && k[1].Equals(item, StringComparison.OrdinalIgnoreCase))
+                .Select(k => k[0]).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(sv => PriceLocked(sv, item)).OfType<long>().Order().ToList();
+            if (prices.Count == 0)
+            {
+                return null;
+            }
+
+            int mid = prices.Count / 2;
+            return prices.Count % 2 == 1 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2;
+        }
+    }
+
     private static string PriceKey(string server, string item) => server.ToLowerInvariant() + "|" + item;
 
     private long? PriceLocked(string server, string item)

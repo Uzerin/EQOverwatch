@@ -1,4 +1,4 @@
-namespace EQOverwatch.Core.Phone;
+﻿namespace EQOverwatch.Core.Phone;
 
 /// <summary>The phone view's one page: six sections on a bottom bar, refreshed every 2 seconds from the app.</summary>
 public static class PhoneViewPage
@@ -23,7 +23,7 @@ body{display:flex;flex-direction:column}
 .top b{font-size:18px}
 #state{font-size:13px;color:#7fd17f}#state.off{color:#ff8a80}
 #bd{flex:1;overflow-y:auto;padding:6px 12px 16px;-webkit-overflow-scrolling:touch}
-.nav{display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid #2a2d35;padding:6px 0 calc(env(safe-area-inset-bottom) + 8px);background:#181a20}
+.nav{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid #2a2d35;padding:6px 0 calc(env(safe-area-inset-bottom) + 8px);background:#181a20}
 .nav a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;color:#8a8f99;text-decoration:none}
 .nav a.on{color:#5fb3ff}
 .nav svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -56,9 +56,10 @@ fights:'<path d="M4 20l8-8M14 6l4-2-2 4-8 8-2-2zM20 20l-8-8M10 6L6 4l2 4"/>',
 raid:'<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>',
 loot:'<circle cx="9" cy="9" r="5"/><circle cx="15" cy="15" r="5"/>',
 chars:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6"/>',
-chat:'<path d="M4 5h16v11H9l-5 4z"/>'};
-const names={live:'Live',fights:'Fights',raid:'Raid',loot:'Loot',chars:'Chars',chat:'Chat'};
-let st={who:'',tab:'live',fight:null,fightView:'dps',loot:'log',platWho:'',platDays:'30',chat:'all',char:null,q:'',search:null,searching:false};
+chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.5"/>'};
+const names={live:'Live',fights:'Fights',raid:'Raid',loot:'Loot',chars:'Chars',chat:'Chat',help:'Help'};
+let st={who:'',tab:'live',fight:null,fightView:'dps',loot:'log',platWho:'',platDays:'30',chat:'all',char:null,helpTab:'',helpPage:'',help:null,q:'',search:null,searching:false};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=v=>Math.round(v||0).toLocaleString();
 const secs=s=>{s=Math.round(s||0);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0');};
@@ -118,6 +119,10 @@ async chat(){let h=chips([['all','All'],['tells','Tells'],['group','Group'],['ra
  const d=await get('chat?ch='+st.chat+(st.who?'&who='+encodeURIComponent(st.who):''));h+=whoChips(d.characters);
  if(st.chat=='tells')return h+(d.rows.length?d.rows.map(t=>`<div class="m"><span class="t">${esc(t.when)} · ${esc(t.from)} to ${esc(t.to)}${t.answered?'':' · <span class="amber">unanswered</span>'}</span><br>${esc(t.text)}</div>`).join(''):empty('No tells.'));
  return h+(d.rows.length?d.rows.map(l=>`<div class="m"><span class="t">${esc(l.when)} · ${esc(l.channel)}${l.seen.includes(',')?' · seen by '+esc(l.seen):''}</span><br><span class="${l.you?'green':'blue'}">${esc(l.who)}</span> ${esc(l.text)}</div>`).join(''):empty('No chat here yet.'));}
+async help(){if(!st.help)st.help=await get('help');const tabs=st.help.tabs;if(!tabs.length)return empty('No help pages.');
+ const tab=tabs.find(t=>t.name==st.helpTab)||tabs[0];const page=tab.pages.find(p=>p.name==st.helpPage)||tab.pages[0];
+ let h=chips(tabs.map(t=>[esc(t.name),esc(t.name)]),esc(tab.name),'ht');if(tab.pages.length>1)h+=chips(tab.pages.map(p=>[esc(p.name),esc(p.name)]),esc(page.name),'hp');
+ return h+page.sections.map(x=>`<div class="h" style="font-size:15px">${esc(x.heading)}</div><div style="margin:0 4px 8px;line-height:1.45">${esc(x.text)}</div>`).join('');}
 };
 const bd=document.getElementById('bd'),stateEl=document.getElementById('state');
 function nav(){document.getElementById('nav').innerHTML=Object.keys(views).map(k=>`<a href="#" data-tab="${k}" class="${k==st.tab?'on':''}"><svg viewBox="0 0 24 24">${icons[k]}</svg>${names[k]}</a>`).join('');}
@@ -130,12 +135,12 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data
  if(t.dataset.tab){st.tab=t.dataset.tab;nav();draw(true);return;}
  const a=t.dataset.act,v=t.dataset.v;
  if(a=='fight')st.fight=+v;if(a=='unfight')st.fight=null;if(a=='fv')st.fightView=v;if(a=='loot')st.loot=v;
- if(a=='char')st.char=v;if(a=='who')st.who=v;if(a=='pw')st.platWho=v;if(a=='pd')st.platDays=v;if(a=='unchar')st.char=null;if(a=='chat')st.chat=v;
+ if(a=='char')st.char=v;if(a=='who')st.who=v;if(a=='pw')st.platWho=v;if(a=='pd')st.platDays=v;if(a=='unchar')st.char=null;if(a=='chat')st.chat=v;if(a=='ht'){st.helpTab=v;st.helpPage='';}if(a=='hp')st.helpPage=v;
  if(a=='search')return;draw(a!='fv'&&a!='loot'&&a!='who');});
 document.addEventListener('submit',async e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(!q)return;st.q=q;st.searching=true;document.getElementById('q').blur();draw();
  try{st.search=await get('search?q='+encodeURIComponent(q));}catch(_){st.search={status:'The search did not finish.',rows:[]};}st.searching=false;busy=false;draw();});
 nav();draw(true);
-setInterval(()=>{if(!document.hidden&&!(st.tab=='chat'&&st.chat=='search'))draw();},2000);
+setInterval(()=>{if(!document.hidden&&!(st.tab=='chat'&&st.chat=='search')&&st.tab!='help')draw();},2000);
 </script></body></html>
 """;
 }

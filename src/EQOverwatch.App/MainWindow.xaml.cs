@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Threading;
 using EQOverwatch.App.Interop;
 using EQOverwatch.App.ViewModels;
@@ -18,12 +19,56 @@ public partial class MainWindow : Window
     // The page's tables are full height, so the wheel scrolls the whole page even over a table.
     private void Search_Click(object sender, RoutedEventArgs e) => new SearchWindow(_viewModel) { Owner = this }.ShowDialog();
 
+    /// <summary>A right-click picks the table row under the mouse first, so its menu acts on that row.</summary>
+    private static void SelectRowUnderMouse(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        DependencyObject? at = e.OriginalSource as DependencyObject;
+        while (at is not null and not DataGridRow)
+        {
+            at = at is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(at)
+                : LogicalTreeHelper.GetParent(at);
+        }
+
+        if (at is DataGridRow { IsSelected: false } row && ItemsControl.ItemsControlFromItemContainer(row) is DataGrid grid)
+        {
+            grid.SelectedItem = row.Item;
+        }
+    }
+
+    /// <summary>An item's merchants and sell price, in a small box next to the mouse that closes on the next click.</summary>
+    private void ShowItemPrices(string item, string text)
+    {
+        var body = new StackPanel { Margin = new Thickness(12, 10, 12, 10), MaxWidth = 460 };
+        body.Children.Add(new TextBlock { Text = item, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+        body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
+        var box = new Border { Child = body, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1) };
+        box.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
+        box.SetResourceReference(Border.BorderBrushProperty, "BorderSoftBrush");
+        box.SetResourceReference(TextElement.ForegroundProperty, "TextPrimaryBrush");
+        var popup = new System.Windows.Controls.Primitives.Popup
+        {
+            Child = box,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            PlacementTarget = this,
+        };
+        popup.IsOpen = true;
+    }
+
     private HelpWindow? _help;
 
     /// <summary>Opens the Help window on the page for the tab (and sub tab) that is showing.</summary>
     private void Help_Click(object sender, RoutedEventArgs e)
     {
         (string? tab, string? page) = CurrentTabPath();
+        OpenHelp(tab, page);
+    }
+
+    /// <summary>Opens (or brings forward) the Help window on a tab's page.</summary>
+    public void OpenHelp(string? tab, string? page)
+    {
         if (_help is null || !_help.IsLoaded)
         {
             _help = new HelpWindow { Owner = this };
@@ -178,6 +223,9 @@ public partial class MainWindow : Window
             });
         viewModel.ShowColorsRequested += OpenColorsWindow;
         viewModel.ImportTriggersRequested += import => new TriggerImportWindow(import) { Owner = this }.ShowDialog();
+        viewModel.ShowItemPricesRequested += ShowItemPrices;
+        viewModel.ShowHelpRequested += OpenHelp;
+        AddHandler(PreviewMouseRightButtonDownEvent, new System.Windows.Input.MouseButtonEventHandler(SelectRowUnderMouse), handledEventsToo: true);
         OnEditionCreated();
 
         _refreshTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = RefreshInterval };
