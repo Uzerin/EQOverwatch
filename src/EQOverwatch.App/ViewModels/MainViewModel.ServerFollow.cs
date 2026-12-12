@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using EQOverwatch.Core.Tlp;
 
 namespace EQOverwatch.App.ViewModels;
@@ -44,8 +44,22 @@ public sealed partial class MainViewModel
     /// <summary>Sets one box to the top bar's server when it isn't picked by hand and has that server. True when it changed.</summary>
     private bool Follow(string picker, IEnumerable<string> choices, string server, string? current, Action<string> set)
     {
-        if (_serverPickedByHand.Contains(picker) || choices.FirstOrDefault(s => s.Equals(server, StringComparison.OrdinalIgnoreCase)) is not { } match
-            || string.Equals(current, match, StringComparison.Ordinal))
+        if (_serverPickedByHand.Contains(picker))
+        {
+            return false;
+        }
+
+        string? match;
+        try
+        {
+            match = choices.ToArray().FirstOrDefault(s => s.Equals(server, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (InvalidOperationException)
+        {
+            return false; // the list is being rebuilt (a download finished): follow on the next tick
+        }
+
+        if (match is null || string.Equals(current, match, StringComparison.Ordinal))
         {
             return false;
         }
