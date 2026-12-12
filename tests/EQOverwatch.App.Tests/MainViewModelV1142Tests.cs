@@ -62,7 +62,8 @@ public partial class MainViewModelTests
         lines.Add("[Fri Jun 19 22:10:02 2026] You have slain a mossy snail!");
         string log = Path.Combine(eq, "Logs", "eqlog_Kaelith_frostreaver.txt");
         File.WriteAllLines(log, lines);
-        h.Vm.ConfigureClassRanking(new UploadRanking());
+        var ranking = new UploadRanking();
+        h.Vm.ConfigureClassRanking(ranking);
         h.Pipeline.Roster.Observe("[60 Warrior] Kaelith (Human)");
         await h.Vm.ApplyEqFolderAsync(eq);
         h.Vm.Logs.AddFile(log);
@@ -76,18 +77,35 @@ public partial class MainViewModelTests
         Assert.Equal(0, h.Vm.RankingPendingCount);
         Assert.True(Fight(h).IsSummary);
 
+        // Queued means waiting for the next sync, or already sent if a sync opened meanwhile.
+        int Queued() => h.Vm.RankingPendingCount + ranking.Sent.Count;
+
         h.Vm.SetRaidBoss("Warlord Pebbletoe", true);
-        h.Vm.Refresh();
+        await RefreshUntilAsync(h, () => Queued() > 0); // a tick may skip the recheck while something else reads the logs
         await h.Vm.BossRecheckTask;
         h.Vm.Refresh();
 
-        Assert.Equal(1, h.Vm.RankingPendingCount);
+        Assert.Equal(1, Queued());
         Assert.False(Fight(h).IsSummary);
 
         h.Vm.SetRaidBoss("Warlord Pebbletoe", true); // marked again: nothing new to send
         h.Vm.Refresh();
         await h.Vm.BossRecheckTask;
-        Assert.Equal(1, h.Vm.RankingPendingCount);
+        Assert.Equal(1, Queued());
+    }
+
+    /// <summary>Ticks until <paramref name="done"/> (at most 10 seconds), waiting for the background reads between ticks.</summary>
+    private static async Task RefreshUntilAsync(Harness h, Func<bool> done)
+    {
+        for (int i = 0; i < 200 && !done(); i++)
+        {
+            h.Vm.Refresh();
+            await Task.WhenAll(h.Vm.BossRecheckTask, h.Vm.AutoImportTask);
+            if (!done())
+            {
+                await Task.Delay(50);
+            }
+        }
     }
 
     private static Core.Models.EncounterSnapshot Fight(Harness h) =>
