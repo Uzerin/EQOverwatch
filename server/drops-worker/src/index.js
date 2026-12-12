@@ -2625,7 +2625,7 @@ async function communityStats(env) {
   const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   // Player counts are worked out on every request, like the top bar's (v1/stats); the heavy totals are kept an hour.
-  const [active, everyone, pingServers, totals] = await Promise.all([
+  const [active, everyone, pingServers, totals, history] = await Promise.all([
     env.DB.prepare("SELECT SUM(last_day = ?) AS today, SUM(last_day >= ?) AS week FROM pings").bind(today, week).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT id) AS ever, (SELECT MIN(created) FROM installs) AS first FROM (SELECT id FROM pings ` +
       `UNION ALL SELECT id FROM uploads WHERE id NOT IN (${blocked}) UNION ALL SELECT id FROM leveling_uploads WHERE id NOT IN (${blocked}))`).first(),
@@ -2633,7 +2633,8 @@ async function communityStats(env) {
       `UNION ALL SELECT id, server, '' FROM uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked}) ` +
       `UNION ALL SELECT id, server, '' FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
       .bind(...drop, ...drop, ...drop).all(),
-    cachedValue("community-totals-v1", 3600, () => communityTotals(env)),
+    cachedValue("community-totals-v2", 3600, () => communityTotals(env)),
+    cachedValue("community-history-v2", 6 * 3600, () => communityHistory(env)),
   ]);
 
   const players = new Map();
@@ -2656,6 +2657,10 @@ async function communityStats(env) {
     since: everyone?.first ? day(everyone.first) : "",
     k: totals.k, d: totals.d, i: totals.i, h: totals.h,
     downloads: totals.downloads, releases: totals.releases, latest: totals.latest, latestDate: totals.latestDate,
+    copper: totals.copper || 0,
+    raids: history.raids, raidsWeek: history.raidsWeek,
+    heat: history.heat,
+    growth: history.growth,
     servers,
   };
 }
@@ -2665,13 +2670,14 @@ async function communityTotals(env) {
   const drop = [...DROP_SERVERS];
   const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
-  const [merged, items, allItems, leveling, github] = await Promise.all([
+  const [merged, items, allItems, leveling, github, coin] = await Promise.all([
     env.DB.prepare(`SELECT server AS s, kills AS k, drops AS d FROM merged WHERE server IN ${inList(drop)}`).bind(...drop).all(),
     env.DB.prepare(`SELECT server AS s, item FROM totals WHERE kind = 1 AND server IN ${inList(drop)} GROUP BY server, item`).bind(...drop).all(),
     env.DB.prepare(`SELECT COUNT(DISTINCT item) AS i FROM totals WHERE kind = 1 AND server IN ${inList(drop)}`).bind(...drop).first(),
     env.DB.prepare(`SELECT server AS s, SUM(seconds) AS secs FROM leveling WHERE server IN ${inList(drop)} AND contributor NOT IN (${blocked}) GROUP BY server`)
       .bind(...drop).all(),
     releases(),
+    env.DB.prepare(`SELECT SUM(copper) AS c FROM coin WHERE server IN ${inList(drop)} AND contributor NOT IN (${blocked})`).bind(...drop).first(),
   ]);
   const rows = {};
   const row = s => rows[s] || (rows[s] = { k: 0, d: 0, items: new Set(), h: 0 });
@@ -2684,8 +2690,55 @@ async function communityTotals(env) {
   return {
     servers,
     k: all.reduce((t, r) => t + r.k, 0), d: all.reduce((t, r) => t + r.d, 0), i: allItems?.i || 0, h: all.reduce((t, r) => t + r.h, 0),
+    copper: coin?.c || 0,
     ...github,
   };
+}
+
+/**
+ * The Community page's history (kept six hours): raid boss kills shared for Server First (one per boss fight, however many shared it),
+ * kills by hour of the week (168 counts, Sunday 0:00 UTC first) and, per week since the first install, kills shared and players all time.
+ */
+async function communityHistory(env) {
+  const now = Math.floor(Date.now() / 1000);
+  const drop = [...DROP_SERVERS];
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const WEEK = 7 * 86400;
+  const fight = "server || '|' || mob || '|' || (t / 900)";
+  const [raids, raidsWeek, heat, weekly, firstSeen] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
+      .bind(...drop).first(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND t >= ? AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
+      .bind(now - WEEK, ...drop).first(),
+    env.DB.prepare(`SELECT ((t / 86400 + 4) % 7) * 24 + (t % 86400) / 3600 AS h, COUNT(*) AS n FROM events WHERE kind = 0 AND server IN ${inList(drop)} ` +
+      `AND contributor NOT IN (${blocked}) GROUP BY h`).bind(...drop).all(),
+    env.DB.prepare(`SELECT (t - 345600) / ${WEEK} AS w, COUNT(*) AS n FROM events WHERE kind = 0 AND server IN ${inList(drop)} ` +
+      `AND contributor NOT IN (${blocked}) GROUP BY w`).bind(...drop).all(),
+    // The same players as "all time" (daily count, drops or leveling shared), each from when it was first seen.
+    env.DB.prepare(`SELECT id, MIN(f) AS f FROM (SELECT id, created AS f FROM installs WHERE blocked = 0 ` +
+      `UNION ALL SELECT id, CAST(strftime('%s', first_day) AS INTEGER) AS f FROM pings) ` +
+      `WHERE id IN (SELECT id FROM pings UNION SELECT id FROM uploads WHERE id NOT IN (${blocked}) ` +
+      `UNION SELECT id FROM leveling_uploads WHERE id NOT IN (${blocked})) GROUP BY id`).all(),
+  ]);
+
+  const cells = new Array(168).fill(0);
+  for (const r of heat.results || []) if (r.h >= 0 && r.h < 168) cells[r.h] = r.n;
+
+  // Weeks start on Monday 00:00 UTC (the Unix epoch was a Thursday: 4 days back is a Monday).
+  const week = t => Math.floor((t - 345600) / WEEK);
+  const firsts = (firstSeen.results || []).map(r => r.f).filter(f => f > 0).sort((a, b) => a - b);
+  const kills = new Map((weekly.results || []).map(r => [r.w, r.n]));
+  const growth = [];
+  if (firsts.length > 0) {
+    let seen = 0;
+    for (let w = week(firsts[0]); w <= week(now); w++) {
+      const end = 345600 + (w + 1) * WEEK;
+      while (seen < firsts.length && firsts[seen] < end) seen++;
+      growth.push({ w: day(345600 + w * WEEK), k: kills.get(w) || 0, p: seen });
+    }
+  }
+
+  return { raids: raids?.n || 0, raidsWeek: raidsWeek?.n || 0, heat: cells, growth };
 }
 
 /** A value kept in the edge cache for <seconds>. Change the name when its shape changes, so a deploy starts fresh. */

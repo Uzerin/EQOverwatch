@@ -81,6 +81,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.20.2
+- Expanded community tab stats
+
 ### 1.20.1
 - Improved player count accuracy
 - Shared data and history no longer expire

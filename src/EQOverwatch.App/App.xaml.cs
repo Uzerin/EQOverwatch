@@ -93,7 +93,7 @@ public partial class CompanionApp : Application
 
         // Before any file is touched: after Install update, wait for the old copy to finish saving and close; a second copy opened by
         // accident brings the open one to the front instead.
-        if (!PassInstanceGate(e.Args))
+        if (!PassInstanceGate(e.Args) || !ClaimDataFolder())
         {
             Shutdown();
             return;
@@ -382,9 +382,61 @@ public partial class CompanionApp : Application
     /// <summary>Lets an edition set up its own parts once the view model exists.</summary>
     partial void OnEditionViewModelCreated(MainViewModel viewModel);
 
+    private static Mutex? _dataFolderMutex;
+
+    /// <summary>
+    /// Only one copy of the app uses the settings folder at a time, wherever it was started from: another one shows a message and brings the
+    /// open one forward.
+    /// </summary>
+    private static bool ClaimDataFolder()
+    {
+        string key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            AppInfo.SettingsFolderName.ToUpperInvariant())))[..16];
+        _dataFolderMutex = new Mutex(false, @"Local\EQOverwatch-data-" + key);
+        try
+        {
+            if (_dataFolderMutex.WaitOne(TimeSpan.FromSeconds(5)))
+            {
+                return true;
+            }
+        }
+        catch (AbandonedMutexException)
+        {
+            return true; // the other copy ended without letting go: the folder is ours
+        }
+
+        foreach (Process other in Process.GetProcessesByName("EQOverwatch"))
+        {
+            using (other)
+            {
+                if (other.Id != Environment.ProcessId)
+                {
+                    BringToFront(other.Id);
+                }
+            }
+        }
+
+        MessageBox.Show("EQ Overwatch is already running. Close it, then open EQ Overwatch again.", AppInfo.Name,
+            MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
+    }
+
     /// <summary>On an edition's first start, copies the other edition's settings folder so it opens with the same setup.</summary>
     private static void ImportEditionSettings(string dataFolder)
     {
+        if (Edition.MoveFromFolderName is { } moveFrom)
+        {
+            try
+            {
+                EQOverwatch.Core.Settings.SettingsFolderImport.MoveOnce(
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), moveFrom), dataFolder, DateTime.Today);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Debug.WriteLine($"Settings could not be moved: {ex.Message}");
+            }
+        }
+
         if (Edition.ImportFolderName is not { } from)
         {
             return;

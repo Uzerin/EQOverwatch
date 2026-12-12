@@ -4783,7 +4783,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
-                                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Style="{StaticResource HintText}" Text="Players" Margin="0,2,24,2"/>
                             <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CommunityPlayersText}" Margin="0,2"/>
@@ -4793,7 +4793,57 @@
                             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CommunityDownloadsText}" Margin="0,2"/>
                             <TextBlock Grid.Row="3" Style="{StaticResource HintText}" Text="Players since" Margin="0,2,24,2"/>
                             <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CommunitySinceText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="4" Style="{StaticResource HintText}" Text="Platinum looted" Margin="0,2,24,2"/>
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding CommunityPlatinumText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="5" Style="{StaticResource HintText}" Text="Raid bosses" Margin="0,2,24,2"
+                                       ToolTip="Raid boss kills players shared for Server First."/>
+                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding CommunityRaidText}" Margin="0,2"/>
                         </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                            <StackPanel Margin="0,0,32,0">
+                                <TextBlock Text="Growth" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
+                                <ctl:CommunityGrowthControl Weeks="{Binding CommunityGrowth}" Width="360" Height="160" HorizontalAlignment="Left"/>
+                                <TextBlock Style="{StaticResource HintText}" Margin="0,4,0,0">
+                                    <Run Text="■" Foreground="#906C63FF"/><Run Text=" kills per week   "/><Run Text="—" Foreground="#6FDC8C"/><Run Text=" players all time"/>
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6">
+                                    <Run Text="Busiest Times"/><Run Text="  kills, your local time" FontWeight="Normal" FontSize="11" Foreground="#9AA4B2"/>
+                                </TextBlock>
+                                <StackPanel Orientation="Horizontal">
+                                    <StackPanel Margin="0,0,6,0">
+                                        <TextBlock Style="{StaticResource HintText}" Text="Mon" Height="18"/>
+                                        <TextBlock Style="{StaticResource HintText}" Text="Tue" Height="18"/>
+                                        <TextBlock Style="{StaticResource HintText}" Text="Wed" Height="18"/>
+                                        <TextBlock Style="{StaticResource HintText}" Text="Thu" Height="18"/>
+                                        <TextBlock Style="{StaticResource HintText}" Text="Fri" Height="18"/>
+                                        <TextBlock Style="{StaticResource HintText}" Text="Sat" Height="18"/>
+                                        <TextBlock Style="{StaticResource HintText}" Text="Sun" Height="18"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <ItemsControl ItemsSource="{Binding CommunityHeat}" Width="432">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="24" Rows="7"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Height="16" Margin="1" CornerRadius="2" Background="#6C63FF" Opacity="{Binding Strength}" ToolTip="{Binding Tip}"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Grid Width="432" Margin="0,2,0,0">
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="12a" HorizontalAlignment="Left"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="6a" Margin="108,0,0,0"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="12p" Margin="216,0,0,0"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="6p" Margin="324,0,0,0"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
                         <TextBlock Text="By Server" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
                         <DataGrid ItemsSource="{Binding CommunityServers}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
                                   IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,8">

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using EQOverwatch.App.ViewModels;
 using EQOverwatch.Core.Drops;
 using Xunit;
@@ -23,6 +23,16 @@ public partial class MainViewModelTests
             Assert.Equal("Oct 3, 2026", h.Vm.CommunitySinceText);
             Assert.Equal(new[] { "Frostreaver", "All others" }, h.Vm.CommunityServers.Select(r => r.Server));
             Assert.Equal("301,442", h.Vm.CommunityServers[0].Kills);
+
+            h.Vm.SetCommunity(new CommunityStats(7, 23, 61, "2026-10-03", 1, 1, 1, 1, 1, 1, "1.20.2", "2026-12-12", Array.Empty<CommunityServer>())
+            {
+                Copper = 196858824, RaidKills = 120, RaidKillsWeek = 9, HeatUtc = Enumerable.Range(0, 168).Select(i => (long)i).ToArray(),
+                Growth = new[] { new CommunityWeek("2026-11-16", 4000, 12) },
+            });
+            Assert.Equal("196,858 pp", h.Vm.CommunityPlatinumText);
+            Assert.Equal("120 killed · 9 last week", h.Vm.CommunityRaidText);
+            Assert.Equal(168, h.Vm.CommunityHeat.Count);
+            Assert.Single(h.Vm.CommunityGrowth!);
         }
         finally
         {

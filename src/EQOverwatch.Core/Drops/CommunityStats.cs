@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 
 namespace EQOverwatch.Core.Drops;
@@ -6,11 +6,51 @@ namespace EQOverwatch.Core.Drops;
 /// <summary>One server's (or "others", the pooled normal-loot servers') community counts.</summary>
 public sealed record CommunityServer(string Server, int PlayersToday, int PlayersEver, long Kills, long Drops, int Items, long LevelingHours);
 
+/// <summary>One week of the Community growth chart: kills that week and players all time by its end.</summary>
+public sealed record CommunityWeek(string Start, long Kills, int Players);
+
 /// <summary>EQ Overwatch community counts from the sharing service (no names or ids).</summary>
 public sealed record CommunityStats(
     int PlayersToday, int PlayersWeek, int PlayersEver, string Since, long Kills, long Drops, int Items, long LevelingHours,
     long Downloads, int Releases, string Latest, string LatestDate, IReadOnlyList<CommunityServer> Servers)
 {
+    /// <summary>Platinum everyone looted, in copper.</summary>
+    public long Copper { get; init; }
+
+    /// <summary>Raid boss kills shared for Server First, all time and in the last 7 days.</summary>
+    public int RaidKills { get; init; }
+
+    public int RaidKillsWeek { get; init; }
+
+    /// <summary>Kills by hour of the week in UTC: 168 counts, Sunday 0:00 first (empty from an older service).</summary>
+    public IReadOnlyList<long> HeatUtc { get; init; } = Array.Empty<long>();
+
+    /// <summary>Weeks since the first install, oldest first.</summary>
+    public IReadOnlyList<CommunityWeek> Growth { get; init; } = Array.Empty<CommunityWeek>();
+
+    /// <summary>
+    /// The heat map in local time: 7 rows (Monday first) of 24 hours, moved by <paramref name="offset"/> (local minus UTC, whole hours).
+    /// </summary>
+    public long[,] HeatLocal(TimeSpan offset)
+    {
+        var grid = new long[7, 24];
+        if (HeatUtc.Count != 168)
+        {
+            return grid;
+        }
+
+        int shift = (int)Math.Round(offset.TotalHours);
+        for (int utc = 0; utc < 168; utc++)
+        {
+            int local = ((utc + shift) % 168 + 168) % 168; // hour of the week, Sunday 0:00 first
+            int dayOfWeek = local / 24;                     // 0 = Sunday
+            int row = (dayOfWeek + 6) % 7;                  // Monday first
+            grid[row, local % 24] += HeatUtc[utc];
+        }
+
+        return grid;
+    }
+
     /// <summary>Reads the service's <c>v1/community</c> answer.</summary>
     public static CommunityStats Parse(string json)
     {
@@ -29,9 +69,31 @@ public sealed record CommunityStats(
             }
         }
 
+        var heat = new List<long>();
+        if (root.TryGetProperty("heat", out JsonElement h) && h.ValueKind == JsonValueKind.Array)
+        {
+            heat.AddRange(h.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Number && x.TryGetInt64(out long n) ? n : 0));
+        }
+
+        var growth = new List<CommunityWeek>();
+        if (root.TryGetProperty("growth", out JsonElement g) && g.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement w in g.EnumerateArray().Where(w => w.ValueKind == JsonValueKind.Object))
+            {
+                growth.Add(new CommunityWeek(Text(w, "w"), Num(w, "k"), (int)Num(w, "p")));
+            }
+        }
+
         return new CommunityStats((int)Num(root, "today"), (int)Num(root, "week"), (int)Num(root, "ever"), Text(root, "since"),
             Num(root, "k"), Num(root, "d"), (int)Num(root, "i"), Num(root, "h"), Num(root, "downloads"), (int)Num(root, "releases"),
-            Text(root, "latest"), Text(root, "latestDate"), servers);
+            Text(root, "latest"), Text(root, "latestDate"), servers)
+        {
+            Copper = Num(root, "copper"),
+            RaidKills = (int)Num(root, "raids"),
+            RaidKillsWeek = (int)Num(root, "raidsWeek"),
+            HeatUtc = heat.Count == 168 ? heat : Array.Empty<long>(),
+            Growth = growth,
+        };
     }
 
     /// <summary>A "yyyy-MM-dd" day as "Oct 3, 2026", or the text as it is.</summary>

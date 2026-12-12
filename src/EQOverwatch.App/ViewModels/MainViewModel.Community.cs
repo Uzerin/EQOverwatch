@@ -1,9 +1,12 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.Core.Drops;
 
 namespace EQOverwatch.App.ViewModels;
+
+/// <summary>One hour of the Busiest Times heat map: how strong its color is (0 to 1) and its tooltip.</summary>
+public sealed record CommunityHeatCell(double Strength, string Tip);
 
 /// <summary>One row of the Community tab's server table.</summary>
 public sealed record CommunityServerView(string Server, string PlayersToday, string PlayersEver, string Kills, string Drops, string Items, string LevelingHours);
@@ -28,6 +31,18 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string _communityStatus = "Loading community stats…";
 
+    [ObservableProperty]
+    private string _communityPlatinumText = "—";
+
+    [ObservableProperty]
+    private string _communityRaidText = "—";
+
+    /// <summary>The Busiest Times heat map in your local time: 7 rows of 24 hours, Monday first.</summary>
+    public ObservableCollection<CommunityHeatCell> CommunityHeat { get; } = new();
+
+    [ObservableProperty]
+    private IReadOnlyList<CommunityWeek>? _communityGrowth;
+
     /// <summary>Shows the community counts (also called by tests).</summary>
     public void SetCommunity(CommunityStats stats)
     {
@@ -38,6 +53,25 @@ public sealed partial class MainViewModel
         CommunityDownloadsText = stats.Releases == 0 ? "—"
             : $"{N(stats.Downloads)} · latest v{stats.Latest} on {CommunityStats.Day(stats.LatestDate)} · {N(stats.Releases)} releases";
         CommunitySinceText = stats.Since.Length > 0 ? CommunityStats.Day(stats.Since) : "—";
+        CommunityPlatinumText = $"{N(stats.Copper / 1000)} pp";
+        CommunityRaidText = $"{N(stats.RaidKills)} killed · {N(stats.RaidKillsWeek)} last week";
+        CommunityGrowth = stats.Growth;
+        CommunityHeat.Clear();
+        if (stats.HeatUtc.Count == 168)
+        {
+            long[,] grid = stats.HeatLocal(TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow));
+            long most = Math.Max(1, grid.Cast<long>().Max());
+            string[] days = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
+            for (int row = 0; row < 7; row++)
+            {
+                for (int hour = 0; hour < 24; hour++)
+                {
+                    long kills = grid[row, hour];
+                    string time = DateTime.Today.AddHours(hour).ToString("h tt", c);
+                    CommunityHeat.Add(new CommunityHeatCell(0.08 + (0.92 * kills / most), $"{days[row]} {time}: {N(kills)} kills"));
+                }
+            }
+        }
         CommunityServers.Clear();
         foreach (CommunityServer s in stats.Servers)
         {

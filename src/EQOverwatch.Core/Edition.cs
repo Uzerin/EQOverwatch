@@ -1,4 +1,4 @@
-namespace EQOverwatch.Core;
+﻿namespace EQOverwatch.Core;
 
 /// <summary>
 /// The values that set this build apart from other editions made from the same code (EQ Overwatch Advanced keeps its own copy of
@@ -16,4 +16,10 @@ public static class Edition
 
     /// <summary>Another edition's folder under <c>%LocalAppData%</c> copied on first start when this edition has none yet, or null.</summary>
     public static string? ImportFolderName => null;
+
+    /// <summary>
+    /// A folder under <c>%LocalAppData%</c> this edition used before, moved once into <see cref="SettingsFolderName"/> (which is backed up
+    /// first), or null.
+    /// </summary>
+    public static string? MoveFromFolderName => null;
 }
