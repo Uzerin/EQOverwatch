@@ -697,25 +697,17 @@ async function upload(request, env, server, id) {
     ]);
   }
 
-  // X-Replace: the app read its logs again under new rules, so this upload replaces everything it shared on this server before.
-  if (install && request.headers.get("X-Replace") === "1") {
-    await env.DB.batch([
-      env.DB.prepare(
-        "INSERT OR IGNORE INTO dirty (server, kind, zone, mob, item) SELECT DISTINCT server, kind, zone, mob, item FROM events " +
-        "WHERE server = ? AND contributor = ?").bind(server, id),
-      env.DB.prepare("DELETE FROM events WHERE server = ? AND contributor = ?").bind(server, id),
-      env.DB.prepare("DELETE FROM coin WHERE server = ? AND contributor = ?").bind(server, id),
-      env.DB.prepare("DELETE FROM uploads WHERE server = ? AND id = ?").bind(server, id),
-      env.DB.prepare("INSERT INTO merged (server, pending) VALUES (?, 1) ON CONFLICT(server) DO UPDATE SET pending = 1").bind(server),
-    ]);
-  }
-
-  const added = await ingest(env, server, id, file);
+  // X-Replace: the app read its logs again under new rules, so this upload replaces everything it shared on this server before. The new
+  // events are added first and what is no longer in the upload is removed last, so an upload cut off part way (the app stopped waiting)
+  // never leaves less than before, and the app's next try finishes it.
+  const replace = !!install && request.headers.get("X-Replace") === "1";
+  const added = await ingest(env, server, id, file, replace);
   await env.DB.prepare(
     "INSERT INTO uploads (server, id, updated, kills, drops, size) VALUES (?, ?, ?, ?, ?, ?) " +
-    "ON CONFLICT(server, id) DO UPDATE SET updated = excluded.updated, kills = uploads.kills + excluded.kills, " +
-    "drops = uploads.drops + excluded.drops, size = excluded.size")
-    .bind(server, id, now, added.kills, added.drops, bytes.length).run();
+    "ON CONFLICT(server, id) DO UPDATE SET updated = excluded.updated, " +
+    (replace ? "kills = excluded.kills, drops = excluded.drops, " : "kills = uploads.kills + excluded.kills, drops = uploads.drops + excluded.drops, ") +
+    "size = excluded.size")
+    .bind(server, id, now, replace ? added.totalKills : added.kills, replace ? added.totalDrops : added.drops, bytes.length).run();
   return json({ ok: true, updated: now, kills: added.kills, drops: added.drops });
 }
 
@@ -887,7 +879,7 @@ function cleanItem(item) {
   return name;
 }
 
-async function ingest(env, server, contributor, file) {
+async function ingest(env, server, contributor, file, replace = false) {
   const name = (list, index) => (Number.isInteger(index) && index >= 0 && index < list.length && typeof list[index] === "string"
     ? list[index].trim().slice(0, 120) : null);
   const zones = (Array.isArray(file.Zones) ? file.Zones : []).map((z) => (typeof z === "string" ? canonicalZone(z.trim()) : z));
@@ -931,6 +923,14 @@ async function ingest(env, server, contributor, file) {
     coin.push({ zone, mob, copper: c[3], t: c[0] });
   }
 
+  // Replacing: this install's coin rows that are not in the upload go at the end.
+  let staleCoin = [];
+  if (replace) {
+    const { results: had } = await env.DB.prepare("SELECT mob, t FROM coin WHERE server = ? AND contributor = ?").bind(server, contributor).all();
+    const keep = new Set(coin.map((c) => `${c.mob.toLowerCase()}|${c.t}`));
+    staleCoin = (had || []).filter((c) => !keep.has(`${c.mob.toLowerCase()}|${c.t}`));
+  }
+
   if (coin.length > 0) {
     const coinStatements = [];
     for (let i = 0; i < coin.length; i += 16) {
@@ -949,14 +949,16 @@ async function ingest(env, server, contributor, file) {
     }
   }
 
-  if (events.length === 0) {
+  if (events.length === 0 && !replace) {
     return { kills: 0, drops: 0 };
   }
 
-  await placeUnzoned(env, server, events);
-  await leaveOutNotMobs(env, server, events);
+  if (events.length > 0) {
+    await placeUnzoned(env, server, events);
+    await leaveOutNotMobs(env, server, events);
+  }
 
-  // What this install already shared in the same time span.
+  // What this install already shared in the same time span (replacing: everything it shared on this server).
   let min = Infinity;
   let max = -Infinity;
   for (const e of events) {
@@ -964,21 +966,25 @@ async function ingest(env, server, contributor, file) {
     if (e.t > max) max = e.t;
   }
 
-  const { results } = await env.DB.prepare(
-    "SELECT kind, zone, mob, item, t FROM events WHERE server = ? AND contributor = ? AND t BETWEEN ? AND ?")
-    .bind(server, contributor, min, max).all();
+  const { results } = replace
+    ? await env.DB.prepare("SELECT rowid AS r, kind, zone, mob, item, t FROM events WHERE server = ? AND contributor = ?")
+      .bind(server, contributor).all()
+    : await env.DB.prepare(
+      "SELECT rowid AS r, kind, zone, mob, item, t FROM events WHERE server = ? AND contributor = ? AND t BETWEEN ? AND ?")
+      .bind(server, contributor, min, max).all();
   const have = new Map();
-  for (const r of results) {
+  for (const r of results || []) {
     const k = eventKey(r);
-    have.set(k, (have.get(k) || 0) + 1);
+    if (!have.has(k)) have.set(k, []);
+    have.get(k).push(r);
   }
 
   const fresh = [];
   for (const e of events) {
     const k = eventKey(e);
-    const n = have.get(k) || 0;
-    if (n > 0) {
-      have.set(k, n - 1);
+    const list = have.get(k);
+    if (list && list.length > 0) {
+      list.pop();
     } else {
       fresh.push(e);
     }
@@ -1016,7 +1022,51 @@ async function ingest(env, server, contributor, file) {
     await env.DB.batch(statements.slice(i, i + 50));
   }
 
-  return { kills: fresh.filter((e) => e.kind === 0).length, drops: fresh.filter((e) => e.kind === 1).length };
+  // Replacing, once the upload is all in: remove what it no longer has.
+  if (replace) {
+    const stale = [...have.values()].flat();
+    const removals = [];
+    const staleKeys = new Map();
+    for (const r of stale) staleKeys.set(groupKey(r), r);
+    const dirtyStale = [...staleKeys.values()];
+    for (let i = 0; i < dirtyStale.length; i += 20) {
+      const rows = dirtyStale.slice(i, i + 20);
+      const values = [];
+      for (const e of rows) values.push(server, e.kind, e.zone, e.mob, e.item);
+      removals.push(env.DB.prepare(
+        "INSERT OR IGNORE INTO dirty (server, kind, zone, mob, item) VALUES " + rows.map(() => "(?, ?, ?, ?, ?)").join(", "))
+        .bind(...values));
+    }
+
+    for (let i = 0; i < stale.length; i += 90) {
+      const ids = stale.slice(i, i + 90).map((r) => r.r);
+      removals.push(env.DB.prepare(`DELETE FROM events WHERE rowid IN (${ids.map(() => "?").join(", ")})`).bind(...ids));
+    }
+
+    for (let i = 0; i < staleCoin.length; i += 45) {
+      const rows = staleCoin.slice(i, i + 45);
+      const values = [server, contributor];
+      for (const c of rows) values.push(c.mob, c.t);
+      removals.push(env.DB.prepare(
+        "DELETE FROM coin WHERE server = ? AND contributor = ? AND (mob, t) IN (VALUES " + rows.map(() => "(?, ?)").join(", ") + ")")
+        .bind(...values));
+    }
+
+    if (removals.length > 0) {
+      removals.push(env.DB.prepare(
+        "INSERT INTO merged (server, pending) VALUES (?, 1) ON CONFLICT(server) DO UPDATE SET pending = 1").bind(server));
+      for (let i = 0; i < removals.length; i += 50) {
+        await env.DB.batch(removals.slice(i, i + 50));
+      }
+    }
+  }
+
+  return {
+    kills: fresh.filter((e) => e.kind === 0).length,
+    drops: fresh.filter((e) => e.kind === 1).length,
+    totalKills: events.filter((e) => e.kind === 0).length,
+    totalDrops: events.filter((e) => e.kind === 1).length,
+  };
 }
 
 function backed(times, t) {
