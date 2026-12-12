@@ -106,7 +106,11 @@ public partial class CompanionApp : Application
 
         // A restore chosen in the last run is applied here, before any setting or data file is read.
         string dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.SettingsFolderName);
-        ImportEditionSettings(dataFolder);
+        if (!ImportEditionSettings(dataFolder))
+        {
+            Shutdown();
+            return;
+        }
         try
         {
             EQOverwatch.Core.Backup.BackupService.ApplyPendingRestore(dataFolder);
@@ -421,25 +425,36 @@ public partial class CompanionApp : Application
         return false;
     }
 
-    /// <summary>On an edition's first start, copies the other edition's settings folder so it opens with the same setup.</summary>
-    private static void ImportEditionSettings(string dataFolder)
+    /// <summary>
+    /// On an edition's first start, copies the other edition's settings folder so it opens with the same setup. Returns false (after a
+    /// message) when a folder to move in is held open by another program, so the app never starts on the wrong data.
+    /// </summary>
+    private static bool ImportEditionSettings(string dataFolder)
     {
         if (Edition.MoveFromFolderName is { } moveFrom)
         {
             try
             {
+                string movedMarker = Path.Combine(dataFolder, EQOverwatch.Core.Settings.SettingsFolderImport.MovedMarker);
+                if (!File.Exists(movedMarker) && Process.GetProcessesByName("EQOverwatch").Any(p => p.Id != Environment.ProcessId))
+                {
+                    throw new IOException("Another EQ Overwatch is open."); // it may still be writing the folder about to be replaced
+                }
+
                 EQOverwatch.Core.Settings.SettingsFolderImport.MoveOnce(
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), moveFrom), dataFolder, DateTime.Today);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Debug.WriteLine($"Settings could not be moved: {ex.Message}");
+                MessageBox.Show($"{AppInfo.Name} could not move its settings because another EQ Overwatch is open. Close it, then open {AppInfo.Name} again.",
+                    AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+                return false;
             }
         }
 
         if (Edition.ImportFolderName is not { } from)
         {
-            return;
+            return true;
         }
 
         try
@@ -451,6 +466,8 @@ public partial class CompanionApp : Application
         {
             Debug.WriteLine($"Settings could not be copied: {ex.Message}");
         }
+
+        return true;
     }
 
     private static bool PassInstanceGate(string[] args)
