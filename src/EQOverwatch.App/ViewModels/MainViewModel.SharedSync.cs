@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -8,7 +8,7 @@ using EQOverwatch.Core.Sharing;
 namespace EQOverwatch.App.ViewModels;
 
 // When shared data syncs: on open it downloads (only when a character was played since the last open), on close it uploads (only when a
-// character was played), and every 6 hours while a character plays it does both. Between syncs the tabs show the last download (kept on
+// character was played), and every hour while a character plays it does both. Between syncs the tabs show the last download (kept on
 // disk by SharedDataCacheHandler). Server First kills still upload at once, and switching a sharing option on syncs at once.
 public sealed partial class MainViewModel
 {
@@ -143,7 +143,7 @@ public sealed partial class MainViewModel
         SaveRankingPanes(settings);
     }
 
-    /// <summary>Every tick (before the sharing parts): starts the open download, then a sync every 6 hours while a character plays.</summary>
+    /// <summary>Every tick (before the sharing parts): starts the open download, then a sync every hour while a character plays.</summary>
     private void RefreshSharedSync(DateTime nowUtc)
     {
         ShowLastSynced(nowUtc);
@@ -229,7 +229,7 @@ public sealed partial class MainViewModel
         _platReadDue = download;
     }
 
-    /// <summary>A sharing option was switched on: sync now rather than at the next open, close or 6 hours.</summary>
+    /// <summary>A sharing option was switched on: sync now rather than at the next open, close or hour.</summary>
     private void SharingSwitchedOn()
     {
         if (!_restoring)

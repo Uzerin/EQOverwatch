@@ -21,8 +21,8 @@ public class SharedSyncTests
     [Fact]
     public void A_sync_comes_every_6_hours_only_while_a_character_plays()
     {
-        Assert.False(SharedSyncRules.SyncDue(Noon, Noon.AddHours(-5.9), playedSinceLastSync: true));
-        Assert.True(SharedSyncRules.SyncDue(Noon, Noon.AddHours(-6), playedSinceLastSync: true));
+        Assert.False(SharedSyncRules.SyncDue(Noon, Noon.AddMinutes(-59), playedSinceLastSync: true));
+        Assert.True(SharedSyncRules.SyncDue(Noon, Noon.AddHours(-1), playedSinceLastSync: true));
         Assert.False(SharedSyncRules.SyncDue(Noon, Noon.AddHours(-20), playedSinceLastSync: false));
     }
 

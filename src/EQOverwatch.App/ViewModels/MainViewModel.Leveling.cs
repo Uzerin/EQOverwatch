@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -303,7 +303,7 @@ public sealed partial class MainViewModel
         }
 
         IReadOnlyList<LevelingStretch> unshared = _leveling.Unshared(server);
-        _nextLevelingUpload[server] = Core.Settings.PacificDay.NextMidnightUtc(nowUtc); // once a Pacific day
+        _nextLevelingUpload[server] = nowUtc + SharedDropsUploadEvery; // once a sync (new stretches only)
         if (unshared.Count == 0)
         {
             return;

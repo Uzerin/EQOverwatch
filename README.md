@@ -81,6 +81,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.17.2
+- Shared data syncs every hour while you play
+
 ### 1.17.1
 - Class History keeps every class change, and older changes come back from your logs
 

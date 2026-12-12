@@ -1,6 +1,6 @@
 // EQ Overwatch shared drops and the anonymous player count.
 //
-// Shared drops: each install uploads, at most once a day, the kills and drops it logged since its last upload (gzip JSON: zones,
+// Shared drops: each install uploads, at most once an hour, the kills and drops it logged since its last upload (gzip JSON: zones,
 // mobs, items, kill and drop times; no character names). Uploads go into the events table. Every 6 hours (4, 10, 16, 22 UTC) a merge counts
 // every mob's kills and drops with the counted-once rule (a fight several players logged counts once), and writes one merged file per
 // server that the app downloads. A take-down or an admin block removes that install's events, and the next merge subtracts them.
@@ -10,9 +10,9 @@
 //
 //   GET    /v1/merged/{server}[?have=T]  the merged file (gzip); 304 when it is not newer than T. Headers X-Updated, X-Players,
 //                                        X-Last-Merge (when the last merge finished)
-//   PUT    /v1/drops/{server}/{id}       upload new kills and drops   (X-Install-Key, X-Kills, X-Drops, X-Replace)  once per Pacific day
+//   PUT    /v1/drops/{server}/{id}       upload new kills and drops   (X-Install-Key, X-Kills, X-Drops, X-Replace)  once an hour
 //   DELETE /v1/drops/{server}/{id}       take your drops down          (X-Install-Key)
-//   PUT    /v1/leveling/{server}/{id}    upload leveling stretches (gzip JSON, X-Install-Key)  once a day
+//   PUT    /v1/leveling/{server}/{id}    upload leveling stretches (gzip JSON, X-Install-Key)  once an hour
 //   GET    /v1/leveling/{server}[?skip=id] everyone's leveling per player, zone, 5-level band, solo/group (players numbered, not named)
 //   DELETE /v1/leveling/{server}/{id}    take your leveling down          (X-Install-Key)
 //   PUT    /v1/firsts/{server}/{id}      share raid fights for Server First, WITH names and guilds (X-Install-Key)  up to 200 a day
@@ -71,6 +71,8 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_UNPACKED = 64 * 1024 * 1024;
 const MAX_EVENTS = 3_000_000;
 const MIN_SECONDS_BETWEEN_UPLOADS = 25 * 3600; // once per Pacific calendar day (a new day allows the next upload at once)
+// Drops and leveling only send what is new, so they may go in every hourly sync (a little under an hour, for clock drift).
+const MIN_SECONDS_BETWEEN_SYNC_UPLOADS = 50 * 60;
 
 /** The Pacific calendar day ("2026-11-29") a unix time falls on: daily uploads are once per Pacific day. */
 function pacificDay(unix) {
@@ -674,8 +676,8 @@ async function upload(request, env, server, id) {
   }
 
   const last = await env.DB.prepare("SELECT updated FROM uploads WHERE server = ? AND id = ?").bind(server, id).first();
-  if (last && now - last.updated < MIN_SECONDS_BETWEEN_UPLOADS && pacificDay(last.updated) === pacificDay(now)) {
-    return json({ error: "Uploaded today already.", retryAfter: secondsToPacificMidnight(now) }, 429);
+  if (last && now - last.updated < MIN_SECONDS_BETWEEN_SYNC_UPLOADS) {
+    return json({ error: "Uploaded in the last hour already.", retryAfter: MIN_SECONDS_BETWEEN_SYNC_UPLOADS - (now - last.updated) }, 429);
   }
 
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -1076,7 +1078,7 @@ async function takeDown(env, server, id) {
 
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ shared leveling â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/** Adds an install's leveling stretches (once a day per server). The same stretch sent again is not added twice. */
+/** Adds an install's leveling stretches (once an hour per server). The same stretch sent again is not added twice. */
 async function levelingUpload(request, env, server, id) {
   const key = request.headers.get("X-Install-Key") || "";
   if (!KEY.test(key)) {
@@ -1097,8 +1099,8 @@ async function levelingUpload(request, env, server, id) {
   }
 
   const last = await env.DB.prepare("SELECT updated FROM leveling_uploads WHERE server = ? AND id = ?").bind(server, id).first();
-  if (last && now - last.updated < MIN_SECONDS_BETWEEN_UPLOADS && pacificDay(last.updated) === pacificDay(now)) {
-    return json({ error: "Uploaded today already.", retryAfter: secondsToPacificMidnight(now) }, 429);
+  if (last && now - last.updated < MIN_SECONDS_BETWEEN_SYNC_UPLOADS) {
+    return json({ error: "Uploaded in the last hour already.", retryAfter: MIN_SECONDS_BETWEEN_SYNC_UPLOADS - (now - last.updated) }, 429);
   }
 
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -1316,7 +1318,7 @@ async function mobsUpload(request, env, server, id) {
 
   await env.DB.prepare("INSERT INTO mobs_uploads (server, id, updated) VALUES (?, ?, ?) ON CONFLICT(server, id) DO UPDATE SET updated = excluded.updated")
     .bind(server, id, now).run();
-  await clearMobsCache(env);
+  // The worked-out mob stats are kept until they expire (6 hours), not worked out again after every upload: that read every kill each time.
   return json({ ok: true, kills: kills.length, levels: levels.length, resists: resists.length, buys: buys.length, eras: eras.length });
 }
 

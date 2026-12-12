@@ -8,7 +8,7 @@ using EQOverwatch.Core.Drops;
 namespace EQOverwatch.App.ViewModels;
 
 // The online shared drop table: two switches, both off to start. "Share my drops" uploads this PC's new kills and drops (no character
-// names) in a shared data sync, at most once a day; "Use shared drops" downloads the merged table the service makes from everyone's
+// names) in a shared data sync, at most once an hour; "Use shared drops" downloads the merged table the service makes from everyone's
 // uploads every 6 hours, in a sync (see MainViewModel.SharedSync), where a fight several players logged counts once. The anonymous player
 // count (on unless switched off) is sent once a day.
 public sealed partial class MainViewModel
@@ -18,8 +18,8 @@ public sealed partial class MainViewModel
     private static readonly TimeSpan SharedDropsSyncEvery = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan SharedDropsRetryEvery = TimeSpan.FromMinutes(15);
 
-    /// <summary>Each server gets at most one upload a day.</summary>
-    public static readonly TimeSpan SharedDropsUploadEvery = TimeSpan.FromHours(24);
+    /// <summary>Each server gets at most one upload in each hourly sync (the service allows one every 50 minutes).</summary>
+    public static readonly TimeSpan SharedDropsUploadEvery = TimeSpan.FromMinutes(55);
 
     /// <summary>After a merge, the next one is looked for this long after it is due (it takes a few minutes to run).</summary>
     private static readonly TimeSpan MergedCheckGrace = TimeSpan.FromMinutes(20);
@@ -230,9 +230,9 @@ public sealed partial class MainViewModel
                 foreach (string server in servers)
                 {
                     DateTime now = DateTime.UtcNow;
-                    if (!force && store.LastSharedUpload(server) is { } last && Core.Settings.PacificDay.Same(last, now))
+                    if (!force && store.LastSharedUpload(server) is { } last && now - last < SharedDropsUploadEvery)
                     {
-                        continue; // once a Pacific day: again just after midnight
+                        continue; // once a sync: again in the next one
                     }
 
                     if (_dropsScanning && store.ReplacesUploads(server))

@@ -5307,7 +5307,7 @@
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="10,2,0,6" LineHeight="20"
                                                    Text="• Loot: kills and drops, for the Drop Table&#10;• Raid bosses: the mobs you ticked, for the Marked by count&#10;• Exp: XP per zone and level, for Leveling&#10;• Mobs: kill times, /con levels, resists and plat per hour&#10;• Zone bonuses, for Resource Hunter&#10;• The daily player count"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                   Text="Shared data downloads when the app opens after you played, uploads when you close it with the X, and does both every 6 hours while you play. Server First kills go at once."/>
+                                                   Text="Shared data downloads when the app opens after you played, uploads when you close it with the X, and does both every hour while you play. Server First kills go at once."/>
                                         <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
                                             <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="Last synced: "/>
                                             <TextBlock VerticalAlignment="Center" Text="{Binding LastSyncedText}"/>

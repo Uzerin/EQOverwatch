@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace EQOverwatch.Core.Sharing;
 
 /// <summary>
-/// When shared data may be downloaded: only while a sync is open (the app opened after a character was played, every 6 hours while
+/// When shared data may be downloaded: only while a sync is open (the app opened after a character was played, every hour while
 /// playing, or Check now). Outside it the app shows what it downloaded last.
 /// </summary>
 public sealed class SharedSyncGate
@@ -151,7 +151,7 @@ public sealed class SharedDataCacheHandler : DelegatingHandler
 public static class SharedSyncRules
 {
     /// <summary>Shared data syncs at most this often while a character plays.</summary>
-    public static readonly TimeSpan Every = TimeSpan.FromHours(6);
+    public static readonly TimeSpan Every = TimeSpan.FromHours(1);
 
     /// <summary>
     /// On open, shared data downloads the very first time, after a session in which a character was played, or when a log grew while the
@@ -159,7 +159,7 @@ public static class SharedSyncRules
     /// </summary>
     public static bool DownloadOnOpen(bool firstOpen, bool playedLastSession, bool logsGrew) => firstOpen || playedLastSession || logsGrew;
 
-    /// <summary>While open: a sync every 6 hours, only when a character was played since the last one.</summary>
+    /// <summary>While open: a sync every hour, only when a character was played since the last one.</summary>
     public static bool SyncDue(DateTime nowUtc, DateTime lastSyncUtc, bool playedSinceLastSync) => playedSinceLastSync && nowUtc - lastSyncUtc >= Every;
 
     /// <summary>On close: an upload when a character was played since the last upload (with the app or without it), or the last one failed.</summary>
