@@ -367,7 +367,7 @@ public partial class CompanionApp : Application
         IReadOnlyList<EQOverwatch.Core.Updates.ReleaseNote> whatsNew = _viewModel.WhatsNewAfterUpdate(firstRun);
         if (whatsNew.Count > 0)
         {
-            main.Dispatcher.BeginInvoke(() => main.ShowWhatsNew(whatsNew, afterUpdate: true), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            main.ShowWhatsNewWhenVisible(whatsNew); // not while the window is in the tray or minimized
         }
 
         // Layouts saved for a monitor setup: switch when Windows says the monitors changed (only if the user turned that on).

@@ -63,7 +63,36 @@ public partial class MainWindow : Window
     private void WhatsNew_Click(object sender, RoutedEventArgs e) =>
         ShowWhatsNew(DataContext is ViewModels.MainViewModel vm ? vm.RecentReleaseNotes() : Array.Empty<Core.Updates.ReleaseNote>(), afterUpdate: false);
 
-    /// <summary>The What's New window: after an update (with Do not show again), or from the button.</summary>
+    /// <summary>Shows What's New after an update once this window is on screen (it may start in the tray or minimized).</summary>
+    public void ShowWhatsNewWhenVisible(IReadOnlyList<Core.Updates.ReleaseNote> notes)
+    {
+        bool shown = false;
+        void Try()
+        {
+            if (shown || !IsVisible || WindowState == WindowState.Minimized)
+            {
+                return;
+            }
+
+            shown = true;
+            IsVisibleChanged -= OnVisible;
+            StateChanged -= OnState;
+            Dispatcher.BeginInvoke(() => ShowWhatsNew(notes, afterUpdate: true), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
+
+        void OnVisible(object? sender, DependencyPropertyChangedEventArgs e) => Try();
+        void OnState(object? sender, EventArgs e) => Try();
+        IsVisibleChanged += OnVisible;
+        StateChanged += OnState;
+        Try();
+    }
+
+    private WhatsNewWindow? _whatsNew;
+
+    /// <summary>
+    /// The What's New window, beside this one (it never blocks it): after an update (with Do not show again, noted as seen when closed),
+    /// or from the button.
+    /// </summary>
     public void ShowWhatsNew(IReadOnlyList<Core.Updates.ReleaseNote> notes, bool afterUpdate)
     {
         if (DataContext is not ViewModels.MainViewModel vm || notes.Count == 0)
@@ -71,14 +100,25 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_whatsNew is { IsLoaded: true } open)
+        {
+            open.Activate();
+            return;
+        }
+
         string version = ViewModels.MainViewModel.CurrentVersion.ToString(3);
         var window = new WhatsNewWindow(notes, afterUpdate ? $"Updated to {version}" : $"What's new in {version}",
             afterUpdate ? vm.WhatsNewSince : "Recent changes", afterUpdate) { Owner = this };
-        window.ShowDialog();
-        if (afterUpdate)
+        window.Closed += (_, _) =>
         {
-            vm.MarkWhatsNewSeen(window.DoNotShow);
-        }
+            _whatsNew = null;
+            if (afterUpdate)
+            {
+                vm.MarkWhatsNewSeen(window.DoNotShow);
+            }
+        };
+        _whatsNew = window;
+        window.Show();
     }
 
     private void Help_Click(object sender, RoutedEventArgs e)

@@ -3600,6 +3600,17 @@
                                     <RadioButton Content="AA" VerticalAlignment="Center" GroupName="LevelingKind" IsChecked="{Binding LevelingAa}"
                                                  ToolTip="Ranks zones by AA points per hour, solo and group together. Picked on its own at the server's highest level seen."/>
                                 </StackPanel>
+                                <TextBlock Margin="0,-4,0,8" Text="{Binding LevelingFollowText}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                            <Style.Triggers>
+                                                <Trigger Property="Text" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <StackPanel Margin="0,0,0,10" Visibility="{Binding HasRuleset, Converter={StaticResource BoolToVisibility}}">
                                     <TextBlock Text="{Binding RulesetNext}" Foreground="#5CC98A" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     <TextBlock Text="{Binding RulesetNow}" Style="{StaticResource HintText}" TextWrapping="Wrap"/>
@@ -3644,13 +3655,21 @@
                                         <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Pinned}" Value="True">
-                                                    <Setter Property="Foreground" Value="#6FDC8C"/>
                                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                                     <Setter Property="ToolTip" Value="A Resource Hunter bonus zone today: shown first."/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </DataGrid.RowStyle>
+                                    <DataGrid.CellStyle>
+                                        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Pinned}" Value="True">
+                                                    <Setter Property="Foreground" Value="#6FDC8C"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGrid.CellStyle>
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="#" Binding="{Binding Rank, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>

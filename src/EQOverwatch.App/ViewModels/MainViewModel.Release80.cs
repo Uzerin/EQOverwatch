@@ -28,6 +28,7 @@ public sealed partial class MainViewModel
     private IMobStatsService? _mobStatsService;
     private bool _mobStatsBusy;
     private string _followedCharacter = string.Empty;
+    private int _followedLevel;
 
     public ObservableCollection<BestMobView> LevelingBestMobs { get; } = new();
 
@@ -485,13 +486,36 @@ public sealed partial class MainViewModel
         }
 
         string key = played.Character + "|" + played.Server;
-        if (key.Equals(_followedCharacter, StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(played.Server))
+        if (string.IsNullOrEmpty(played.Server))
         {
             return;
         }
 
+        int level = _pipeline.Roster.GetLevel(played.Character, played.Server);
+        if (key.Equals(_followedCharacter, StringComparison.OrdinalIgnoreCase))
+        {
+            // The character you play leveled: the Leveling tab moves with it when it shows that server.
+            if (level > 0 && level != _followedLevel)
+            {
+                _followedLevel = level;
+                if (string.Equals(SelectedLevelingServer, played.Server, StringComparison.OrdinalIgnoreCase))
+                {
+                    LevelingLevel = level;
+                }
+            }
+
+            return;
+        }
+
         _followedCharacter = key;
+        _followedLevel = level;
+        _serverPickedByHand.Clear(); // a login: every tab's server box follows the server you play again
         string server = played.Server.ToLowerInvariant();
+        if (string.Equals(SelectedLevelingServer, server, StringComparison.OrdinalIgnoreCase))
+        {
+            OnSelectedLevelingServerChanged(SelectedLevelingServer); // the same server, another character: its level
+        }
+
         if (ToolsServers.FirstOrDefault(s => s.Equals(server, StringComparison.OrdinalIgnoreCase)) is { } tools)
         {
             _toolsServerPickedByUser = false;

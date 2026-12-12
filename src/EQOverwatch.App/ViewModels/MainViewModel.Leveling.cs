@@ -204,13 +204,41 @@ public sealed partial class MainViewModel
             return;
         }
 
-        LevelingStretch? latest = _leveling.Stretches(value).MaxBy(s => s.Start);
         _levelingShowing = true;
-        LevelingLevel = latest?.Level ?? 1;
+        LevelingLevel = LevelOnServer(value);
         int top = _leveling.Stretches(value).Select(s => s.Level).DefaultIfEmpty(0).Max();
         LevelingAa = top > 0 && LevelingLevel >= top && LevelingLevel >= 50; // at the server's highest level seen: AA points
         _levelingShowing = false;
         ShowLeveling(rebuildExpansions: true);
+    }
+
+    /// <summary>"Level of StackPrime, the character you played last here", or empty when no character of yours is on the server.</summary>
+    [ObservableProperty]
+    private string _levelingFollowText = string.Empty;
+
+    /// <summary>Your character on a server you played last (by its log's last line), or null.</summary>
+    private string? LevelingCharacter(string server) =>
+        Logs.Where(l => string.Equals(l.ServerName, server, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(l.CharacterName))
+            .OrderByDescending(l => _pipeline.Activity.LastLines().FirstOrDefault(x => x.Character.Equals(l.CharacterName, StringComparison.OrdinalIgnoreCase)).LastLineUtc)
+            .Select(l => l.CharacterName).FirstOrDefault();
+
+    /// <summary>
+    /// The level the Leveling tab starts on for a server: your character played last there (its current level), else the highest level of
+    /// your newest leveling there (boxed characters share a start), else 1.
+    /// </summary>
+    private int LevelOnServer(string server)
+    {
+        string? character = LevelingCharacter(server);
+        int level = character is null ? 0 : _pipeline.Roster.GetLevel(character, server);
+        LevelingFollowText = character is not null && level > 0 ? $"Level of {character}, the character you played last here." : string.Empty;
+        if (level > 0)
+        {
+            return level;
+        }
+
+        IReadOnlyList<LevelingStretch> mine = _leveling.Stretches(server);
+        long newest = mine.Select(s => s.Start).DefaultIfEmpty(0).Max();
+        return mine.Where(s => s.Start == newest).Select(s => s.Level).DefaultIfEmpty(1).Max();
     }
 
     /// <summary>Goes back to the expansions found from the zones seen on the server.</summary>
@@ -286,7 +314,7 @@ public sealed partial class MainViewModel
         // The first scan of a log can finish after the tab was filled: pick up the level and the expansions it found.
         if (SelectedLevelingServer is { } current)
         {
-            if (LevelingLevel <= 1 && _leveling.Stretches(current).MaxBy(s => s.Start) is { } latest)
+            if (LevelingLevel <= 1 && LevelOnServer(current) > 1)
             {
                 OnSelectedLevelingServerChanged(current);
             }
@@ -418,7 +446,7 @@ public sealed partial class MainViewModel
                     : played is not null && servers.Contains(played, StringComparer.OrdinalIgnoreCase) ? played : servers.FirstOrDefault();
                 if (SelectedLevelingServer is { } first && keep is null)
                 {
-                    LevelingLevel = _leveling.Stretches(first).MaxBy(s => s.Start)?.Level ?? 1;
+                    LevelingLevel = LevelOnServer(first);
                 }
 
                 rebuildExpansions = true;

@@ -81,6 +81,10 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.19.1
+- Leveling starts on the server and level of the character you're playing, and follows you when you log in on another
+- Fixed the app showing all white after an update when it started in the tray
+
 ### 1.19.0
 - Greatly improved suggested leveling service
 

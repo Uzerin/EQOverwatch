@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using EQOverwatch.Core.Updates;
 
 namespace EQOverwatch.App;
@@ -16,6 +16,13 @@ public partial class WhatsNewWindow : Window
         Since.Text = since;
         Notes.ItemsSource = notes;
         DoNotShowAgain.Visibility = showDoNotShowAgain ? Visibility.Visible : Visibility.Collapsed;
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape)
+            {
+                Close();
+            }
+        };
     }
 
     /// <summary>"Do not show again" was ticked.</summary>
