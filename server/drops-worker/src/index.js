@@ -14,6 +14,7 @@
 //   DELETE /v1/drops/{server}/{id}       take your drops down          (X-Install-Key)
 //   PUT    /v1/leveling/{server}/{id}    upload leveling stretches (gzip JSON, X-Install-Key)  once an hour
 //   GET    /v1/leveling/{server}[?skip=id] everyone's leveling per player, zone, 5-level band, solo/group (players numbered, not named)
+//   GET    /v1/leveling/all[?skip=id]    the same for every live and TLP server at once, each row with its server (v)
 //   DELETE /v1/leveling/{server}/{id}    take your leveling down          (X-Install-Key)
 //   PUT    /v1/firsts/{server}/{id}      share raid fights for Server First, WITH names and guilds (X-Install-Key)  up to 200 a day
 //   GET    /v1/firsts/{server}[?me=id]   each mob's first kill, open raid targets and class benchmarks
@@ -258,7 +259,11 @@ async function route(request, env) {
       return json({ error: "Bad server." }, 400);
     }
 
+    if (parts.length === 3 && method === "GET" && server === "all") return levelingDownloadAll(env, url.searchParams.get("skip") || "");
     if (parts.length === 3 && method === "GET") return levelingDownload(env, server, url.searchParams.get("skip") || "");
+    if (parts.length === 4 && method === "PUT" && !DROP_SERVERS.has(server)) {
+      return json({ error: "That server isn't supported for shared data.", unsupported: true }, 403);
+    }
     if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return levelingUpload(request, env, server, parts[3]);
     if (parts.length === 4 && method === "DELETE" && ID.test(parts[3])) return removeMine(request, env, server, parts[3], "leveling");
   }
@@ -1224,6 +1229,28 @@ async function levelingDownload(env, server, skip) {
   const rows = (result.results || []).map((r) => {
     if (!numbers.has(r.contributor)) numbers.set(r.contributor, numbers.size + 1);
     return { z: r.zone, b: r.b, g: r.grp, p: numbers.get(r.contributor), s: r.s, x: r.x, k: r.k, c: r.c, a: r.a, q: r.q ? 1 : 0 };
+  });
+  const zones = [...new Set(rows.map((r) => r.z))];
+  return json({ rows, zones, players: numbers.size }, 200, { "Cache-Control": "public, max-age=3600" });
+}
+
+/**
+ * Everyone's leveling on every live and TLP server at once (1.19.0: the app ranks zones from all servers together, each player's rate
+ * against their server's typical rate). Each row names its server (v); players are numbered for this answer only.
+ */
+async function levelingDownloadAll(env, skip) {
+  const band = `((level - 1) / ${BAND}) * ${BAND} + 1`;
+  const set = [...DROP_SERVERS];
+  const result = await env.DB.prepare(
+    `SELECT l.server, l.contributor, l.zone, ${band} AS b, l.grp, SUM(l.seconds) AS s, SUM(l.xp) AS x, SUM(l.kills) AS k, ` +
+    "SUM(COALESCE(e.copper, 0)) AS c, SUM(COALESCE(e.aa, 0)) AS a, (l.xp <= 0) AS q FROM leveling l LEFT JOIN leveling_extra e " +
+    "ON e.server = l.server AND e.contributor = l.contributor AND e.t = l.t AND e.zone = l.zone AND e.grp = l.grp " +
+    `WHERE l.server IN ${inList(set)} AND l.contributor <> ? AND l.contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ` +
+    "GROUP BY l.server, l.contributor, l.zone, b, l.grp, q").bind(...set, ID.test(skip) ? skip : "").all();
+  const numbers = new Map();
+  const rows = (result.results || []).map((r) => {
+    if (!numbers.has(r.contributor)) numbers.set(r.contributor, numbers.size + 1);
+    return { v: r.server, z: r.zone, b: r.b, g: r.grp, p: numbers.get(r.contributor), s: r.s, x: r.x, k: r.k, c: r.c, a: r.a, q: r.q ? 1 : 0 };
   });
   const zones = [...new Set(rows.map((r) => r.z))];
   return json({ rows, zones, players: numbers.size }, 200, { "Cache-Control": "public, max-age=3600" });

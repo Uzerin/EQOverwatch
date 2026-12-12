@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Net.Http;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -323,63 +323,6 @@ public sealed partial class MainViewModel
     }
 
     // ───────────── Leveling data from other servers ─────────────
-
-    /// <summary>How often the other TLP servers' shared leveling is downloaded.</summary>
-    public static readonly TimeSpan OtherServersEvery = TimeSpan.FromHours(6);
-
-    private readonly Dictionary<string, (DateTime At, SharedLeveling Data)> _otherLeveling = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Downloads the shared leveling of the TLP servers your characters are not on (at most every <see cref="OtherServersEvery"/>).</summary>
-    private async Task DownloadOtherServersAsync(ILevelingService service, IEnumerable<string> mine, DateTime nowUtc)
-    {
-        if (!UseSharedLeveling)
-        {
-            return;
-        }
-
-        var own = mine.Select(s => TlpServers.Find(s)?.Key ?? s.ToLowerInvariant()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (TlpServer other in TlpServers.All.Where(s => !own.Contains(s.Key)))
-        {
-            if (_otherLeveling.TryGetValue(other.Key, out var had) && nowUtc - had.At < OtherServersEvery)
-            {
-                continue;
-            }
-
-            try
-            {
-                _otherLeveling[other.Key] = (nowUtc, await service.DownloadAsync(other.Key, _levelingId.Length > 0 ? _levelingId : "none"));
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
-            {
-                _otherLeveling[other.Key] = (nowUtc, had.Data ?? new SharedLeveling(Array.Empty<LevelingRow>(), Array.Empty<string>(), 0));
-            }
-        }
-    }
-
-    /// <summary>
-    /// The other servers' zones for a band, each server's experience scaled from its rate today to <paramref name="server"/>'s rate
-    /// (servers without a published rate count as equal).
-    /// </summary>
-    private IReadOnlyList<ZoneRank> OtherServersRanking(string server, int band, LevelingMode mode, Func<string, bool> allowed)
-    {
-        DateOnly today = TlpServers.Today(DateTime.UtcNow);
-        double? mineRate = TlpServers.Find(server)?.ExperienceOn(today);
-        string mineKey = TlpServers.Find(server)?.Key ?? server.ToLowerInvariant();
-        var rows = new List<LevelingRow>();
-        foreach ((string key, (DateTime _, SharedLeveling data)) in _otherLeveling)
-        {
-            if (key.Equals(mineKey, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            double? theirRate = TlpServers.Find(key)?.ExperienceOn(today);
-            double factor = mineRate is { } m && theirRate is { } t && t > 0 ? m / t : 1;
-            rows.AddRange(data.Rows.Select(r => r with { Xp = r.Xp * factor, Player = key + ":" + r.Player }));
-        }
-
-        return rows.Count == 0 ? Array.Empty<ZoneRank>() : LevelingRanking.Rank(rows, band, mode, allowed);
-    }
 
     // ───────────── Experience scaling (Leveling) ─────────────
 

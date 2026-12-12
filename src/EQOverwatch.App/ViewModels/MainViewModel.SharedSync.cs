@@ -217,11 +217,6 @@ public sealed partial class MainViewModel
         _nextLevelingScan = DateTime.MinValue;
         _nextLevelingDownload.Clear();
         _nextLevelingUpload.Clear();
-        foreach (string server in _otherLeveling.Keys.ToList())
-        {
-            _otherLeveling[server] = (DateTime.MinValue, _otherLeveling[server].Data);
-        }
-
         _nextMobStatsUpload.Clear();
         _nextMobStatsDownload.Clear();
         _nextGateDownload = DateTime.MinValue;

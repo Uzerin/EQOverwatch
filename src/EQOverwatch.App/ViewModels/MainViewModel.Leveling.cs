@@ -12,13 +12,14 @@ namespace EQOverwatch.App.ViewModels;
 
 /// <summary>A zone on the Leveling tab.</summary>
 public sealed record LevelingZoneView(string Zone, string Expansion, string XpPerHour, string KillsPerHour, int Players, string Hours, string Data,
-    string PlatPerHour = "—", string MobLevels = "—", string BonusToday = "—", string WithBonus = "—", string YourXpPerHour = "—");
+    string PlatPerHour = "—", string MobLevels = "—", string BonusToday = "—", string WithBonus = "—", string YourXpPerHour = "—", int Rank = 0,
+    bool Pinned = false);
 
 /// <summary>A mob in the selected zone: its levels and the experience per kill your characters got near your level.</summary>
 public sealed record BestMobView(string Mob, string Levels, string XpPerKill, int Kills);
 
 /// <summary>One level band of the leveling path.</summary>
-public sealed record LevelingPathView(string Levels, string Zone, string XpPerHour);
+public sealed record LevelingPathView(string Levels, string Zone, string XpPerHour = "");
 
 /// <summary>An expansion checkbox on the Leveling tab.</summary>
 public sealed partial class ExpansionChoice : ObservableObject
@@ -47,7 +48,7 @@ public sealed partial class MainViewModel
 {
     private static readonly TimeSpan LevelingScanEvery = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan LevelingDownloadEvery = TimeSpan.FromHours(1);
-    private const int TopZones = 3;
+    private const int TopZones = 5;
 
     private readonly LevelingStore _leveling = new();
     private readonly Dictionary<string, SharedLeveling> _sharedLeveling = new(StringComparer.OrdinalIgnoreCase);
@@ -91,6 +92,10 @@ public sealed partial class MainViewModel
 
     [ObservableProperty]
     private string _levelingExpansionHint = string.Empty;
+
+    /// <summary>"Best zones for levels 51–55, from every server, in the expansions open on Teek".</summary>
+    [ObservableProperty]
+    private string _levelingScopeText = string.Empty;
 
     /// <summary>The last background scan, upload or download (for tests).</summary>
     public Task LevelingTask { get; private set; } = Task.CompletedTask;
@@ -260,10 +265,9 @@ public sealed partial class MainViewModel
                 foreach (string server in servers)
                 {
                     await ShareLevelingAsync(service, server, nowUtc);
-                    await DownloadLevelingAsync(service, server, nowUtc);
                 }
 
-                await DownloadOtherServersAsync(service, servers, nowUtc);
+                await DownloadAllLevelingAsync(service, nowUtc);
 
                 ReportSharing("Leveling", null);
             }
@@ -317,17 +321,58 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task DownloadLevelingAsync(ILevelingService service, string server, DateTime nowUtc)
+    /// <summary>Everyone's leveling on every server in one download (hourly), also kept per server for the Experience tab's zone median.</summary>
+    private async Task DownloadAllLevelingAsync(ILevelingService service, DateTime nowUtc)
     {
-        if (!UseSharedLeveling || nowUtc < _nextLevelingDownload.GetValueOrDefault(server))
+        if (!UseSharedLeveling || nowUtc < _nextLevelingDownload.GetValueOrDefault(PooledKey))
         {
             return;
         }
 
-        _nextLevelingDownload[server] = nowUtc + LevelingDownloadEvery;
-        _sharedLeveling[server] = await service.DownloadAsync(server, _levelingId.Length > 0 ? _levelingId : "none");
-        _sharedLevelingAt[server] = DateTime.UtcNow;
+        _nextLevelingDownload[PooledKey] = nowUtc + LevelingDownloadEvery;
+        SetPooledLeveling(await service.DownloadAllAsync(_levelingId.Length > 0 ? _levelingId : "none"), DateTime.UtcNow);
     }
+
+    private const string PooledKey = "all";
+
+    private SharedLeveling? _pooledLeveling;
+    private DateTime _pooledLevelingAt;
+
+    /// <summary>Keeps a download of every server's leveling (also split per server).</summary>
+    public void SetPooledLeveling(SharedLeveling pooled, DateTime atUtc)
+    {
+        _pooledLeveling = pooled;
+        _pooledLevelingAt = atUtc;
+        _sharedLeveling.Clear();
+        foreach (var server in pooled.Rows.GroupBy(r => r.Server, StringComparer.OrdinalIgnoreCase).Where(g => g.Key.Length > 0))
+        {
+            _sharedLeveling[server.Key] = new SharedLeveling(server.ToList(),
+                server.Select(r => r.Zone).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), server.Select(r => r.Player).Distinct().Count());
+            _sharedLevelingAt[server.Key] = atUtc;
+        }
+    }
+
+    /// <summary>Your own rows on every server you played, and everyone's on every server when shared leveling is on.</summary>
+    private List<LevelingRow> PooledLevelingRows()
+    {
+        var rows = new List<LevelingRow>();
+        foreach (string server in _leveling.Servers())
+        {
+            string key = server.ToLowerInvariant();
+            rows.AddRange(LevelingRanking.Rows(ScaledStretches(server), "you").Select(r => r with { Server = key }));
+        }
+
+        if (UseSharedLeveling && _pooledLeveling is { } pooled)
+        {
+            rows.AddRange(pooled.Rows);
+        }
+
+        return rows;
+    }
+
+    /// <summary>Today's Resource Hunter bonus of a zone on a server, or null.</summary>
+    private ResourceBonus? LevelingBonusToday(string server, string zone) =>
+        _pipeline.ResourceHunter.TodayIn(server, zone, DateTime.UtcNow)?.Bonus;
 
     private ZoneDirectory LevelingZones()
     {
@@ -354,6 +399,7 @@ public sealed partial class MainViewModel
         {
             List<string> servers = _leveling.Servers()
                 .Concat(Logs.Select(l => l.ServerName).Where(s => !string.IsNullOrEmpty(s)).Select(s => s.ToLowerInvariant()))
+                .Concat(Core.Drops.DropServers.All)
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
             if (!servers.SequenceEqual(LevelingServers, StringComparer.OrdinalIgnoreCase))
             {
@@ -364,7 +410,12 @@ public sealed partial class MainViewModel
                     LevelingServers.Add(s);
                 }
 
-                SelectedLevelingServer = keep is not null && servers.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep : servers.FirstOrDefault();
+                // Every live and TLP server can be picked; it starts on one you play (the one played last first).
+                string? played = Logs.Where(l => !string.IsNullOrEmpty(l.ServerName))
+                    .OrderByDescending(l => _pipeline.Activity.LastLines().FirstOrDefault(x => x.Character.Equals(l.CharacterName, StringComparison.OrdinalIgnoreCase)).LastLineUtc)
+                    .Select(l => l.ServerName.ToLowerInvariant()).FirstOrDefault() ?? _leveling.Servers().FirstOrDefault();
+                SelectedLevelingServer = keep is not null && servers.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep
+                    : played is not null && servers.Contains(played, StringComparer.OrdinalIgnoreCase) ? played : servers.FirstOrDefault();
                 if (SelectedLevelingServer is { } first && keep is null)
                 {
                     LevelingLevel = _leveling.Stretches(first).MaxBy(s => s.Start)?.Level ?? 1;
@@ -383,78 +434,75 @@ public sealed partial class MainViewModel
             }
 
             IReadOnlyList<LevelingStretch> mine = _leveling.Stretches(server);
-            SharedLeveling? shared = UseSharedLeveling ? _sharedLeveling.GetValueOrDefault(server) : null;
-            List<LevelingRow> rows = LevelingRowsFor(server);
+            List<LevelingRow> rows = PooledLevelingRows();
             LevelingMode mode = LevelingMode_;
 
             ZoneDirectory zones = LevelingZones();
-            IReadOnlySet<int> open = LevelingOpenExpansions(server, zones, mine.Select(s => s.Zone).Concat(shared?.Zones ?? Array.Empty<string>()), rebuildExpansions);
+            IEnumerable<string> seenHere = mine.Select(s => s.Zone).Concat(rows.Where(r => r.Server.Equals(server, StringComparison.OrdinalIgnoreCase)).Select(r => r.Zone));
+            IReadOnlySet<int> open = LevelingOpenExpansions(server, zones, seenHere, rebuildExpansions);
             Func<string, bool> allowed = zone => LevelingRanking.ExpansionOf(zones, zone) is not { } e || e == 0 || open.Contains(e);
 
             CultureInfo culture = CultureInfo.CurrentCulture;
             int band = LevelingRanking.BandOf(LevelingLevel);
             LevelingBandText = LevelingRanking.BandText(band);
-            IReadOnlyList<ZoneRank> ranked = LevelingRanking.Rank(rows, band, mode, allowed);
-            string Rate(double value) => mode == LevelingMode.Aa ? value.ToString("0.0", culture) + " AA" : value.ToString("0.0", culture) + "%";
+            IReadOnlyList<ZoneRank> ranked = LevelingRanking.RankPooled(rows, band, mode, allowed);
             string? keepZone = SelectedLevelingZone?.Zone;
-            // On Experience bonus days a zone's rate with today's bonus counts for the ranking.
-            double? Boosted(ZoneRank r) => mode != LevelingMode.Aa && BonusTodayIn(r.Zone) == ResourceHunterText.Label(ResourceBonus.Experience)
-                && TodayExperienceSize(server, r.Zone) is { } pct ? r.XpPerHour * (1 + (pct / 100)) : null;
-            var shown = ranked.Select(r => (Rank: r, Boost: Boosted(r)))
-                .OrderByDescending(x => x.Rank.Enough).ThenByDescending(x => x.Boost ?? x.Rank.XpPerHour).Select(x => x.Rank).ToList();
-            foreach (ZoneRank r in shown.Where(r => r.Enough).Take(TopZones).Concat(shown.Where(r => !r.Enough)).Take(TopZones))
+
+            // Today's Resource Hunter experience and AA bonus zones go first (AA ones first in AA mode), then the ranking.
+            ResourceBonus pinFirst = mode == LevelingMode.Aa ? ResourceBonus.Aa : ResourceBonus.Experience;
+            ResourceBonus pinSecond = mode == LevelingMode.Aa ? ResourceBonus.Experience : ResourceBonus.Aa;
+            int Pin(ZoneRank r) => LevelingBonusToday(server, r.Zone) is { } b ? b == pinFirst ? 0 : b == pinSecond ? 1 : 2 : 2;
+            var pinned = ranked.Where(r => Pin(r) < 2).OrderBy(Pin).ThenByDescending(r => r.Enough).ThenByDescending(r => r.XpPerHour).ToList();
+            var rest = ranked.Where(r => Pin(r) == 2).ToList();
+            var shown = pinned.Concat(rest.Where(r => r.Enough).Take(TopZones)).ToList();
+            if (rest.Count(r => r.Enough) < TopZones)
             {
+                shown.AddRange(rest.Where(r => !r.Enough).Take(TopZones - rest.Count(r => r.Enough)));
+            }
+
+            int rank = 0;
+            foreach (ZoneRank r in shown)
+            {
+                bool isPinned = Pin(r) < 2;
+                ResourceBonus? bonus = LevelingBonusToday(server, r.Zone);
+                string bonusText = bonus is { } b ? ResourceHunterText.Label(b) : "—";
+                if (bonus == ResourceBonus.Experience && TodayExperienceSize(server, r.Zone) is { } pct)
+                {
+                    bonusText += " +" + pct.ToString("0", culture) + "%";
+                }
+
                 LevelingZoneRows.Add(new LevelingZoneView(
                     r.Zone,
                     LevelingRanking.ExpansionOf(zones, r.Zone) is { } e && e > 0 ? ZoneDirectory.ExpansionName(e) : "—",
-                    Rate(r.XpPerHour),
+                    "—",
                     r.KillsPerHour.ToString("0", culture),
                     r.Players,
                     r.Hours.ToString("0.0", culture),
-                    (r.Enough ? "Ranked" : "Not enough data") + (_levelingAdjustedZones.Contains(r.Zone) ? " · adjusted" : string.Empty),
+                    r.Enough ? "Ranked" : "Not enough data",
                     r.PlatPerHour > 0 ? r.PlatPerHour.ToString("N0", culture) + "p" : "—",
                     ZoneMobLevels(r.Zone),
-                    BonusTodayIn(r.Zone),
-                    Boosted(r) is { } boosted ? "≈ " + Rate(boosted) : "—",
-                    YourZoneXp(r.Zone)));
-            }
-
-            if (!ranked.Any(r => r.Enough) && mode != LevelingMode.Aa)
-            {
-                // Nothing ranked on this server for the band yet: what other servers' players found, scaled to this server's XP rate.
-                foreach (ZoneRank r in OtherServersRanking(server, band, mode, allowed).Where(r => r.Enough).Take(TopZones))
-                {
-                    LevelingZoneRows.Add(new LevelingZoneView(
-                        r.Zone,
-                        LevelingRanking.ExpansionOf(zones, r.Zone) is { } e && e > 0 ? ZoneDirectory.ExpansionName(e) : "—",
-                        Rate(r.XpPerHour),
-                        r.KillsPerHour.ToString("0", culture),
-                        r.Players,
-                        r.Hours.ToString("0.0", culture),
-                        "From other servers",
-                        r.PlatPerHour > 0 ? r.PlatPerHour.ToString("N0", culture) + "p" : "—",
-                        ZoneMobLevels(r.Zone),
-                        BonusTodayIn(r.Zone),
-                        YourXpPerHour: YourZoneXp(r.Zone)));
-                }
+                    bonusText,
+                    YourXpPerHour: YourZoneXp(r.Zone),
+                    Rank: ++rank,
+                    Pinned: isPinned));
             }
 
             SelectedLevelingZone = LevelingZoneRows.FirstOrDefault(z => z.Zone == keepZone) ?? LevelingZoneRows.FirstOrDefault();
-            foreach ((int pathBand, ZoneRank? best) in LevelingRanking.Path(rows, LevelingLevel, mode, allowed))
+            foreach ((int pathBand, ZoneRank? best) in LevelingRanking.PathPooled(rows, LevelingLevel, mode, allowed))
             {
-                LevelingPathRows.Add(new LevelingPathView(
-                    LevelingRanking.BandText(pathBand),
-                    best?.Zone ?? "Not enough data",
-                    best is null ? "—" : Rate(best.XpPerHour)));
+                LevelingPathRows.Add(new LevelingPathView(LevelingRanking.BandText(pathBand), best?.Zone ?? "Not enough data"));
             }
 
-            LevelingEtaText = LevelingEta(server, mode, ranked.FirstOrDefault(r => r.Enough) ?? ranked.FirstOrDefault());
+            LevelingEtaText = LevelingEta(server, mode, shown.FirstOrDefault()?.Zone);
+            LevelingScopeText = $"Best zones for levels {LevelingBandText}, from every server, in the expansions open on {EQOverwatch.Core.Tlp.ServerNames.Display(server)}";
 
             double hours = mine.Sum(s => s.Seconds) / 3600;
+            int servers_ = rows.Where(r => r.Player != "you").Select(r => r.Server).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             string sharedText = !UseSharedLeveling ? "Shared leveling is off, so only your own logs are used."
-                : shared is null ? "Shared leveling: not downloaded yet."
-                : $"Shared leveling: {shared.Players.ToString(culture)} other player(s) on {EQOverwatch.Core.Tlp.ServerNames.Display(server)}, from {AgoText(DateTime.UtcNow - _sharedLevelingAt.GetValueOrDefault(server, DateTime.UtcNow))}.";
+                : _pooledLeveling is null ? "Shared leveling: not downloaded yet."
+                : $"Shared leveling: {_pooledLeveling.Players.ToString(culture)} other player(s) on {servers_.ToString(culture)} server(s), from {AgoText(DateTime.UtcNow - _pooledLevelingAt)}.";
             LevelingStatus = $"Your logs: {mine.Count.ToString(culture)} stretches on {EQOverwatch.Core.Tlp.ServerNames.Display(server)} ({hours.ToString("0.0", culture)} h). {sharedText} " +
+                             $"Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. " +
                              $"A zone is ranked once {LevelingRanking.MinPlayers} players and {LevelingRanking.MinHours.ToString(culture)} hours are in.";
         }
         finally
@@ -471,11 +519,18 @@ public sealed partial class MainViewModel
         Core.Tlp.TlpServer? tlp = Core.Tlp.TlpServers.Find(server);
         // A TLP server offers only the expansions it has open (its unlock schedule); you can still untick some of them.
         IReadOnlySet<int>? tlpOpen = tlp?.OpenExpansions(Core.Tlp.TlpServers.Today(DateTime.UtcNow));
+        bool live = tlpOpen is null && Core.Drops.DropServers.CanShare(server);
+        if (live)
+        {
+            tlpOpen = Enumerable.Range(1, ZoneDirectory.ExpansionNames.Count).ToHashSet(); // a live server has every expansion
+        }
+
         IReadOnlySet<int> open = tlpOpen is not null
             ? byHand ? tlpOpen.Where(n => chosen!.Contains(n) || n > chosen!.DefaultIfEmpty(0).Max()).ToHashSet() : tlpOpen // a newer unlock starts ticked
             : byHand ? chosen!.ToHashSet() : inferred;
         LevelingExpansionHint = zones.Expansions.Any()
-            ? tlpOpen is not null ? "The expansions open on this server, from its unlock dates. Untick any to leave their zones out."
+            ? live ? "Every expansion is open on this live server. Untick any to leave their zones out."
+            : tlpOpen is not null ? "The expansions open on this server, from its unlock dates. Untick any to leave their zones out."
             : byHand ? "Set by hand for this server."
             : "Found from the zones seen on this server. Tick or untick to change."
             : "Choose the EQ folder on the Characters tab to filter zones by expansion.";

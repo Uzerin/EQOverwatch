@@ -360,17 +360,27 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Time to the next level and to the end of the band (or to the next AA) at the zone's rate.</summary>
-    private string LevelingEta(string server, LevelingMode mode, ZoneRank? zone)
+    private string LevelingEta(string server, LevelingMode mode, string? zone)
     {
-        if (zone is null || zone.XpPerHour <= 0)
+        // Your own rate on this server in the band: in the top zone when you have a quarter hour there, else over all your zones.
+        int band = LevelingRanking.BandOf(LevelingLevel);
+        var mine = LevelingRanking.Rows(ScaledStretches(server), "you")
+            .Where(r => r.Band == band && (mode == LevelingMode.Aa ? r.AaOnly : !r.AaOnly && r.Group == (mode == LevelingMode.Group)) && r.Seconds > 0).ToList();
+        var inZone = mine.Where(r => zone is not null && r.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase)).ToList();
+        bool useZone = inZone.Sum(r => r.Seconds) >= 900;
+        var used = useZone ? inZone : mine;
+        double hours = used.Sum(r => r.Seconds) / 3600;
+        double rate = hours <= 0 ? 0 : used.Sum(r => mode == LevelingMode.Aa ? r.Aa : r.Xp) / hours;
+        if (rate <= 0)
         {
             return string.Empty;
         }
 
         CultureInfo culture = CultureInfo.CurrentCulture;
+        string where = useZone ? $"your {zone} rate" : "your usual rate";
         if (mode == LevelingMode.Aa)
         {
-            return $"Next AA in ~{FormatSpan(TimeSpan.FromHours(1 / zone.XpPerHour))} at {zone.Zone}'s {zone.XpPerHour.ToString("0.0", culture)} AA/hour.";
+            return $"Next AA in ~{FormatSpan(TimeSpan.FromHours(1 / rate))} at {where} ({rate.ToString("0.0", culture)} AA/hour).";
         }
 
         // How far into the level the character on this server you played last is (0 when not known).
@@ -382,8 +392,8 @@ public sealed partial class MainViewModel
         double toLevel = Math.Max(0, 100 - progress);
         int bandEnd = LevelingRanking.BandOf(LevelingLevel) + LevelingRanking.BandSize - 1;
         double toBand = toLevel + (100.0 * Math.Max(0, bandEnd - LevelingLevel));
-        return $"Next level in ~{FormatSpan(TimeSpan.FromHours(toLevel / zone.XpPerHour))} · end of band in ~{FormatSpan(TimeSpan.FromHours(toBand / zone.XpPerHour))} " +
-               $"at {zone.Zone}'s {zone.XpPerHour.ToString("0.0", culture)}%/hour.";
+        return $"Next level in ~{FormatSpan(TimeSpan.FromHours(toLevel / rate))} · end of band in ~{FormatSpan(TimeSpan.FromHours(toBand / rate))} " +
+               $"at {where} ({rate.ToString("0.0", culture)}%/hour).";
     }
 
     /// <summary>The selected zone's mobs, most experience per kill near your level first.</summary>

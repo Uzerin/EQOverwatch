@@ -27,7 +27,7 @@ as many characters as you play, without touching the game.
 - Drop Table: pick a mob or an item on the left to see its drops or the mobs that drop it, with drop rates for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
 
 **Leveling and TLP servers**
-- Leveling: the best zones for your level from your logs and other players', with XP and AA per hour.
+- Leveling: the best zones for your level, ranked from every server's shared data, with Resource Hunter bonus zones first.
 - Plat Per Hour: the zones that earn the most outside raids, counting group splits for the whole group and loot you sold, next to the best rate other players have seen.
 - Resource Hunter: every zone's bonus today, its history and how big the bonus is, shared between players.
 - TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock. Dates you export with /calendar in game are used too.
@@ -81,7 +81,10 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.18.0
+### 1.19.0
+- Greatly improved suggested leveling service
+
+### 1.18.x
 - A What's New window after each update lists everything since your last version
 
 ### 1.17.x

@@ -3635,17 +3635,26 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <TextBlock FontWeight="SemiBold" Margin="0,0,0,6">
-                                    <Run Text="Best zones for levels"/>
-                                    <Run Text="{Binding LevelingBandText, Mode=OneWay}"/>
-                                </TextBlock>
+                                <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding LevelingScopeText}"
+                                           ToolTip="Today's Resource Hunter experience and AA bonus zones come first, then the best zones. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order."/>
                                 <DataGrid ItemsSource="{Binding LevelingZoneRows}" SelectedItem="{Binding SelectedLevelingZone, Mode=TwoWay}" HorizontalAlignment="Left"
                                           AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single"
                                           IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,8">
+                                    <DataGrid.RowStyle>
+                                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Pinned}" Value="True">
+                                                    <Setter Property="Foreground" Value="#6FDC8C"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    <Setter Property="ToolTip" Value="A Resource Hunter bonus zone today: shown first."/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGrid.RowStyle>
                                     <DataGrid.Columns>
+                                        <DataGridTextColumn Header="#" Binding="{Binding Rank, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Expansion" Binding="{Binding Expansion, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="XP/hour" Binding="{Binding XpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Your XP/hour" Binding="{Binding YourXpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}">
                                             <DataGridTextColumn.HeaderStyle>
                                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
@@ -3657,13 +3666,6 @@
                                         <DataGridTextColumn Header="Plat/hour" Binding="{Binding PlatPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Mob Levels" Binding="{Binding MobLevels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Bonus Today" Binding="{Binding BonusToday, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="With Bonus" Binding="{Binding WithBonus, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}">
-                                            <DataGridTextColumn.HeaderStyle>
-                                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-                                                    <Setter Property="ToolTip" Value="On Experience bonus days: the XP per hour with today's bonus size (everyone's median for the zone, or the day's typical size)."/>
-                                                </Style>
-                                            </DataGridTextColumn.HeaderStyle>
-                                        </DataGridTextColumn>
                                         <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Hours" Binding="{Binding Hours, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Data" Binding="{Binding Data, Mode=OneWay}" Width="Auto"/>
@@ -3687,7 +3689,6 @@
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Best Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="XP/hour" Binding="{Binding XpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" Text="{Binding LevelingStatus}"/>

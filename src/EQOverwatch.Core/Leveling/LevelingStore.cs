@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -229,6 +229,9 @@ public interface ILevelingService
     /// <summary>Everyone else's leveling on <paramref name="server"/> (this install's own rows, sent as <paramref name="id"/>, left out).</summary>
     Task<SharedLeveling> DownloadAsync(string server, string id, CancellationToken cancellation = default);
 
+    /// <summary>Everyone else's leveling on every live and TLP server at once, each row with its server.</summary>
+    Task<SharedLeveling> DownloadAllAsync(string id, CancellationToken cancellation = default) => DownloadAsync("all", id, cancellation);
+
     /// <summary>Takes down everything this install shared for leveling on <paramref name="server"/>.</summary>
     Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default);
 }
@@ -316,7 +319,8 @@ public sealed class HttpLevelingService : ILevelingService
                     r.GetProperty("s").GetDouble(), r.GetProperty("x").GetDouble(), r.GetProperty("k").GetInt32(),
                     r.TryGetProperty("c", out JsonElement c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0,
                     r.TryGetProperty("a", out JsonElement a) && a.ValueKind == JsonValueKind.Number ? a.GetInt32() : 0,
-                    r.TryGetProperty("q", out JsonElement q) && q.ValueKind == JsonValueKind.Number && q.GetInt32() == 1));
+                    r.TryGetProperty("q", out JsonElement q) && q.ValueKind == JsonValueKind.Number && q.GetInt32() == 1,
+                    r.TryGetProperty("v", out JsonElement v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? string.Empty).ToLowerInvariant() : string.Empty));
             }
         }
 
