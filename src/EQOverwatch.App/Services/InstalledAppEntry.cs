@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using EQOverwatch.Core;
 using Microsoft.Win32;
 
@@ -6,13 +6,13 @@ namespace EQOverwatch.App.Services;
 
 /// <summary>
 /// Keeps the version shown in Windows' Installed apps right when the app was set up with the installer: Install update replaces the exe
-/// in place, so after it the entry the installer wrote (HKCU, id <see cref="AppInfo.SettingsFolderName"/>) gets the running version.
+/// in place, so after it the entry the installer wrote (HKCU, id <see cref="AppInfo.InstallId"/>) gets the running version.
 /// Copies run from an unzipped folder have no entry and are left alone.
 /// </summary>
 public static class InstalledAppEntry
 {
     /// <summary>The installer's uninstall key (Inno Setup adds "_is1" to the AppId of installer\EQOverwatch.iss).</summary>
-    public const string KeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + AppInfo.SettingsFolderName + "_is1";
+    public const string KeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + AppInfo.InstallId + "_is1";
 
     public static void SyncVersion(string? exePath)
     {

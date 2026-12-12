@@ -11,6 +11,9 @@ public static class Edition
     /// <summary>The public GitHub repository this edition's releases are published to ("owner/name").</summary>
     public const string Repository = "Uzerin/EQOverwatch";
 
+    /// <summary>The installer's id (its Windows uninstall entry) and the installer file's name.</summary>
+    public const string InstallId = "EQOverwatch";
+
     /// <summary>Folder under <c>%LocalAppData%</c> that holds this edition's settings and data.</summary>
     public const string SettingsFolderName = "EQOverwatch";
 

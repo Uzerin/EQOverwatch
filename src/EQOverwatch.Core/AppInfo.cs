@@ -24,6 +24,9 @@ public static class AppInfo
     /// <summary>Folder under <c>%LocalAppData%</c> that holds <c>settings.json</c>.</summary>
     public const string SettingsFolderName = Edition.SettingsFolderName;
 
+    /// <summary>The installer's id: its Windows uninstall entry is "&lt;InstallId&gt;_is1".</summary>
+    public const string InstallId = Edition.InstallId;
+
     /// <summary>The folder earlier versions (EQ Companion) used; its settings are migrated on first start.</summary>
     public const string LegacySettingsFolderName = "EQCompanion";
 

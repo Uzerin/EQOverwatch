@@ -63,13 +63,14 @@ jobs:
         run: |
           $edition = Get-Content src/EQOverwatch.Core/Edition.cs -Raw
           $name = [regex]::Match($edition, 'const string Name = "([^"]+)"').Groups[1].Value
-          $folder = [regex]::Match($edition, 'const string SettingsFolderName = "([^"]+)"').Groups[1].Value
+          $folder = [regex]::Match($edition, 'const string InstallId = "([^"]+)"').Groups[1].Value
           $repo = [regex]::Match($edition, 'const string Repository = "([^"]+)"').Groups[1].Value
+          $data = [regex]::Match($edition, 'const string SettingsFolderName = "([^"]+)"').Groups[1].Value
           $version = '${{ github.ref_name }}'.TrimStart('v')
           Invoke-WebRequest https://www.nuget.org/api/v2/package/Tools.InnoSetup/6.7.3 -OutFile inno.zip
           Expand-Archive inno.zip -DestinationPath inno
           $setup = "$folder-Setup-${{ github.ref_name }}"
-          & inno/tools/ISCC.exe /Q "/DAppName=$name" "/DAppVersion=$version" "/DAppFolder=$folder" "/DRepository=$repo" "/DSourceDir=$PWD\publish" "/DOutputName=$setup" "/O$PWD" installer/EQOverwatch.iss
+          & inno/tools/ISCC.exe /Q "/DAppName=$name" "/DAppVersion=$version" "/DAppFolder=$folder" "/DDataFolder=$data" "/DRepository=$repo" "/DSourceDir=$PWD\publish" "/DOutputName=$setup" "/O$PWD" installer/EQOverwatch.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
           $hash = (Get-FileHash "$setup.exe" -Algorithm SHA256).Hash.ToLower()
           "$hash  $setup.exe" | Out-File -Encoding ascii "$setup.exe.sha256"

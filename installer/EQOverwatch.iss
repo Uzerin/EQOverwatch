@@ -1,7 +1,7 @@
-; Windows installer for the app, built by the release workflow (Inno Setup 6.7):
+﻿; Windows installer for the app, built by the release workflow (Inno Setup 6.7):
 ;   ISCC.exe /DAppName="..." /DAppVersion=1.2.3 /DAppFolder=... /DRepository=owner/name /DSourceDir=publish /DOutputName=... installer\EQOverwatch.iss
 ; It installs for the current user only (no admin prompt) in %LocalAppData%\Programs\<AppName>, so the app's own "Install update" can
-; replace its exe there later. Settings live in %LocalAppData%\<AppFolder> and are kept unless the user asks to delete them on uninstall.
+; replace its exe there later. AppFolder is the install id; settings live in %LocalAppData%\<DataFolder> and are kept unless the user asks to delete them on uninstall.
 
 #ifndef AppName
   #define AppName "EQ Overwatch"
@@ -11,6 +11,9 @@
 #endif
 #ifndef AppFolder
   #define AppFolder "EQOverwatch"
+#endif
+#ifndef DataFolder
+  #define DataFolder AppFolder
 #endif
 #ifndef Repository
   #define Repository "Uzerin/EQOverwatch"
@@ -77,7 +80,7 @@ var
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    Data := ExpandConstant('{localappdata}\{#AppFolder}');
+    Data := ExpandConstant('{localappdata}\{#DataFolder}');
     if DirExists(Data) and not UninstallSilent() then
       if MsgBox('Also delete your {#AppName} settings and data (triggers, fights, loot, overlays)?' + #13#10#13#10 +
                 'Choose No to keep them, so a reinstall picks up where you left off.',
