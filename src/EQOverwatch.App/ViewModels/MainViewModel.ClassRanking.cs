@@ -235,7 +235,9 @@ public sealed partial class MainViewModel
     /// the next sync when you take part. A boss counts when you ticked it or two installs did; the kill counts when the boss's expansion
     /// was the server's newest on the day of the fight.
     /// </summary>
-    private void QueueClassRanking(IReadOnlyList<EncounterSnapshot> completed)
+    /// <param name="resendFor">A character whose class was fixed: their kills in <paramref name="completed"/> go again with the new class,
+    /// even when sent before (the service replaces the class).</param>
+    private void QueueClassRanking(IReadOnlyList<EncounterSnapshot> completed, string? resendFor = null)
     {
         ZoneDirectory? zones = null;
         Dictionary<string, string>? mobZones = null; // looked up once per call: a recheck can queue thousands of fights
@@ -245,7 +247,7 @@ public sealed partial class MainViewModel
             string key = fight.TargetName + "|" + fight.StartTime.Ticks.ToString(CultureInfo.InvariantCulture);
             // A fight is noted as seen only once its mob counts, so a mob that becomes a raid boss later still has its kills sent.
             if (fight.IsActive || !fight.Killed || string.IsNullOrEmpty(fight.Server) || !ParticipateClassRanking
-                || !IsRankedBoss(fight.TargetName) || !_rankingSeen.Add(key))
+                || !IsRankedBoss(fight.TargetName) || (resendFor is null && !_rankingSeen.Add(key)))
             {
                 continue;
             }
@@ -271,6 +273,19 @@ public sealed partial class MainViewModel
             IEnumerable<string> mine = Logs.Where(l => string.Equals(l.ServerName, fight.Server, StringComparison.OrdinalIgnoreCase)).Select(l => l.CharacterName);
             foreach (RankingKill kill in ClassRankingRules.Build(fight.WithClassesAt(ClassLabelAt), mine, zone, expansion, newest))
             {
+                if (resendFor is not null)
+                {
+                    if (kill.Name.Equals(resendFor, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string sent = SentKey(server, kill);
+                        _rankingPending.RemoveAll(p => p.Server == server && SentKey(p.Server, p.Kill) == sent); // one waiting with the old class
+                        _rankingPending.Add((server, kill));
+                        pending = null;
+                    }
+
+                    continue;
+                }
+
                 pending ??= new HashSet<(string Server, RankingKill Kill)>(_rankingPending);
                 if (!RankingSent().Contains(SentKey(server, kill)) && pending.Add((server, kill)))
                 {
@@ -416,6 +431,51 @@ public sealed partial class MainViewModel
         RequestSave();
         return Task.CompletedTask;
     }
+
+    private Dictionary<string, string>? _classFixBefore;
+
+    /// <summary>
+    /// The character's class on each of their completed raid boss kills, by fight (kept as the "before" of a Class History change).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> NoteRankedClasses(string name, string server)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (EncounterSnapshot fight in RankedFightsOf(name, server))
+        {
+            labels[RankedFightKey(fight)] = ClassLabelAt(name, server, fight.StartTime);
+        }
+
+        _classFixBefore = labels;
+        return labels;
+    }
+
+    /// <summary>
+    /// After a Class History change: the character's raid boss kills that now have a different class are sent again at the next sync.
+    /// Returns how many fights.
+    /// </summary>
+    public int ResendFixedClasses(string name, string server)
+    {
+        Dictionary<string, string> before = _classFixBefore ?? new Dictionary<string, string>();
+        _classFixBefore = null;
+        List<EncounterSnapshot> changed = RankedFightsOf(name, server)
+            .Where(f => before.TryGetValue(RankedFightKey(f), out string? was) && was != ClassLabelAt(name, server, f.StartTime))
+            .ToList();
+        if (changed.Count > 0 && ParticipateClassRanking)
+        {
+            QueueClassRanking(changed, resendFor: name); // sent at the next sync
+        }
+
+        return changed.Count;
+    }
+
+    private static string RankedFightKey(EncounterSnapshot fight) =>
+        fight.TargetName + "|" + fight.StartTime.Ticks.ToString(CultureInfo.InvariantCulture);
+
+    private IEnumerable<EncounterSnapshot> RankedFightsOf(string name, string server) =>
+        _pipeline.HistoricalDps.CompletedNow().Concat(_pipeline.LiveDps.CompletedNow())
+            .Where(f => f.Killed && !f.IsActive && IsRankedBoss(f.TargetName)
+                        && (server.Length == 0 || f.Server.Equals(server, StringComparison.OrdinalIgnoreCase))
+                        && f.Participants.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)));
 
     private static string SentKey(string server, RankingKill kill) =>
         string.Join("|", server, kill.Name, kill.Mob, kill.Start.ToString(CultureInfo.InvariantCulture)).ToLowerInvariant();

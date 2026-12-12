@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using EQOverwatch.Core.History;
 using EQOverwatch.Core.Models;
@@ -24,6 +24,9 @@ public sealed partial class MainViewModel
 
     /// <summary>Kills waiting for the next ranking upload (for tests).</summary>
     public int RankingPendingCount => _rankingPending.Count;
+
+    /// <summary>The kills waiting for the next ranking upload (for tests).</summary>
+    public IReadOnlyList<Core.Firsts.RankingKill> RankingPendingKills => _rankingPending.Select(p => p.Kill).ToList();
 
     /// <summary>A mob may have become a raid boss: its past fights are checked on the next tick.</summary>
     private void RaidBossesChanged() => _bossRecheckDue = true;

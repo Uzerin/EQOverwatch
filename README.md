@@ -81,6 +81,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.17.3
+- Fixing a class in Class History also fixes it in the Server Class Ranking
+
 ### 1.17.2
 - Shared data syncs every hour while you play
 

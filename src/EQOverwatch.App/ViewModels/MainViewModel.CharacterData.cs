@@ -44,7 +44,8 @@ public sealed partial class MainViewModel
             _characterData, () => EqFolderPath, name, server, () => _pipeline.Roster.GetClass(name, server), tab,
             CreateFocusViewModel(name, server), ProgressSourceFor(name, server), () => ForgetCharacterData(log))
         {
-            ClassHistory = new ClassHistoryViewModel(_pipeline.Roster, name, server, () => FightClassLabels(name, server)),
+            ClassHistory = new ClassHistoryViewModel(_pipeline.Roster, name, server, () => FightClassLabels(name, server),
+                () => NoteRankedClasses(name, server), () => ResendFixedClasses(name, server)),
         };
         _openProfiles.RemoveAll(r => !r.TryGetTarget(out _));
         _openProfiles.Add(new WeakReference<CharacterDataViewModel>(vm));

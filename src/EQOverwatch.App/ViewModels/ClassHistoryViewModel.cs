@@ -35,10 +35,17 @@ public sealed partial class ClassHistoryViewModel : ObservableObject
 {
     private readonly PlayerRoster _roster;
     private readonly Func<IReadOnlyList<string>>? _fightLabels;
+    private readonly Action? _beforeChange;
+    private readonly Func<int>? _afterChange;
 
     /// <param name="fightLabels">This character's class label on each fight in the fight list (for the "N fights changed" note).</param>
-    public ClassHistoryViewModel(PlayerRoster roster, string characterName, string serverName, Func<IReadOnlyList<string>>? fightLabels = null)
+    /// <param name="beforeChange">Called just before a change is made.</param>
+    /// <param name="afterChange">Called just after a change: returns how many ranked kills go to the Server Class Ranking again.</param>
+    public ClassHistoryViewModel(PlayerRoster roster, string characterName, string serverName, Func<IReadOnlyList<string>>? fightLabels = null,
+        Action? beforeChange = null, Func<int>? afterChange = null)
     {
+        _beforeChange = beforeChange;
+        _afterChange = afterChange;
         _roster = roster ?? throw new ArgumentNullException(nameof(roster));
         CharacterName = characterName;
         ServerName = serverName ?? string.Empty;
@@ -126,6 +133,7 @@ public sealed partial class ClassHistoryViewModel : ObservableObject
         }
 
         IReadOnlyList<string> before = _fightLabels?.Invoke() ?? Array.Empty<string>();
+        _beforeChange?.Invoke();
         if (!_roster.AddClassChange(CharacterName, ServerName, at, NewClass))
         {
             Message = $"{NewClass} from {at:MMM d, yyyy HH:mm} is already in the list.";
@@ -160,6 +168,7 @@ public sealed partial class ClassHistoryViewModel : ObservableObject
         }
 
         IReadOnlyList<string> before = _fightLabels?.Invoke() ?? Array.Empty<string>();
+        _beforeChange?.Invoke();
         if (!_roster.RemoveClassChange(CharacterName, ServerName, row.Change.At, row.Change.Class))
         {
             Reload();
@@ -173,6 +182,14 @@ public sealed partial class ClassHistoryViewModel : ObservableObject
 
     private string ChangedNote(IReadOnlyList<string> before, string done)
     {
+        int resent = _afterChange?.Invoke() ?? 0;
+        if (resent > 0)
+        {
+            done += resent == 1
+                ? " 1 raid boss kill goes to the Server Class Ranking again with the new class."
+                : $" {resent} raid boss kills go to the Server Class Ranking again with the new class.";
+        }
+
         if (_fightLabels is null)
         {
             return done;

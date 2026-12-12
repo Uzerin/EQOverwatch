@@ -2030,9 +2030,11 @@ async function rankingUpload(request, env, server, id) {
     ]);
   }
 
+  // A kill sent again after the player fixed their class only changes its class (it keeps when it was first received).
   const insert = env.DB.prepare(
-    "INSERT OR IGNORE INTO ranking (server, contributor, name, class, mob, zone, expansion, t, seconds, damage, seen, received) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    "INSERT INTO ranking (server, contributor, name, class, mob, zone, expansion, t, seconds, damage, seen, received) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(server, contributor, name, mob, t) DO UPDATE SET class = excluded.class WHERE ranking.class <> excluded.class");
   if (kills.length > 0) {
     await env.DB.batch(kills.map((k) => insert.bind(server, id, k.n, k.c, k.m, k.z, k.x, k.s, k.l, k.d, k.w, now)));
   }
