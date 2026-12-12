@@ -81,6 +81,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.17.1
+- Class History keeps every class change, and older changes come back from your logs
+
 ### 1.17.0
 - Character Data has a Class History tab: add, insert or remove class changes, and past fights update to match
 

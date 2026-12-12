@@ -44,7 +44,7 @@ public partial class MainViewModelTests
         {
             s.ParticipateClassRanking = true;
             s.RankingBackfillRead = 3; // the one-time read of past fights already ran
-            s.HistorySightingsRead = true; // and the one-time read of old class changes (it would race the re-check)
+            s.HistorySightingsRead = s.ClassHistoryUncapped = true; // and the one-time read of old class changes (it would race the re-check)
         });
         string eq = Path.Combine(h.Dir, "EQ");
         Directory.CreateDirectory(Path.Combine(eq, "Resources"));

@@ -356,6 +356,12 @@ public sealed partial class AppSettings
     /// <summary>The logs have been read once to date old /who classes, persona switches, dumps and Research combines (1.16.3).</summary>
     public bool HistorySightingsRead { get; set; }
 
+    /// <summary>
+    /// The one-time read above has run since class changes stopped being capped per player (1.17.1), so changes dropped by the old cap
+    /// are back.
+    /// </summary>
+    public bool ClassHistoryUncapped { get; set; }
+
     /// <summary>The Leveling tab ranks group zones (false: solo).</summary>
     public bool LevelingGroup { get; set; } = true;
 

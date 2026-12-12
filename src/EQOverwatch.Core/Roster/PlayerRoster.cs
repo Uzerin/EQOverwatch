@@ -41,8 +41,6 @@ public sealed class PlayerRoster : ITriggerLineSink
         public bool Covers(DateTime at, string cls) => cls == Class && at >= From && at < To;
     }
 
-    /// <summary>How many class changes are kept per player.</summary>
-    internal const int MaxClassMarks = 32;
     private readonly record struct PetInfo(string Owner, long Seen, DateTime Day);
 
     /// <summary>The time now in UTC (tests set their own).</summary>
@@ -94,12 +92,6 @@ public sealed class PlayerRoster : ITriggerLineSink
         if (before + 2 < list.Count && list[before + 2].Class == cls && !list[before + 2].Manual)
         {
             list.RemoveAt(before + 2); // the next run was the same class: it starts here now
-        }
-
-        while (list.Count > MaxClassMarks)
-        {
-            int oldest = list.FindIndex(m => !m.Manual);
-            list.RemoveAt(oldest < 0 ? 0 : oldest);
         }
 
         return list.ToArray();

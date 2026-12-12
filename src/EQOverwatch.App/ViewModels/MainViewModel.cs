@@ -1932,6 +1932,7 @@ public sealed partial class MainViewModel : ObservableObject
         MobStatsSharedThrough = new Dictionary<string, long>(_mobStatsSharedThrough, StringComparer.OrdinalIgnoreCase),
         KillZonesScanned = _killZonesScanned,
         HistorySightingsRead = _historySightingsRead,
+        ClassHistoryUncapped = _historySightingsRead,
         ShareMyLeveling = ShareMyLeveling,
         LevelingId = _levelingId,
         LevelingKey = _levelingKey,

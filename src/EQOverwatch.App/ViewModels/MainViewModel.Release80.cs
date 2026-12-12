@@ -112,7 +112,7 @@ public sealed partial class MainViewModel
         ShareMyMobStats = settings.ShareMyMobStats;
         _mobStatsSharedThrough = new Dictionary<string, long>(settings.MobStatsSharedThrough ?? new(), StringComparer.OrdinalIgnoreCase);
         _killZonesScanned = settings.KillZonesScanned;
-        _historySightingsRead = settings.HistorySightingsRead;
+        _historySightingsRead = settings.HistorySightingsRead && settings.ClassHistoryUncapped; // read again once in 1.17.1
     }
 
     // ───────────── shared mob stats ─────────────
