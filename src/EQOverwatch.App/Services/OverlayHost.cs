@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using EQOverwatch.App.Overlays;
 using EQOverwatch.Core.Settings;
 
@@ -68,7 +68,9 @@ public sealed partial class OverlayHost : IOverlayHost
             SystemParameters.VirtualScreenTop,
             SystemParameters.VirtualScreenWidth,
             SystemParameters.VirtualScreenHeight);
-        return OverlayPlacement.Clamp(settings, screen, window.MinWidth, window.MinHeight, defaults);
+        OverlaySettings inside = OverlayPlacement.Clamp(settings, screen, window.MinWidth, window.MinHeight, defaults);
+        ScreenRect fit = OverlayPlacement.FitToMonitors(new ScreenRect(inside.Left, inside.Top, inside.Width, inside.Height), Interop.Monitors.WorkAreasDip());
+        return inside with { Left = fit.Left, Top = fit.Top, Width = fit.Width, Height = fit.Height };
     }
 
     private static void ApplyWindow(OverlayWindowBase window, OverlaySettings settings, OverlaySettings defaults)

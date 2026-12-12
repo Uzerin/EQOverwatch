@@ -520,7 +520,7 @@ public sealed partial class MainViewModel
                     r.KillsPerHour.ToString("0", culture),
                     r.Players,
                     r.Hours.ToString("0.0", culture),
-                    r.Enough ? "Ranked" : "Not enough data",
+                    r.DataText,
                     r.PlatPerHour > 0 ? r.PlatPerHour.ToString("N0", culture) + "p" : "—",
                     ZoneMobLevels(r.Zone),
                     bonusText,

@@ -221,7 +221,7 @@ Each character's play time, XP, platinum, kills and skill-ups by day, with a tim
 
 ## Leveling
 ### Best zones
-The best zones for a level, solo, in a group or for AA, ranked from your own play and every server's shared data. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. Pick any server to see the zones of the expansions open there; it starts on the server and level of the character you play, and follows you when you log in on another or level up. On Resource Hunter servers, today's experience and AA bonus zones are listed first. The time to your next level uses your own XP rate.
+The best zones for a level, solo, in a group or for AA, ranked from your own play and every server's shared data. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. Pick any server to see the zones of the expansions open there; it starts on the server and level of the character you play, and follows you when you log in on another or level up. On Resource Hunter servers, today's experience and AA bonus zones are listed first. The time to your next level uses your own XP rate. A zone is ranked once 3 players and 5 hours are in; until then the Data column shows what it still needs.
 ### Leveling path
 The best zone for each level in turn, from every server's data.
 

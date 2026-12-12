@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -96,7 +96,7 @@ public static class WindowPlacementKeeper
             ShowCmd = placement.IsMaximized ? SwShowMaximized : SwShowNormal,
             MinPosition = new NativePoint(-1, -1),
             MaxPosition = new NativePoint(-1, -1),
-            NormalPosition = new NativeRect(placement.Left, placement.Top, placement.Right, placement.Bottom),
+            NormalPosition = OnAMonitor(placement),
         };
 
         SetWindowPlacement(handle, ref native);
@@ -104,6 +104,13 @@ public static class WindowPlacementKeeper
         {
             window.WindowState = WindowState.Maximized; // keeps WPF's own state in step with the window
         }
+    }
+
+    /// <summary>The saved position, moved onto the nearest monitor when no monitor shows its title bar.</summary>
+    private static NativeRect OnAMonitor(WindowPlacementSetting p)
+    {
+        var fit = Core.Settings.OverlayPlacement.FitToMonitors(new Core.Settings.ScreenRect(p.Left, p.Top, p.Right - p.Left, p.Bottom - p.Top), Monitors.WorkAreasPx(), 40);
+        return new NativeRect((int)fit.Left, (int)fit.Top, (int)fit.Right, (int)fit.Bottom);
     }
 
     /// <summary>The window's placement now, or null when it has no handle yet.</summary>

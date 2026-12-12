@@ -22,6 +22,32 @@ public sealed record ZoneRank(string Zone, int Band, bool Group, double XpPerHou
 {
     /// <summary>True when there is enough data to rank the zone.</summary>
     public bool Enough => Players >= LevelingRanking.MinPlayers && Hours >= LevelingRanking.MinHours;
+
+    /// <summary>"Ranked", or what is still missing: "2 of 3 players · 0.7 of 5 h".</summary>
+    public string DataText
+    {
+        get
+        {
+            if (Enough)
+            {
+                return "Ranked";
+            }
+
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            var parts = new List<string>();
+            if (Players < LevelingRanking.MinPlayers)
+            {
+                parts.Add($"{Players} of {LevelingRanking.MinPlayers} players");
+            }
+
+            if (Hours < LevelingRanking.MinHours)
+            {
+                parts.Add(Hours.ToString("0.0", culture) + " of " + LevelingRanking.MinHours.ToString("0", culture) + " h");
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
 }
 
 /// <summary>Ranks zones for leveling from everyone's stretches, and picks the best zone for each level band.</summary>
