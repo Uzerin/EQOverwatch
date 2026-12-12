@@ -81,7 +81,9 @@ public partial class MainViewModelTests
         int Queued() => h.Vm.RankingPendingCount + ranking.Sent.Count;
 
         h.Vm.SetRaidBoss("Warlord Pebbletoe", true);
-        await RefreshUntilAsync(h, () => Queued() > 0); // a tick may skip the recheck while something else reads the logs
+        // A tick skips the recheck while something else reads the logs, and the kill can be queued by the next tick before the
+        // recheck runs, so wait for both.
+        await RefreshUntilAsync(h, () => Queued() > 0 && !Fight(h).IsSummary);
         await h.Vm.BossRecheckTask;
         h.Vm.Refresh();
 
