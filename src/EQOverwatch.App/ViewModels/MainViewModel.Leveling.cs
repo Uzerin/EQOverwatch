@@ -199,8 +199,14 @@ public sealed partial class MainViewModel
 
     partial void OnSelectedLevelingServerChanged(string? value)
     {
-        if (_levelingShowing || value is null)
+        if (value is null)
         {
+            return;
+        }
+
+        if (_levelingShowing)
+        {
+            LevelingLevel = LevelOnServer(value); // set while the tab is busy: its level still follows
             return;
         }
 
@@ -226,8 +232,11 @@ public sealed partial class MainViewModel
     /// The level the Leveling tab starts on for a server: your character played last there (its current level), else the highest level of
     /// your newest leveling there (boxed characters share a start), else 1.
     /// </summary>
+    private string? _levelingLevelServer;
+
     private int LevelOnServer(string server)
     {
+        _levelingLevelServer = server;
         string? character = LevelingCharacter(server);
         int level = character is null ? 0 : _pipeline.Roster.GetLevel(character, server);
         LevelingFollowText = character is not null && level > 0 ? $"Level of {character}, the character you played last here." : string.Empty;
@@ -453,6 +462,11 @@ public sealed partial class MainViewModel
             }
 
             string? server = SelectedLevelingServer;
+            if (server is not null && !server.Equals(_levelingLevelServer, StringComparison.OrdinalIgnoreCase))
+            {
+                LevelingLevel = LevelOnServer(server); // the server changed while the tab was busy (e.g. following a login)
+            }
+
             LevelingZoneRows.Clear();
             LevelingPathRows.Clear();
             if (server is null)
