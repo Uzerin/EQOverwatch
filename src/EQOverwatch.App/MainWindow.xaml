@@ -146,6 +146,8 @@
 
                 <Button DockPanel.Dock="Right" Content="Help" Click="Help_Click" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
                         Margin="10,3,0,3" Padding="14,4" ToolTip="Instructions for every tab. Opens on the page for the tab you are on."/>
+                <Button DockPanel.Dock="Right" Content="What's New" Click="WhatsNew_Click" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
+                        Margin="10,3,0,3" Padding="14,4" ToolTip="What changed in recent versions."/>
 
                 <Button DockPanel.Dock="Right" Style="{StaticResource DiscordButton}" Command="{Binding OpenDiscordCommand}" VerticalAlignment="Center"
                         Margin="14,3,0,3" ToolTip="Join the EQ Overwatch Discord server: news, help and ideas.">
@@ -4894,6 +4896,8 @@
                                 <CheckBox Content="Start with Windows (minimized)" IsChecked="{Binding StartWithWindows}" Margin="0,0,0,6"
                                           ToolTip="Opens EQ Overwatch minimized when you sign in to Windows."/>
                                 <CheckBox Content="Check for a newer version when the app opens" IsChecked="{Binding CheckForUpdates}" Margin="0,0,0,6"/>
+                                <CheckBox Content="Show what's new after updates" IsChecked="{Binding ShowWhatsNewAfterUpdates}" Margin="0,0,0,6"
+                                          ToolTip="The first time a new version opens, a window lists everything new since the version you had."/>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                     <TextBlock Text="Check again while running every (hours)" VerticalAlignment="Center" Margin="0,0,8,0"
                                                ToolTip="How often the app looks for a newer version while it stays open. 0 checks only when the app opens."/>

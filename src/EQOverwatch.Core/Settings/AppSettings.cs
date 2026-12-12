@@ -362,6 +362,12 @@ public sealed partial class AppSettings
     /// </summary>
     public bool ClassHistoryUncapped { get; set; }
 
+    /// <summary>The version whose What's New was shown (or skipped); empty before 1.18.0.</summary>
+    public string WhatsNewSeenVersion { get; set; } = string.Empty;
+
+    /// <summary>Show the What's New window the first time a new version opens.</summary>
+    public bool ShowWhatsNew { get; set; } = true;
+
     /// <summary>The Leveling tab ranks group zones (false: solo).</summary>
     public bool LevelingGroup { get; set; } = true;
 

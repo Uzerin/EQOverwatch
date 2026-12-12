@@ -12,6 +12,8 @@ Nothing is sent to the game and nothing is injected into it. The app reads the t
 The tabs across the top match the pages of this Help window. Click Help on any tab to open the page for it. Most buttons, boxes and column headers also explain themselves when you hover over them. Search (Ctrl+F) also finds these Help pages.
 ### The top bar
 Watching Logs means the app is reading your logs. Next to it is how many EQ Overwatch players used the app today. The Server drop-down filters the tabs by server; each server shows how many players played it in the last 30 days and today.
+### What's New
+The first time a new version opens, a window lists everything new since the version you had, even across several updates. Tick Do not show again to stop it; Show what's new after updates in Settings, General turns it back on. The What's New button at the top shows the recent changes any time.
 
 ## First Setup
 ### 1. Turn on logging

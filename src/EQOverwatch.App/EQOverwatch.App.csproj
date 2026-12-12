@@ -12,14 +12,15 @@
     <AssemblyName>EQOverwatch</AssemblyName>
     <Product>EQ Overwatch</Product>
     <ApplicationIcon>Assets\EQOverwatch.ico</ApplicationIcon>
-    <Version>1.17.3</Version>
-    <AssemblyVersion>1.17.3.0</AssemblyVersion>
-    <FileVersion>1.17.3.0</FileVersion>
+    <Version>1.18.0</Version>
+    <AssemblyVersion>1.18.0.0</AssemblyVersion>
+    <FileVersion>1.18.0.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="Assets\EQOverwatch.ico" />
     <EmbeddedResource Include="Help\HelpPages.txt" LogicalName="EQOverwatch.Help.HelpPages.txt" />
+    <EmbeddedResource Include="..\..\README.md" LogicalName="EQOverwatch.Changelog.md" Link="Help\Changelog.md" />
   </ItemGroup>
 
   <ItemGroup>

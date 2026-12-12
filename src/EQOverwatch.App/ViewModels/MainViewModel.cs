@@ -1933,6 +1933,8 @@ public sealed partial class MainViewModel : ObservableObject
         KillZonesScanned = _killZonesScanned,
         HistorySightingsRead = _historySightingsRead,
         ClassHistoryUncapped = _historySightingsRead,
+        WhatsNewSeenVersion = _whatsNewSeenVersion,
+        ShowWhatsNew = ShowWhatsNewAfterUpdates,
         ShareMyLeveling = ShareMyLeveling,
         LevelingId = _levelingId,
         LevelingKey = _levelingKey,

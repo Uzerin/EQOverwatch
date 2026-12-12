@@ -363,6 +363,13 @@ public partial class CompanionApp : Application
         // time, the welcome window picks the EverQuest folder and the sharing choices first.
         _ = firstRun ? WelcomeThenStartAsync(main) : _viewModel.StartSessionAsync();
 
+        // After an update: what is new since the version you had (once per version; a first install only notes this version).
+        IReadOnlyList<EQOverwatch.Core.Updates.ReleaseNote> whatsNew = _viewModel.WhatsNewAfterUpdate(firstRun);
+        if (whatsNew.Count > 0)
+        {
+            main.Dispatcher.BeginInvoke(() => main.ShowWhatsNew(whatsNew, afterUpdate: true), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
+
         // Layouts saved for a monitor setup: switch when Windows says the monitors changed (only if the user turned that on).
         _viewModel.OnDisplayConfigurationChanged();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;

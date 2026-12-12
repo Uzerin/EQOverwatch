@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -43,7 +43,14 @@ public sealed class ShowSignal : IDisposable
 
     public void Dispose()
     {
-        _wait.Unregister(null);
+        // Wait until the thread pool lets go of the event: until then it stays open, and a copy started right after this one closed
+        // would think it is still running.
+        using var released = new ManualResetEvent(false);
+        if (_wait.Unregister(released))
+        {
+            released.WaitOne(TimeSpan.FromSeconds(2));
+        }
+
         _event.Dispose();
     }
 }

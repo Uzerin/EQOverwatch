@@ -1,0 +1,43 @@
+<Window x:Class="EQOverwatch.App.WhatsNewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="What's New"
+        Icon="pack://application:,,,/Assets/EQOverwatch.ico"
+        Width="600" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI" FontSize="13">
+    <DockPanel Margin="24,12,24,18">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <TextBlock x:Name="Heading" FontSize="22" FontWeight="Bold"/>
+            <TextBlock x:Name="Since" Foreground="{DynamicResource TextMutedBrush}" Margin="1,2,0,0"/>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0" LastChildFill="False">
+            <CheckBox x:Name="DoNotShowAgain" DockPanel.Dock="Left" Content="Do not show again" VerticalAlignment="Center"
+                      ToolTip="Stops this window after future updates. Turn it back on in Settings, General."/>
+            <Button DockPanel.Dock="Right" Content="OK" IsDefault="True" IsCancel="True" Padding="26,5" Click="Ok_Click"/>
+        </DockPanel>
+        <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="Notes" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="0,0,0,10">
+                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource AccentBrush}"/>
+                            <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="10,3,8,0">
+                                            <TextBlock DockPanel.Dock="Left" Text="•" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

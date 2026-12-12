@@ -60,6 +60,27 @@ public partial class MainWindow : Window
     private HelpWindow? _help;
 
     /// <summary>Opens the Help window on the page for the tab (and sub tab) that is showing.</summary>
+    private void WhatsNew_Click(object sender, RoutedEventArgs e) =>
+        ShowWhatsNew(DataContext is ViewModels.MainViewModel vm ? vm.RecentReleaseNotes() : Array.Empty<Core.Updates.ReleaseNote>(), afterUpdate: false);
+
+    /// <summary>The What's New window: after an update (with Do not show again), or from the button.</summary>
+    public void ShowWhatsNew(IReadOnlyList<Core.Updates.ReleaseNote> notes, bool afterUpdate)
+    {
+        if (DataContext is not ViewModels.MainViewModel vm || notes.Count == 0)
+        {
+            return;
+        }
+
+        string version = ViewModels.MainViewModel.CurrentVersion.ToString(3);
+        var window = new WhatsNewWindow(notes, afterUpdate ? $"Updated to {version}" : $"What's new in {version}",
+            afterUpdate ? vm.WhatsNewSince : "Recent changes", afterUpdate) { Owner = this };
+        window.ShowDialog();
+        if (afterUpdate)
+        {
+            vm.MarkWhatsNewSeen(window.DoNotShow);
+        }
+    }
+
     private void Help_Click(object sender, RoutedEventArgs e)
     {
         (string? tab, string? page) = CurrentTabPath();

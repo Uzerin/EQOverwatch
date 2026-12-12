@@ -81,17 +81,13 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.17.3
-- Fixing a class in Class History also fixes it in the Server Class Ranking
+### 1.18.0
+- A What's New window after each update lists everything since your last version
 
-### 1.17.2
+### 1.17.x
+- Character Data has a Class History tab: add, insert or remove class changes, and past fights and the Server Class Ranking update to match
+- Class History keeps every class change
 - Shared data syncs every hour while you play
-
-### 1.17.1
-- Class History keeps every class change, and older changes come back from your logs
-
-### 1.17.0
-- Character Data has a Class History tab: add, insert or remove class changes, and past fights update to match
 
 ### 1.16.x
 - Drop Table shows buy and sell prices and each mob's average coin; right-click an item for its vendors
