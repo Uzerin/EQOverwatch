@@ -2798,7 +2798,7 @@ async function stats(env, withVersions) {
   ]);
   const perServer = async since => ((await env.DB.prepare(
     "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_day >= ? GROUP BY server ORDER BY n DESC, server").bind(since).all()).results || []);
-  const [serversToday, servers7Days] = await Promise.all([perServer(today), perServer(week)]);
+  const [serversToday, servers7Days, servers30Days] = await Promise.all([perServer(today), perServer(week), perServer(month)]);
   const result = {
     activeToday: active?.today || 0,
     active7Days: active?.week || 0,
@@ -2809,6 +2809,7 @@ async function stats(env, withVersions) {
     sharingDrops: sharers?.n || 0,
     serversToday,
     servers7Days,
+    servers30Days,
   };
 
   if (withVersions) {

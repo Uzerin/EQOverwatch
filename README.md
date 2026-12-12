@@ -81,6 +81,10 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.16.5
+- The top of the app shows "Watching Logs" and the total players today
+- The Server drop-down shows each server's players and players today
+
 ### 1.16.4
 - Provided starting data for spell locations
 - New spells you can scribe after leveling show in Missing Spells and on the Tells overlay for 30 seconds

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using EQOverwatch.App.ViewModels;
 using Xunit;
@@ -41,7 +41,7 @@ public partial class MainViewModelTests
 public partial class MainViewModelTests
 {
     [Fact]
-    public void All_servers_shows_every_server_shared_data_and_the_picker_counts_players_sharing()
+    public void All_servers_shows_every_server_shared_data()
     {
         using var h = new Harness();
         h.Vm.UseSharedDrops = true;
@@ -55,10 +55,6 @@ public partial class MainViewModelTests
             new EQOverwatch.Core.Drops.SharingCounts(25, 150, 135, 55)));
 
         Assert.Equal("· Shared data: 150 kills · 135 drops · 55 items", h.Vm.SharedDropsText);
-        Assert.Equal(25, h.Vm.ServerSharers[MainViewModel.AllServers]);
-        var converter = new EQOverwatch.App.Presentation.ServerSharersConverter();
-        Assert.Equal("Frostreaver · 18 sharing", converter.Convert(new object[] { "frostreaver", h.Vm.ServerSharers }, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal("Tormax", converter.Convert(new object[] { "tormax", h.Vm.ServerSharers }, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture));
     }
 }
 

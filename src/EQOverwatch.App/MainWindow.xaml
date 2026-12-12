@@ -203,14 +203,14 @@
                                   ToolTip="Silences every spoken alert and sound."/>
                     <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextMutedBrush}"/>
                     <ComboBox MinWidth="150" Margin="0,3,14,3" ItemsSource="{Binding ToolsServers}" SelectedItem="{Binding SelectedToolsServer, Mode=TwoWay}"
-                              ToolTip="Filters the Characters, Loot, Attendance, Items &amp; Scrolls and Mob History tabs and the DPS tab's fights. Starts on the server of the character you played last; pick another server, or All servers. 'Sharing' is how many players shared drops for the server in the last 30 days.">
+                              ToolTip="Filters the Characters, Loot, Attendance, Items &amp; Scrolls and Mob History tabs and the DPS tab's fights. Starts on the server of the character you played last; pick another server, or All servers. Each server shows how many EQ Overwatch players played it in the last 30 days and today.">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock>
                                     <TextBlock.Text>
-                                        <MultiBinding Converter="{StaticResource ServerSharers}">
+                                        <MultiBinding Converter="{StaticResource ServerPlayers}">
                                             <Binding/>
-                                            <Binding Path="DataContext.ServerSharers" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                            <Binding Path="DataContext.ServerPlayers" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                         </MultiBinding>
                                     </TextBlock.Text>
                                 </TextBlock>

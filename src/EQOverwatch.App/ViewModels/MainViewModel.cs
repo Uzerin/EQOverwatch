@@ -1202,7 +1202,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsLiveRunning = running;
 
         LiveStatusText = running
-            ? $"Live: watching {LogsText(Logs.Count)}, DPS from all of them"
+            ? "Watching Logs"
             : "Stopped";
     }
 

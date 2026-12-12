@@ -56,6 +56,12 @@ public interface ISharedDropsService
 /// <summary>How many installs used the app today, and per server today and in the last 7 days.</summary>
 public sealed record PlayerStats(int ActiveToday, IReadOnlyDictionary<string, int> ServersToday, IReadOnlyDictionary<string, int> Servers7Days)
 {
+    /// <summary>Installs that used the app in the last 30 days (0 from an older service).</summary>
+    public int Active30Days { get; init; }
+
+    /// <summary>Installs per server in the last 30 days (empty from an older service).</summary>
+    public IReadOnlyDictionary<string, int> Servers30Days { get; init; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
     public static PlayerStats Parse(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
@@ -79,7 +85,11 @@ public sealed record PlayerStats(int ActiveToday, IReadOnlyDictionary<string, in
 
         return new PlayerStats(
             root.TryGetProperty("activeToday", out JsonElement today) ? today.GetInt32() : 0,
-            Servers(root, "serversToday"), Servers(root, "servers7Days"));
+            Servers(root, "serversToday"), Servers(root, "servers7Days"))
+        {
+            Active30Days = root.TryGetProperty("active30Days", out JsonElement month) && month.ValueKind == JsonValueKind.Number ? month.GetInt32() : 0,
+            Servers30Days = Servers(root, "servers30Days"),
+        };
     }
 }
 

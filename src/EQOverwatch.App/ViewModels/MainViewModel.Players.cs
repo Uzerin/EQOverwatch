@@ -1,12 +1,13 @@
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.Core.Drops;
+using EQOverwatch.App.Presentation;
 using EQOverwatch.Core.Tlp;
 
 namespace EQOverwatch.App.ViewModels;
 
-// "6 players today · 3 on vaniki" at the top of the app and players per server on the TLP tab, from the anonymous player count
+// "6 players today" at the top of the app, players per server in the Server picker and on the TLP tab, from the anonymous player count
 // (read once an hour; each copy of the app counts itself once a day, with the servers its characters played on lately).
 public sealed partial class MainViewModel
 {
@@ -17,11 +18,11 @@ public sealed partial class MainViewModel
     private SharingStats? _sharing;
     private int _sharingVersion;
 
-    /// <summary>Players sharing drops in the last 30 days per server (and <see cref="AllServers"/> for all), for the Server picker.</summary>
+    /// <summary>Players in the last 30 days and today per server (and <see cref="AllServers"/> for all), for the Server picker.</summary>
     [ObservableProperty]
-    private IReadOnlyDictionary<string, int> _serverSharers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, ServerPlayerCount> _serverPlayers = new Dictionary<string, ServerPlayerCount>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>"6 players today · 3 on vaniki"; empty until the count has been read.</summary>
+    /// <summary>"6 players today"; empty until the count has been read.</summary>
     [ObservableProperty]
     private string _playersText = string.Empty;
 
@@ -87,9 +88,7 @@ public sealed partial class MainViewModel
         {
             if (await _sharedDrops!.StatsAsync() is { } stats)
             {
-                _playerStats = stats;
-                ShowPlayerStats();
-                _tlpBuiltFor = default; // the TLP tabs show the per-server counts on their next refresh
+                SetPlayerStats(stats);
             }
 
             if (UseSharedDrops && await _sharedDrops.SharingAsync() is { } sharing)
@@ -112,14 +111,15 @@ public sealed partial class MainViewModel
     {
         _sharing = sharing;
         _sharingVersion++;
-        var sharers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { [AllServers] = sharing.All.Sharers };
-        foreach ((string server, SharingCounts counts) in sharing.Servers)
-        {
-            sharers[server] = counts.Sharers;
-        }
-
-        ServerSharers = sharers;
         ShowSharedDropsTotals();
+    }
+
+    /// <summary>The anonymous player count (also called by tests).</summary>
+    public void SetPlayerStats(PlayerStats stats)
+    {
+        _playerStats = stats;
+        ShowPlayerStats();
+        _tlpBuiltFor = default; // the TLP tabs show the per-server counts on their next refresh
     }
 
     private void ShowPlayerStats()
@@ -129,14 +129,21 @@ public sealed partial class MainViewModel
             return;
         }
 
-        string text = $"{stats.ActiveToday:N0} player{(stats.ActiveToday == 1 ? string.Empty : "s")} today";
-        string server = LastPlayedLog()?.ServerName ?? string.Empty;
-        if (server.Length > 0 && stats.ServersToday.TryGetValue(server, out int here) && here > 0)
+        PlayersText = $"{stats.ActiveToday:N0} player{(stats.ActiveToday == 1 ? string.Empty : "s")} today";
+
+        // An older service has no 30-day counts: the last 7 days stand in.
+        IReadOnlyDictionary<string, int> recent = stats.Servers30Days.Count > 0 ? stats.Servers30Days : stats.Servers7Days;
+        var players = new Dictionary<string, ServerPlayerCount>(StringComparer.OrdinalIgnoreCase)
         {
-            text += $" · {here:N0} on {EQOverwatch.Core.Tlp.ServerNames.Display(server)}";
+            [AllServers] = new(Math.Max(stats.Active30Days, stats.ActiveToday), stats.ActiveToday),
+        };
+        foreach (string server in recent.Keys.Concat(stats.ServersToday.Keys).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            int today = stats.ServersToday.GetValueOrDefault(server);
+            players[server] = new(Math.Max(recent.GetValueOrDefault(server), today), today);
         }
 
-        PlayersText = text;
+        ServerPlayers = players;
     }
 
     /// <summary>"3 EQ Overwatch players this week" for a TLP server's tab.</summary>

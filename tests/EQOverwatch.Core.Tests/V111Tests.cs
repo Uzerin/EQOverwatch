@@ -1,4 +1,4 @@
-using EQOverwatch.Core.Drops;
+﻿using EQOverwatch.Core.Drops;
 using EQOverwatch.Core.Session;
 using EQOverwatch.Core.Settings;
 using Xunit;
@@ -32,6 +32,9 @@ public sealed class V111Tests : IDisposable
         Assert.Equal(3, stats.ServersToday["Vaniki"]);
         Assert.Equal(2, stats.Servers7Days["teek"]);
         Assert.Empty(PlayerStats.Parse("{\"activeToday\":1}").ServersToday);
+        Assert.Empty(stats.Servers30Days); // an older service
+        PlayerStats month = PlayerStats.Parse("{\"activeToday\":6,\"active30Days\":40,\"servers30Days\":[{\"s\":\"vaniki\",\"n\":12}]}");
+        Assert.Equal((40, 12), (month.Active30Days, month.Servers30Days["Vaniki"]));
     }
 
     [Fact]

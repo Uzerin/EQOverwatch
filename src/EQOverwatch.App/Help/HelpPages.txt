@@ -10,6 +10,8 @@ A companion app for EverQuest. It reads your log files and gives you triggers an
 Nothing is sent to the game and nothing is injected into it. The app reads the text EverQuest writes to your log files, the same way a log parser does.
 ### Finding your way
 The tabs across the top match the pages of this Help window. Click Help on any tab to open the page for it. Most buttons, boxes and column headers also explain themselves when you hover over them. Search (Ctrl+F) also finds these Help pages.
+### The top bar
+Watching Logs means the app is reading your logs. Next to it is how many EQ Overwatch players used the app today. The Server drop-down filters the tabs by server; each server shows how many players played it in the last 30 days and today.
 
 ## First Setup
 ### 1. Turn on logging

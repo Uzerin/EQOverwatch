@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using EQOverwatch.App.Services;
 using EQOverwatch.App.ViewModels;
 using EQOverwatch.Core.Characters;
@@ -462,8 +462,7 @@ public partial class MainViewModelTests
 
         Assert.True(h.Pipeline.IsLiveRunning);
         Assert.True(h.Vm.IsLiveRunning);
-        Assert.Contains("1 log", h.Vm.LiveStatusText);
-        Assert.Contains("DPS from all", h.Vm.LiveStatusText);
+        Assert.Equal("Watching Logs", h.Vm.LiveStatusText);
     }
 
     // ───────────────────────────── triggers ─────────────────────────────
