@@ -81,16 +81,15 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.19.2
-- Fixed windows and overlays rendering off screen under certain circumstances
-- Leveling tab shows how much data is needed for ranking
+### 1.20.0
+- New Community tab with EQ Overwatch player and shared data stats
 
-### 1.19.1
+### 1.19.x
+- Greatly improved suggested leveling service
 - Leveling starts on the server and level of the character you're playing, and follows you when you log in on another
 - Fixed the app showing all white after an update when it started in the tray
-
-### 1.19.0
-- Greatly improved suggested leveling service
+- Fixed windows and overlays rendering off screen under certain circumstances
+- Leveling tab shows how much data is needed for ranking
 
 ### 1.18.x
 - A What's New window after each update lists everything since your last version
@@ -205,6 +204,7 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 - Leveling, Resource Hunter, TLP, Experience, Session, Spell Stats and Achievements tabs, with leveling and mob stats shared between players.
 - Drop Table, Server First and the phone page for shared drops, pooled across servers with normal loot.
 - Chat, Tells and Guild tabs, Log Search and Ctrl+F, DZ timers, and alerts for resists, mez breaks, stuns, food and more.
+- A Community tab with how many players use EQ Overwatch and the data everyone has shared, per server.
 - Maps with the Overwatch map pack and Possible Locations.
 - A Windows installer, welcome window, tray icon, compact mode and a split Settings tab.
 

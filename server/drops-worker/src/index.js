@@ -379,6 +379,10 @@ async function route(request, env) {
     return cachedJson("sharing", 3600, () => sharingStats(env));
   }
 
+  if (parts[1] === "community" && parts.length === 2 && method === "GET") {
+    return cachedJson("community", 3600, () => communityStats(env));
+  }
+
   if (parts[1] === "stats" && parts.length === 2 && method === "GET") {
     return json(await stats(env, false), 200, { "Cache-Control": "public, max-age=300" });
   }
@@ -2611,6 +2615,95 @@ async function sharingStats(env) {
     servers,
     all: { n: all?.n || 0, k: servers.reduce((t, r) => t + r.k, 0), d: servers.reduce((t, r) => t + r.d, 0), i: allItems?.i || 0 },
   };
+}
+
+/**
+ * The Community tab: counts only, no ids or names. Players come from the daily pings (and the servers they named); kills, drops and items
+ * from the merged drops; leveling hours from shared leveling. Normal-loot servers are pooled as "others", like the drop data.
+ */
+async function communityStats(env) {
+  const now = Math.floor(Date.now() / 1000);
+  const today = day(now);
+  const week = day(now - (6 * 86400));
+  const drop = [...DROP_SERVERS];
+  const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const [active, everyone, pingServers, merged, items, allItems, leveling, github] = await Promise.all([
+    env.DB.prepare("SELECT SUM(last_day = ?) AS today, SUM(last_day >= ?) AS week FROM pings").bind(today, week).first(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT id) AS ever, (SELECT MIN(created) FROM installs) AS first FROM (SELECT id FROM pings ` +
+      `UNION ALL SELECT id FROM uploads WHERE id NOT IN (${blocked}) UNION ALL SELECT id FROM leveling_uploads WHERE id NOT IN (${blocked}))`).first(),
+    env.DB.prepare(`SELECT id, server, last_day FROM ping_servers WHERE server IN ${inList(drop)} ` +
+      `UNION ALL SELECT id, server, '' FROM uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked}) ` +
+      `UNION ALL SELECT id, server, '' FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
+      .bind(...drop, ...drop, ...drop).all(),
+    env.DB.prepare(`SELECT server AS s, kills AS k, drops AS d FROM merged WHERE server IN ${inList(drop)}`).bind(...drop).all(),
+    env.DB.prepare(`SELECT server AS s, item FROM totals WHERE kind = 1 AND server IN ${inList(drop)} GROUP BY server, item`).bind(...drop).all(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT item) AS i FROM totals WHERE kind = 1 AND server IN ${inList(drop)}`).bind(...drop).first(),
+    env.DB.prepare(`SELECT server AS s, SUM(seconds) AS secs FROM leveling WHERE server IN ${inList(drop)} AND contributor NOT IN (${blocked}) GROUP BY server`)
+      .bind(...drop).all(),
+    releases(),
+  ]);
+
+  const rows = new Map();
+  const row = s => rows.get(s) || rows.set(s, { s, today: new Set(), ever: new Set(), k: 0, d: 0, items: new Set(), h: 0 }).get(s);
+  for (const r of pingServers.results || []) {
+    const x = row(pool(r.server));
+    x.ever.add(r.id);
+    if (r.last_day === today) x.today.add(r.id);
+  }
+  for (const r of merged.results || []) {
+    const x = row(pool(r.s));
+    x.k += r.k || 0;
+    x.d += r.d || 0;
+  }
+  for (const r of items.results || []) row(pool(r.s)).items.add((r.item || "").toLowerCase());
+  for (const r of leveling.results || []) row(pool(r.s)).h += (r.secs || 0) / 3600;
+
+  const servers = [...rows.values()]
+    .map(x => ({ s: x.s, today: x.today.size, ever: x.ever.size, k: x.k, d: x.d, i: x.items.size, h: Math.round(x.h) }))
+    .sort((a, b) => (a.s === "others") - (b.s === "others") || a.s.localeCompare(b.s));
+  return {
+    today: active?.today || 0,
+    week: active?.week || 0,
+    ever: everyone?.ever || 0,
+    since: everyone?.first ? day(everyone.first) : "",
+    k: servers.reduce((t, r) => t + r.k, 0),
+    d: servers.reduce((t, r) => t + r.d, 0),
+    i: allItems?.i || 0,
+    h: servers.reduce((t, r) => t + r.h, 0),
+    downloads: github.downloads,
+    releases: github.releases,
+    latest: github.latest,
+    latestDate: github.latestDate,
+    servers,
+  };
+}
+
+/** Download totals of the app's public releases (installers and zips, not checksums). */
+async function releases() {
+  const out = { downloads: 0, releases: 0, latest: "", latestDate: "" };
+  try {
+    for (let page = 1; page <= 5; page++) {
+      const response = await fetch(`https://api.github.com/repos/Uzerin/EQOverwatch/releases?per_page=100&page=${page}`,
+        { headers: { "User-Agent": "eqoverwatch-sharing", Accept: "application/vnd.github+json" } });
+      if (!response.ok) break;
+      const list = await response.json();
+      for (const r of list) {
+        if (r.draft) continue;
+        out.releases++;
+        for (const a of r.assets || []) if (!a.name.endsWith(".sha256")) out.downloads += a.download_count || 0;
+        if (!out.latest && !r.prerelease) {
+          out.latest = (r.tag_name || "").replace(/^v/, "");
+          out.latestDate = (r.published_at || "").slice(0, 10);
+        }
+      }
+      if (list.length < 100) break;
+    }
+  } catch {
+    // GitHub unreachable: the rest still shows
+  }
+
+  return out;
 }
 
 async function serverStats(env, server) {

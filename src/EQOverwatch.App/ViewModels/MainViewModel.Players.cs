@@ -91,6 +91,11 @@ public sealed partial class MainViewModel
                 SetPlayerStats(stats);
             }
 
+            if (await _sharedDrops.CommunityAsync() is { } community)
+            {
+                SetCommunity(community);
+            }
+
             if (UseSharedDrops && await _sharedDrops.SharingAsync() is { } sharing)
             {
                 SetSharing(sharing);

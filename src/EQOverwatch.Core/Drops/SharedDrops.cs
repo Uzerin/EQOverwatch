@@ -48,6 +48,9 @@ public interface ISharedDropsService
     /// <summary>Players sharing drops (last 30 days), kills, drops and items per server and for all servers, or null when not read.</summary>
     Task<SharingStats?> SharingAsync(CancellationToken cancellation = default) => Task.FromResult<SharingStats?>(null);
 
+    /// <summary>The Community tab's counts.</summary>
+    Task<CommunityStats?> CommunityAsync(CancellationToken cancellation = default) => Task.FromResult<CommunityStats?>(null);
+
     /// <summary>Tells the service which "killed mobs" are players or pets (SHA-256 hashes of the names, not the names).</summary>
     Task ReportNotMobsAsync(string server, string id, string key, IReadOnlyList<string> hashes, CancellationToken cancellation = default) =>
         Task.CompletedTask;
@@ -210,6 +213,12 @@ public sealed class HttpSharedDropsService : ISharedDropsService
     {
         using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, "v1/sharing"), cancellation).ConfigureAwait(false);
         return response.IsSuccessStatusCode ? SharingStats.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false)) : null;
+    }
+
+    public async Task<CommunityStats?> CommunityAsync(CancellationToken cancellation = default)
+    {
+        using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, "v1/community"), cancellation).ConfigureAwait(false);
+        return response.IsSuccessStatusCode ? CommunityStats.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false)) : null;
     }
 
     public async Task PingAsync(string id, string version, IReadOnlyList<string> servers, CancellationToken cancellation = default)

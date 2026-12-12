@@ -4772,6 +4772,46 @@
                 </TabControl>
             </TabItem>
 
+            <!-- ═════════ Community ═════════ -->
+            <TabItem Header="Community">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+                    <StackPanel Margin="12">
+                        <TextBlock Text="EQ Overwatch" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
+                        <Grid HorizontalAlignment="Left" Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Style="{StaticResource HintText}" Text="Players" Margin="0,2,24,2"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CommunityPlayersText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="1" Style="{StaticResource HintText}" Text="Shared data" Margin="0,2,24,2"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CommunityDataText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="2" Style="{StaticResource HintText}" Text="Downloads" Margin="0,2,24,2"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CommunityDownloadsText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="3" Style="{StaticResource HintText}" Text="Players since" Margin="0,2,24,2"/>
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CommunitySinceText}" Margin="0,2"/>
+                        </Grid>
+                        <TextBlock Text="By Server" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
+                        <DataGrid ItemsSource="{Binding CommunityServers}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
+                                  IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,8">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Players Today" Binding="{Binding PlayersToday, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Players All Time" Binding="{Binding PlayersEver, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Drops" Binding="{Binding Drops, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Items" Binding="{Binding Items, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Leveling Hours" Binding="{Binding LevelingHours, Mode=OneWay}" Width="Auto"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding CommunityStatus}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- ═════════ Settings ═════════ -->
             <TabItem Header="Settings">
                 <TabControl Margin="0,6,0,0" SelectedIndex="{Binding SelectedSettingsTab, Mode=TwoWay}">

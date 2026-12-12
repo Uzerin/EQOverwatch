@@ -261,6 +261,13 @@ Your tells, with unanswered ones marked. Mark all read clears them.
 ### Log Search
 Searches every line of your logs. Every word must be in the line; put a phrase in quotes to keep it together.
 
+# Community
+## Community
+### EQ Overwatch
+How many players used EQ Overwatch today, this week and since it started, the data everyone has shared (kills, drops, items and leveling hours) and how often the app was downloaded. Counts only: no names, and nothing about any one player.
+### By Server
+The same counts for each server. Servers with special loot rules have their own row; every other server is counted together as All others. Updated about once an hour.
+
 # Settings
 ## General
 ### Look and layout

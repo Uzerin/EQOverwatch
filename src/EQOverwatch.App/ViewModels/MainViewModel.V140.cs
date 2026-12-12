@@ -11,7 +11,7 @@ public sealed record LogSizeRow(string Name, string Size, string Path);
 // Settings: how much room the logs take, and the biggest ones.
 public sealed partial class MainViewModel
 {
-    public const int SettingsMainTab = 8;
+    public const int SettingsMainTab = 9;
 
     /// <summary>"Your logs: 8.32 GB in 222 files", or empty before the logs are found.</summary>
     [ObservableProperty]
