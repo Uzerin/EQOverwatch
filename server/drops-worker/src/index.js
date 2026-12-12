@@ -380,7 +380,7 @@ async function route(request, env) {
   }
 
   if (parts[1] === "community" && parts.length === 2 && method === "GET") {
-    return cachedJson("community", 3600, () => communityStats(env));
+    return json(await communityStats(env), 200, { "Cache-Control": "public, max-age=300" });
   }
 
   if (parts[1] === "stats" && parts.length === 2 && method === "GET") {
@@ -2628,7 +2628,8 @@ async function communityStats(env) {
   const drop = [...DROP_SERVERS];
   const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
-  const [active, everyone, pingServers, merged, items, allItems, leveling, github] = await Promise.all([
+  // Player counts are worked out on every request, like the top bar's (v1/stats); the heavy totals are kept an hour.
+  const [active, everyone, pingServers, totals] = await Promise.all([
     env.DB.prepare("SELECT SUM(last_day = ?) AS today, SUM(last_day >= ?) AS week FROM pings").bind(today, week).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT id) AS ever, (SELECT MIN(created) FROM installs) AS first FROM (SELECT id FROM pings ` +
       `UNION ALL SELECT id FROM uploads WHERE id NOT IN (${blocked}) UNION ALL SELECT id FROM leveling_uploads WHERE id NOT IN (${blocked}))`).first(),
@@ -2636,6 +2637,39 @@ async function communityStats(env) {
       `UNION ALL SELECT id, server, '' FROM uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked}) ` +
       `UNION ALL SELECT id, server, '' FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
       .bind(...drop, ...drop, ...drop).all(),
+    cachedValue("community-totals-v1", 3600, () => communityTotals(env)),
+  ]);
+
+  const players = new Map();
+  const p = s => players.get(s) || players.set(s, { today: new Set(), ever: new Set() }).get(s);
+  for (const r of pingServers.results || []) {
+    const x = p(pool(r.server));
+    x.ever.add(r.id);
+    if (r.last_day === today) x.today.add(r.id);
+  }
+
+  const names = new Set([...players.keys(), ...Object.keys(totals.servers)]);
+  const servers = [...names].map(s => {
+    const t = totals.servers[s] || { k: 0, d: 0, i: 0, h: 0 };
+    return { s, today: players.get(s)?.today.size || 0, ever: players.get(s)?.ever.size || 0, k: t.k, d: t.d, i: t.i, h: t.h };
+  }).sort((a, b) => (a.s === "others") - (b.s === "others") || a.s.localeCompare(b.s));
+  return {
+    today: active?.today || 0,
+    week: active?.week || 0,
+    ever: everyone?.ever || 0,
+    since: everyone?.first ? day(everyone.first) : "",
+    k: totals.k, d: totals.d, i: totals.i, h: totals.h,
+    downloads: totals.downloads, releases: totals.releases, latest: totals.latest, latestDate: totals.latestDate,
+    servers,
+  };
+}
+
+/** The Community page's heavy totals (kills, drops, items, leveling hours, downloads), per pooled server. */
+async function communityTotals(env) {
+  const drop = [...DROP_SERVERS];
+  const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const [merged, items, allItems, leveling, github] = await Promise.all([
     env.DB.prepare(`SELECT server AS s, kills AS k, drops AS d FROM merged WHERE server IN ${inList(drop)}`).bind(...drop).all(),
     env.DB.prepare(`SELECT server AS s, item FROM totals WHERE kind = 1 AND server IN ${inList(drop)} GROUP BY server, item`).bind(...drop).all(),
     env.DB.prepare(`SELECT COUNT(DISTINCT item) AS i FROM totals WHERE kind = 1 AND server IN ${inList(drop)}`).bind(...drop).first(),
@@ -2643,40 +2677,30 @@ async function communityStats(env) {
       .bind(...drop).all(),
     releases(),
   ]);
-
-  const rows = new Map();
-  const row = s => rows.get(s) || rows.set(s, { s, today: new Set(), ever: new Set(), k: 0, d: 0, items: new Set(), h: 0 }).get(s);
-  for (const r of pingServers.results || []) {
-    const x = row(pool(r.server));
-    x.ever.add(r.id);
-    if (r.last_day === today) x.today.add(r.id);
-  }
-  for (const r of merged.results || []) {
-    const x = row(pool(r.s));
-    x.k += r.k || 0;
-    x.d += r.d || 0;
-  }
+  const rows = {};
+  const row = s => rows[s] || (rows[s] = { k: 0, d: 0, items: new Set(), h: 0 });
+  for (const r of merged.results || []) { const x = row(pool(r.s)); x.k += r.k || 0; x.d += r.d || 0; }
   for (const r of items.results || []) row(pool(r.s)).items.add((r.item || "").toLowerCase());
   for (const r of leveling.results || []) row(pool(r.s)).h += (r.secs || 0) / 3600;
-
-  const servers = [...rows.values()]
-    .map(x => ({ s: x.s, today: x.today.size, ever: x.ever.size, k: x.k, d: x.d, i: x.items.size, h: Math.round(x.h) }))
-    .sort((a, b) => (a.s === "others") - (b.s === "others") || a.s.localeCompare(b.s));
+  const servers = {};
+  for (const [s, x] of Object.entries(rows)) servers[s] = { k: x.k, d: x.d, i: x.items.size, h: Math.round(x.h) };
+  const all = Object.values(servers);
   return {
-    today: active?.today || 0,
-    week: active?.week || 0,
-    ever: everyone?.ever || 0,
-    since: everyone?.first ? day(everyone.first) : "",
-    k: servers.reduce((t, r) => t + r.k, 0),
-    d: servers.reduce((t, r) => t + r.d, 0),
-    i: allItems?.i || 0,
-    h: servers.reduce((t, r) => t + r.h, 0),
-    downloads: github.downloads,
-    releases: github.releases,
-    latest: github.latest,
-    latestDate: github.latestDate,
     servers,
+    k: all.reduce((t, r) => t + r.k, 0), d: all.reduce((t, r) => t + r.d, 0), i: allItems?.i || 0, h: all.reduce((t, r) => t + r.h, 0),
+    ...github,
   };
+}
+
+/** A value kept in the edge cache for <seconds>. Change the name when its shape changes, so a deploy starts fresh. */
+async function cachedValue(name, seconds, make) {
+  const cache = caches.default;
+  const key = new Request(`https://cache.eqoverwatch/value/${name}`);
+  const hit = await cache.match(key);
+  if (hit) return hit.json();
+  const value = await make();
+  await cache.put(key, json(value, 200, { "Cache-Control": `public, max-age=${seconds}` }));
+  return value;
 }
 
 /** Download totals of the app's public releases (installers and zips, not checksums). */
