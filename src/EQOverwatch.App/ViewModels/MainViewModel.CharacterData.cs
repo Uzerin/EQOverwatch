@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EQOverwatch.Core.Characters;
 using EQOverwatch.Core.Discovery;
@@ -42,11 +42,24 @@ public sealed partial class MainViewModel
         string name = log.CharacterName, server = log.ServerName;
         var vm = new CharacterDataViewModel(
             _characterData, () => EqFolderPath, name, server, () => _pipeline.Roster.GetClass(name, server), tab,
-            CreateFocusViewModel(name, server), ProgressSourceFor(name, server), () => ForgetCharacterData(log));
+            CreateFocusViewModel(name, server), ProgressSourceFor(name, server), () => ForgetCharacterData(log))
+        {
+            ClassHistory = new ClassHistoryViewModel(_pipeline.Roster, name, server, () => FightClassLabels(name, server)),
+        };
         _openProfiles.RemoveAll(r => !r.TryGetTarget(out _));
         _openProfiles.Add(new WeakReference<CharacterDataViewModel>(vm));
         return vm;
     }
+
+    /// <summary>The character's class label on each fight in the Encounter DPS list that they are in (for the Class History note).</summary>
+    internal IReadOnlyList<string> FightClassLabels(string name, string server) =>
+        Encounters
+            .Select(e => e.Snapshot)
+            .OfType<EncounterSnapshot>()
+            .Where(f => (server.Length == 0 || f.Server.Length == 0 || f.Server.Equals(server, StringComparison.OrdinalIgnoreCase))
+                        && f.Participants.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            .Select(f => ClassLabelAt(name, server, f.StartTime))
+            .ToList();
 
     [RelayCommand]
     private void OpenInventory(WatchedLogConfig? log) => OpenCharacterData(log, OutputFileKind.Inventory);

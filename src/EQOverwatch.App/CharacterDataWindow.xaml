@@ -708,6 +708,62 @@
                     </ScrollViewer>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="Class History" DataContext="{Binding ClassHistory}">
+                <DockPanel Margin="0,6,0,0">
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,0,8"
+                               Text="Each fight uses the class from the latest change at or before the fight's start. Add a change anywhere in the list; a change you add is kept when the logs are read again, and a log change you remove stays removed."/>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel.Resources>
+                                <Style TargetType="DatePickerTextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                    <Setter Property="BorderThickness" Value="0"/>
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Padding" Value="7,4"/>
+                                </Style>
+                                <Style TargetType="DatePicker">
+                                    <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderSoftBrush}"/>
+                                    <Setter Property="SelectedDateFormat" Value="Short"/>
+                                    <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="BorderThickness" Value="1"/>
+                                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                </Style>
+                            </StackPanel.Resources>
+                            <DatePicker Width="130" SelectedDate="{Binding NewDate, Mode=TwoWay}" VerticalAlignment="Center" ToolTip="The day the class starts."/>
+                            <TextBox Width="70" Margin="6,0,0,0" Text="{Binding NewTime, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center"
+                                     ToolTip="The time the class starts, like 20:15."/>
+                            <ComboBox Width="150" Margin="6,0,0,0" ItemsSource="{Binding ClassNames}" SelectedItem="{Binding NewClass, Mode=TwoWay}" VerticalAlignment="Center"/>
+                            <Button Content="Add change" Margin="6,0,0,0" Padding="12,4" Command="{Binding AddCommand}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Message}" Foreground="#5CC98A" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                   Visibility="{Binding HasMessage, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="No class changes are known yet." Margin="0,0,0,8"
+                               Visibility="{Binding HasNoRows, Converter={StaticResource BoolToVisibility}}"/>
+                    <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" HorizontalAlignment="Left"
+                              CanUserAddRows="False" SelectionMode="Single">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="From" Binding="{Binding FromText, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Class" Binding="{Binding Class, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Source" Binding="{Binding SourceText, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTemplateColumn Width="Auto">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="4,2">
+                                            <Button Style="{StaticResource SecondaryButton}" Content="Insert below" Padding="8,2"
+                                                    Command="{Binding DataContext.InsertBelowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"
+                                                    ToolTip="Sets the date and time below to just after this change."/>
+                                            <Button Style="{StaticResource SecondaryButton}" Content="Remove" Padding="8,2" Margin="6,0,0,0"
+                                                    Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

@@ -90,6 +90,13 @@ public sealed partial class MainViewModel
         RefreshCharacterInfo();
         RequestSave();
         RefreshParticipants(); // a class learned now shows on the selected fight
+        foreach (WeakReference<CharacterDataViewModel> reference in _openProfiles.ToList())
+        {
+            if (reference.TryGetTarget(out CharacterDataViewModel? profile))
+            {
+                profile.ClassHistory?.Reload();
+            }
+        }
     }
 
     private void SyncRoster()

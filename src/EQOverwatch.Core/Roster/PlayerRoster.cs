@@ -30,14 +30,23 @@ public sealed class PlayerRoster : ITriggerLineSink
     public const string PetLabel = "Pet";
 
     private readonly object _gate = new();
-    private readonly record struct PlayerInfo(string Class, int Level, long Seen, DateTime Day, ClassMark[]? History = null);
+    private readonly record struct PlayerInfo(string Class, int Level, long Seen, DateTime Day, ClassMark[]? History = null, ClassBlock[]? Blocks = null);
 
-    /// <summary>"<see cref="Class"/> from <see cref="At"/> (UTC) on", until the next mark.</summary>
-    private readonly record struct ClassMark(DateTime At, string Class);
+    /// <summary>"<see cref="Class"/> from <see cref="At"/> (UTC) on", until the next mark. <see cref="Manual"/> when you added it.</summary>
+    private readonly record struct ClassMark(DateTime At, string Class, bool Manual = false);
+
+    /// <summary>A log class you removed: sightings of <see cref="Class"/> from <see cref="From"/> to before <see cref="To"/> (UTC) are ignored.</summary>
+    private readonly record struct ClassBlock(DateTime From, DateTime To, string Class)
+    {
+        public bool Covers(DateTime at, string cls) => cls == Class && at >= From && at < To;
+    }
 
     /// <summary>How many class changes are kept per player.</summary>
-    internal const int MaxClassMarks = 16;
+    internal const int MaxClassMarks = 32;
     private readonly record struct PetInfo(string Owner, long Seen, DateTime Day);
+
+    /// <summary>The time now in UTC (tests set their own).</summary>
+    public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
 
     /// <summary>Today's date for "last seen" (tests set their own clock).</summary>
     public Func<DateTime> Clock { get; set; } = () => DateTime.Now;
@@ -52,35 +61,53 @@ public sealed class PlayerRoster : ITriggerLineSink
     /// <summary>
     /// The history with "<paramref name="cls"/> at <paramref name="at"/>" in it (the same array when it already says so). Sightings arrive
     /// in any order (logs are read again), so each goes where its time puts it, and a run of the same class keeps its earliest time.
+    /// A change you added (<paramref name="manual"/>) is always listed, and a log sighting never removes one.
     /// </summary>
-    private static ClassMark[]? AddMark(ClassMark[]? history, DateTime at, string cls)
+    private static ClassMark[]? AddMark(ClassMark[]? history, DateTime at, string cls, bool manual = false)
     {
         var list = history?.ToList() ?? new List<ClassMark>();
         int before = list.FindLastIndex(m => m.At <= at);
-        if (before >= 0 && list[before].Class == cls)
+        if (manual)
+        {
+            if (before >= 0 && list[before].At == at && list[before].Class == cls)
+            {
+                if (list[before].Manual)
+                {
+                    return history;
+                }
+
+                list[before] = new ClassMark(at, cls, true);
+                return list.ToArray();
+            }
+        }
+        else if (before >= 0 && list[before].Class == cls)
         {
             return history;
         }
-
-        if (before < 0 && list.Count > 0 && list[0].Class == cls)
+        else if (before < 0 && list.Count > 0 && list[0].Class == cls && !list[0].Manual)
         {
             list[0] = new ClassMark(at, cls); // the same class, seen earlier
             return list.ToArray();
         }
 
-        list.Insert(before + 1, new ClassMark(at, cls));
-        if (before + 2 < list.Count && list[before + 2].Class == cls)
+        list.Insert(before + 1, new ClassMark(at, cls, manual));
+        if (before + 2 < list.Count && list[before + 2].Class == cls && !list[before + 2].Manual)
         {
             list.RemoveAt(before + 2); // the next run was the same class: it starts here now
         }
 
-        if (list.Count > MaxClassMarks)
+        while (list.Count > MaxClassMarks)
         {
-            list.RemoveRange(0, list.Count - MaxClassMarks);
+            int oldest = list.FindIndex(m => !m.Manual);
+            list.RemoveAt(oldest < 0 ? 0 : oldest);
         }
 
         return list.ToArray();
     }
+
+    /// <summary>A class seen in a log, unless you removed that class for that time.</summary>
+    private static ClassMark[]? AddLogMark(PlayerInfo info, DateTime at, string cls) =>
+        info.Blocks?.Any(b => b.Covers(at, cls)) == true ? info.History : AddMark(info.History, at, cls);
 
     /// <summary>The class at <paramref name="at"/>: the mark before it, or the earliest one for a time before any sighting.</summary>
     private static string ClassAt(PlayerInfo info, DateTime? at)
@@ -238,6 +265,102 @@ public sealed class PlayerRoster : ITriggerLineSink
         return changed;
     }
 
+    /// <summary>A player's class changes on <paramref name="server"/>, oldest first (times in UTC).</summary>
+    public IReadOnlyList<ClassChange> GetClassHistory(string name, string? server)
+    {
+        lock (_gate)
+        {
+            var key = new RosterKey(Clean(server), name?.Trim() ?? string.Empty);
+            return _players.TryGetValue(key, out PlayerInfo info) && info.History is { } history
+                ? history.Select(m => new ClassChange(m.At, m.Class, m.Manual)).ToArray()
+                : Array.Empty<ClassChange>();
+        }
+    }
+
+    /// <summary>
+    /// Adds a class change you made by hand: <paramref name="className"/> from <paramref name="at"/> on. Adds the player when the roster
+    /// does not have them yet. Log sightings never remove it. True when the history changed.
+    /// </summary>
+    public bool AddClassChange(string name, string? server, DateTime at, string className)
+    {
+        if (!EqClass.TryNormalize(className, out string cls) || !PlayerNameHeuristic.CouldBePlayer(name?.Trim() ?? string.Empty))
+        {
+            return false;
+        }
+
+        bool changed;
+        lock (_gate)
+        {
+            var key = new RosterKey(Clean(server), name!.Trim());
+            if (!_players.TryGetValue(key, out PlayerInfo info))
+            {
+                if (_pets.ContainsKey(key))
+                {
+                    return false;
+                }
+
+                info = new PlayerInfo(string.Empty, 0, NextSeen(0), Today);
+                MarkLatestPlayer(key.Name, key.Server);
+            }
+
+            DateTime utc = ToUtc(at);
+            ClassMark[]? history = AddMark(info.History, utc, cls, manual: true);
+            ClassBlock[]? blocks = info.Blocks?.Where(b => !b.Covers(utc, cls)).ToArray();
+            changed = !ReferenceEquals(history, info.History) || !_players.ContainsKey(key);
+            _players[key] = info with { History = history, Class = history![^1].Class, Blocks = blocks is { Length: > 0 } ? blocks : null };
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Removes one class change. A change read from a log stays removed: the same class seen in the logs again during the time it covered
+    /// (up to the next change, or up to now for the newest one) is ignored. True when it was found.
+    /// </summary>
+    public bool RemoveClassChange(string name, string? server, DateTime atUtc, string className)
+    {
+        lock (_gate)
+        {
+            var key = new RosterKey(Clean(server), name?.Trim() ?? string.Empty);
+            if (!_players.TryGetValue(key, out PlayerInfo info) || info.History is not { } history)
+            {
+                return false;
+            }
+
+            DateTime at = atUtc.Kind == DateTimeKind.Utc ? atUtc : DateTime.SpecifyKind(atUtc, DateTimeKind.Utc);
+            int index = Array.FindIndex(history, m => m.At == at && m.Class == className);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            ClassMark mark = history[index];
+            ClassBlock[]? blocks = info.Blocks;
+            if (!mark.Manual)
+            {
+                // Until the next change, or until now for the newest one: a sighting after today is new information.
+                DateTime to = index + 1 < history.Length ? history[index + 1].At : Later(UtcNow(), mark.At.AddTicks(1));
+                blocks = (blocks ?? Array.Empty<ClassBlock>()).Append(new ClassBlock(mark.At, to, mark.Class)).ToArray();
+            }
+
+            ClassMark[] left = history.Where((_, i) => i != index).ToArray();
+            _players[key] = info with
+            {
+                History = left.Length > 0 ? left : null,
+                Class = left.Length > 0 ? left[^1].Class : info.Class,
+                Blocks = blocks,
+            };
+        }
+
+        Changed?.Invoke();
+        return true;
+    }
+
     /// <summary>
     /// Adds a dated class sighting from old history (a /who line or a persona switch read again) to a player already in the roster,
     /// without counting as seeing them now. True when the class history changed.
@@ -255,7 +378,7 @@ public sealed class PlayerRoster : ITriggerLineSink
             var key = new RosterKey(Clean(server), name?.Trim() ?? string.Empty);
             if (_players.TryGetValue(key, out PlayerInfo info))
             {
-                ClassMark[]? history = AddMark(info.History, ToUtc(at), cls);
+                ClassMark[]? history = AddLogMark(info, ToUtc(at), cls);
                 if (!ReferenceEquals(history, info.History))
                 {
                     _players[key] = info with { History = history, Class = history![^1].Class };
@@ -490,15 +613,18 @@ public sealed class PlayerRoster : ITriggerLineSink
                     ClassMark[]? history = existing.History;
                     foreach (ClassMark mark in old.Value.History ?? Array.Empty<ClassMark>())
                     {
-                        history = AddMark(history, mark.At, mark.Class);
+                        history = AddMark(history, mark.At, mark.Class, mark.Manual);
                     }
 
+                    ClassBlock[]? blocks = existing.Blocks is null ? old.Value.Blocks
+                        : old.Value.Blocks is null ? existing.Blocks : existing.Blocks.Concat(old.Value.Blocks).ToArray();
                     _players[key] = new PlayerInfo(
                         history is { Length: > 0 } ? history[^1].Class : existing.Class.Length > 0 ? existing.Class : old.Value.Class,
                         existing.Level > 0 ? existing.Level : old.Value.Level,
                         Math.Max(existing.Seen, old.Value.Seen),
                         Later(existing.Day, old.Value.Day),
-                        history);
+                        history,
+                        blocks);
                 }
                 else
                 {
@@ -626,10 +752,24 @@ public sealed class PlayerRoster : ITriggerLineSink
                         foreach (RosterClassMark mark in marks.Where(m => EqClass.TryNormalize(m.Class, out _)))
                         {
                             EqClass.TryNormalize(mark.Class, out string cls);
-                            history = AddMark(history, DateTime.SpecifyKind(mark.At, DateTimeKind.Utc), cls);
+                            history = AddMark(history, DateTime.SpecifyKind(mark.At, DateTimeKind.Utc), cls, mark.Manual);
                         }
 
                         _players[key] = history is null ? loaded : loaded with { History = history, Class = history[^1].Class };
+                    }
+
+                    if (entry.ClassBlocks is { Count: > 0 } removed && _players.TryGetValue(key, out PlayerInfo blocked))
+                    {
+                        ClassBlock[] blocks = removed
+                            .Where(b => EqClass.TryNormalize(b.Class, out _))
+                            .Select(b =>
+                            {
+                                EqClass.TryNormalize(b.Class, out string cls);
+                                return new ClassBlock(DateTime.SpecifyKind(b.From, DateTimeKind.Utc),
+                                    b.To is { } to ? DateTime.SpecifyKind(to, DateTimeKind.Utc) : DateTime.MaxValue, cls);
+                            })
+                            .ToArray();
+                        _players[key] = blocked with { Blocks = blocks.Length > 0 ? blocks : null };
                     }
                 }
             }
@@ -655,7 +795,9 @@ public sealed class PlayerRoster : ITriggerLineSink
                     .OrderBy(p => p.Key.Name, StringComparer.Ordinal)
                     .ThenBy(p => p.Key.Server, StringComparer.OrdinalIgnoreCase)
                     .Select(p => new RosterPlayerEntry { Name = p.Key.Name, Server = p.Key.Server, Class = p.Value.Class, Level = p.Value.Level, Seen = p.Value.Seen, LastSeen = p.Value.Day,
-                        ClassHistory = p.Value.History?.Select(m => new RosterClassMark { At = m.At, Class = m.Class }).ToList() })
+                        ClassHistory = p.Value.History?.Select(m => new RosterClassMark { At = m.At, Class = m.Class, Manual = m.Manual }).ToList(),
+                        ClassBlocks = p.Value.Blocks?.Select(b => new RosterClassBlock
+                            { From = b.From, To = b.To == DateTime.MaxValue ? null : b.To, Class = b.Class }).ToList() })
                     .ToList(),
                 Pets = _pets
                     .OrderBy(p => p.Key.Name, StringComparer.Ordinal)
@@ -758,8 +900,8 @@ public sealed class PlayerRoster : ITriggerLineSink
             {
                 if (classAt is { } at)
                 {
-                    history = AddMark(history, ToUtc(at), normalized);
-                    cls = history![^1].Class;
+                    history = AddLogMark(existing, ToUtc(at), normalized);
+                    cls = history is { Length: > 0 } ? history[^1].Class : cls;
                 }
                 else if (history is not { Length: > 0 })
                 {
@@ -767,7 +909,7 @@ public sealed class PlayerRoster : ITriggerLineSink
                 }
             }
 
-            var merged = new PlayerInfo(cls, kept, existing.Seen, existing.Day, history);
+            var merged = new PlayerInfo(cls, kept, existing.Seen, existing.Day, history, existing.Blocks);
             bool changed = merged != existing;
             _players[key] = merged with { Seen = stamp, Day = Later(existing.Day, day ?? Today) };
             MarkLatestPlayer(name, server);

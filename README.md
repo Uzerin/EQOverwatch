@@ -81,34 +81,16 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.16.5
-- The top of the app shows "Watching Logs" and the total players today
-- The Server drop-down shows each server's players and players today
+### 1.17.0
+- Character Data has a Class History tab: add, insert or remove class changes, and past fights update to match
 
-### 1.16.4
-- Provided starting data for spell locations
-- New spells you can scribe after leveling show in Missing Spells and on the Tells overlay for 30 seconds
-
-### 1.16.3
-- Vendor prices only show merchants seen on your server
-- Missing Spells hides spells from expansions your server hasn't reached
-- Fixed players showing their old class after changing class; past fights keep the class they had then
-
-### 1.16.2
-- Fixed the app slowing down while it loads history
-- Mob card shows estimated HP whenever the DPS overlay can
-- Tabs that use shared info warn when sharing is off
-- Fixed a crash while loading history after an update
-
-### 1.16.1
-- Drop Table shows each mob's average coin when not split
-
-### 1.16.0
-- Drop Table shows buy and sell prices
-- Right-click an item for its vendors and prices
-- Search finds Help pages, and Help opens once after setup
-- Maps tab shows when a new map pack is out
-- Help on the phone view
+### 1.16.x
+- Drop Table shows buy and sell prices and each mob's average coin; right-click an item for its vendors
+- Search finds Help pages, Help on the phone view, and the Maps tab shows when a new map pack is out
+- Missing Spells has built-in spell locations, hides spells your server can't have yet, and lists new spells after leveling (also on the Tells overlay)
+- Vendor prices only show merchants on your server; past fights keep the class a player had then
+- The top shows "Watching Logs" and players today; the Server drop-down shows each server's players
+- Fixed slowdowns and a crash while loading history
 
 ### 1.15.x
 - Added a Help window with instructions for every page

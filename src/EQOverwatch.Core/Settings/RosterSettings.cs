@@ -22,12 +22,29 @@ public sealed class RosterPlayerEntry
 
     /// <summary>Each class the player had from when (UTC), oldest first; null in settings saved before it was kept.</summary>
     public List<RosterClassMark>? ClassHistory { get; set; }
+
+    /// <summary>Log classes you removed, so reading the logs again does not bring them back; null when none.</summary>
+    public List<RosterClassBlock>? ClassBlocks { get; set; }
 }
 
 /// <summary>"A Ranger from this moment on" (until the next mark): a /who, roster dump or persona switch that said so.</summary>
 public sealed class RosterClassMark
 {
     public DateTime At { get; set; }
+    public string Class { get; set; } = string.Empty;
+
+    /// <summary>True when you added it in the Class History tab.</summary>
+    public bool Manual { get; set; }
+}
+
+/// <summary>A log class you removed: the same class seen in the logs from <see cref="From"/> to before <see cref="To"/> (UTC) is ignored.</summary>
+public sealed class RosterClassBlock
+{
+    public DateTime From { get; set; }
+
+    /// <summary>Null for "from then on".</summary>
+    public DateTime? To { get; set; }
+
     public string Class { get; set; } = string.Empty;
 }
 

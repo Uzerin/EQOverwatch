@@ -115,6 +115,9 @@ public sealed partial class CharacterDataViewModel : ObservableObject
 
     public const int GraphsTab = 13;
 
+    /// <summary>The Class History tab (after Epic).</summary>
+    public const int ClassHistoryTab = 15;
+
     /// <summary>The key ring type shown for keys that come from achievements and the log rather than the inventory file.</summary>
     public const string SpecialKeyType = "Special";
 
@@ -189,6 +192,9 @@ public sealed partial class CharacterDataViewModel : ObservableObject
 
         return string.Join(Environment.NewLine, lines);
     }
+
+    /// <summary>The Class History tab's data; null only in tests.</summary>
+    public ClassHistoryViewModel? ClassHistory { get; init; }
 
     /// <summary>The Focus Effects tab's data for the chosen persona; null only in tests.</summary>
     [ObservableProperty]
