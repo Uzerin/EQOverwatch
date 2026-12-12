@@ -134,13 +134,15 @@ public sealed partial class MainViewModel
             return;
         }
 
-        PlayersText = $"{stats.ActiveToday:N0} player{(stats.ActiveToday == 1 ? string.Empty : "s")} today";
+        PlayersText = $"{stats.ActiveToday:N0} player{(stats.ActiveToday == 1 ? string.Empty : "s")} today"
+                      + (stats.EverSeen > 0 ? $" · {stats.EverSeen:N0} all time" : string.Empty);
 
-        // An older service has no 30-day counts: the last 7 days stand in.
-        IReadOnlyDictionary<string, int> recent = stats.Servers30Days.Count > 0 ? stats.Servers30Days : stats.Servers7Days;
+        // Everyone who ever used the app; an older service has only recent counts.
+        IReadOnlyDictionary<string, int> recent = stats.ServersEver.Count > 0 ? stats.ServersEver
+            : stats.Servers30Days.Count > 0 ? stats.Servers30Days : stats.Servers7Days;
         var players = new Dictionary<string, ServerPlayerCount>(StringComparer.OrdinalIgnoreCase)
         {
-            [AllServers] = new(Math.Max(stats.Active30Days, stats.ActiveToday), stats.ActiveToday),
+            [AllServers] = new(Math.Max(Math.Max(stats.EverSeen, stats.Active30Days), stats.ActiveToday), stats.ActiveToday),
         };
         foreach (string server in recent.Keys.Concat(stats.ServersToday.Keys).Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -151,7 +153,7 @@ public sealed partial class MainViewModel
         ServerPlayers = players;
     }
 
-    /// <summary>"3 EQ Overwatch players this week" for a TLP server's tab.</summary>
+    /// <summary>"41 EQ Overwatch players on Frostreaver" (everyone who ever used the app there) for a TLP server's tab.</summary>
     private string PlayersOnServerText(TlpServer server)
     {
         if (_playerStats is not { } stats)
@@ -159,8 +161,9 @@ public sealed partial class MainViewModel
             return string.Empty;
         }
 
-        int count = stats.Servers7Days.Where(p => TlpServers.Find(p.Key)?.Key == server.Key).Sum(p => p.Value);
-        return count == 0 ? string.Empty : $"{count:N0} EQ Overwatch player{(count == 1 ? string.Empty : "s")} this week";
+        IReadOnlyDictionary<string, int> counts = stats.ServersEver.Count > 0 ? stats.ServersEver : stats.Servers7Days;
+        int count = counts.Where(p => TlpServers.Find(p.Key)?.Key == server.Key).Sum(p => p.Value);
+        return count == 0 ? string.Empty : $"{count:N0} EQ Overwatch player{(count == 1 ? string.Empty : "s")} on {server.Name}";
     }
 
     /// <summary>The servers of the logs written in the last day, sent with the daily player count (names only).</summary>

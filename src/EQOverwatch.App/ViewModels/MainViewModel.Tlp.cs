@@ -471,9 +471,7 @@ public sealed partial class MainViewModel
     {
         try
         {
-            string oldest = ResourceHunterText.Day(DateTime.UtcNow.AddDays(-7));
             var fresh = OwnBonusSizes(server)
-                .Where(x => string.CompareOrdinal(x.Day, oldest) >= 0)
                 .Where(x => !_sharedSizes.Contains(SizeKey(server, x)))
                 .ToList();
             if (fresh.Count > 0)

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using EQOverwatch.Core.Spells;
 
 namespace EQOverwatch.Core.Resists;
@@ -43,7 +43,7 @@ public sealed class MobResistStore
     public const double OutlierPoints = 30;
 
     /// <summary>Shares older than this are dropped.</summary>
-    public static readonly TimeSpan ShareLifetime = TimeSpan.FromDays(90);
+    public static readonly TimeSpan ShareLifetime = TimeSpan.MaxValue; // kept for good
 
     private sealed class Saved
     {
@@ -108,7 +108,7 @@ public sealed class MobResistStore
                             }
                         }
 
-                        if (!string.IsNullOrWhiteSpace(share.Mob) && !string.IsNullOrWhiteSpace(share.Player) && nowUtc - share.SharedUtc <= ShareLifetime)
+                        if (!string.IsNullOrWhiteSpace(share.Mob) && !string.IsNullOrWhiteSpace(share.Player) )
                         {
                             PutShareLocked(new ResistShare(share.Mob, share.Player, share.SharedUtc, counts));
                         }

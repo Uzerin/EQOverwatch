@@ -13,7 +13,7 @@ public sealed class ServerNameConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
-/// <summary>"Frostreaver · 31 players · 4 today": a server's proper name, its players in the last 30 days and today (values: server, counts).</summary>
+/// <summary>"Frostreaver · 31 players · 4 today": a server's proper name, everyone who ever played it with the app and today (values: server, counts).</summary>
 public sealed class ServerPlayersConverter : IMultiValueConverter
 {
     public object? Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
@@ -37,5 +37,5 @@ public sealed class ServerPlayersConverter : IMultiValueConverter
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>A server's app players in the last 30 days and today.</summary>
+/// <summary>A server's app players (ever) and today.</summary>
 public readonly record struct ServerPlayerCount(int Total, int Today);

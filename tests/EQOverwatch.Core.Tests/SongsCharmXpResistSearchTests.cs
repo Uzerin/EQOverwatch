@@ -362,7 +362,7 @@ public sealed class SongsCharmXpResistSearchTests : IDisposable
 
         var later = new MobResistStore();
         later.SetStoragePath(path, T0.AddDays(91));
-        Assert.Equal(0, later.ShareCount("Trakanon")); // shares older than 90 days are dropped
+        Assert.Equal(1, later.ShareCount("Trakanon")); // shares are kept for good
     }
 
     [Fact]

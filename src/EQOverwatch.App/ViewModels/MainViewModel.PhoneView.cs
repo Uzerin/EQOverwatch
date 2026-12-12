@@ -512,20 +512,36 @@ public sealed partial class MainViewModel
             return new { status = "The app isn't ready.", rows = Array.Empty<object>() };
         }
 
-        (List<(string Character, string Path)> files, DateTime from) = await dispatcher.InvokeAsync(() => (SearchableLogs(), _clock().AddDays(-30)));
+        (List<(string Character, string Path)> files, DateTime now) = await dispatcher.InvokeAsync(() => (SearchableLogs(), _clock()));
         if (files.Count == 0)
         {
             return new { status = "No logs to search. Add a character's log on the Characters tab.", rows = Array.Empty<object>() };
         }
 
-        LogSearchResult result = await Task.Run(() => LogSearchService.Search(files, query, Core.Search.ChatChannel.All, from, PhoneRows)).ConfigureAwait(false);
+        // All of your logs, newest first: the last month, then the last year, then everything, until enough matches are found.
+        LogSearchResult result = await Task.Run(() =>
+        {
+            LogSearchResult found = LogSearchService.Search(files, query, Core.Search.ChatChannel.All, now.AddDays(-30), PhoneRows);
+            if (!found.HitLimit)
+            {
+                found = LogSearchService.Search(files, query, Core.Search.ChatChannel.All, now.AddDays(-365), PhoneRows);
+            }
+
+            if (!found.HitLimit)
+            {
+                found = LogSearchService.Search(files, query, Core.Search.ChatChannel.All, null, PhoneRows * 20); // read forward: keep plenty, the newest are shown
+            }
+
+            return found;
+        }).ConfigureAwait(false);
         return new
         {
-            status = $"{result.Hits.Count:N0} match{(result.Hits.Count == 1 ? string.Empty : "es")} in {result.FilesSearched} log{(result.FilesSearched == 1 ? string.Empty : "s")}" +
-                     (result.HitLimit ? $", stopped at {PhoneRows}." : "."),
+            status = $"{Math.Min(result.Hits.Count, PhoneRows):N0} match{(result.Hits.Count == 1 ? string.Empty : "es")} in {result.FilesSearched} log{(result.FilesSearched == 1 ? string.Empty : "s")}" +
+                     (result.Hits.Count >= PhoneRows ? $", newest {PhoneRows} shown." : "."),
             rows = result.Hits.OrderByDescending(h => h.Time)
                 .GroupBy(h => (h.Message, Bucket: h.Time.Ticks / ChatMerge.Window.Ticks))
                 .Select(g => g.First() with { Character = string.Join(", ", g.Select(h => h.Character).Distinct(StringComparer.OrdinalIgnoreCase)) })
+                .Take(PhoneRows)
                 .Select(h => new
             {
                 time = h.Time.ToString("MMM d HH:mm", CultureInfo.CurrentCulture),

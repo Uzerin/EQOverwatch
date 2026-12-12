@@ -123,9 +123,7 @@ public sealed class LevelingStore
 
         lock (_gate)
         {
-            long oldest = new DateTimeOffset(nowUtc - KeepFor).ToUnixTimeSeconds();
-            _file.Stretches.RemoveAll(s => s.Stretch.Start < oldest);
-            Save();
+            Save(); // leveling is kept for good
         }
 
         Changed?.Invoke();

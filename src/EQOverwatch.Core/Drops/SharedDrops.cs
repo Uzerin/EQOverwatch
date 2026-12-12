@@ -65,6 +65,12 @@ public sealed record PlayerStats(int ActiveToday, IReadOnlyDictionary<string, in
     /// <summary>Installs per server in the last 30 days (empty from an older service).</summary>
     public IReadOnlyDictionary<string, int> Servers30Days { get; init; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Everyone who ever used the app (0 from an older service).</summary>
+    public int EverSeen { get; init; }
+
+    /// <summary>Everyone who ever used the app, per server (empty from an older service).</summary>
+    public IReadOnlyDictionary<string, int> ServersEver { get; init; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
     public static PlayerStats Parse(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
@@ -92,11 +98,13 @@ public sealed record PlayerStats(int ActiveToday, IReadOnlyDictionary<string, in
         {
             Active30Days = root.TryGetProperty("active30Days", out JsonElement month) && month.ValueKind == JsonValueKind.Number ? month.GetInt32() : 0,
             Servers30Days = Servers(root, "servers30Days"),
+            EverSeen = root.TryGetProperty("everSeen", out JsonElement ever) && ever.ValueKind == JsonValueKind.Number ? ever.GetInt32() : 0,
+            ServersEver = Servers(root, "serversEver"),
         };
     }
 }
 
-/// <summary>One server's (or all servers') shared drop table: players sharing in the last 30 days, kills, drops and different items.</summary>
+/// <summary>One server's (or all servers') shared drop table: everyone who shared, kills, drops and different items.</summary>
 public sealed record SharingCounts(int Sharers, long Kills, long Drops, int Items);
 
 /// <summary>The shared drop tables of every server, and of all servers together.</summary>

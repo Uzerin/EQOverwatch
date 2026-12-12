@@ -60,7 +60,7 @@
 //   DELETE /v1/phone/{id}                take them down (X-Install-Key)
 //   POST   /v1/ping                      { id, version, servers? }: counts this install as active today (and on those servers)
 //   GET    /v1/stats                     public player counts
-//   GET    /v1/sharing                   per server: players sharing drops (30 days), kills, drops, items; and for all servers
+//   GET    /v1/sharing                   per server: players who ever shared drops, kills, drops, items; and for all servers
 //   GET    /v1/admin/stats               the same with the versions in use        (Authorization: Bearer ADMIN_KEY)
 //   DELETE /v1/admin/{server}/{id}       take an install's drops down and block it (Authorization: Bearer ADMIN_KEY)
 //   POST   /v1/admin/unblock/{id}        unblock an install                        (Authorization: Bearer ADMIN_KEY)
@@ -120,7 +120,7 @@ const VERSION = /^[0-9A-Za-z.+-]{1,24}$/;
 const FORMAT = "EQOverwatchDrops";
 const LEVELING_FORMAT = "EQOverwatchLeveling";
 const MAX_STRETCHES = 20_000;
-const LEVELING_KEEP_SECONDS = 730 * 86400;
+const LEVELING_OLDEST = 915148800; // Jan 1, 1999: leveling is kept for good, this only drops bad times
 const BAND = 5;
 const MERGED_FORMAT = "EQOverwatchDropsMerged";
 const HOOK_KEY = /^OW[KLU]-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
@@ -1184,7 +1184,7 @@ async function levelingUpload(request, env, server, id) {
     return json({ error: "Please update EQ Overwatch to share leveling." }, 426);
   }
 
-  const oldest = now - LEVELING_KEEP_SECONDS;
+  const oldest = LEVELING_OLDEST;
   const rows = file.stretches.filter((s) =>
     s && typeof s.z === "string" && s.z.length > 0 && s.z.length <= 64
     && Number.isInteger(s.l) && s.l >= 1 && s.l <= 255 && (s.g === 0 || s.g === 1)
@@ -1212,7 +1212,6 @@ async function levelingUpload(request, env, server, id) {
   await env.DB.batch([
     env.DB.prepare("INSERT INTO leveling_uploads (server, id, updated) VALUES (?, ?, ?) ON CONFLICT(server, id) DO UPDATE SET updated = excluded.updated")
       .bind(server, id, now),
-    env.DB.prepare("DELETE FROM leveling WHERE server = ? AND t < ?").bind(server, oldest),
   ]);
   return json({ ok: true, added: rows.length });
 }
@@ -1474,8 +1473,7 @@ async function bonusesUpload(request, env, server, id) {
     await env.DB.batch(statements.slice(i, i + 100));
   }
 
-  // Old days are not needed: a day's bonuses only matter that day.
-  await env.DB.prepare("DELETE FROM zone_bonuses WHERE day < ?").bind([...days].sort()[0]).run();
+  // Past days are kept: the bonus history.
   return json({ ok: true, bonuses: rows.length });
 }
 
@@ -1734,8 +1732,7 @@ async function sizesUpload(request, env, server, id) {
     return json({ error: "That isn't a size list." }, 400);
   }
 
-  const oldest = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" })
-    .format(Date.now() - 7 * 86400 * 1000);
+  const oldest = "2020-01-01"; // sizes are kept for good
   const rows = file.sizes.filter((x) => x && typeof x.z === "string" && x.z.length > 0 && x.z.length <= 64 && zoneKey(x.z).length > 0
     && SIZE_KINDS.has(x.k) && typeof x.d === "string" && DAY.test(x.d) && x.d >= oldest
     && typeof x.s === "number" && Number.isFinite(x.s) && x.s >= -50 && x.s <= 500);
@@ -2592,15 +2589,14 @@ async function cachedJson(name, seconds, make) {
   return response;
 }
 
-/** Per server and for all servers: players who shared drops in the last 30 days (blocked installs left out), kills, drops and items. */
+/** Per server and for all servers: players who ever shared drops (blocked installs left out), kills, drops and items. */
 async function sharingStats(env) {
-  const since = Math.floor(Date.now() / 1000) - (30 * 86400);
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const drop = [...DROP_SERVERS];
   const [sharers, all, merged, items, allItems] = await Promise.all([
-    env.DB.prepare(`SELECT server AS s, COUNT(*) AS n FROM uploads WHERE updated >= ? AND id NOT IN (${blocked}) GROUP BY server`).bind(since).all(),
-    env.DB.prepare(`SELECT COUNT(DISTINCT id) AS n FROM uploads WHERE updated >= ? AND server IN ${inList(drop)} AND id NOT IN (${blocked})`)
-      .bind(since, ...drop).first(),
+    env.DB.prepare(`SELECT server AS s, COUNT(*) AS n FROM uploads WHERE id NOT IN (${blocked}) GROUP BY server`).all(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT id) AS n FROM uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
+      .bind(...drop).first(),
     env.DB.prepare(`SELECT server AS s, kills AS k, drops AS d FROM merged WHERE server IN ${inList(drop)}`).bind(...drop).all(),
     env.DB.prepare(`SELECT server AS s, COUNT(DISTINCT item) AS i FROM totals WHERE kind = 1 AND server IN ${inList(drop)} GROUP BY server`).bind(...drop).all(),
     env.DB.prepare(`SELECT COUNT(DISTINCT item) AS i FROM totals WHERE kind = 1 AND server IN ${inList(drop)}`).bind(...drop).first(),
@@ -2983,6 +2979,19 @@ async function ping(request, env) {
   return json({ ok: true });
 }
 
+/** Everyone who ever used the app (daily count, drops or leveling shared), in all and per server. Counts only. */
+async function playersEver(env) {
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const [all, servers] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(DISTINCT id) AS n FROM (SELECT id FROM pings UNION ALL SELECT id FROM uploads WHERE id NOT IN (${blocked}) ` +
+      `UNION ALL SELECT id FROM leveling_uploads WHERE id NOT IN (${blocked}))`).first(),
+    env.DB.prepare(`SELECT server AS s, COUNT(DISTINCT id) AS n FROM (SELECT id, server FROM ping_servers ` +
+      `UNION ALL SELECT id, server FROM uploads WHERE id NOT IN (${blocked}) UNION ALL SELECT id, server FROM leveling_uploads WHERE id NOT IN (${blocked})) ` +
+      `GROUP BY server ORDER BY n DESC, server`).all(),
+  ]);
+  return { all: all?.n || 0, servers: servers.results || [] };
+}
+
 async function stats(env, withVersions) {
   const now = Math.floor(Date.now() / 1000);
   const today = day(now);
@@ -2996,14 +3005,15 @@ async function stats(env, withVersions) {
   ]);
   const perServer = async since => ((await env.DB.prepare(
     "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_day >= ? GROUP BY server ORDER BY n DESC, server").bind(since).all()).results || []);
-  const [serversToday, servers7Days, servers30Days] = await Promise.all([perServer(today), perServer(week), perServer(month)]);
+  const [serversToday, servers7Days, servers30Days, ever] = await Promise.all([perServer(today), perServer(week), perServer(month), playersEver(env)]);
   const result = {
     activeToday: active?.today || 0,
     active7Days: active?.week || 0,
     active30Days: active?.month || 0,
     newToday: active?.new_today || 0,
     new7Days: active?.new_week || 0,
-    everSeen: active?.ever || 0,
+    everSeen: Math.max(active?.ever || 0, ever.all),
+    serversEver: ever.servers,
     sharingDrops: sharers?.n || 0,
     serversToday,
     servers7Days,
