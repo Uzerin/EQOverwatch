@@ -79,6 +79,7 @@ a{color:#58a6ff}
   var zone = document.getElementById("zone"), chips = document.getElementById("chips"), bar = document.getElementById("bar");
   var TABS = { drops: "tDrops", mobs: "tMobs", raids: "tRaids", rank: "tRank", comm: "tComm", mine: "tMine" };
   var rankServers = null, rankServer = store.getItem("eqoRankServer") || "", rankX = 0, rankBy = "score";
+  var raidX = Number(store.getItem("eqoRaidX") || 0) || 0;
   var EXP = ["Classic", "The Ruins of Kunark", "The Scars of Velious", "The Shadows of Luclin", "The Planes of Power", "The Legacy of Ykesha",
     "Lost Dungeons of Norrath", "Gates of Discord", "Omens of War", "Dragons of Norrath", "Depths of Darkhollow", "Prophecy of Ro",
     "The Serpent's Spine", "The Buried Sea", "Secrets of Faydwer", "Seeds of Destruction", "Underfoot", "House of Thule",
@@ -421,7 +422,21 @@ a{color:#58a6ff}
       if (ticket !== asked) return;
       (both[1].rows || []).forEach(function (r) { var k = r.m.toLowerCase(); (bench[k] = bench[k] || []).push(r); });
       if (raidMob) return showBenchmarks(raidMob, bench[raidMob.toLowerCase()] || []);
-      var raids = data.raids || [], open = raids.filter(function (r) { return !r.t; });
+      var all = data.raids || [], counts = {};
+      all.forEach(function (r) { var k = r.x || -1; counts[k] = (counts[k] || 0) + 1; });
+      if (raidX && !counts[raidX]) raidX = 0;
+      list.textContent = "";
+      var top = el("div", "card"), pick = el("select");
+      pick.style.cssText = "margin-left:0;width:100%;max-width:none";
+      var first = el("option", null, "All expansions (" + all.length + ")"); first.value = 0; pick.appendChild(first);
+      Object.keys(counts).map(Number).sort(function (a, b) { return b - a; }).forEach(function (x) {
+        var o = el("option", null, (x > 0 ? expName(x) : "Other") + " (" + counts[x] + ")"); o.value = x; pick.appendChild(o);
+      });
+      pick.value = raidX;
+      pick.onchange = function () { raidX = Number(pick.value); store.setItem("eqoRaidX", String(raidX)); search(); };
+      top.appendChild(pick);
+      if (all.length) list.appendChild(top);
+      var raids = all.filter(function (r) { return !raidX || (r.x || -1) === raidX; }), open = raids.filter(function (r) { return !r.t; });
       raids.filter(function (r) { return r.t; }).forEach(function (r) {
         var b = bench[r.m.toLowerCase()];
         var c = card(r.m + (r.s ? " (" + title(r.s) + ")" : ""), [(r.g ? "<" + r.g + "> · " : "") + "first killed " + when(r.t) + (r.v ? "" : " (not verified)"),
@@ -430,7 +445,7 @@ a{color:#58a6ff}
         list.appendChild(c);
       });
       if (open.length) list.appendChild(card("Still open", [open.map(function (r) { return r.m + (r.s ? " (" + title(r.s) + ")" : ""); }).join(", ")]));
-      say(raids.length ? "Raid kills players shared for Server First (guilds only, no names)." : "No raid fights shared on this server yet.");
+      say(all.length ? "Raid kills players shared for Server First (guilds only, no names)." : "No raid fights shared on this server yet.");
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }
 

@@ -36,6 +36,16 @@ public class Release79Tests
     }
 
     [Fact]
+    public void A_known_raid_boss_counts_even_right_after_a_bigger_boss_kill()
+    {
+        long[] earlier = { 2_224_487 }; // another boss killed shortly before
+        Assert.False(ServerFirstRules.Qualifies(Fight("Aten Ha Ra", 14, damage: 2_763_545), earlier));
+        Assert.True(ServerFirstRules.Qualifies(Fight("Aten Ha Ra", 14, damage: 2_763_545), earlier, knownBoss: true));
+        Assert.False(ServerFirstRules.Qualifies(Fight("Aten Ha Ra", 10, 1, 1), earlier, knownBoss: true)); // still more than 12 players
+        Assert.False(ServerFirstRules.Qualifies(Fight("a frost giant", 14), earlier, knownBoss: true));
+    }
+
+    [Fact]
     public void The_shared_fight_has_every_player_with_guild_and_reads_back_as_a_picture()
     {
         EncounterSnapshot fight = Fight("Lord Vyemm", 10, 2, 2);

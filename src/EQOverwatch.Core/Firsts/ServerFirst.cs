@@ -148,12 +148,18 @@ public static class ServerFirstRules
     /// <summary>
     /// True for a fight that counts: a named mob, more than 12 players, and far more damage than the kills before it
     /// (<paramref name="earlierKillDamage"/>: the damage of the raid's other kills in the <see cref="TrashWindow"/> before it).
+    /// A <paramref name="knownBoss"/> (a raid boss the app knows) skips the damage check: two bosses can die close together.
     /// </summary>
-    public static bool Qualifies(EncounterSnapshot fight, IEnumerable<long> earlierKillDamage)
+    public static bool Qualifies(EncounterSnapshot fight, IEnumerable<long> earlierKillDamage, bool knownBoss = false)
     {
         if (fight.IsActive || !IsNamed(fight.TargetName) || Players(fight).Count < MinPlayers)
         {
             return false;
+        }
+
+        if (knownBoss)
+        {
+            return true;
         }
 
         long[] earlier = earlierKillDamage.Where(d => d > 0).OrderBy(d => d).ToArray();

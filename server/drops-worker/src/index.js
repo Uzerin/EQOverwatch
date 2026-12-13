@@ -67,6 +67,7 @@
 
 import { PHONE_PAGE } from "./phone.js";
 import { ICON_PNG_BASE64 } from "./icon.js";
+import { MOB_EXPANSION, ZONE_EXPANSION } from "./expansions.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_UNPACKED = 64 * 1024 * 1024;
@@ -2932,14 +2933,43 @@ async function phoneRaids(env, server) {
   }
 
   const data = await (await firstsDownload(env, server, "")).json();
+  const firsts = data.firsts || [];
+  const expansion = await raidExpansions(env, server, firsts.map((f) => f.mob));
   return {
-    raids: (data.firsts || []).map((f) => {
+    raids: firsts.map((f) => {
       const count = new Map();
       for (const p of f.fight?.p || []) if (p.g) count.set(p.g, (count.get(p.g) || 0) + 1);
       const guild = [...count].sort((a, b) => b[1] - a[1])[0];
-      return { m: f.mob, t: f.first, g: guild ? guild[0] : "", v: f.verified ? 1 : 0 };
+      return { m: f.mob, t: f.first, g: guild ? guild[0] : "", v: f.verified ? 1 : 0, x: expansion.get(f.mob.toLowerCase()) || 0 };
     }),
   };
+}
+
+const bareName = (s) => s.trim().toLowerCase().replace(/^the /, "");
+
+/** Each raid mob's expansion: from the Conqueror list, else from the zone it is killed in most on this server (0 when unknown). */
+async function raidExpansions(env, server, mobs) {
+  const result = new Map();
+  const left = [];
+  for (const m of mobs) {
+    const x = MOB_EXPANSION[m.trim().toLowerCase()];
+    if (x) result.set(m.toLowerCase(), x);
+    else left.push(m);
+  }
+
+  for (let i = 0; i < left.length; i += 80) {
+    const chunk = left.slice(i, i + 80);
+    const { results } = await env.DB.prepare(
+      `SELECT mob, zone, SUM(count) AS n FROM totals WHERE server = ? AND kind = 0 AND item = '' AND mob IN (${chunk.map(() => "?").join(",")}) ` +
+      "GROUP BY mob, zone ORDER BY n DESC").bind(server, ...chunk).all();
+    for (const r of results || []) {
+      const key = r.mob.toLowerCase();
+      const x = ZONE_EXPANSION[bareName(r.zone)];
+      if (x && !result.has(key)) result.set(key, x);
+    }
+  }
+
+  return result;
 }
 
 /** Every item that drops in a zone, with each mob's drops and kills (the phone page groups them by item). */

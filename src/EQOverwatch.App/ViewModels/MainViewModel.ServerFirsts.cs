@@ -33,8 +33,8 @@ public sealed partial class MainViewModel
     public const string ServerFirstWarning =
         "Server First shares the full record of qualifying fights: the mob, the kill time (UTC), the length, and every participant's name, " +
         "guild (when known), class, damage, healing and damage taken. Anyone using EQ Overwatch on this server can see it. " +
-        "Your other sharing stays anonymous.\n\nA fight qualifies when more than 12 players take part on a named boss that took far more " +
-        "damage than the trash before it.\n\nTurn Server First sharing on?";
+        "Your other sharing stays anonymous.\n\nA fight qualifies when more than 12 players take part on a known raid boss, or on a named " +
+        "mob that took far more damage than the trash before it.\n\nTurn Server First sharing on?";
 
     private static readonly TimeSpan FirstsDownloadEvery = TimeSpan.FromMinutes(30);
 
@@ -47,6 +47,7 @@ public sealed partial class MainViewModel
     private IServerFirstService? _firstsService;
     private bool _firstsBusy;
     private int _firstsShared;
+    private bool _firstsReshareDone;
 
     public ObservableCollection<string> FirstsServers { get; } = new();
     public ObservableCollection<string> FirstsGuilds { get; } = new() { AllGuilds };
@@ -166,7 +167,7 @@ public sealed partial class MainViewModel
                             && (string.IsNullOrEmpty(f.Server) || f.Server.Equals(fight.Server, StringComparison.OrdinalIgnoreCase)))
                 .Select(f => f.Damage);
             EncounterSnapshot classed = fight.WithClassesAt(ClassLabelAt);
-            if (ServerFirstRules.Qualifies(classed, earlier))
+            if (ServerFirstRules.Qualifies(classed, earlier, IsRaidBoss(fight.TargetName)))
             {
                 string server = fight.Server.ToLowerInvariant();
                 _firstsPending.Add((server, ServerFirstRules.Build(classed, name => _pipeline.Guilds.Get(name, server))));
@@ -179,9 +180,71 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>
+    /// Once (1.21.1): raid boss kills the old damage check skipped, such as a boss killed soon after another, are shared from the
+    /// fights kept in the app. A marker file in the data folder keeps it from running again.
+    /// </summary>
+    private void RefreshFirstsReshare()
+    {
+        if (_firstsReshareDone || !ShareServerFirsts || !_startupLoadDone || _restoring || _reloadingAll || IsImporting || _pipeline.IsImporting)
+        {
+            return;
+        }
+
+        _firstsReshareDone = true;
+        string? marker = _dataDirectory is null ? null : Path.Combine(_dataDirectory, "firsts.reshare-1.21.1");
+        if (marker is not null && File.Exists(marker))
+        {
+            return;
+        }
+
+        List<EncounterSnapshot> kills = _pipeline.HistoricalDps.CompletedNow().Concat(_pipeline.LiveDps.CompletedNow())
+            .Where(f => f.Killed && !f.IsActive && !string.IsNullOrEmpty(f.Server)).ToList();
+        List<EncounterSnapshot> all = kills.Where(f => !f.IsSummary && IsRaidBoss(f.TargetName)).ToList();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (EncounterSnapshot fight in all.OrderBy(f => f.StartTime))
+        {
+            string key = fight.Server + "|" + fight.TargetName + "|" + fight.StartTime.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
+            if (!seen.Add(key))
+            {
+                continue; // the same fight in two characters' logs
+            }
+
+            List<long> earlier = kills
+                .Where(f => !f.TargetName.Equals(fight.TargetName, StringComparison.OrdinalIgnoreCase)
+                            && f.StartTime < fight.StartTime && f.StartTime >= fight.StartTime - ServerFirstRules.TrashWindow
+                            && f.Server.Equals(fight.Server, StringComparison.OrdinalIgnoreCase))
+                .Select(f => f.TotalDamage).ToList();
+            EncounterSnapshot classed = fight.WithClassesAt(ClassLabelAt);
+            if (ServerFirstRules.Qualifies(classed, earlier, knownBoss: true) && !ServerFirstRules.Qualifies(classed, earlier))
+            {
+                string server = fight.Server.ToLowerInvariant();
+                _firstsPending.Add((server, ServerFirstRules.Build(classed, name => _pipeline.Guilds.Get(name, server))));
+            }
+        }
+
+        if (marker is not null)
+        {
+            try
+            {
+                File.WriteAllText(marker, DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>Raid boss kills skipped before 1.21.1 waiting to be shared (for tests).</summary>
+    public int FirstsPendingCount => _firstsPending.Count;
+
     /// <summary>Every tick: shares pending fights and downloads each server's firsts now and then.</summary>
     private void RefreshServerFirsts(DateTime nowUtc)
     {
+        RefreshFirstsReshare();
         List<string> servers = Logs.Select(l => l.ServerName).Where(s => !string.IsNullOrEmpty(s)).Select(s => s.ToLowerInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
         if (!servers.SequenceEqual(FirstsServers, StringComparer.OrdinalIgnoreCase))

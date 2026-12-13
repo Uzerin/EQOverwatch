@@ -190,7 +190,7 @@ Every mob you fought: attempts, fastest and average kill, best DPS, estimated HP
 ### Resists
 Resist rates from your characters' spells, and from other EQ Overwatch users who shared theirs in raid or guild chat (Share resists).
 ### Server Firsts
-The first kill of each raid boss on your server and the guilds behind them, from players who share their raid fights.
+The first kill of each raid boss on your server and the guilds behind them, from players who share their raid fights. Known raid bosses always count, even right after another boss; other named mobs count when they take far more damage than the trash before them.
 
 ## Players & Pets
 ### Players
