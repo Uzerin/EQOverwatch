@@ -141,6 +141,7 @@ public sealed partial class MainViewModel
             {
                 _raidBosses.Remove(mob);
                 _raidBossesUnticked.Add(mob);
+                _raidBossesAdded.Remove(mob);
             }
         }
 
@@ -203,6 +204,7 @@ public sealed partial class MainViewModel
         }
 
         RestoreBossZones(settings.BossZonesChecked ? settings.BossZones : null);
+        RestoreRaidBossesAdded(settings.RaidBossesAdded);
         DiscordKillsUrl = settings.DiscordKillsUrl ?? string.Empty;
         DiscordKillsKey = RaidKey.IsValid(settings.DiscordKillsKey ?? string.Empty, HookKind.Kills) ? settings.DiscordKillsKey! : RaidKey.New(HookKind.Kills);
         DiscordKillsAuto = settings.DiscordKillsAuto;
@@ -227,6 +229,7 @@ public sealed partial class MainViewModel
         }
 
         settings.BossZones = SavedBossZones();
+        settings.RaidBossesAdded = SavedRaidBossesAdded();
         settings.BossZonesChecked = true;
         settings.DiscordKillsUrl = DiscordKillsUrl;
         settings.DiscordKillsKey = DiscordKillsKey;

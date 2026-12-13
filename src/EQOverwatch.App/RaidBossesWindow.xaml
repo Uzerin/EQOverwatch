@@ -1,0 +1,73 @@
+<Window x:Class="EQOverwatch.App.RaidBossesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Raid Bosses"
+        Icon="pack://application:,,,/Assets/EQOverwatch.ico"
+        Width="820" Height="640"
+        MinWidth="560" MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI" FontSize="13">
+
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Text="Expansion" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox x:Name="ExpansionPicker" MinWidth="240" ItemsSource="{Binding RaidBossExpansionChoices}"
+                      SelectedItem="{Binding SelectedRaidBossExpansion}" DisplayMemberPath="Text"
+                      ToolTip="Show the raid bosses of one expansion, or all of them."/>
+            <TextBlock Text="Search" VerticalAlignment="Center" Margin="14,0,6,0"/>
+            <TextBox Width="180" Text="{Binding RaidBossSearch, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="Part of a boss or zone name."/>
+        </StackPanel>
+
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,8,0,0">
+            <StackPanel>
+                <WrapPanel>
+                    <TextBlock Text="Add a raid boss:" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock Text="Zone" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox MinWidth="220" ItemsSource="{Binding RaidBossZoneChoices}" SelectedItem="{Binding RaidBossAddZone}"
+                              ToolTip="The zone the boss is in. Pick an expansion above to see only its zones."/>
+                    <TextBlock Text="Name" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                    <TextBox Width="200" Text="{Binding RaidBossAddName, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="The boss's name as the game writes it."/>
+                    <Button Content="Add" Command="{Binding AddRaidBossCommand}" Margin="10,0,0,0" Padding="14,3"
+                            ToolTip="The boss counts as a raid boss from now on, as if you ticked it in the fight list."/>
+                </WrapPanel>
+                <TextBlock Text="{Binding RaidBossListStatus}" Margin="0,8,0,0" Foreground="{DynamicResource TextMutedBrush}"/>
+            </StackPanel>
+        </Border>
+
+        <DataGrid x:Name="BossGrid" ItemsSource="{Binding RaidBossListRows}" HorizontalAlignment="Left"
+                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Boss" Binding="{Binding Name}" Width="Auto"/>
+                <DataGridTextColumn Header="Zone" Binding="{Binding Zone}" Width="Auto"/>
+                <DataGridTextColumn Header="Expansion" Binding="{Binding Expansion}" Width="Auto"/>
+                <DataGridTextColumn Header="Added By" Binding="{Binding AddedBy}" Width="Auto"/>
+                <DataGridTextColumn Header="Your Kills" Binding="{Binding Kills}" Width="Auto"/>
+                <DataGridTemplateColumn Width="Auto">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Button Content="Remove" Padding="8,1" Margin="2,1"
+                                    Command="{Binding DataContext.RemoveRaidBossCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip="Stop counting this mob as a raid boss.">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CanRemove}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

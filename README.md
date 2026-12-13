@@ -20,7 +20,7 @@ as many characters as you play, without touching the game.
 **Damage and raids**
 - Live DPS meter from all your characters' logs (everyone, or only your group and raid), combined parses of fights you pick, a fight graph, tanking, healing, deaths, spell casts and boss abilities.
 - One-click Discord picture of any fight, or automatic posts when a boss dies.
-- Mob History with kill times, mob levels and resists shared between players, and how many players ticked each raid boss.
+- Mob History with kill times, mob levels and resists shared between players, and how many players ticked each raid boss; a Raid Bosses window lists every known raid boss by expansion.
 - Every fight from all your logs is kept; after the first read, only what's new is read when the app opens.
 - Loot, money (coin from trades too) and raid attendance tracking.
 - Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server, or on all servers together.
@@ -81,12 +81,13 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.21.1
-- Updated Server First service to not skip kills under certain circumstances; the Items website's Raids tab has an expansion filter
+### 1.22.0
+- Raid Bosses window: every known raid boss by expansion, and add your own by zone and name
 
-### 1.21.0
+### 1.21.x
 - Community stats on the phone view and the Items website
 - Items website: all of today's bonuses with history, raid boss benchmarks, Share link, drops by zone and new items this week
+- Updated Server First service to not skip kills under certain circumstances; the Items website's Raids tab has an expansion filter
 
 ### 1.20.x
 - New Community tab with EQ Overwatch player and shared data stats, platinum looted, raid bosses, a growth chart and busiest times

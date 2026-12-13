@@ -1580,6 +1580,8 @@
                                     ToolTip="Sends the selected fight's Discord picture to the raid boss kills keys said in raid chat."/>
                             <Button Content="Colors..." Command="{Binding OpenColorsCommand}" Style="{StaticResource SecondaryButton}"
                                     ToolTip="Choose the colors of each attack type, pets and healing in the Discord picture, with a preview."/>
+                            <Button Content="Raid Bosses..." Command="{Binding OpenRaidBossesCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                                    ToolTip="Every raid boss the app knows, by expansion. Add one by picking its zone and typing its name."/>
                         </WrapPanel>
                     </DockPanel>
 

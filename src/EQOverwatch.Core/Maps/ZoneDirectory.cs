@@ -101,6 +101,9 @@ public sealed class ZoneDirectory
     public IReadOnlyList<ZoneInfo> ByName(string name) =>
         _byName.TryGetValue(Key(name), out List<ZoneInfo>? list) ? list : Array.Empty<ZoneInfo>();
 
+    /// <summary>Every zone, one per zone number.</summary>
+    public IEnumerable<ZoneInfo> All => _byName.Values.SelectMany(l => l);
+
     /// <summary>Every expansion number some zone belongs to, in release order (0, for none, last).</summary>
     public IEnumerable<int> Expansions => _byShortName.Values.Select(z => z.Expansion).Distinct();
 

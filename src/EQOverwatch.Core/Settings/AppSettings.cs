@@ -444,6 +444,9 @@ public sealed partial class AppSettings
     /// <summary>Mobs the player unticked: a kill announcement never ticks them again.</summary>
     public List<string>? RaidBossesUnticked { get; set; }
 
+    /// <summary>Raid bosses added by hand in the Raid Bosses window (boss to the zone picked for it).</summary>
+    public Dictionary<string, string>? RaidBossesAdded { get; set; }
+
     /// <summary>The zone each raid trigger's boss was fought in (boss to zone), for grouping the Raid triggers list.</summary>
     public Dictionary<string, string>? BossZones { get; set; }
 
@@ -710,10 +713,11 @@ public sealed class OverlayProfile
 /// </summary>
 public sealed record WindowPlacementSetting
 {
-    /// <summary>The window names saved: the main window, the Colors window and the Character data window.</summary>
+    /// <summary>The window names saved: the main window, the Colors window, the Character data window and the Raid Bosses window.</summary>
     public const string Main = "Main";
     public const string Colors = "Colors";
     public const string CharacterData = "CharacterData";
+    public const string RaidBosses = "RaidBosses";
 
     /// <summary>Smaller than this is not a real window size, so it is not restored.</summary>
     public const int MinSize = 100;

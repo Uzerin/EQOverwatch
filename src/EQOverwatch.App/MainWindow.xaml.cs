@@ -244,6 +244,25 @@ public partial class MainWindow : Window
     private bool _userTyping;
 
     private ColorsWindow? _colorsWindow;
+    private RaidBossesWindow? _raidBossesWindow;
+
+    private void OpenRaidBossesWindow()
+    {
+        if (_raidBossesWindow is null)
+        {
+            _raidBossesWindow = new RaidBossesWindow(_viewModel) { Owner = this };
+            _raidBossesWindow.Closed += (_, _) => _raidBossesWindow = null;
+            _raidBossesWindow.Show();
+            return;
+        }
+
+        if (_raidBossesWindow.WindowState == WindowState.Minimized)
+        {
+            _raidBossesWindow.WindowState = WindowState.Normal;
+        }
+
+        _raidBossesWindow.Activate();
+    }
 
     private void OpenColorsWindow()
     {
@@ -283,6 +302,7 @@ public partial class MainWindow : Window
                 viewModel.SetWindowPlacement(WindowPlacementSetting.Main, placement);
             });
         viewModel.ShowColorsRequested += OpenColorsWindow;
+        viewModel.ShowRaidBossesRequested += OpenRaidBossesWindow;
         viewModel.ImportTriggersRequested += import => new TriggerImportWindow(import) { Owner = this }.ShowDialog();
         viewModel.ShowItemPricesRequested += ShowItemPrices;
         viewModel.ShowHelpRequested += OpenHelp;
