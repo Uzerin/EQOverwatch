@@ -2625,7 +2625,7 @@ async function communityStats(env) {
   const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   // Player counts are worked out on every request, like the top bar's (v1/stats); the heavy totals are kept an hour.
-  const [active, everyone, pingServers, totals, history, github] = await Promise.all([
+  const [active, everyone, pingServers, totals, history, github, withoutServer] = await Promise.all([
     // "Today" is the last 24 hours, so the count doesn't start over at midnight UTC.
     env.DB.prepare("SELECT SUM(last_seen >= ?) AS today, SUM(last_day >= ?) AS week FROM pings").bind(now - 86400, week).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT id) AS ever, (SELECT MIN(created) FROM installs) AS first FROM (SELECT id FROM pings ` +
@@ -2637,6 +2637,7 @@ async function communityStats(env) {
     cachedValue("community-totals-v3", 3600, () => communityTotals(env)),
     cachedValue("community-history-v2", 6 * 3600, () => communityHistory(env)),
     cachedValue("community-releases-v1", 300, releases), // a new release shows within minutes
+    lastDayWithoutServer(env, now - 86400),
   ]);
 
   const players = new Map();
@@ -2645,6 +2646,9 @@ async function communityStats(env) {
     const x = p(pool(r.server));
     x.ever.add(r.id);
     if ((r.last_seen || 0) >= now - 86400) x.today.add(r.id);
+  }
+  for (const r of withoutServer) {
+    if (DROP_SERVERS.has(r.server)) p(pool(r.server)).today.add(r.id);
   }
 
   const names = new Set([...players.keys(), ...Object.keys(totals.servers)]);
@@ -3035,6 +3039,17 @@ async function ping(request, env) {
   return json({ ok: true });
 }
 
+/**
+ * Players counted in the last 24 hours whose count named no server they played lately: each is put on the server it played last, so the
+ * servers add up to the total. Rows of { id, server }.
+ */
+async function lastDayWithoutServer(env, since) {
+  return (await env.DB.prepare(
+    "SELECT s.id AS id, s.server AS server, MAX(s.last_seen) AS seen FROM ping_servers s JOIN pings p ON p.id = s.id " +
+    "WHERE p.last_seen >= ? AND NOT EXISTS (SELECT 1 FROM ping_servers r WHERE r.id = s.id AND r.last_seen >= ?) GROUP BY s.id")
+    .bind(since, since).all()).results || [];
+}
+
 /** Everyone who ever used the app (daily count, drops or leveling shared), in all and per server. Counts only. */
 async function playersEver(env) {
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
@@ -3061,8 +3076,13 @@ async function stats(env, withVersions) {
   ]);
   const perServer = async since => ((await env.DB.prepare(
     "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_day >= ? GROUP BY server ORDER BY n DESC, server").bind(since).all()).results || []);
-  const serversLastDay = async () => ((await env.DB.prepare(
-    "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_seen >= ? GROUP BY server ORDER BY n DESC, server").bind(now - 86400).all()).results || []);
+  const serversLastDay = async () => {
+    const rows = (await env.DB.prepare(
+      "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_seen >= ? GROUP BY server").bind(now - 86400).all()).results || [];
+    const counts = new Map(rows.map(r => [r.s, r.n]));
+    for (const r of await lastDayWithoutServer(env, now - 86400)) counts.set(r.server, (counts.get(r.server) || 0) + 1);
+    return [...counts].map(([s, n]) => ({ s, n })).sort((a, b) => b.n - a.n || a.s.localeCompare(b.s));
+  };
   const [serversToday, servers7Days, servers30Days, ever] = await Promise.all([serversLastDay(), perServer(week), perServer(month), playersEver(env)]);
   const result = {
     activeToday: active?.today || 0,

@@ -29,8 +29,8 @@ public partial class MainViewModelTests
                 Copper = 196858824, RaidKills = 120, RaidKillsWeek = 9, HeatUtc = Enumerable.Range(0, 168).Select(i => (long)i).ToArray(),
                 Growth = new[] { new CommunityWeek("2026-11-16", 4000, 12) },
             });
-            Assert.Equal("196,858 pp", h.Vm.CommunityPlatinumText);
-            Assert.Equal("120 killed · 9 last week", h.Vm.CommunityRaidText);
+            Assert.Equal("196,858 pp all time", h.Vm.CommunityPlatinumText);
+            Assert.Equal("120 killed all time · 9 last week", h.Vm.CommunityRaidText);
             Assert.Equal(168, h.Vm.CommunityHeat.Count);
             Assert.Single(h.Vm.CommunityGrowth!);
         }

@@ -53,8 +53,8 @@ public sealed partial class MainViewModel
         CommunityDownloadsText = stats.Releases == 0 ? "—"
             : $"{N(stats.Downloads)} · latest v{stats.Latest} on {CommunityStats.Day(stats.LatestDate)} · {N(stats.Releases)} releases";
         CommunitySinceText = stats.Since.Length > 0 ? CommunityStats.Day(stats.Since) : "—";
-        CommunityPlatinumText = $"{N(stats.Copper / 1000)} pp";
-        CommunityRaidText = $"{N(stats.RaidKills)} killed · {N(stats.RaidKillsWeek)} last week";
+        CommunityPlatinumText = $"{N(stats.Copper / 1000)} pp all time";
+        CommunityRaidText = $"{N(stats.RaidKills)} killed all time · {N(stats.RaidKillsWeek)} last week";
         CommunityGrowth = stats.Growth;
         CommunityHeat.Clear();
         if (stats.HeatUtc.Count == 168)
