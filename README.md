@@ -81,28 +81,15 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.20.6
-- Plat Per Hour no longer counts money split with the group as loot
+### 1.21.0
+- Community stats on the phone view
 
-### 1.20.5
-- Community tab updated for clarity
-
-### 1.20.4
-- Fixed the phone view showing a blank page
-
-### 1.20.3
+### 1.20.x
+- New Community tab with EQ Overwatch player and shared data stats, platinum looted, raid bosses, a growth chart and busiest times
+- Improved player count accuracy; shared data and history no longer expire
 - Tab pages work with screen readers
-- Busiest Times shows an hour every 3 hours
-
-### 1.20.2
-- Expanded community tab stats
-
-### 1.20.1
-- Improved player count accuracy
-- Shared data and history no longer expire
-
-### 1.20.0
-- New Community tab with EQ Overwatch player and shared data stats
+- Fixed the phone view showing a blank page
+- Plat Per Hour no longer counts money split with the group as loot
 
 ### 1.19.x
 - Greatly improved suggested leveling service

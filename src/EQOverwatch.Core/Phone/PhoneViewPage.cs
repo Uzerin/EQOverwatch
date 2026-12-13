@@ -23,8 +23,8 @@ body{display:flex;flex-direction:column}
 .top b{font-size:18px}
 #state{font-size:13px;color:#7fd17f}#state.off{color:#ff8a80}
 #bd{flex:1;overflow-y:auto;padding:6px 12px 16px;-webkit-overflow-scrolling:touch}
-.nav{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid #2a2d35;padding:6px 0 calc(env(safe-area-inset-bottom) + 8px);background:#181a20}
-.nav a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;color:#8a8f99;text-decoration:none}
+.nav{display:grid;grid-template-columns:repeat(8,1fr);border-top:1px solid #2a2d35;padding:6px 0 calc(env(safe-area-inset-bottom) + 8px);background:#181a20}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;white-space:nowrap;letter-spacing:-.2px;color:#8a8f99;text-decoration:none}
 .nav a.on{color:#5fb3ff}
 .nav svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .h{font-size:16px;font-weight:600;margin:14px 4px 6px}
@@ -57,8 +57,9 @@ raid:'<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>',
 loot:'<circle cx="9" cy="9" r="5"/><circle cx="15" cy="15" r="5"/>',
 chars:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6"/>',
 chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+community:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
 help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.5"/>'};
-const names={live:'Live',fights:'Fights',raid:'Raid',loot:'Loot',chars:'Chars',chat:'Chat',help:'Help'};
+const names={live:'Live',fights:'Fights',raid:'Raid',loot:'Loot',chars:'Chars',chat:'Chat',community:'Community',help:'Help'};
 let st={who:'',tab:'live',fight:null,fightView:'dps',loot:'log',platWho:'',platDays:'30',chat:'all',char:null,helpTab:'',helpPage:'',help:null,q:'',search:null,searching:false};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=v=>Math.round(v||0).toLocaleString();
@@ -119,6 +120,18 @@ async chat(){let h=chips([['all','All'],['tells','Tells'],['group','Group'],['ra
  const d=await get('chat?ch='+st.chat+(st.who?'&who='+encodeURIComponent(st.who):''));h+=whoChips(d.characters);
  if(st.chat=='tells')return h+(d.rows.length?d.rows.map(t=>`<div class="m"><span class="t">${esc(t.when)} · ${esc(t.from)} to ${esc(t.to)}${t.answered?'':' · <span class="amber">unanswered</span>'}</span><br>${esc(t.text)}</div>`).join(''):empty('No tells.'));
  return h+(d.rows.length?d.rows.map(l=>`<div class="m"><span class="t">${esc(l.when)} · ${esc(l.channel)}${l.seen.includes(',')?' · seen by '+esc(l.seen):''}</span><br><span class="${l.you?'green':'blue'}">${esc(l.who)}</span> ${esc(l.text)}</div>`).join(''):empty('No chat here yet.'));},
+async community(){const d=await get('community');if(!d.ready)return empty('Community stats load after the app’s next sync.');
+ const w=(a,b)=>`<div class="r"><span style="white-space:nowrap">${a}</span><span style="white-space:normal">${b}</span></div>`;
+ let h='<div class="h">Community</div>'+w('Players',esc(d.players))+w('Downloads',esc(d.downloads))+w('Platinum looted',`<span class="amber">${esc(d.platinum)}</span>`)+w('Raid bosses',esc(d.raids))+w('Shared data',`<span class="t">${esc(d.data)}</span>`);
+ if(d.servers.length)h+='<div class="h">By server today</div>'+d.servers.map(s=>row(esc(s.name),esc(s.today))).join('');
+ if(d.growth.length>1){const g=d.growth,W=340,H=90,bw=W/g.length,mk=Math.max(1,...g.map(w=>w.kills)),mp=Math.max(1,...g.map(w=>w.players));
+  const bars=g.map((w,i)=>{const bh=Math.max(1,w.kills/mk*(H-6));return `<rect x="${i*bw+1}" y="${H-bh}" width="${Math.max(1,bw-2)}" height="${bh}" rx="2" fill="#3a6ea5"><title>${esc(w.start)}: ${n0(w.kills)} kills, ${n0(w.players)} players</title></rect>`;}).join('');
+  const line=g.map((w,i)=>`${(i*bw+bw/2).toFixed(1)},${(H-w.players/mp*(H-6)).toFixed(1)}`).join(' ');
+  h+=`<div class="h">Growth</div><div class="t" style="margin:0 4px 4px">Kills per week, <span class="green">players</span></div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${bars}<polyline points="${line}" fill="none" stroke="#7fd17f" stroke-width="2"/></svg><div class="t" style="display:flex;justify-content:space-between;margin:2px 2px 0"><span>${esc(g[0].start)}</span><span>${esc(g[g.length-1].start)}</span></div>`;}
+ if(d.heat.length==168){const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];let c='';
+  for(let r=0;r<7;r++){c+=`<div class="t" style="font-size:10px;line-height:11px">${days[r]}</div>`;for(let i=0;i<24;i++){const x=d.heat[r*24+i];c+=`<div title="${esc(x.t)}" style="height:11px;border-radius:2px;background:#5fb3ff;opacity:${x.s}"></div>`;}}
+  h+=`<div class="h">Busiest times</div><div class="t" style="margin:0 4px 6px">Kills by hour, your time</div><div style="display:grid;grid-template-columns:26px repeat(24,1fr);gap:2px">${c}</div><div class="t" style="display:flex;justify-content:space-between;font-size:10px;margin:3px 0 0 28px"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div>`;}
+ return h+`<div class="t" style="margin:14px 4px">${esc(d.status)}</div>`;},
 async help(){if(!st.help)st.help=await get('help');const tabs=st.help.tabs;if(!tabs.length)return empty('No help pages.');
  const tab=tabs.find(t=>t.name==st.helpTab)||tabs[0];const page=tab.pages.find(p=>p.name==st.helpPage)||tab.pages[0];
  let h=chips(tabs.map(t=>[esc(t.name),esc(t.name)]),esc(tab.name),'ht');if(tab.pages.length>1)h+=chips(tab.pages.map(p=>[esc(p.name),esc(p.name)]),esc(page.name),'hp');
@@ -140,7 +153,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data
 document.addEventListener('submit',async e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(!q)return;st.q=q;st.searching=true;document.getElementById('q').blur();draw();
  try{st.search=await get('search?q='+encodeURIComponent(q));}catch(_){st.search={status:'The search did not finish.',rows:[]};}st.searching=false;busy=false;draw();});
 nav();draw(true);
-setInterval(()=>{if(!document.hidden&&!(st.tab=='chat'&&st.chat=='search')&&st.tab!='help')draw();},2000);
+setInterval(()=>{if(!document.hidden&&!(st.tab=='chat'&&st.chat=='search')&&st.tab!='help'&&st.tab!='community')draw();},2000);
 </script></body></html>
 """;
 }

@@ -309,6 +309,6 @@ A tab that normally includes everyone's shared data (Drop Table, Mob History, Se
 ### Server First and Server Class Ranking
 Not anonymous: these share character names (and guilds for Server First). Each is off until you turn it on.
 ### Phone
-Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi, including these Help pages.
+Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi, including community stats and these Help pages.
 ### Discord
 Sends fight pictures and loot lists to the Discord keys said in raid chat, automatically or with the Send to Discord buttons.

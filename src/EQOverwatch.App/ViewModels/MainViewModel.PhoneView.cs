@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using EQOverwatch.Core.Drops;
 using System.IO;
 using System.Net.Sockets;
 using System.Windows.Threading;
@@ -202,7 +203,23 @@ public sealed partial class MainViewModel
         "chat" => PhoneChat(query.GetValueOrDefault("ch") ?? "all", query),
         "plat" => PhonePlat(query),
         "help" => PhoneHelp(),
+        "community" => PhoneCommunity(),
         _ => null,
+    };
+
+    /// <summary>The Community tab's counts, as the app last read them (no extra request from the phone).</summary>
+    private object PhoneCommunity() => new
+    {
+        ready = CommunityGrowth is not null || CommunityServers.Count > 0,
+        players = CommunityPlayersText,
+        downloads = CommunityDownloadsText,
+        platinum = CommunityPlatinumText,
+        raids = CommunityRaidText,
+        data = CommunityDataText,
+        servers = CommunityServers.Select(s => new { name = s.Server, today = s.PlayersToday }).ToList(),
+        growth = (CommunityGrowth ?? Array.Empty<CommunityWeek>()).Select(w => new { start = CommunityStats.Day(w.Start), kills = w.Kills, players = w.Players }).ToList(),
+        heat = CommunityHeat.Select(h => new { s = Math.Round(h.Strength, 2), t = h.Tip }).ToList(),
+        status = CommunityStatus,
     };
 
     /// <summary>The Help pages, as the app's Help window shows them.</summary>
