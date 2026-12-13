@@ -434,7 +434,8 @@ a{color:#58a6ff}
       pick.onchange = function () { raidX = Number(pick.value); store.setItem("eqoRaidX", String(raidX)); search(); };
       top.appendChild(pick);
       if (all.length) list.appendChild(top);
-      var raids = all.filter(function (r) { return !raidX || (r.x || -1) === raidX; }), open = raids.filter(function (r) { return !r.t; });
+      var raids = all.filter(function (r) { return !raidX || (r.x || -1) === raidX; })
+        .sort(function (a, b) { return a.m.localeCompare(b.m, undefined, { sensitivity: "base" }) || (a.s || "").localeCompare(b.s || ""); }), open = raids.filter(function (r) { return !r.t; });
       raids.filter(function (r) { return r.t; }).forEach(function (r) {
         var b = bench[r.m.toLowerCase()];
         var c = card(r.m + (r.s ? " (" + title(r.s) + ")" : ""), [(r.g ? "<" + r.g + "> · " : "") + "first killed " + when(r.t) + (r.v ? "" : " (not verified)"),
