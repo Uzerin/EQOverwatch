@@ -82,7 +82,7 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 ## Changelog
 
 ### 1.21.0
-- Community stats on the phone view
+- Community stats on the phone view and the Items website
 
 ### 1.20.x
 - New Community tab with EQ Overwatch player and shared data stats, platinum looted, raid bosses, a growth chart and busiest times

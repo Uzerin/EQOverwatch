@@ -49,7 +49,7 @@ a{color:#58a6ff}
 <div id="top">
 <header><div><h1>EQ Overwatch Items</h1><div id="sub"></div></div><div id="stats"></div></header>
 <div id="bonus" hidden></div>
-<nav><button id="tDrops" class="on">Drops</button><button id="tMobs">Mobs</button><button id="tRaids">Raids</button><button id="tRank">Ranking</button><button id="tMine">My Characters</button></nav>
+<nav><button id="tDrops" class="on">Drops</button><button id="tMobs">Mobs</button><button id="tRaids">Raids</button><button id="tRank">Ranking</button><button id="tComm">Community</button><button id="tMine">My Characters</button></nav>
 </div>
 <div id="bar"><select id="zone"></select><input id="q" type="search" placeholder="Search item names" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
 <div id="chips"></div>
@@ -72,7 +72,7 @@ a{color:#58a6ff}
   var q = document.getElementById("q"), list = document.getElementById("list"), note = document.getElementById("note");
   var sub = document.getElementById("sub"), stats = document.getElementById("stats"), bonus = document.getElementById("bonus");
   var zone = document.getElementById("zone"), chips = document.getElementById("chips"), bar = document.getElementById("bar");
-  var TABS = { drops: "tDrops", mobs: "tMobs", raids: "tRaids", rank: "tRank", mine: "tMine" };
+  var TABS = { drops: "tDrops", mobs: "tMobs", raids: "tRaids", rank: "tRank", comm: "tComm", mine: "tMine" };
   var rankServers = null, rankServer = store.getItem("eqoRankServer") || "", rankX = 0, rankBy = "score";
   var EXP = ["Classic", "The Ruins of Kunark", "The Scars of Velious", "The Shadows of Luclin", "The Planes of Power", "The Legacy of Ykesha",
     "Lost Dungeons of Norrath", "Gates of Discord", "Omens of War", "Dragons of Norrath", "Depths of Darkhollow", "Prophecy of Ro",
@@ -108,6 +108,7 @@ a{color:#58a6ff}
     sub.textContent = "";
     stats.textContent = "";
     if (tab === "rank") return rankHeader();
+    if (tab === "comm") { bonus.hidden = true; sub.textContent = "Everyone using EQ Overwatch"; return; }
     if (tab === "mine") {
       bonus.hidden = true;
       sub.textContent = mine ? "Your characters · updated " + ago(mine.updated) : "Your characters";
@@ -175,7 +176,7 @@ a{color:#58a6ff}
   }
   function showChips() {
     chips.textContent = "";
-    if (tab === "raids" || tab === "rank") return;
+    if (tab === "raids" || tab === "rank" || tab === "comm") return;
     recent().forEach(function (t) {
       var b = el("button", null, t);
       b.onclick = function () { q.value = t; mob = null; search(); };
@@ -190,6 +191,7 @@ a{color:#58a6ff}
     if (tab === "mobs") return mob ? showMob() : searchMobs(text);
     if (tab === "raids") return showRaids();
     if (tab === "rank") return showRanking();
+    if (tab === "comm") return showCommunity();
     return searchMine(text);
   }
 
@@ -323,6 +325,61 @@ a{color:#58a6ff}
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }
 
+  // Community: EQ Overwatch's counts (no names), the same as the app's Community tab.
+  function day(s) { var d = new Date(s + "T00:00:00Z"); return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }); }
+  function showCommunity() {
+    var ticket = ++asked;
+    say("Loading…");
+    get("/v1/community").then(function (c) {
+      if (ticket !== asked) return;
+      say("Counts only, no names. Updated hourly; “All others” is every server with normal loot rules.");
+      function rows(title, pairs, cls) {
+        var box = el("div", "card");
+        if (title) box.appendChild(el("b", null, title));
+        pairs.forEach(function (p) { var r = el("div", "row"); r.appendChild(el("span", null, p[0])); var v = el("span", null, p[1]); if (p[2]) v.style.color = p[2]; v.style.whiteSpace = "normal"; v.style.textAlign = "right"; r.appendChild(v); box.appendChild(r); });
+        list.appendChild(box);
+        return box;
+      }
+      rows(null, [
+        ["Players", n(c.today) + " today · " + n(c.week) + " this week · " + n(c.ever) + " all time"],
+        ["Downloads", n(c.downloads) + " · latest v" + c.latest + " on " + day(c.latestDate)],
+        ["Platinum looted", n(Math.floor((c.copper || 0) / 1000)) + " pp all time", "#e3b341"],
+        ["Raid bosses", n(c.raids) + " killed all time · " + n(c.raidsWeek) + " last week"],
+        ["Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " items · " + n(c.h) + " leveling hours"]]);
+      if ((c.servers || []).length) rows("By server today", c.servers.map(function (s) { return [label(s.s), n(s.today)]; }));
+      var g = c.growth || [];
+      if (g.length > 1) {
+        var W = 340, H = 90, bw = W / g.length, mk = 1, mp = 1;
+        g.forEach(function (w) { mk = Math.max(mk, w.k); mp = Math.max(mp, w.p); });
+        var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;margin-top:6px">';
+        g.forEach(function (w, i) { var bh = Math.max(1, w.k / mk * (H - 6)); svg += '<rect x="' + (i * bw + 1) + '" y="' + (H - bh) + '" width="' + Math.max(1, bw - 2) + '" height="' + bh + '" rx="2" fill="#2f6fb8"></rect>'; });
+        svg += '<polyline fill="none" stroke="#3fb950" stroke-width="2" points="' + g.map(function (w, i) { return (i * bw + bw / 2).toFixed(1) + "," + (H - w.p / mp * (H - 6)).toFixed(1); }).join(" ") + '"></polyline></svg>';
+        var box = rows("Growth", []);
+        box.appendChild(el("div", "g", "Kills per week, players (green)"));
+        var chart = el("div"); chart.innerHTML = svg; box.appendChild(chart);
+        var ends = el("div", "g"); ends.style.display = "flex"; ends.style.justifyContent = "space-between";
+        ends.appendChild(el("span", null, day(g[0].w))); ends.appendChild(el("span", null, day(g[g.length - 1].w))); box.appendChild(ends);
+      }
+      var heat = c.heat || [];
+      if (heat.length === 168) {
+        var off = Math.round(-new Date().getTimezoneOffset() / 60), grid = [], most = 1, r, h;
+        for (r = 0; r < 7; r++) grid.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        heat.forEach(function (k, i) { var t = ((i + off) % 168 + 168) % 168, d = Math.floor(t / 24); grid[(d + 6) % 7][t % 24] += k; });
+        grid.forEach(function (row) { row.forEach(function (k) { most = Math.max(most, k); }); });
+        var hb = rows("Busiest times", []);
+        hb.appendChild(el("div", "g", "Kills by hour, your time"));
+        var cells = el("div"); cells.style.cssText = "display:grid;grid-template-columns:26px repeat(24,1fr);gap:2px;margin-top:6px";
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach(function (name, row) {
+          var lab = el("div", "g", name); lab.style.cssText = "font-size:10px;line-height:11px"; cells.appendChild(lab);
+          for (h = 0; h < 24; h++) { var x = el("div"); x.title = name + " " + h + ":00 · " + n(grid[row][h]) + " kills"; x.style.cssText = "height:11px;border-radius:2px;background:#58a6ff;opacity:" + (0.08 + 0.92 * grid[row][h] / most).toFixed(2); cells.appendChild(x); }
+        });
+        hb.appendChild(cells);
+        var hours = el("div", "g"); hours.style.cssText = "display:flex;justify-content:space-between;font-size:10px;margin:3px 0 0 28px";
+        ["12a", "6a", "12p", "6p", "11p"].forEach(function (t) { hours.appendChild(el("span", null, t)); }); hb.appendChild(hours);
+      }
+    }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
+  }
+
   // Server Class Ranking: players who chose to take part, per class, for one expansion of one server.
   function rankHeader() {
     bonus.hidden = true;
@@ -414,7 +471,7 @@ a{color:#58a6ff}
     tab = which;
     mob = null;
     Object.keys(TABS).forEach(function (t) { document.getElementById(TABS[t]).className = t === which ? "on" : ""; });
-    bar.style.display = which === "raids" || which === "rank" ? "none" : "flex";
+    bar.style.display = which === "raids" || which === "rank" || which === "comm" ? "none" : "flex";
     zone.style.display = which === "mobs" ? "block" : "none";
     q.placeholder = which === "mobs" ? "Search mob names" : "Search item names";
     q.value = "";
