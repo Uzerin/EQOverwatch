@@ -81,6 +81,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.22.2
+- Raid Bosses window shows the zone for built-in bosses you haven't fought yet
+
 ### 1.22.1
 - Server-wide kill messages no longer mark raid bosses; chests and events they added are removed
 

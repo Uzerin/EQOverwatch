@@ -47,4 +47,19 @@ public class RaidBossCatalogTests
         Assert.Equal(list.Select(e => e.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase), list.Select(e => e.Name));
         Assert.Equal(ConquerorBosses.Count + 3, list.Count);
     }
+
+    [Fact]
+    public void Built_in_bosses_you_never_fought_get_their_zone_from_the_shared_list()
+    {
+        var fought = new Dictionary<string, string> { ["Saryrn"] = "Plane of Time" };
+
+        IReadOnlyList<RaidBossEntry> list = RaidBossCatalog.Build([], NoZones, [], NoCounts, 2, fought, NoCounts, Zones);
+
+        Assert.Equal("The Deep", list.Single(e => e.Name == "Thought Horror Overfiend").Zone);
+        Assert.Equal("Plane of Time", list.Single(e => e.Name == "Saryrn").Zone); // your own fight wins
+        Assert.Equal(string.Empty, list.Single(e => e.Name == "Culthor the Gatekeeper").Zone); // nobody has seen it yet
+        Assert.Equal("The Plane of Torment", RaidBossZones.Of("saryrn")); // not the later raid where every god shows up
+        Assert.Equal("Drunder, Fortress of Zek", RaidBossZones.Of("Tallon Zek"));
+        Assert.True(RaidBossZones.Count > 200);
+    }
 }

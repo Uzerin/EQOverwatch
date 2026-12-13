@@ -27,7 +27,8 @@ public static class RaidBossCatalog
     /// <summary>
     /// The list: built-in bosses, ones added by hand (<paramref name="added"/>: boss to zone), ones ticked, and ones at least
     /// <paramref name="markedAt"/> other players ticked (<paramref name="marks"/>: boss to that count) that weren't unticked here.
-    /// Zones come from <paramref name="added"/>, else <paramref name="foughtIn"/> (where your fights were); the expansion from the
+    /// Zones come from <paramref name="added"/>, else <paramref name="foughtIn"/> (where your fights were), else the shared list of
+    /// built-in boss zones; the expansion from the
     /// built-in list, else the zone. <paramref name="kills"/> counts your kills of each.
     /// </summary>
     public static IReadOnlyList<RaidBossEntry> Build(
@@ -69,7 +70,7 @@ public static class RaidBossCatalog
             .Select(r =>
             {
                 string zone = added.TryGetValue(r.Name, out string? z) && z.Trim().Length > 0 ? z.Trim()
-                    : foughtIn.TryGetValue(r.Name, out string? f) ? f.Trim() : string.Empty;
+                    : foughtIn.TryGetValue(r.Name, out string? f) && f.Trim().Length > 0 ? f.Trim() : RaidBossZones.Of(r.Name);
                 int expansion = ConquerorBosses.ExpansionOf(r.Name);
                 if (expansion == 0 && zone.Length > 0 && zones.ByName(zone) is { Count: > 0 } found)
                 {

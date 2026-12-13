@@ -98,7 +98,7 @@ Every fight from your logs is listed on the left. A fight ends after a set numbe
 ### The damage table
 Each player's damage, DPS, scaled DPS (over the whole fight), max hit, crits and hit rate, with class ranks. Pet damage counts under its owner when that is on (Raid, Players & Pets).
 ### Raid bosses
-Tick Raid Boss to mark a mob as a raid boss (server-wide kill messages don't tick anything). Marked by shows how many players marked it. Raid Bosses... lists every raid boss the app knows (built in, yours, and ones other players marked), by expansion, with your kills; add one by picking its zone and typing its name, and remove ones you added or ticked.
+Tick Raid Boss to mark a mob as a raid boss (server-wide kill messages don't tick anything). Marked by shows how many players marked it. Raid Bosses... lists every raid boss the app knows (built in, yours, and ones other players marked), by expansion, with its zone (where you fought it, else where other players saw it) and your kills; add one by picking its zone and typing its name, and remove ones you added or ticked.
 ### Sharing a fight
 Copy Top 12 for EQ Chat copies text for the game. Copy Image for Discord copies a picture of the fight; Copy Compact Image a smaller one. Send to Discord sends it to the keys said in raid chat. Colors sets the picture's colors.
 ### My group only
