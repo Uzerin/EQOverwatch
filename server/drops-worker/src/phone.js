@@ -21,7 +21,12 @@ h1{margin:0;font-size:18px;font-weight:600;white-space:nowrap}
 #stats{text-align:right;font-size:11.5px;line-height:1.4;color:#dfe9ff}
 #stats b{color:#fff}
 #stats i{font-style:normal;color:#c3d5ff}
-#bonus{background:#173a70;color:#dbe6ff;font-size:12px;padding:5px 14px}
+#bonus{background:#173a70;color:#dbe6ff;font-size:12px;padding:5px 14px;cursor:pointer}
+#bonus u{white-space:nowrap}
+#share{background:none;border:1px solid rgba(255,255,255,.7);color:#fff;border-radius:12px;font-size:12px;padding:2px 10px;margin-bottom:4px}
+.days{display:grid;grid-template-columns:repeat(30,1fr);gap:2px;margin-top:6px}
+.days i{height:14px;border-radius:2px;background:#2a2e37}
+.hd{margin:12px 14px 0;font-weight:600}
 select{background:#1f6feb;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:6px;font-size:12px;padding:1px 4px;margin-left:4px;max-width:150px}
 nav{display:flex;background:#1d2027}
 nav button{flex:1 1 auto;background:none;border:0;color:#9aa4ad;padding:11px 4px;font-size:13.5px;white-space:nowrap;border-bottom:3px solid transparent}
@@ -47,7 +52,7 @@ nav button.on{color:#fff;border-bottom-color:#1f6feb}
 a{color:#58a6ff}
 </style></head><body>
 <div id="top">
-<header><div><h1>EQ Overwatch Items</h1><div id="sub"></div></div><div id="stats"></div></header>
+<header><div><h1>EQ Overwatch Items</h1><div id="sub"></div></div><div style="text-align:right"><button id="share">Share</button><div id="stats"></div></div></header>
 <div id="bonus" hidden></div>
 <nav><button id="tDrops" class="on">Drops</button><button id="tMobs">Mobs</button><button id="tRaids">Raids</button><button id="tRank">Ranking</button><button id="tComm">Community</button><button id="tMine">My Characters</button></nav>
 </div>
@@ -156,8 +161,9 @@ a{color:#58a6ff}
     get("/v1/bonuses/" + encodeURIComponent(server) + "?top=1").then(function (b) {
       if (asked !== server || tab === "mine") return;
       var zones = (b.zones || []).map(function (z) { return z.z + " (" + (BONUS[z.b] || z.b) + ")"; });
-      bonus.textContent = zones.length ? "Today's XP/AA zones: " + zones.join(", ") : "";
-      bonus.hidden = !zones.length;
+      bonus.textContent = zones.length ? "Today's XP/AA zones: " + zones.join(", ") + " " : "Today's bonuses ";
+      bonus.appendChild(el("u", null, "All bonuses \u203a"));
+      bonus.hidden = false;
     }).catch(function () { bonus.hidden = true; });
   }
 
@@ -176,7 +182,7 @@ a{color:#58a6ff}
   }
   function showChips() {
     chips.textContent = "";
-    if (tab === "raids" || tab === "rank" || tab === "comm") return;
+    if (tab === "raids" || tab === "rank" || tab === "comm" || tab === "bonus") return;
     recent().forEach(function (t) {
       var b = el("button", null, t);
       b.onclick = function () { q.value = t; mob = null; search(); };
@@ -192,6 +198,7 @@ a{color:#58a6ff}
     if (tab === "raids") return showRaids();
     if (tab === "rank") return showRanking();
     if (tab === "comm") return showCommunity();
+    if (tab === "bonus") return showBonuses();
     return searchMine(text);
   }
 
@@ -236,12 +243,15 @@ a{color:#58a6ff}
 
   function searchDrops(text) {
     if (!server) return say("Open the link from EQ Overwatch (Settings, Sharing) to pick your server.");
-    if (text.length < 2) return say("Type two or more letters of an item name. Shows which mobs dropped it in everyone's shared drops.");
+    loadZones();
+    if (text.length < 2 && zone.value) return dropsInZone(zone.value);
+    if (text.length < 2) return newThisWeek();
     var ticket = ++asked;
     say("Searching…");
     get("/v1/items/" + encodeURIComponent(server) + "?q=" + encodeURIComponent(text)).then(function (data) {
       if (ticket !== asked) return;
       var rows = data.rows || [], byItem = {}, order = [];
+      if (zone.value) rows = rows.filter(function (r) { return r.z === zone.value; });
       rows.forEach(function (r) {
         if (!byItem[r.i]) { byItem[r.i] = []; order.push(r.i); }
         byItem[r.i].push(r);
@@ -251,6 +261,79 @@ a{color:#58a6ff}
       if (order.length) rememberLater(text);
       say(order.length ? (more ? "The first 50 items. Type more of the name." : "") : "No shared drops match \u201c" + text + "\u201d yet.");
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
+  }
+
+  // Every item that drops in a zone, best drop rate first.
+  function dropsInZone(z) {
+    var ticket = ++asked;
+    say("Loading…");
+    get("/v1/zonedrops/" + encodeURIComponent(server) + "?z=" + encodeURIComponent(z)).then(function (data) {
+      if (ticket !== asked) return;
+      var byItem = {}, order = [];
+      (data.rows || []).forEach(function (r) { if (!byItem[r.i]) { byItem[r.i] = []; order.push(r.i); } byItem[r.i].push(r); });
+      function best(item) { return Math.max.apply(null, byItem[item].map(function (r) { return r.k >= 10 ? rate(r) : rate(r) / 100; })); }
+      order.sort(function (a, b) { return best(b) - best(a); });
+      order.slice(0, 100).forEach(function (item) { list.appendChild(itemCard(item, byItem[item])); });
+      say(order.length ? (order.length > 100 ? "The best 100 of " + order.length + " items. Type part of a name to find one." : plural(order.length, "item", "items") + " shared from " + z + ".")
+        : "No shared drops from " + z + " yet.");
+    }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
+  }
+
+  // Items first dropped on this server in the last 7 days.
+  function newThisWeek() {
+    var ticket = ++asked;
+    say("Type two or more letters of an item name, or pick a zone. Shows which mobs dropped it in everyone's shared drops.");
+    get("/v1/newitems/" + encodeURIComponent(server)).then(function (data) {
+      if (ticket !== asked || !(data.rows || []).length) return;
+      list.appendChild(el("div", "hd", "New this week"));
+      data.rows.forEach(function (r) {
+        var c = card(r.i, ["first seen " + when(r.t) + " \u00b7 " + (r.z || "Unknown zone") + (r.m ? " \u00b7 " + r.m : "")]);
+        c.className = "card tap";
+        c.onclick = function () { q.value = r.i; zone.value = ""; search(); };
+        list.appendChild(c);
+      });
+    }).catch(function () {});
+  }
+
+  // Today's zone bonuses on this server; tap one for its last 30 days.
+  var KIND = { experience: "#3fb950", aa: "#a371f7", loot: "#e3b341", rare: "#f0883e", coin: "#d29922", respawn: "#58a6ff", skill: "#8b949e", faction: "#db61a2" };
+  function showBonuses() {
+    if (!server || server === "others") return say("Zone bonuses are only on servers with Resource Hunter rules.");
+    var ticket = ++asked;
+    say("Loading…");
+    get("/v1/bonuses/" + encodeURIComponent(server) + "?all=1").then(function (data) {
+      if (ticket !== asked) return;
+      var zones = data.zones || [];
+      list.appendChild(el("div", "hd", "Today's bonuses"));
+      zones.forEach(function (z) {
+        var c = card(z.z, [(BONUS[z.b] || z.b) + (z.lo ? " \u00b7 levels " + z.lo + (z.hi > z.lo ? "\u2013" + z.hi : "") : "") + " \u00b7 tap for history"]);
+        c.className = "card tap";
+        c.firstChild.style.color = KIND[z.b] || "#fff";
+        c.onclick = function () { if (c.dataset.open) return; c.dataset.open = "1"; bonusHistory(c, z.z); };
+        list.appendChild(c);
+      });
+      say(zones.length ? "From players' reports and the server's bonus list." : "No bonuses known for today yet.");
+    }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
+  }
+  function bonusHistory(c, z) {
+    var wait = el("div", "g", "Loading history…"); c.appendChild(wait);
+    get("/v1/bonuses/" + encodeURIComponent(server) + "?zone=" + encodeURIComponent(z)).then(function (h) {
+      wait.remove();
+      var byDay = {}, counts = {};
+      (h.days || []).forEach(function (d) { byDay[d.d] = d; counts[d.b] = (counts[d.b] || 0) + 1; });
+      var strip = el("div", "days");
+      for (var i = 29; i >= 0; i--) {
+        var t = new Date(Date.now() - i * 86400000), key = t.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }), d = byDay[key], cell = el("i");
+        if (d) { cell.style.background = KIND[d.b] || "#58a6ff"; cell.title = key + ": " + (BONUS[d.b] || d.b) + (d.m ? " +" + Math.round(d.m) + "%" : ""); }
+        strip.appendChild(cell);
+      }
+      c.appendChild(strip);
+      var total = (h.days || []).length;
+      var ends = el("div", "g"); ends.style.cssText = "display:flex;justify-content:space-between";
+      ends.appendChild(el("span", null, "30 days ago")); ends.appendChild(el("span", null, "today")); c.appendChild(ends);
+      c.appendChild(el("div", "g", total ? plural(total, "bonus day", "bonus days") + ": " + Object.keys(counts).map(function (b) { return n(counts[b]) + " " + (BONUS[b] || b); }).join(", ")
+        : "No other bonus days recorded yet. History builds up day by day."));
+    }).catch(function () { wait.textContent = "Couldn't load the history."; });
   }
 
   function loadZones() {
@@ -310,15 +393,41 @@ a{color:#58a6ff}
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }
 
+  var raidMob = null;
+  var CLASSES = { WAR: "Warrior", CLR: "Cleric", PAL: "Paladin", RNG: "Ranger", SHD: "Shadow Knight", DRU: "Druid", MNK: "Monk", BRD: "Bard", ROG: "Rogue",
+    SHM: "Shaman", NEC: "Necromancer", WIZ: "Wizard", MAG: "Magician", ENC: "Enchanter", BST: "Beastlord", BER: "Berserker" };
+  function showBenchmarks(m, rows) {
+    var back = el("span", "back", "\u2039 Raids");
+    back.onclick = function () { raidMob = null; search(); };
+    list.appendChild(back);
+    var c = card(m, ["Best shared DPS per class (no names)"]);
+    rows.sort(function (a, b) { return b.b - a.b; }).forEach(function (r) {
+      var row = el("div", "row");
+      row.appendChild(el("span", null, CLASSES[r.c] || r.c));
+      var right = el("span", null, n(Math.round(r.b)) + " DPS ");
+      right.appendChild(el("em", null, "\u00b7 " + plural(r.f, "fight", "fights")));
+      row.appendChild(right);
+      c.appendChild(row);
+    });
+    list.appendChild(c);
+    say("From raid fights players shared for Server First.");
+  }
   function showRaids() {
     if (!server) return say("Open the link from EQ Overwatch (Settings, Sharing) to pick your server.");
     var ticket = ++asked;
     say("Loading…");
-    get("/v1/raids/" + encodeURIComponent(server)).then(function (data) {
+    Promise.all([get("/v1/raids/" + encodeURIComponent(server)), get("/v1/benchmarks/" + encodeURIComponent(server)).catch(function () { return { rows: [] }; })]).then(function (both) {
+      var data = both[0], bench = {};
       if (ticket !== asked) return;
+      (both[1].rows || []).forEach(function (r) { var k = r.m.toLowerCase(); (bench[k] = bench[k] || []).push(r); });
+      if (raidMob) return showBenchmarks(raidMob, bench[raidMob.toLowerCase()] || []);
       var raids = data.raids || [], open = raids.filter(function (r) { return !r.t; });
       raids.filter(function (r) { return r.t; }).forEach(function (r) {
-        list.appendChild(card(r.m + (r.s ? " (" + title(r.s) + ")" : ""), [(r.g ? "<" + r.g + "> · " : "") + "first killed " + when(r.t) + (r.v ? "" : " (not verified)")]));
+        var b = bench[r.m.toLowerCase()];
+        var c = card(r.m + (r.s ? " (" + title(r.s) + ")" : ""), [(r.g ? "<" + r.g + "> · " : "") + "first killed " + when(r.t) + (r.v ? "" : " (not verified)"),
+          b ? "Tap for class benchmarks" : ""]);
+        if (b) { c.className = "card tap"; c.onclick = function () { raidMob = r.m; search(); }; }
+        list.appendChild(c);
       });
       if (open.length) list.appendChild(card("Still open", [open.map(function (r) { return r.m + (r.s ? " (" + title(r.s) + ")" : ""); }).join(", ")]));
       say(raids.length ? "Raid kills players shared for Server First (guilds only, no names)." : "No raid fights shared on this server yet.");
@@ -471,9 +580,12 @@ a{color:#58a6ff}
     tab = which;
     mob = null;
     Object.keys(TABS).forEach(function (t) { document.getElementById(TABS[t]).className = t === which ? "on" : ""; });
-    bar.style.display = which === "raids" || which === "rank" || which === "comm" ? "none" : "flex";
-    zone.style.display = which === "mobs" ? "block" : "none";
+    raidMob = null;
+    bar.style.display = which === "raids" || which === "rank" || which === "comm" || which === "bonus" ? "none" : "flex";
+    zone.style.display = which === "mobs" || which === "drops" ? "block" : "none";
+    if (which === "drops") loadZones();
     q.placeholder = which === "mobs" ? "Search mob names" : "Search item names";
+    if (which === "drops" && zone.firstChild) zone.firstChild.textContent = "All zones";
     q.value = "";
     header();
     showChips();
@@ -484,6 +596,12 @@ a{color:#58a6ff}
   Object.keys(TABS).forEach(function (t) { document.getElementById(TABS[t]).onclick = function () { show(t); }; });
   q.oninput = function () { mob = null; clearTimeout(timer); clearTimeout(rememberTimer); timer = setTimeout(search, tab === "mine" ? 80 : 300); };
   zone.onchange = function () { mob = null; search(); };
+  bonus.onclick = function () { show("bonus"); };
+  document.getElementById("share").onclick = function () {
+    var link = location.origin + "/items" + (server ? "#s=" + encodeURIComponent(server) : "");
+    if (navigator.share) { navigator.share({ title: "EQ Overwatch Items", url: link }).catch(function () {}); return; }
+    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { say("Link copied: " + link); }, function () { say(link); });
+  };
   show(key && hash.get("k") ? "mine" : "drops");
 })();
 </script>

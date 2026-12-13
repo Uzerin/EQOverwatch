@@ -143,6 +143,7 @@ export default {
   // Every 10 minutes. The merge hours (4, 10, 16 and 22 UTC) run the merge; the other hours run only while an old backlog is being
   // caught up (until a merge first gets all the way through), then they stop at once.
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(recordSiteBonuses(env));
     if (new Date(event.scheduledTime).getUTCHours() % 6 !== 4) {
       const caught = await env.DB.prepare("SELECT value FROM meta WHERE key = 'caught_up'").first();
       if (caught) return;
@@ -203,7 +204,7 @@ async function route(request, env) {
     return itemSearch(env, parts[2].toLowerCase(), url.searchParams.get("q") || "");
   }
 
-  if (parts.length === 3 && method === "GET" && ["stats", "zones", "mobsearch", "mobdrops", "raids"].includes(parts[1])) {
+  if (parts.length === 3 && method === "GET" && ["stats", "zones", "mobsearch", "mobdrops", "raids", "zonedrops", "newitems", "benchmarks"].includes(parts[1])) {
     const server = parts[2].toLowerCase();
     if (!DROP_SERVERS.has(server) && server !== POOLED) return json({ error: "Bad server." }, 400);
     const p = url.searchParams;
@@ -211,6 +212,9 @@ async function route(request, env) {
     if (parts[1] === "zones") return cachedJson(`zones/${server}`, 3600, () => serverZones(env, server));
     if (parts[1] === "mobsearch") return mobSearch(env, server, p.get("q") || "", p.get("z") || "");
     if (parts[1] === "mobdrops") return mobDrops(env, server, p.get("m") || "", p.get("z") || "");
+    if (parts[1] === "zonedrops") return zoneDrops(env, server, p.get("z") || "");
+    if (parts[1] === "newitems") return cachedJson(`newitems/${server}`, 21600, () => newItems(env, server));
+    if (parts[1] === "benchmarks") return cachedJson(`benchmarks/${server}`, 300, () => phoneBenchmarks(env, server));
     return cachedJson(`raids/${server}`, 300, () => phoneRaids(env, server));
   }
 
@@ -325,6 +329,8 @@ async function route(request, env) {
     }
 
     if (parts.length === 3 && method === "GET" && url.searchParams.get("top") === "1") return topBonuses(env, server);
+    if (parts.length === 3 && method === "GET" && url.searchParams.get("all") === "1") return allBonuses(env, server);
+    if (parts.length === 3 && method === "GET" && url.searchParams.has("zone")) return bonusHistory(env, server, url.searchParams.get("zone") || "");
     if (parts.length === 3 && method === "GET") return bonusesDownload(request, env, server, url.searchParams.get("day") || "");
     if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return bonusesUpload(request, env, server, parts[3]);
   }
@@ -1544,6 +1550,74 @@ async function siteBonuses(server, day) {
     // the website is down or changed: players' reports only
   }
   return zones;
+}
+
+/** Keeps each day's zone bonuses from the bonus website (once a day per server), so the phone page can show a zone's bonus history. */
+async function recordSiteBonuses(env) {
+  const day = [...pacificDays()].sort()[1];
+  for (const server of Object.keys(BONUS_SITES)) {
+    const key = `bonus_day_${server}`;
+    const done = await env.DB.prepare("SELECT value FROM meta WHERE key = ?").bind(key).first();
+    if (done && done.value === day) continue;
+    const site = await siteBonuses(server, day);
+    if (site.size === 0) continue;
+    const writes = [];
+    for (const [zk, z] of site) {
+      if (z.b && z.b !== "none") writes.push(env.DB.prepare("INSERT OR IGNORE INTO bonus_days (server, day, zone_key, zone, bonus, lo, hi) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(server, day, zk, z.z, z.b, z.min, z.max));
+    }
+    writes.push(env.DB.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(key, day));
+    await env.DB.batch(writes);
+  }
+}
+
+/** Every zone bonus today: players' reports, and the bonus website for zones nobody reported (with its level ranges). */
+async function allBonuses(env, server) {
+  const day = [...pacificDays()].sort()[1];
+  const cache = caches.default;
+  const cacheKey = new Request(`https://cache.eqoverwatch/bonuses-all/${server}/${day}`);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  const [players, site] = await Promise.all([playerBonuses(env, server, day), siteBonuses(server, day)]);
+  const zones = [];
+  for (const [key, p] of players) { const s = site.get(key); zones.push({ z: p.z, b: p.b, lo: s ? s.min : 0, hi: s ? s.max : 0 }); }
+  for (const [key, s] of site) if (!players.has(key) && s.b && s.b !== "none") zones.push({ z: s.z, b: s.b, lo: s.min, hi: s.max });
+  const order = ["experience", "aa", "loot", "rare", "coin", "respawn", "skill", "faction"];
+  zones.sort((a, b) => (order.indexOf(a.b) - order.indexOf(b.b)) || a.z.localeCompare(b.z));
+  const response = json({ day, zones }, 200, { "Cache-Control": "public, max-age=300" });
+  await cache.put(cacheKey, response.clone());
+  return response;
+}
+
+/** A zone's bonuses over the last 30 days (the bonus website's daily list and players' reports) and their sizes where measured. */
+async function bonusHistory(env, server, zone) {
+  const zk = zoneKey(zone);
+  if (!zk || zone.length > 64) return json({ error: "Bad zone." }, 400);
+  const cache = caches.default;
+  const cacheKey = new Request(`https://cache.eqoverwatch/bonus-history/${server}/${zk}`);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  const since = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(Date.now() - 30 * 86400 * 1000);
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const [site, players, sizes] = await Promise.all([
+    env.DB.prepare("SELECT day, bonus FROM bonus_days WHERE server = ? AND zone_key = ? AND day > ?").bind(server, zk, since).all(),
+    env.DB.prepare(`SELECT day, bonus, COUNT(*) AS n FROM zone_bonuses WHERE server = ? AND zone_key = ? AND day > ? AND contributor NOT IN (${blocked}) GROUP BY day, bonus`)
+      .bind(server, zk, since).all(),
+    env.DB.prepare(`SELECT day, kind, size FROM bonus_sizes WHERE server = ? AND zone_key = ? AND day > ? AND contributor NOT IN (${blocked})`)
+      .bind(server, zk, since).all(),
+  ]);
+  const days = new Map();
+  for (const r of site.results || []) days.set(r.day, { d: r.day, b: r.bonus, n: 0 });
+  for (const r of players.results || []) { const d = days.get(r.day); if (!d || r.n > d.n) days.set(r.day, { d: r.day, b: r.bonus, n: r.n }); }
+  const measured = new Map();
+  for (const r of sizes.results || []) { const k = r.day; if (!measured.has(k)) measured.set(k, []); measured.get(k).push(r.size); }
+  const out = [...days.values()].map((d) => ({ d: d.d, b: d.b, m: measured.has(d.d) ? median(measured.get(d.d)) : 0 })).sort((a, b) => a.d.localeCompare(b.d));
+  const response = json({ zone, since, days: out }, 200, { "Cache-Control": "public, max-age=1800" });
+  await cache.put(cacheKey, response.clone());
+  return response;
 }
 
 /**
@@ -2866,6 +2940,42 @@ async function phoneRaids(env, server) {
       return { m: f.mob, t: f.first, g: guild ? guild[0] : "", v: f.verified ? 1 : 0 };
     }),
   };
+}
+
+/** Every item that drops in a zone, with each mob's drops and kills (the phone page groups them by item). */
+async function zoneDrops(env, server, zone) {
+  if (!zone || zone.length > 64) return json({ rows: [] });
+  const set = serverSet(server);
+  const { results } = await env.DB.prepare(
+    `WITH d AS (SELECT item, mob, SUM(count) AS n FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND zone = ? GROUP BY item, mob), ` +
+    `k AS (SELECT mob, SUM(count) AS n FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND zone = ? GROUP BY mob) ` +
+    "SELECT d.item AS i, d.mob AS m, ? AS z, d.n AS d, COALESCE(k.n, 0) AS k FROM d LEFT JOIN k ON k.mob = d.mob ORDER BY d.item LIMIT ?")
+    .bind(...set, zone, ...set, zone, zone, 5000).all();
+  return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=600" });
+}
+
+/** Items first dropped on these servers in the last 7 days (newest first), with where. Worked out from the shared drops. */
+async function newItems(env, server) {
+  const set = serverSet(server);
+  const since = Math.floor(Date.now() / 1000) - 7 * 86400;
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const { results } = await env.DB.prepare(
+    `SELECT item AS i, MIN(t) AS t, zone AS z, mob AS m FROM events WHERE server IN ${inList(set)} AND kind = 1 AND item <> '' ` +
+    `AND contributor NOT IN (${blocked}) GROUP BY item HAVING MIN(t) >= ? ORDER BY t DESC LIMIT 10`).bind(...set, since).all();
+  return { rows: results || [] };
+}
+
+/** Raid boss benchmarks without anyone's name: each boss's best shared DPS per class and how many fights it comes from. */
+async function phoneBenchmarks(env, server) {
+  const out = [];
+  for (const one of serverSet(server)) {
+    const data = await (await firstsDownload(env, one, "")).json();
+    for (const b of data.benchmarks || []) {
+      const best = Math.max(0, ...(b.top || []));
+      if (best > 0) out.push({ m: b.mob, c: b.class, b: Math.round(best * 10) / 10, f: b.fights || 0 });
+    }
+  }
+  return { rows: out };
 }
 
 async function itemSearch(env, server, text) {

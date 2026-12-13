@@ -337,3 +337,15 @@ CREATE TABLE IF NOT EXISTS spell_eras (
   x INTEGER NOT NULL,
   PRIMARY KEY (server, contributor, item, kind)
 );
+
+-- Each day's zone bonuses from the bonus website, kept once a day per server for the phone page's bonus history.
+CREATE TABLE IF NOT EXISTS bonus_days (
+  server TEXT NOT NULL,
+  day TEXT NOT NULL,
+  zone_key TEXT NOT NULL,
+  zone TEXT NOT NULL,
+  bonus TEXT NOT NULL,
+  lo INTEGER NOT NULL DEFAULT 0,
+  hi INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (server, zone_key, day)
+);

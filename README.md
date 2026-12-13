@@ -83,6 +83,7 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ### 1.21.0
 - Community stats on the phone view and the Items website
+- Items website: all of today's bonuses with history, raid boss benchmarks, Share link, drops by zone and new items this week
 
 ### 1.20.x
 - New Community tab with EQ Overwatch player and shared data stats, platinum looted, raid bosses, a growth chart and busiest times
