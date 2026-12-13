@@ -81,6 +81,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.20.4
+- Fixed the phone view showing a blank page
+
 ### 1.20.3
 - Tab pages work with screen readers
 - Busiest Times shows an hour every 3 hours

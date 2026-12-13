@@ -118,7 +118,7 @@ async chat(){let h=chips([['all','All'],['tells','Tells'],['group','Group'],['ra
   return h;}
  const d=await get('chat?ch='+st.chat+(st.who?'&who='+encodeURIComponent(st.who):''));h+=whoChips(d.characters);
  if(st.chat=='tells')return h+(d.rows.length?d.rows.map(t=>`<div class="m"><span class="t">${esc(t.when)} · ${esc(t.from)} to ${esc(t.to)}${t.answered?'':' · <span class="amber">unanswered</span>'}</span><br>${esc(t.text)}</div>`).join(''):empty('No tells.'));
- return h+(d.rows.length?d.rows.map(l=>`<div class="m"><span class="t">${esc(l.when)} · ${esc(l.channel)}${l.seen.includes(',')?' · seen by '+esc(l.seen):''}</span><br><span class="${l.you?'green':'blue'}">${esc(l.who)}</span> ${esc(l.text)}</div>`).join(''):empty('No chat here yet.'));}
+ return h+(d.rows.length?d.rows.map(l=>`<div class="m"><span class="t">${esc(l.when)} · ${esc(l.channel)}${l.seen.includes(',')?' · seen by '+esc(l.seen):''}</span><br><span class="${l.you?'green':'blue'}">${esc(l.who)}</span> ${esc(l.text)}</div>`).join(''):empty('No chat here yet.'));},
 async help(){if(!st.help)st.help=await get('help');const tabs=st.help.tabs;if(!tabs.length)return empty('No help pages.');
  const tab=tabs.find(t=>t.name==st.helpTab)||tabs[0];const page=tab.pages.find(p=>p.name==st.helpPage)||tab.pages[0];
  let h=chips(tabs.map(t=>[esc(t.name),esc(t.name)]),esc(tab.name),'ht');if(tab.pages.length>1)h+=chips(tab.pages.map(p=>[esc(p.name),esc(p.name)]),esc(page.name),'hp');
