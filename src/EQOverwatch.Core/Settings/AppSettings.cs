@@ -438,14 +438,17 @@ public sealed partial class AppSettings
     /// <summary>Say when one of your characters is out of food or drink, and show a banner when it is low.</summary>
     public bool FoodAlert { get; set; } = true;
 
-    /// <summary>Mobs ticked as raid bosses in the encounter list (by the player, or by the server's kill announcement).</summary>
+    /// <summary>Mobs ticked as raid bosses in the encounter list (by the player; before 1.22.1 also by server kill messages).</summary>
     public List<string>? RaidBosses { get; set; }
 
-    /// <summary>Mobs the player unticked: a kill announcement never ticks them again.</summary>
+    /// <summary>Mobs the player unticked: they don't count for the shared raid boss list.</summary>
     public List<string>? RaidBossesUnticked { get; set; }
 
     /// <summary>Raid bosses added by hand in the Raid Bosses window (boss to the zone picked for it).</summary>
     public Dictionary<string, string>? RaidBossesAdded { get; set; }
+
+    /// <summary>True once the mobs ticked by server kill messages before 1.22.1 (chests, events) were taken off (only ones never fought).</summary>
+    public bool RaidBossAnnouncementsCleaned { get; set; }
 
     /// <summary>The zone each raid trigger's boss was fought in (boss to zone), for grouping the Raid triggers list.</summary>
     public Dictionary<string, string>? BossZones { get; set; }

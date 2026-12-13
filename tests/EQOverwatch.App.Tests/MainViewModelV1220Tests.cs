@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using EQOverwatch.App.ViewModels;
 using EQOverwatch.Core.History;
@@ -41,6 +42,46 @@ public partial class MainViewModelTests
         Assert.DoesNotContain(h.Vm.RaidBossListRows, r => r.Name == "Lord Grimwald");
         h.Vm.RemoveRaidBossCommand.Execute(h.Vm.RaidBossListRows.Single(r => r.Name == "Aten Ha Ra"));
         Assert.True(h.Vm.IsRaidBoss("Aten Ha Ra")); // built-in bosses stay
+    }
+
+    [Fact]
+    public async Task Mobs_ticked_by_server_kill_messages_that_you_never_fought_are_taken_off_once()
+    {
+        using var h = new Harness((s, _) =>
+        {
+            s.RaidBosses = new List<string> { "A treasure chest", "Lord Bob", "Aten Ha Ra", "Lord Grim" };
+            s.RaidBossesAdded = new Dictionary<string, string> { ["Lord Grim"] = "Vex Thal" };
+        });
+        string eq = Path.Combine(h.Dir, "EQ");
+        Directory.CreateDirectory(Path.Combine(eq, "Logs"));
+        var lines = new List<string> { "[Fri Jun 19 21:59:00 2026] You have entered Vex Thal." };
+        var start = new DateTime(2026, 6, 19, 22, 0, 0);
+        for (int i = 0; i <= 20; i++)
+        {
+            lines.Add($"[{start.AddSeconds(i * 2).ToString("ddd MMM dd HH:mm:ss yyyy", CultureInfo.InvariantCulture)}] You slash Lord Bob for 100 points of damage.");
+        }
+
+        lines.Add("[Fri Jun 19 22:00:45 2026] You have slain Lord Bob!");
+        string log = Path.Combine(eq, "Logs", "eqlog_Kaelith_frostreaver.txt");
+        File.WriteAllLines(log, lines);
+        h.Vm.Logs.AddFile(log);
+        await h.Vm.StartSessionAsync();
+        h.Vm.RecheckLogsCommand.Execute(null);
+        await h.Vm.ReloadAllTask;
+
+        for (int i = 0; i < 300 && h.Vm.IsRaidBoss("A treasure chest"); i++)
+        {
+            h.Vm.Refresh();
+            await Task.Delay(10);
+        }
+
+        Assert.False(h.Vm.IsRaidBoss("A treasure chest")); // never fought: ticked by a server kill message
+        Assert.True(h.Vm.IsRaidBoss("Lord Bob"));          // you fought it
+        Assert.True(h.Vm.IsRaidBoss("Aten Ha Ra"));        // built in
+        Assert.True(h.Vm.IsRaidBoss("Lord Grim"));         // added by hand
+        Core.Settings.AppSettings saved = h.Vm.BuildSettings();
+        Assert.True(saved.RaidBossAnnouncementsCleaned);
+        Assert.DoesNotContain("A treasure chest", saved.RaidBossesUnticked ?? new List<string>());
     }
 
     [Fact]

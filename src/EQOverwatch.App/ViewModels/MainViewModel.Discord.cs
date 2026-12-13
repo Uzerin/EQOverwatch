@@ -12,8 +12,8 @@ using EQOverwatch.Core.Models;
 namespace EQOverwatch.App.ViewModels;
 
 // Raid bosses and the Discord webhooks.
-//  - Raid Boss: a tick per mob in the encounter list. The server's kill announcement ("... has been defeated by a group of hardy
-//    adventurers!") ticks it, unless the player unticked that mob.
+//  - Raid Boss: a tick per mob in the encounter list (or added in the Raid Bosses window). Server kill messages don't tick anything
+//    (they named chests and events too); Conqueror achievement mobs are always raid bosses.
 //  - Webhooks: raid boss kills (the Discord picture), loot lists linked to raid chat, and unlooted items (with @here). The owner pastes
 //    a webhook and says its raid key in /rsay; every Overwatch player in the raid then sends that kind of post to it through the
 //    Overwatch server, which posts each event once. Each kind is sent automatically only when its "Share automatically" is ticked, and
@@ -22,7 +22,6 @@ public sealed partial class MainViewModel
 {
     private readonly HashSet<string> _raidBosses = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _raidBossesUnticked = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentQueue<string> _announcedBosses = new();
     private readonly ConcurrentQueue<EncounterSnapshot> _killedFights = new();
     private IDiscordRelay? _discord;
     private bool _discordHooked;
@@ -93,8 +92,6 @@ public sealed partial class MainViewModel
         _discordKillsKey = RaidKey.New(HookKind.Kills);
         _discordLootKey = RaidKey.New(HookKind.Loot);
         _discordUnlootedKey = RaidKey.New(HookKind.Unlooted);
-        _pipeline.LiveDps.RaidBossAnnounced += _announcedBosses.Enqueue;
-        _pipeline.HistoricalDps.RaidBossAnnounced += _announcedBosses.Enqueue;
         _pipeline.LiveDps.EncounterKilled += fight =>
         {
             if (IsRaidBoss(fight.TargetName))
@@ -120,7 +117,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Ticks or unticks <paramref name="mob"/> (every fight of it); an untick keeps the kill announcement from ticking it again.</summary>
+    /// <summary>Ticks or unticks <paramref name="mob"/> (every fight of it); an untick also keeps it off the shared count.</summary>
     public void SetRaidBoss(string mob, bool raidBoss)
     {
         mob = mob.Trim();
@@ -165,31 +162,6 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Ticks the mobs the server announced as raid boss kills (from the refresh tick).</summary>
-    private void DrainRaidBossAnnouncements()
-    {
-        bool changed = false;
-        while (_announcedBosses.TryDequeue(out string? mob))
-        {
-            lock (_raidBosses)
-            {
-                if (_raidBossesUnticked.Contains(mob) || !_raidBosses.Add(mob))
-                {
-                    continue;
-                }
-            }
-
-            ShowRaidBossTicks(mob);
-            changed = true;
-        }
-
-        if (changed)
-        {
-            RaidBossesChanged();
-            RequestSave();
-        }
-    }
-
     private void RestoreDiscord(Core.Settings.AppSettings settings)
     {
         lock (_raidBosses)
@@ -205,6 +177,7 @@ public sealed partial class MainViewModel
 
         RestoreBossZones(settings.BossZonesChecked ? settings.BossZones : null);
         RestoreRaidBossesAdded(settings.RaidBossesAdded);
+        _announcedBossesCleaned = settings.RaidBossAnnouncementsCleaned;
         DiscordKillsUrl = settings.DiscordKillsUrl ?? string.Empty;
         DiscordKillsKey = RaidKey.IsValid(settings.DiscordKillsKey ?? string.Empty, HookKind.Kills) ? settings.DiscordKillsKey! : RaidKey.New(HookKind.Kills);
         DiscordKillsAuto = settings.DiscordKillsAuto;
@@ -230,6 +203,7 @@ public sealed partial class MainViewModel
 
         settings.BossZones = SavedBossZones();
         settings.RaidBossesAdded = SavedRaidBossesAdded();
+        settings.RaidBossAnnouncementsCleaned = _announcedBossesCleaned;
         settings.BossZonesChecked = true;
         settings.DiscordKillsUrl = DiscordKillsUrl;
         settings.DiscordKillsKey = DiscordKillsKey;
@@ -392,7 +366,7 @@ public sealed partial class MainViewModel
     /// <summary>From the refresh tick: raid boss ticks, kills to post, and the loot posts that are due.</summary>
     private void TickDiscord(DateTime utcNow)
     {
-        DrainRaidBossAnnouncements();
+        CleanAnnouncedRaidBosses();
         RaidDiscordSink sink = _pipeline.RaidDiscord;
         while (_killedFights.TryDequeue(out EncounterSnapshot? fight))
         {

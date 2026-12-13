@@ -6,7 +6,7 @@ using EQOverwatch.Core.Pipeline;
 
 namespace EQOverwatch.App.ViewModels;
 
-// When a mob becomes a raid boss (you tick it, a server kill announcement names it, it is a Conqueror achievement mob, or two installs
+// When a mob becomes a raid boss (you tick or add it, it is a Conqueror achievement mob, or two installs
 // marked it), its past fights are checked: fights kept as summaries are read from the logs again and kept in full, and its kills go to
 // the Server Class Ranking at the next sync (kills sent before are skipped). Each mob is checked once a session; old kills are never
 // posted to Discord.

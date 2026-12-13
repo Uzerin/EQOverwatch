@@ -226,6 +226,36 @@ public sealed partial class MainViewModel
         RaidBossAddZone = keep is not null && names.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep : null;
     }
 
+    private bool _announcedBossesCleaned;
+
+    /// <summary>
+    /// Once (1.22.1): server kill messages no longer tick raid bosses, and the mobs they ticked before (chests, events) are taken off:
+    /// every ticked mob that isn't built in, wasn't added by hand and that none of your fights was against.
+    /// </summary>
+    private void CleanAnnouncedRaidBosses()
+    {
+        if (_announcedBossesCleaned || !_startupLoadDone || _restoring || _reloadingAll || IsImporting || _pipeline.IsImporting)
+        {
+            return;
+        }
+
+        _announcedBossesCleaned = true;
+        var fought = new HashSet<string>(_bossHistory.Fights().Select(f => f.Boss.Trim()), StringComparer.OrdinalIgnoreCase);
+        fought.UnionWith(Encounters.Select(e => e.TargetName.Trim()));
+        int removed;
+        lock (_raidBosses)
+        {
+            removed = _raidBosses.RemoveWhere(m => !ConquerorBosses.Contains(m) && !_raidBossesAdded.ContainsKey(m) && !fought.Contains(m));
+        }
+
+        if (removed > 0)
+        {
+            _bossMarksChanged = true;
+        }
+
+        RequestSave();
+    }
+
     private void RestoreRaidBossesAdded(Dictionary<string, string>? saved)
     {
         _raidBossesAdded.Clear();
