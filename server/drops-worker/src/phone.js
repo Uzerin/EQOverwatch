@@ -272,11 +272,9 @@ a{color:#58a6ff}
       if (ticket !== asked) return;
       var byItem = {}, order = [];
       (data.rows || []).forEach(function (r) { if (!byItem[r.i]) { byItem[r.i] = []; order.push(r.i); } byItem[r.i].push(r); });
-      function best(item) { return Math.max.apply(null, byItem[item].map(function (r) { return r.k >= 10 ? rate(r) : rate(r) / 100; })); }
-      order.sort(function (a, b) { return best(b) - best(a); });
-      order.slice(0, 100).forEach(function (item) { list.appendChild(itemCard(item, byItem[item])); });
-      say(order.length ? (order.length > 100 ? "The best 100 of " + order.length + " items. Type part of a name to find one." : plural(order.length, "item", "items") + " shared from " + z + ".")
-        : "No shared drops from " + z + " yet.");
+      order.sort(function (a, b) { return a.localeCompare(b, undefined, { sensitivity: "base" }); });
+      order.forEach(function (item) { list.appendChild(itemCard(item, byItem[item])); });
+      say(order.length ? plural(order.length, "item", "items") + " shared from " + z + ", A to Z." : "No shared drops from " + z + " yet.");
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }
 
