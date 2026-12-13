@@ -81,6 +81,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.20.6
+- Plat Per Hour no longer counts money split with the group as loot
+
 ### 1.20.5
 - Community tab updated for clarity
 

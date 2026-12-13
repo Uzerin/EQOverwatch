@@ -31,6 +31,9 @@ public sealed partial class PlatRateStore
     /// <summary>A gap this long between kills, coin or loot is idle time, not hunting.</summary>
     public static readonly TimeSpan IdleGap = TimeSpan.FromMinutes(10);
 
+    /// <summary>A split counts as loot only this close to a kill line; others are money shared with /split.</summary>
+    public static readonly TimeSpan SplitKillWindow = TimeSpan.FromSeconds(1);
+
     /// <summary>Each stretch of hunting gets this much on top of first-to-last, for the first kill's own time.</summary>
     public static readonly TimeSpan FirstKill = TimeSpan.FromMinutes(1);
 
@@ -78,7 +81,7 @@ public sealed partial class PlatRateStore
         public Dictionary<string, long> Quotes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    private const int CurrentFormat = 3;
+    private const int CurrentFormat = 4;
 
     private readonly object _gate = new();
     private string? _path;
@@ -376,6 +379,9 @@ public sealed partial class PlatRateStore
         private readonly string _server;
         private readonly LogState _state;
         private readonly PartyTracker _party = new();
+        private DateTime? _killAt;      // the last kill line (any killer)
+        private DateTime? _sharedAt;    // the last "… shares money with the group." line
+        private (DateTime Time, long Copper)? _pendingSplit; // a split read before its kill line
 
         public Reader(PlatRateStore store, string character, string server, LogState state)
         {
@@ -439,6 +445,22 @@ public sealed partial class PlatRateStore
 
             ReadOnlySpan<char> m = line[LogLineFormat.MessageOffset..];
             _party.Observe(_character, m, time);
+            if (_pendingSplit is { } pending && time - pending.Time > SplitKillWindow)
+            {
+                _pendingSplit = null; // no kill came: a manual /split, not loot
+            }
+
+            if (m.EndsWith(" shares money with the group.", StringComparison.Ordinal))
+            {
+                _sharedAt = time;
+                return;
+            }
+
+            if (m.Contains(" was slain by ", StringComparison.Ordinal))
+            {
+                Killed(time);
+            }
+
             char first = m[0];
             if (first == 'Y')
             {
@@ -464,6 +486,7 @@ public sealed partial class PlatRateStore
                     || m.StartsWith("You have slain ", StringComparison.Ordinal))
                 {
                     Hunt(time);
+                    Killed(time);
                     return;
                 }
 
@@ -518,7 +541,22 @@ public sealed partial class PlatRateStore
 
             if (SplitCoinRegex().Match(text) is { Success: true } split)
             {
-                AddCoin(time, Copper(split.Groups["amount"].Value) * GroupSize());
+                // Only a kill's auto-split is loot; money someone (or you) shared with /split has no kill next to it.
+                if (_sharedAt is { } shared && time - shared <= SplitKillWindow)
+                {
+                    return;
+                }
+
+                long copper = Copper(split.Groups["amount"].Value) * GroupSize();
+                if (_killAt is { } kill && time - kill <= SplitKillWindow && time >= kill)
+                {
+                    AddCoin(time, copper);
+                }
+                else
+                {
+                    _pendingSplit = (time, copper); // the game can write the split before the kill line
+                }
+
                 return;
             }
 
@@ -546,6 +584,16 @@ public sealed partial class PlatRateStore
                 }
 
                 _store.Changed();
+            }
+        }
+
+        private void Killed(DateTime time)
+        {
+            _killAt = time;
+            if (_pendingSplit is { } pending && time - pending.Time <= SplitKillWindow && time >= pending.Time)
+            {
+                _pendingSplit = null;
+                AddCoin(pending.Time, pending.Copper);
             }
         }
 
@@ -636,7 +684,7 @@ public sealed partial class PlatRateStore
 
         if (_file.Format < CurrentFormat)
         {
-            _file = new SavedFile(); // prices weren't kept per server: read every log again
+            _file = new SavedFile(); // older reads counted shared money (/split) as loot coin: read every log again
         }
 
         _file.Logs = new Dictionary<string, LogState>(_file.Logs ?? new(), StringComparer.OrdinalIgnoreCase);

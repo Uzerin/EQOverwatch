@@ -227,7 +227,7 @@ The best zone for each level in turn, from every server's data.
 
 ## Plat Per Hour
 ### Plat Per Hour
-Platinum per hour in each zone for a character over the period you pick, with the potential rate.
+Platinum per hour in each zone for a character over the period you pick, with the potential rate. Coin from kills counts; money shared with /split does not.
 
 ## Resource Hunter
 ### Resource Hunter

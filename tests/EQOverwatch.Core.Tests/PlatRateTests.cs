@@ -41,6 +41,32 @@ public class PlatRateTests
     }
 
     [Fact]
+    public void Money_shared_with_split_is_not_loot_but_a_kills_split_is_even_when_written_first()
+    {
+        var store = new PlatRateStore();
+        store.ReadLines("Tankie", "frostreaver", new[]
+        {
+            L("10:00:00", "You have entered Valdeholm."),
+            L("10:00:30", "You have joined the group."),
+            L("10:00:31", "Healie has joined the group."),
+            L("10:01:00", "You gain party experience!"),
+            L("10:01:00", "You receive 1 platinum as your split (with a bonus)."),
+            L("10:01:00", "A frost giant was slain by Healie!"),
+            L("10:05:00", "You receive 2 platinum as your split (with a bonus)."), // written before the kill line
+            L("10:05:01", "A frost giant was slain by Healie!"),
+            L("10:20:00", "Healie shares money with the group."),
+            L("10:20:00", "You receive 1642 platinum as your split."),
+            L("10:20:30", "You receive 126382 platinum as your split."), // your own /split
+            L("10:20:35", "You have slain a frost giant!"),
+            L("10:20:40", "You receive 5 platinum as your split."), // nowhere near a kill line
+            L("10:31:00", "You have slain a frost giant!"),
+        });
+
+        PlatZoneRate rate = Assert.Single(store.Rates(null, null, null, listedOnly: false));
+        Assert.Equal((1 + 2) * 2 * 1000, rate.CoinCopper); // only the kills' splits, for both of the group
+    }
+
+    [Fact]
     public void Idle_gaps_raids_and_short_zones_are_left_out()
     {
         var store = new PlatRateStore();
