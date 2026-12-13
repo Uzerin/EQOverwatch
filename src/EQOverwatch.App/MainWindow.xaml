@@ -4835,10 +4835,14 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                         <Grid Width="432" Margin="0,2,0,0">
-                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="12a" HorizontalAlignment="Left"/>
-                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="6a" Margin="108,0,0,0"/>
-                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="12p" Margin="216,0,0,0"/>
-                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="6p" Margin="324,0,0,0"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="12a" Margin="0,0,0,0" HorizontalAlignment="Left"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="3a" Margin="54,0,0,0" HorizontalAlignment="Left"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="6a" Margin="108,0,0,0" HorizontalAlignment="Left"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="9a" Margin="162,0,0,0" HorizontalAlignment="Left"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="12p" Margin="216,0,0,0" HorizontalAlignment="Left"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="3p" Margin="270,0,0,0" HorizontalAlignment="Left"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="6p" Margin="324,0,0,0" HorizontalAlignment="Left"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="10" Text="9p" Margin="378,0,0,0" HorizontalAlignment="Left"/>
                                         </Grid>
                                     </StackPanel>
                                 </StackPanel>

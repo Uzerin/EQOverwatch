@@ -11,7 +11,7 @@ Nothing is sent to the game and nothing is injected into it. The app reads the t
 ### Finding your way
 The tabs across the top match the pages of this Help window. Click Help on any tab to open the page for it. Most buttons, boxes and column headers also explain themselves when you hover over them. Search (Ctrl+F) also finds these Help pages.
 ### The top bar
-Watching Logs means the app is reading your logs. Next to it is how many EQ Overwatch players used the app today and all time. The Server drop-down filters the tabs by server; each server shows how many players ever played it and today.
+Watching Logs means the app is reading your logs. Next to it is how many EQ Overwatch players used the app today (the last 24 hours) and all time. The Server drop-down filters the tabs by server; each server shows how many players ever played it and today.
 ### What's New
 The first time a new version opens, a window lists everything new since the version you had, even across several updates. Tick Do not show again to stop it; Show what's new after updates in Settings, General turns it back on. The What's New button at the top shows the recent changes any time.
 
@@ -266,7 +266,7 @@ Searches every line of your logs. Every word must be in the line; put a phrase i
 ### EQ Overwatch
 How many players used EQ Overwatch today, this week and since it started, the data everyone has shared (kills, drops, items and leveling hours) and how often the app was downloaded. Counts only: no names, and nothing about any one player.
 ### Platinum, raids and charts
-Platinum looted is the coin everyone picked up. Raid bosses counts the raid boss kills players shared for Server First, all time and in the last week. Growth shows kills per week and players all time since the start; Busiest Times shows when kills happen, by day and hour in your local time (hover a square for its count).
+Platinum looted is the coin everyone picked up. Raid bosses counts the raid boss kills players shared for Server First, all time and in the last week. Growth shows kills per week and players all time since the start; Busiest Times shows when kills happen, by day and hour in your local time (hover a square for its count). "Today" counts mean the last 24 hours.
 ### By Server
 The same counts for each server. Servers with special loot rules have their own row; every other server is counted together as All others. Updated about once an hour.
 

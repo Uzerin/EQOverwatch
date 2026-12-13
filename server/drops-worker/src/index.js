@@ -2625,16 +2625,18 @@ async function communityStats(env) {
   const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   // Player counts are worked out on every request, like the top bar's (v1/stats); the heavy totals are kept an hour.
-  const [active, everyone, pingServers, totals, history] = await Promise.all([
-    env.DB.prepare("SELECT SUM(last_day = ?) AS today, SUM(last_day >= ?) AS week FROM pings").bind(today, week).first(),
+  const [active, everyone, pingServers, totals, history, github] = await Promise.all([
+    // "Today" is the last 24 hours, so the count doesn't start over at midnight UTC.
+    env.DB.prepare("SELECT SUM(last_seen >= ?) AS today, SUM(last_day >= ?) AS week FROM pings").bind(now - 86400, week).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT id) AS ever, (SELECT MIN(created) FROM installs) AS first FROM (SELECT id FROM pings ` +
       `UNION ALL SELECT id FROM uploads WHERE id NOT IN (${blocked}) UNION ALL SELECT id FROM leveling_uploads WHERE id NOT IN (${blocked}))`).first(),
-    env.DB.prepare(`SELECT id, server, last_day FROM ping_servers WHERE server IN ${inList(drop)} ` +
-      `UNION ALL SELECT id, server, '' FROM uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked}) ` +
-      `UNION ALL SELECT id, server, '' FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
+    env.DB.prepare(`SELECT id, server, last_seen FROM ping_servers WHERE server IN ${inList(drop)} ` +
+      `UNION ALL SELECT id, server, 0 FROM uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked}) ` +
+      `UNION ALL SELECT id, server, 0 FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
       .bind(...drop, ...drop, ...drop).all(),
-    cachedValue("community-totals-v2", 3600, () => communityTotals(env)),
+    cachedValue("community-totals-v3", 3600, () => communityTotals(env)),
     cachedValue("community-history-v2", 6 * 3600, () => communityHistory(env)),
+    cachedValue("community-releases-v1", 300, releases), // a new release shows within minutes
   ]);
 
   const players = new Map();
@@ -2642,7 +2644,7 @@ async function communityStats(env) {
   for (const r of pingServers.results || []) {
     const x = p(pool(r.server));
     x.ever.add(r.id);
-    if (r.last_day === today) x.today.add(r.id);
+    if ((r.last_seen || 0) >= now - 86400) x.today.add(r.id);
   }
 
   const names = new Set([...players.keys(), ...Object.keys(totals.servers)]);
@@ -2656,7 +2658,7 @@ async function communityStats(env) {
     ever: everyone?.ever || 0,
     since: everyone?.first ? day(everyone.first) : "",
     k: totals.k, d: totals.d, i: totals.i, h: totals.h,
-    downloads: totals.downloads, releases: totals.releases, latest: totals.latest, latestDate: totals.latestDate,
+    downloads: github.downloads, releases: github.releases, latest: github.latest, latestDate: github.latestDate,
     copper: totals.copper || 0,
     raids: history.raids, raidsWeek: history.raidsWeek,
     heat: history.heat,
@@ -2670,13 +2672,12 @@ async function communityTotals(env) {
   const drop = [...DROP_SERVERS];
   const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
-  const [merged, items, allItems, leveling, github, coin] = await Promise.all([
+  const [merged, items, allItems, leveling, coin] = await Promise.all([
     env.DB.prepare(`SELECT server AS s, kills AS k, drops AS d FROM merged WHERE server IN ${inList(drop)}`).bind(...drop).all(),
     env.DB.prepare(`SELECT server AS s, item FROM totals WHERE kind = 1 AND server IN ${inList(drop)} GROUP BY server, item`).bind(...drop).all(),
     env.DB.prepare(`SELECT COUNT(DISTINCT item) AS i FROM totals WHERE kind = 1 AND server IN ${inList(drop)}`).bind(...drop).first(),
     env.DB.prepare(`SELECT server AS s, SUM(seconds) AS secs FROM leveling WHERE server IN ${inList(drop)} AND contributor NOT IN (${blocked}) GROUP BY server`)
       .bind(...drop).all(),
-    releases(),
     env.DB.prepare(`SELECT SUM(copper) AS c FROM coin WHERE server IN ${inList(drop)} AND contributor NOT IN (${blocked})`).bind(...drop).first(),
   ]);
   const rows = {};
@@ -2691,7 +2692,6 @@ async function communityTotals(env) {
     servers,
     k: all.reduce((t, r) => t + r.k, 0), d: all.reduce((t, r) => t + r.d, 0), i: allItems?.i || 0, h: all.reduce((t, r) => t + r.h, 0),
     copper: coin?.c || 0,
-    ...github,
   };
 }
 
@@ -3015,9 +3015,11 @@ async function ping(request, env) {
     }
   }
 
+  const nowSeconds = Math.floor(Date.now() / 1000);
   await env.DB.prepare(
-    "INSERT INTO pings (id, version, first_day, last_day) VALUES (?, ?, ?, ?) " +
-    "ON CONFLICT(id) DO UPDATE SET version = excluded.version, last_day = excluded.last_day").bind(id, version, today, today).run();
+    "INSERT INTO pings (id, version, first_day, last_day, last_seen) VALUES (?, ?, ?, ?, ?) " +
+    "ON CONFLICT(id) DO UPDATE SET version = excluded.version, last_day = excluded.last_day, last_seen = excluded.last_seen")
+    .bind(id, version, today, today, nowSeconds).run();
 
   // The servers this install's characters played on lately (names only), for "players per server". At most 10.
   const servers = Array.isArray(body?.servers)
@@ -3025,8 +3027,9 @@ async function ping(request, env) {
     : [];
   if (servers.length > 0) {
     await env.DB.batch(servers.map(s => env.DB.prepare(
-      "INSERT INTO ping_servers (id, server, last_day) VALUES (?, ?, ?) ON CONFLICT(id, server) DO UPDATE SET last_day = excluded.last_day")
-      .bind(id, s, today)));
+      "INSERT INTO ping_servers (id, server, last_day, last_seen) VALUES (?, ?, ?, ?) " +
+      "ON CONFLICT(id, server) DO UPDATE SET last_day = excluded.last_day, last_seen = excluded.last_seen")
+      .bind(id, s, today, nowSeconds)));
   }
 
   return json({ ok: true });
@@ -3052,13 +3055,15 @@ async function stats(env, withVersions) {
   const month = day(now - (29 * 86400));
   const q = (sql, ...args) => env.DB.prepare(sql).bind(...args).first();
   const [active, sharers] = await Promise.all([
-    q("SELECT SUM(last_day = ?) AS today, SUM(last_day >= ?) AS week, SUM(last_day >= ?) AS month, " +
-      "SUM(first_day = ?) AS new_today, SUM(first_day >= ?) AS new_week, COUNT(*) AS ever FROM pings", today, week, month, today, week),
+    q("SELECT SUM(last_seen >= ?) AS today, SUM(last_day >= ?) AS week, SUM(last_day >= ?) AS month, " +
+      "SUM(first_day = ?) AS new_today, SUM(first_day >= ?) AS new_week, COUNT(*) AS ever FROM pings", now - 86400, week, month, today, week),
     q("SELECT COUNT(DISTINCT id) AS n FROM uploads WHERE updated >= ?", now - (30 * 86400)),
   ]);
   const perServer = async since => ((await env.DB.prepare(
     "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_day >= ? GROUP BY server ORDER BY n DESC, server").bind(since).all()).results || []);
-  const [serversToday, servers7Days, servers30Days, ever] = await Promise.all([perServer(today), perServer(week), perServer(month), playersEver(env)]);
+  const serversLastDay = async () => ((await env.DB.prepare(
+    "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_seen >= ? GROUP BY server ORDER BY n DESC, server").bind(now - 86400).all()).results || []);
+  const [serversToday, servers7Days, servers30Days, ever] = await Promise.all([serversLastDay(), perServer(week), perServer(month), playersEver(env)]);
   const result = {
     activeToday: active?.today || 0,
     active7Days: active?.week || 0,

@@ -403,7 +403,7 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task The_anonymous_player_count_is_sent_once_a_day_unless_switched_off()
+    public async Task The_anonymous_player_count_is_sent_at_most_hourly_unless_switched_off()
     {
         using var h = new Harness();
         var service = new FakeSharedDrops();
@@ -418,7 +418,7 @@ public partial class MainViewModelTests
 
         h.Vm.Refresh();
         await h.Vm.PlayerCountTask;
-        Assert.Single(service.Pings); // once a day
+        Assert.Single(service.Pings); // not again within the hour
 
         using var off = new Harness();
         var quiet = new FakeSharedDrops();

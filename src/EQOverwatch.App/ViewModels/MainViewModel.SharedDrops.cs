@@ -88,11 +88,14 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Once a day (UTC), counts this install as using the app: a random id and the version. Retries hourly when it fails.</summary>
+    /// <summary>
+    /// Counts this install as using the app (a random id and the version): on the first tick of each UTC day, then hourly while the app is
+    /// open, so "players today" (the last 24 hours) keeps it. Retries hourly when it fails.
+    /// </summary>
     private void RefreshPlayerCount(DateTime nowUtc)
     {
         string today = nowUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        if (_sharedDrops is null || !CountMeIn || _playerCountBusy || today == _playerCountDay || nowUtc < _nextPlayerCountUtc)
+        if (_sharedDrops is null || !CountMeIn || _playerCountBusy || (today == _playerCountDay && nowUtc < _nextPlayerCountUtc))
         {
             return;
         }

@@ -87,9 +87,11 @@ CREATE TABLE IF NOT EXISTS pings (
   id TEXT PRIMARY KEY,
   version TEXT NOT NULL,
   first_day TEXT NOT NULL,
-  last_day TEXT NOT NULL
+  last_day TEXT NOT NULL,
+  last_seen INTEGER -- unix seconds of the last ping, for "today" (the last 24 hours)
 );
 CREATE INDEX IF NOT EXISTS pings_by_last_day ON pings (last_day);
+-- Added in 1.20.3 (existing databases): ALTER TABLE pings ADD COLUMN last_seen INTEGER; ALTER TABLE ping_servers ADD COLUMN last_seen INTEGER;
 
 -- Small values: last_merge is when the daily merge last finished (unix seconds).
 CREATE TABLE IF NOT EXISTS meta (
@@ -233,6 +235,7 @@ CREATE TABLE IF NOT EXISTS ping_servers (
   id TEXT NOT NULL,
   server TEXT NOT NULL,
   last_day TEXT NOT NULL,
+  last_seen INTEGER,
   PRIMARY KEY (id, server)
 );
 CREATE INDEX IF NOT EXISTS ping_servers_day ON ping_servers (last_day);
