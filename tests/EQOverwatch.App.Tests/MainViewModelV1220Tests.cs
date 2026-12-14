@@ -96,8 +96,10 @@ public partial class MainViewModelTests
             new BossFight("Aten Ha Ra", start.AddDays(7), 300, 2_000_000, 30, 0, true, "Kaelith", "frostreaver", "Vex Thal"),
         };
 
-        (Dictionary<string, string> zones, Dictionary<string, int> kills) = MainViewModel.RaidBossFightFacts(fights);
+        (Dictionary<string, string> zones, Dictionary<string, int> kills, Dictionary<string, IReadOnlyDictionary<string, int>> byZone) =
+            MainViewModel.RaidBossFightFacts(fights);
         Assert.Equal("Vex Thal", zones["Aten Ha Ra"]);
         Assert.Equal(2, kills["Aten Ha Ra"]);
+        Assert.Equal(2, byZone["Aten Ha Ra"]["Vex Thal"]);
     }
 }

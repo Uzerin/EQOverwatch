@@ -81,6 +81,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.22.3
+- Raid Bosses window lists built-in bosses once per Conqueror zone, with zones from the game's achievements
+
 ### 1.22.2
 - Raid Bosses window shows the zone for built-in bosses you haven't fought yet
 

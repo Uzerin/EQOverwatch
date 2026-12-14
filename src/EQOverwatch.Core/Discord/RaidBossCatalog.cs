@@ -11,7 +11,7 @@ public enum RaidBossSource
     /// <summary>Added by hand in the Raid Bosses window (with a zone).</summary>
     Added,
 
-    /// <summary>Ticked in the fight list, or by the server's kill announcement.</summary>
+    /// <summary>Ticked in the fight list.</summary>
     Ticked,
 
     /// <summary>Ticked by enough other players on the shared raid boss list.</summary>
@@ -25,11 +25,12 @@ public sealed record RaidBossEntry(string Name, string Zone, int Expansion, Raid
 public static class RaidBossCatalog
 {
     /// <summary>
-    /// The list: built-in bosses, ones added by hand (<paramref name="added"/>: boss to zone), ones ticked, and ones at least
-    /// <paramref name="markedAt"/> other players ticked (<paramref name="marks"/>: boss to that count) that weren't unticked here.
-    /// Zones come from <paramref name="added"/>, else <paramref name="foughtIn"/> (where your fights were), else the shared list of
-    /// built-in boss zones; the expansion from the
-    /// built-in list, else the zone. <paramref name="kills"/> counts your kills of each.
+    /// The list: built-in bosses (one row for each zone whose Conqueror achievement names them), ones added by hand
+    /// (<paramref name="added"/>: boss to zone), ones ticked, and ones at least <paramref name="markedAt"/> other players ticked
+    /// (<paramref name="marks"/>: boss to that count) that weren't unticked here. Built-in rows take their zone and expansion from the
+    /// achievement; other rows take the zone from <paramref name="added"/>, else <paramref name="foughtIn"/> (where your fights were),
+    /// and the expansion from the zone. <paramref name="kills"/> counts your kills of each boss; <paramref name="killsByZone"/>
+    /// (boss to zone to kills) splits a built-in boss's kills between its zones (a kill in no listed zone counts on its oldest row).
     /// </summary>
     public static IReadOnlyList<RaidBossEntry> Build(
         IEnumerable<string> ticked,
@@ -39,50 +40,106 @@ public static class RaidBossCatalog
         int markedAt,
         IReadOnlyDictionary<string, string> foughtIn,
         IReadOnlyDictionary<string, int> kills,
-        ZoneDirectory zones)
+        ZoneDirectory zones,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>>? killsByZone = null)
     {
-        var rows = new Dictionary<string, (string Name, RaidBossSource Source)>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string mob, _) in ConquerorBosses.All)
+        var result = new List<RaidBossEntry>();
+        var builtIn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (IGrouping<string, (string Mob, string Zone, int Expansion)> boss in ConquerorZones.Rows.GroupBy(r => r.Mob, StringComparer.OrdinalIgnoreCase))
         {
-            rows[mob] = (mob, RaidBossSource.BuiltIn);
+            builtIn.Add(boss.Key);
+            var rows = boss.OrderBy(r => r.Expansion).ToList();
+            var counts = new int[rows.Count];
+            if (rows.Count > 1 && killsByZone is not null && killsByZone.TryGetValue(boss.Key, out IReadOnlyDictionary<string, int>? byZone))
+            {
+                foreach ((string zone, int count) in byZone)
+                {
+                    counts[RowFor(zone, rows.Select(r => r.Zone).ToList())] += count;
+                }
+            }
+            else
+            {
+                counts[0] = kills.GetValueOrDefault(boss.Key);
+            }
+
+            for (int i = 0; i < rows.Count; i++)
+            {
+                result.Add(new RaidBossEntry(rows[i].Mob, rows[i].Zone, rows[i].Expansion, RaidBossSource.BuiltIn,
+                    marks.GetValueOrDefault(boss.Key), counts[i]));
+            }
         }
 
-        foreach (string mob in added.Keys.Select(m => m.Trim()).Where(m => m.Length > 0))
+        var others = new Dictionary<string, (string Name, RaidBossSource Source)>(StringComparer.OrdinalIgnoreCase);
+        foreach (string mob in added.Keys.Select(m => m.Trim()).Where(m => m.Length > 0 && !builtIn.Contains(m)))
         {
-            rows.TryAdd(mob, (mob, RaidBossSource.Added));
+            others.TryAdd(mob, (mob, RaidBossSource.Added));
         }
 
-        foreach (string mob in ticked.Select(m => m.Trim()).Where(m => m.Length > 0))
+        foreach (string mob in ticked.Select(m => m.Trim()).Where(m => m.Length > 0 && !builtIn.Contains(m)))
         {
-            rows.TryAdd(mob, (mob, RaidBossSource.Ticked));
+            others.TryAdd(mob, (mob, RaidBossSource.Ticked));
         }
 
         var off = new HashSet<string>(unticked.Select(m => m.Trim()), StringComparer.OrdinalIgnoreCase);
         foreach ((string mob, int count) in marks)
         {
-            if (count >= markedAt && mob.Trim().Length > 0 && !off.Contains(mob.Trim()))
+            string name = mob.Trim();
+            if (count >= markedAt && name.Length > 0 && !off.Contains(name) && !builtIn.Contains(name))
             {
-                rows.TryAdd(mob.Trim(), (mob.Trim(), RaidBossSource.Marked));
+                others.TryAdd(name, (name, RaidBossSource.Marked));
             }
         }
 
-        return rows.Values
-            .Select(r =>
-            {
-                string zone = added.TryGetValue(r.Name, out string? z) && z.Trim().Length > 0 ? z.Trim()
-                    : foughtIn.TryGetValue(r.Name, out string? f) && f.Trim().Length > 0 ? f.Trim() : RaidBossZones.Of(r.Name);
-                int expansion = ConquerorBosses.ExpansionOf(r.Name);
-                if (expansion == 0 && zone.Length > 0 && zones.ByName(zone) is { Count: > 0 } found)
-                {
-                    expansion = found[0].Expansion; // the oldest zone of that name (a TLP raid zone, not its later remake)
-                }
+        foreach ((string name, RaidBossSource source) in others.Values)
+        {
+            string zone = added.TryGetValue(name, out string? z) && z.Trim().Length > 0 ? z.Trim()
+                : foughtIn.TryGetValue(name, out string? f) ? f.Trim() : string.Empty;
+            int expansion = zone.Length > 0 && zones.ByName(zone) is { Count: > 0 } found
+                ? found[0].Expansion // the oldest zone of that name (a TLP raid zone, not its later remake)
+                : 0;
+            result.Add(new RaidBossEntry(name, zone, expansion, source, marks.GetValueOrDefault(name), kills.GetValueOrDefault(name)));
+        }
 
-                return new RaidBossEntry(r.Name, zone, expansion, r.Source, marks.GetValueOrDefault(r.Name),
-                    kills.GetValueOrDefault(r.Name));
-            })
+        return result
             .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(e => e.Expansion)
+            .ThenBy(e => e.Zone, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    /// <summary>
+    /// Which of a boss's achievement zones a fight in <paramref name="zone"/> belongs to: the same name, else the one sharing the
+    /// most words ("The Plane of Torment" is "Torment, the Plane of Pain"), else the first (oldest).
+    /// </summary>
+    public static int RowFor(string zone, IReadOnlyList<string> rowZones)
+    {
+        string wanted = zone.Trim();
+        for (int i = 0; i < rowZones.Count; i++)
+        {
+            if (string.Equals(rowZones[i], wanted, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        HashSet<string> words = Words(wanted);
+        int best = 0, bestShared = 0;
+        for (int i = 0; i < rowZones.Count; i++)
+        {
+            int shared = Words(rowZones[i]).Count(words.Contains);
+            if (shared > bestShared)
+            {
+                best = i;
+                bestShared = shared;
+            }
+        }
+
+        return best;
+    }
+
+    private static HashSet<string> Words(string zone) =>
+        new(zone.Split([' ', ',', ':', '-', '\'', '`'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => w.ToLowerInvariant()).Where(w => w is not ("the" or "of")), StringComparer.Ordinal);
 
     /// <summary>The "Added by" text for a row.</summary>
     public static string SourceText(RaidBossEntry entry) => entry.Source switch

@@ -84,13 +84,18 @@ public sealed partial class MainViewModel
             return;
         }
 
-        bool known = _raidBossCatalog.Any(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && e.Source == RaidBossSource.BuiltIn);
-        _raidBossesAdded[name] = zone; // a built-in boss stays built in, with this zone
+        if (ConquerorBosses.Contains(name))
+        {
+            RaidBossAddName = string.Empty;
+            RaidBossListStatus = $"{name} is already built in.";
+            return;
+        }
 
+        _raidBossesAdded[name] = zone;
         SetRaidBoss(name, true);
         RaidBossAddName = string.Empty;
         RefreshRaidBossList(chooseExpansion: false);
-        RaidBossListStatus = known ? $"{name} is already built in; its zone is now {zone}." : $"Added {name} ({zone}).";
+        RaidBossListStatus = $"Added {name} ({zone}).";
     }
 
     /// <summary>Takes a boss you added or ticked off the list (built-in bosses always stay).</summary>
@@ -119,14 +124,15 @@ public sealed partial class MainViewModel
         }
 
         var marks = _bossMarks.ToDictionary(m => m.Key, m => RaidBossMarks.Count(_bossMarks, m.Key, tickedHere: false), StringComparer.OrdinalIgnoreCase);
-        (Dictionary<string, string> zones, Dictionary<string, int> kills) = RaidBossFightFacts(_bossHistory.Fights());
+        (Dictionary<string, string> zones, Dictionary<string, int> kills, Dictionary<string, IReadOnlyDictionary<string, int>> killsByZone) =
+            RaidBossFightFacts(_bossHistory.Fights());
         foreach ((string mob, (string zone, _)) in _bossZones)
         {
             zones.TryAdd(mob, zone);
         }
 
         _raidBossCatalog = RaidBossCatalog.Build(ticked, _raidBossesAdded, unticked, ReadsBossMarks ? marks : new Dictionary<string, int>(),
-            RaidBossMarks.SharedAt, zones, kills, LevelingZones());
+            RaidBossMarks.SharedAt, zones, kills, LevelingZones(), killsByZone);
 
         int? keep = SelectedRaidBossExpansion?.Expansion;
         _raidBossListFilling = true;
@@ -161,11 +167,16 @@ public sealed partial class MainViewModel
         return today;
     }
 
-    /// <summary>Each boss's most-fought zone and how many times you killed it (a kill in several characters' logs counts once).</summary>
-    public static (Dictionary<string, string> Zones, Dictionary<string, int> Kills) RaidBossFightFacts(IEnumerable<BossFight> fights)
+    /// <summary>
+    /// Each boss's most-fought zone, how many times you killed it (a kill in several characters' logs counts once), and those kills
+    /// by zone (an empty zone when the fight's zone is unknown).
+    /// </summary>
+    public static (Dictionary<string, string> Zones, Dictionary<string, int> Kills, Dictionary<string, IReadOnlyDictionary<string, int>> KillsByZone)
+        RaidBossFightFacts(IEnumerable<BossFight> fights)
     {
         var zones = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var kills = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var killsByZone = new Dictionary<string, IReadOnlyDictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
         foreach (IGrouping<string, BossFight> boss in fights.Where(f => f.Boss.Trim().Length > 0).GroupBy(f => f.Boss.Trim(), StringComparer.OrdinalIgnoreCase))
         {
             string? zone = boss.Where(f => !string.IsNullOrWhiteSpace(f.Zone)).GroupBy(f => f.Zone!.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -175,14 +186,19 @@ public sealed partial class MainViewModel
                 zones[boss.Key] = zone;
             }
 
-            int count = boss.Where(f => f.Killed).Select(f => f.Start.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture)).Distinct().Count();
-            if (count > 0)
+            var killed = boss.Where(f => f.Killed)
+                .GroupBy(f => f.Start.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture))
+                .Select(k => (k.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f.Zone))?.Zone ?? string.Empty).Trim())
+                .ToList();
+            if (killed.Count > 0)
             {
-                kills[boss.Key] = count;
+                kills[boss.Key] = killed.Count;
+                killsByZone[boss.Key] = killed.GroupBy(z => z, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(z => z.Key, z => z.Count(), StringComparer.OrdinalIgnoreCase);
             }
         }
 
-        return (zones, kills);
+        return (zones, kills, killsByZone);
     }
 
     private void ShowRaidBossRows()

@@ -45,21 +45,28 @@ public class RaidBossCatalogTests
         Assert.Equal((0, RaidBossSource.Marked, "Marked by 4 players"), (horror.Expansion, horror.Source, RaidBossCatalog.SourceText(horror)));
         Assert.DoesNotContain(list, e => e.Name == "Lonely Mark" || e.Name == "Unticked Boss");
         Assert.Equal(list.Select(e => e.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase), list.Select(e => e.Name));
-        Assert.Equal(ConquerorBosses.Count + 3, list.Count);
+        Assert.Equal(ConquerorZones.Rows.Count + 3, list.Count);
     }
 
     [Fact]
-    public void Built_in_bosses_you_never_fought_get_their_zone_from_the_shared_list()
+    public void A_built_in_boss_has_a_row_for_each_conqueror_zone_with_its_own_kills()
     {
-        var fought = new Dictionary<string, string> { ["Saryrn"] = "Plane of Time" };
+        var kills = new Dictionary<string, int> { ["Vallon Zek"] = 4, ["Lady Vox"] = 2 };
+        var byZone = new Dictionary<string, IReadOnlyDictionary<string, int>>
+        {
+            ["Vallon Zek"] = new Dictionary<string, int> { ["Drunder, Fortress of Zek"] = 2, ["The Prison of the Forsaken"] = 1, [""] = 1 },
+            ["Saryrn"] = new Dictionary<string, int> { ["The Plane of Torment"] = 3 },
+        };
 
-        IReadOnlyList<RaidBossEntry> list = RaidBossCatalog.Build([], NoZones, [], NoCounts, 2, fought, NoCounts, Zones);
+        IReadOnlyList<RaidBossEntry> list = RaidBossCatalog.Build([], NoZones, [], NoCounts, 2, NoZones, kills, Zones, byZone);
 
-        Assert.Equal("The Deep", list.Single(e => e.Name == "Thought Horror Overfiend").Zone);
-        Assert.Equal("Plane of Time", list.Single(e => e.Name == "Saryrn").Zone); // your own fight wins
-        Assert.Equal(string.Empty, list.Single(e => e.Name == "Culthor the Gatekeeper").Zone); // nobody has seen it yet
-        Assert.Equal("The Plane of Torment", RaidBossZones.Of("saryrn")); // not the later raid where every god shows up
-        Assert.Equal("Drunder, Fortress of Zek", RaidBossZones.Of("Tallon Zek"));
-        Assert.True(RaidBossZones.Count > 200);
+        Assert.Equal(new[] { ("Drunder, Fortress of Zek", 5, 3), ("The Prison of the Forsaken", 5, 1) },
+            list.Where(e => e.Name == "Vallon Zek").Select(e => (e.Zone, e.Expansion, e.Kills))); // unknown zone: the first row
+        Assert.Equal(new[] { ("The Prison of the Forsaken", 0), ("Torment, the Plane of Pain", 3) },
+            list.Where(e => e.Name == "Saryrn").Select(e => (e.Zone, e.Kills)));
+        Assert.Equal(new[] { 1, 5, 23 }, list.Where(e => e.Name == "Cazic-Thule").Select(e => e.Expansion));
+        Assert.Equal(("The Permafrost Caverns", 2), list.Where(e => e.Name == "Lady Vox").Select(e => (e.Zone, e.Kills)).Single());
+        Assert.All(ConquerorBosses.All, b => Assert.Contains(ConquerorZones.Rows, r => r.Mob == b.Mob));
+        Assert.All(ConquerorZones.Rows, r => Assert.True(r.Zone.Length > 0 && r.Expansion > 0));
     }
 }
