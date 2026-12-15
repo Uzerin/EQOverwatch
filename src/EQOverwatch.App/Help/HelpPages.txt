@@ -101,6 +101,10 @@ Type the ability, its duration and cooldown, whose use to show and the overlays 
 Every fight from your logs is listed on the left. A fight ends after a set number of seconds with no combat (Settings, General). Filter by date or mob name; Ctrl-click or Shift-click several fights to see them as one.
 ### The damage table
 Each player's damage, DPS, scaled DPS (over the whole fight), max hit, crits and hit rate, with class ranks. Pet damage counts under its owner when that is on (Raid, Players & Pets).
+### Slow %
+How much of the fight the mob was slowed by that player's own slows, shown on the caster's row only. It reads the caster's own log (their cast, then the mob's "slows down" or "yawns" line), so no trigger is needed; the slow lasts until "Your spell has worn off", its full duration, or the fight's end. Hover it for the spell, when it landed and how long it held.
+### Raid Link
+Fights the Raid Link merged show "Raid linked · 35 of 37 reported" in the Raid Link column. Each linked raider's row comes from their own log, everyone else's is the most any log saw, and every DPS uses one fight length shared by every app. Hover it for the details.
 ### Raid bosses
 Tick Raid Boss to mark a mob as a raid boss (server-wide kill messages don't tick anything). Marked by shows how many players marked it. Raid Bosses... lists every raid boss the app knows (built in, yours, and ones other players marked), by expansion; a built-in boss has a row for each zone its Conqueror achievements name, with your kills there; add one by picking its zone and typing its name, and remove ones you added or ticked.
 ### Sharing a fight
@@ -211,6 +215,16 @@ Every guild you have a roster for, from /outputfile guild: members, levels, rank
 Who tops each class on your server, from the raid boss kills of players taking part. Score is each player's best SDPS on each boss as a share of the best of their class on it, averaged over 3 or more bosses.
 ### Taking part
 Turn it on in Settings, Sharing. Only your own characters' names, classes and damage on raid boss kills are sent.
+
+## Raid Link
+### What it does
+After every raid boss kill, each linked raider's app sends its own numbers for the boss and every trash fight since its last report, and every linked app reads them all. Everyone's Encounter list then has the whole raid's real parse, and a Discord kill post waits for it (up to 2 minutes) and is updated if more numbers come in within 10 minutes. Names and numbers are encrypted with the key; the server can't read them and deletes them after a day.
+### Starting and joining
+Start raid link makes a key and copies "/rsay {EQO:LINK:...}": paste it in EverQuest. Every app that sees the key in any chat channel joins (untick Join raid links said in any chat channel to stop that), or type the key and click Join. Copy key line copies it again for raiders who joined late.
+### Who is linked
+Every character of yours that is playing when you join, plus any that joins the raid later. The status shows how many characters are connected; hover it for their names.
+### When it ends
+A character drops out when it leaves the raid, camps, or its log is quiet for an hour (a disconnect). The link ends when the last of your characters drops out, or when you click Leave.
 
 # Progress
 ## Experience

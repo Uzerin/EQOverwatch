@@ -50,6 +50,9 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         Loot = new LootTracker();
         Tells = new TellReaderService(Triggers);
         HistoricalDps = new HistoricalDpsTracker(inactivityTimeout, Roster);
+        SpellDatabaseService spells = Spells;
+        LiveDps.SpellLookup = name => spells.Database.FindByName(name); // own slows for Slow %
+        HistoricalDps.SpellLookup = name => spells.Database.FindByName(name);
         Songs = new SongTrackerService(Spells, Triggers);
         Charm = new CharmWatchService(Spells, Triggers);
         SpellAlerts = new SpellAlertService(Spells, Triggers);
@@ -66,6 +69,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         TellInbox = new TellInbox();
         DynamicZones = new EQOverwatch.Core.Progress.DynamicZoneTracker();
         RaidDiscord = new EQOverwatch.Core.Discord.RaidDiscordSink();
+        RaidLink = new EQOverwatch.Core.RaidLink.RaidLinkLineSink();
         ResistStore = new MobResistStore();
         Resists = new ResistTrackerService(Spells, ResistStore);
         BuffUptimeTracker uptime = Uptime;
@@ -76,7 +80,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
         // Every sink sees every line of every trigger-enabled log. Historical imports use none of them.
         var triggerSinks = new CompositeTriggerSink(
-            new ITriggerLineSink[] { Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Experience, MobExperience, Resists, Zones, Drops, Research, Progress, TellInbox, DynamicZones, RaidDiscord, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }, RaiseError);
+            new ITriggerLineSink[] { Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Experience, MobExperience, Resists, Zones, Drops, Research, Progress, TellInbox, DynamicZones, RaidDiscord, RaidLink, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }, RaiseError);
         Activity = new CharacterActivityService();
         Songs.SetOwnCharacterProbe(IsMonitoredCharacter);
         Songs.SetActivityProbe(Activity.IsActive);
@@ -204,6 +208,9 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
     /// <summary>Raid keys heard in raid chat and the loot lines after raid boss kills, for the Discord posts.</summary>
     public EQOverwatch.Core.Discord.RaidDiscordSink RaidDiscord { get; }
+
+    /// <summary>The lines the Raid Link reads: raid joins and leaves, camps, logins, and keys said in chat.</summary>
+    public EQOverwatch.Core.RaidLink.RaidLinkLineSink RaidLink { get; }
 
     /// <summary>Resist counts per mob and resist type, yours and the raid's shares.</summary>
     public MobResistStore ResistStore { get; }

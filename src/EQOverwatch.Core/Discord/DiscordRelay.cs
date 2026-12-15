@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace EQOverwatch.Core.Discord;
 
 /// <summary>A raid boss kill for the kills webhook; <see cref="Png"/> is the Discord picture.</summary>
-public sealed record KillPost(string Mob, DateTime At, double Seconds, long Damage, double Dps, string Zone, byte[] Png)
+public sealed record KillPost(string Mob, DateTime At, double Seconds, long Damage, double Dps, string Zone, byte[] Png, int Reports = 0, bool Update = false)
     : DiscordPost(HookKind.Kills, Mob, At);
 
 /// <summary>
@@ -109,6 +109,15 @@ public sealed partial class HttpDiscordRelay : IDiscordRelay
                 fields["damage"] = kill.Damage;
                 fields["dps"] = Math.Round(kill.Dps);
                 fields["zone"] = kill.Zone;
+                if (kill.Reports > 0)
+                {
+                    fields["n"] = kill.Reports; // Raid Link: how many raiders' logs the picture has
+                }
+
+                if (kill.Update)
+                {
+                    fields["update"] = true; // replaces the posted picture when it has more of them
+                }
                 break;
             case LootListPost list:
                 fields["type"] = "loot";

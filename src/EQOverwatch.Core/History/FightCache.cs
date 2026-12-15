@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -141,8 +141,11 @@ public static class FightCache
         }
     }
 
+    /// <summary>The options fights are written with (worked-out properties left out), for other files that hold fights.</summary>
+    public static JsonSerializerOptions JsonOptions => Options;
+
     /// <summary>Each player's attack list back as an <see cref="AttackSliceList"/>, so read fights compare by value like new ones.</summary>
-    private static EncounterSnapshot WithValueLists(EncounterSnapshot fight) =>
+    public static EncounterSnapshot WithValueLists(EncounterSnapshot fight) =>
         fight.Participants.Any(p => p.Attacks is not null and not AttackSliceList)
             ? fight with
             {

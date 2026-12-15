@@ -256,7 +256,9 @@ CREATE TABLE IF NOT EXISTS hook_posts (
   type TEXT NOT NULL,
   subject TEXT NOT NULL COLLATE NOCASE,
   t INTEGER NOT NULL,
-  posted INTEGER NOT NULL
+  posted INTEGER NOT NULL,
+  msg TEXT,
+  n INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS hook_posts_by_key ON hook_posts (key, type, subject, t);
 CREATE INDEX IF NOT EXISTS hook_posts_by_time ON hook_posts (posted);
@@ -349,3 +351,23 @@ CREATE TABLE IF NOT EXISTS bonus_days (
   hi INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (server, zone_key, day)
 );
+
+-- Raid Link: the characters checked in to a room (a hash of the raid's key) and the reports sent after raid boss kills. Names and reports
+-- are encrypted with the key in the app; the report bytes are in FILES under raidlink/<room>/<seq>. Everything is deleted after a day.
+CREATE TABLE IF NOT EXISTS raidlink_members (
+  room TEXT NOT NULL,
+  member TEXT NOT NULL,
+  name TEXT NOT NULL,
+  seen INTEGER NOT NULL,
+  PRIMARY KEY (room, member)
+);
+CREATE INDEX IF NOT EXISTS raidlink_members_seen ON raidlink_members (seen);
+
+CREATE TABLE IF NOT EXISTS raidlink_reports (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  room TEXT NOT NULL,
+  sender TEXT NOT NULL,
+  t INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS raidlink_reports_room ON raidlink_reports (room, seq);
+CREATE INDEX IF NOT EXISTS raidlink_reports_t ON raidlink_reports (t);

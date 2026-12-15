@@ -21,6 +21,9 @@ work until an old backlog is first caught up.
 - **Phone item search:** the page at `/items` searches the drop counts merged so far, and (opt-in, off by default) the items on an
   install's characters, WITH character names, which only the holder of that install's private phone key can read. Switching it off
   deletes them.
+- **Raid Link:** apps linked by a raid key check in every 5 minutes and, after each raid boss kill, send their fights encrypted
+  with the key (the worker can't read them). Stored for 24 hours: a hash of the key, a hash per linked character with its name
+  encrypted, and the encrypted reports. Leaving the raid deletes the character's entry.
 - Never stores IP addresses. Character names and guilds are stored only for Server First fights; character names and items only for
   phone item search.
 

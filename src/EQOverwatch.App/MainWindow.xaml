@@ -1732,6 +1732,14 @@
                                     </DataGridTextColumn>
                                     <DataGridTextColumn Header="Zone" Binding="{Binding Zone}" Width="Auto"/>
                                     <DataGridTextColumn Header="Kill Time" Binding="{Binding KillTimeText}" SortMemberPath="KillTime" Width="Auto"/>
+                                    <DataGridTextColumn Header="Raid Link" Binding="{Binding RaidLinkText}" Width="Auto">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="ToolTip" Value="{Binding RaidLinkTip}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </DockPanel>
@@ -1823,6 +1831,13 @@
                                                             ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Crit %" Binding="{Binding CritRatePercent, StringFormat={}{0:0.0}%}" Width="Auto"
                                                             ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTextColumn Header="Slow %" Binding="{Binding SlowText}" Width="Auto">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource NumericCell}">
+                                                    <Setter Property="ToolTip" Value="{Binding SlowTip}"/>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </DockPanel>
@@ -3395,6 +3410,35 @@
                                 </Grid>
                             </Grid>
                         </DockPanel>
+                    </TabItem>
+
+                    <TabItem Header="Raid Link">
+                        <StackPanel Margin="10" HorizontalAlignment="Left" MaxWidth="760">
+                            <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                       Text="After every raid boss kill, each linked raider's app sends its own numbers for the boss and the trash since its last report, and every linked app reads them all, so the Encounter list shows the whole raid's real parse. Names and numbers are encrypted with the key; the server can't read them and deletes them after a day."/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="Status: "/>
+                                <TextBlock VerticalAlignment="Center" Text="{Binding RaidLinkStatus}" ToolTip="{Binding RaidLinkConnectedText}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Button Content="Start raid link" Command="{Binding StartRaidLinkCommand}" Style="{StaticResource SecondaryButton}"
+                                        ToolTip="Makes a new key and copies the line to say in raid chat."/>
+                                <Button Content="Copy key line" Command="{Binding CopyRaidLinkLineCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                                        IsEnabled="{Binding IsRaidLinked}" ToolTip="Copies /rsay with the key, for raiders who joined late."/>
+                                <Button Content="Leave" Command="{Binding LeaveRaidLinkCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                                        IsEnabled="{Binding IsRaidLinked}"/>
+                                <TextBlock VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold" Text="{Binding RaidLinkKeyText}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock VerticalAlignment="Center" Text="Key: "/>
+                                <TextBox Width="140" Text="{Binding RaidLinkKeyInput, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                                <Button Content="Join" Command="{Binding JoinRaidLinkByKeyCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <CheckBox Content="Join raid links said in any chat channel" IsChecked="{Binding RaidLinkAutoJoin}" Margin="0,0,0,8"/>
+                            <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding RaidLinkNote}"/>
+                            <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Text="The link stays on while any of your characters is in the raid. A character drops out when it leaves the raid, camps, or its log is quiet for an hour."/>
+                        </StackPanel>
                     </TabItem>
                 </TabControl>
             </TabItem>

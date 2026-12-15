@@ -111,7 +111,19 @@ public sealed partial class EncounterRowViewModel : ObservableObject
         TotalDamage = snapshot.TotalDamage;
         GroupDps = snapshot.TotalDamage / Math.Max(1.0, snapshot.DurationSeconds);
         IsActive = snapshot.IsActive;
+        RaidLinkText = snapshot.RaidLinkReported > 0
+            ? $"Raid linked · {snapshot.RaidLinkReported.ToString(CultureInfo.CurrentCulture)} of {snapshot.RaidLinkExpected.ToString(CultureInfo.CurrentCulture)} reported"
+            : string.Empty;
+        RaidLinkTip = snapshot.RaidLinkReported > 0 ? snapshot.RaidLinkTip : null;
     }
+
+    /// <summary>"Raid linked · 35 of 37 reported" for a fight the Raid Link merged, else empty.</summary>
+    [ObservableProperty]
+    private string _raidLinkText = string.Empty;
+
+    /// <summary>Where the merged figures came from (the Raid Link column's tooltip), or null.</summary>
+    [ObservableProperty]
+    private string? _raidLinkTip;
 }
 
 /// <summary>One row of the participant breakdown grid. Numeric properties so the grid sorts and formats them natively.</summary>
@@ -198,8 +210,18 @@ public sealed partial class ParticipantRowViewModel : ObservableObject
             string.Create(System.Globalization.CultureInfo.CurrentCulture,
                 $"↳ {p.Name} (pet): {p.Damage:N0} damage · {p.HitPercent:0.0}% hit") + (p.Deaths > 0 ? $" · died {p.Deaths}×" : string.Empty)));
 
-    public void Update(int rank, ParticipantSnapshot participant, long topDamage = 0)
+    /// <summary>"91.00%" when this player's own slows held the target (the Slow % column), else empty.</summary>
+    [ObservableProperty]
+    private string _slowText = string.Empty;
+
+    /// <summary>"Turgur's Insects · landed 0:14 in · slowed 4:02 of 4:26", or null without a slow.</summary>
+    [ObservableProperty]
+    private string? _slowTip;
+
+    public void Update(int rank, ParticipantSnapshot participant, long topDamage = 0, double fightSeconds = 0)
     {
+        SlowText = participant.SlowText;
+        SlowTip = participant.Slow?.Tip(fightSeconds);
         PetText = DescribePets(participant.PetRows);
         Rank = rank;
         Name = participant.Name;

@@ -233,7 +233,7 @@ public sealed partial class MainViewModel
     {
         SelectedTriggersTab = Math.Clamp(settings.LastTriggersTab, 0, 3);
         SelectedLootTab = Math.Clamp(settings.LastLootTab, 0, 3);
-        SelectedRaidTab = Math.Clamp(settings.LastRaidTab, 0, ClassRankingRaidTab);
+        SelectedRaidTab = Math.Clamp(settings.LastRaidTab, 0, RaidLinkRaidTab);
         SelectedProgressTab = Math.Clamp(settings.LastProgressTab, 0, 6);
         SelectedLogsTab = Math.Clamp(settings.LastLogsTab, 0, 1);
 

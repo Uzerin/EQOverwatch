@@ -301,6 +301,70 @@ public sealed class CombatEncounter : ObservableObject
 
     private readonly Dictionary<string, (int Full, int Partial, int Failed)> _taunts = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<string, List<(DateTime Start, DateTime End)>> _slows = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Spell, DateTime First, int Landed)> _slowInfo = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A log's own character slowed the fight's target: slowed from <paramref name="at"/> for the spell's <paramref name="seconds"/>, or until
+    /// it wears off. Landing again while it is up continues the same stretch.
+    /// </summary>
+    internal void AddSlow(string caster, string spell, DateTime at, int seconds)
+    {
+        if (!_slows.TryGetValue(caster, out List<(DateTime Start, DateTime End)>? windows))
+        {
+            _slows[caster] = windows = new List<(DateTime Start, DateTime End)>();
+        }
+
+        DateTime end = at.AddSeconds(Math.Max(6, seconds));
+        if (windows.Count > 0 && windows[^1].End >= at)
+        {
+            windows[^1] = (windows[^1].Start, end > windows[^1].End ? end : windows[^1].End);
+        }
+        else
+        {
+            windows.Add((at, end));
+        }
+
+        _slowInfo[caster] = _slowInfo.TryGetValue(caster, out (string Spell, DateTime First, int Landed) info)
+            ? (spell, info.First, info.Landed + 1)
+            : (spell, at, 1);
+    }
+
+    /// <summary>"Your X spell has worn off of the target": the caster's slow ended at <paramref name="at"/>.</summary>
+    internal void EndSlow(string caster, DateTime at)
+    {
+        if (_slows.TryGetValue(caster, out List<(DateTime Start, DateTime End)>? windows) && windows.Count > 0 && windows[^1].End > at && windows[^1].Start <= at)
+        {
+            windows[^1] = (windows[^1].Start, at);
+        }
+    }
+
+    /// <summary>Everyone whose own slows landed on the target.</summary>
+    internal IEnumerable<string> SlowCasters => _slowInfo.Keys;
+
+    /// <summary>How long <paramref name="caster"/>'s slows held the target during the fight, or null when they never slowed it.</summary>
+    internal SlowStat? SlowOf(string caster)
+    {
+        if (!_slows.TryGetValue(caster, out List<(DateTime Start, DateTime End)>? windows) || !_slowInfo.TryGetValue(caster, out (string Spell, DateTime First, int Landed) info))
+        {
+            return null;
+        }
+
+        double seconds = 0;
+        foreach ((DateTime start, DateTime end) in windows)
+        {
+            DateTime from = start < StartTime ? StartTime : start;
+            DateTime to = end > EndTime ? EndTime : end;
+            if (to > from)
+            {
+                seconds += (to - from).TotalSeconds;
+            }
+        }
+
+        double fight = Math.Max(1.0, DurationSeconds);
+        return new SlowStat(info.Spell, Math.Min(seconds, fight), Math.Min(100.0, 100.0 * seconds / fight), Math.Max(0.0, (info.First - StartTime).TotalSeconds), info.Landed);
+    }
+
     /// <summary>A player or pet tried to taunt the fight's target.</summary>
     internal void AddTaunt(string taunter, EQOverwatch.Core.Parsing.TauntOutcome outcome)
     {

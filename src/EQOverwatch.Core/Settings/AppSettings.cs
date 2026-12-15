@@ -236,6 +236,23 @@ public sealed partial class AppSettings
     /// <summary>The newest Game Updates note when that tab was last opened (newer ones are marked as new); null before the first look.</summary>
     public DateTime? GameNotesSeenUtc { get; set; }
 
+    /// <summary>Raid Link: join a link whose key is said in any chat channel.</summary>
+    public bool RaidLinkAutoJoin { get; set; } = true;
+
+    /// <summary>Raid Link: the link this PC is in (null when none), who it came from, when it was joined, and the linked characters.</summary>
+    public string? RaidLinkKey { get; set; }
+
+    public string? RaidLinkFrom { get; set; }
+
+    public DateTime? RaidLinkJoinedUtc { get; set; }
+
+    public Dictionary<string, DateTime>? RaidLinkCharacters { get; set; }
+
+    /// <summary>Raid Link: the end of the newest fight already reported, and the newest report number fetched.</summary>
+    public DateTime? RaidLinkLastReportUtc { get; set; }
+
+    public long RaidLinkSince { get; set; }
+
     /// <summary>The most players each table of the Discord fight picture shows (5 to 72).</summary>
     public int DiscordPictureRows { get; set; } = 25;
 

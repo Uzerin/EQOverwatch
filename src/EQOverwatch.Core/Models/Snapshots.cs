@@ -31,9 +31,32 @@ public sealed record ParticipantSnapshot(
     /// <summary>The name, followed by " (Deaths: 2)" when the player died during the fight.</summary>
     public string DisplayName => Deaths > 0 ? $"{Name} (Deaths: {Deaths})" : Name;
 
+    /// <summary>How long this player's own slows held the fight's target (from their own log), or null.</summary>
+    public SlowStat? Slow { get; init; }
+
+    /// <summary>"91.00%" when this player slowed the target, else empty (the Slow % column).</summary>
+    public string SlowText => Slow is { } s ? s.Percent.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) + "%" : string.Empty;
+
     /// <summary>The largest hit that was not a critical hit: the figure shown as "Max Hit". Falls back to <see cref="MaxHit"/> when it was not recorded.</summary>
     public int MaxHitNoCrit => MaxNonCritHit >= 0 ? MaxNonCritHit : MaxHit;
 }
+
+/// <summary>
+/// A player's slows on a fight's target: the last spell that landed, seconds slowed and that share of the fight, when the first one landed
+/// (seconds into the fight) and how many times one landed.
+/// </summary>
+public sealed record SlowStat(string Spell, double Seconds, double Percent, double FirstSeconds, int Landed)
+{
+    private static string Clock(double seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
+
+    /// <summary>"Turgur's Insects · landed 0:14 in · slowed 4:02 of 4:26 · 1 recast".</summary>
+    public string Tip(double fightSeconds) =>
+        $"{Spell} · landed {Clock(FirstSeconds)} in · slowed {Clock(Seconds)} of {Clock(fightSeconds)}"
+        + (Landed > 1 ? $" · {Landed - 1} recast{(Landed == 2 ? string.Empty : "s")}" : string.Empty);
+}
+
+/// <summary>A player's slows on a fight's target (kept for every caster, also one that did no damage).</summary>
+public sealed record CasterSlow(string Name, SlowStat Slow);
 
 /// <summary>A pet's own figures inside its owner's row: damage, hits, misses and deaths.</summary>
 public sealed record PetLine(string Name, long Damage, int Hits, int Misses, int Deaths)
@@ -204,6 +227,11 @@ public sealed record EncounterSnapshot(
 
     private static readonly ValueList<LostControlSnapshot> NoLostControl = new(Array.Empty<LostControlSnapshot>());
 
+    /// <summary>Each caster's own slows on the target (the Slow % column; a caster that did no damage still gets a row).</summary>
+    public ValueList<CasterSlow> Slows { get; init; } = NoSlows;
+
+    private static readonly ValueList<CasterSlow> NoSlows = new(Array.Empty<CasterSlow>());
+
     /// <summary>Who the target hurt, most damage first (empty when nothing was recorded).</summary>
     public IReadOnlyList<DamageTakenSnapshot> TakenRows => DamageTaken ?? Array.Empty<DamageTakenSnapshot>();
 
@@ -225,6 +253,15 @@ public sealed record EncounterSnapshot(
 
     /// <summary>"Regen ~5.7/s · HP ~10.3k" for the Discord picture (empty when there is no estimate), set just before drawing.</summary>
     public string RegenText { get; init; } = string.Empty;
+
+    /// <summary>Raid Link: how many linked characters' apps reported this fight (0 when it isn't raid linked).</summary>
+    public int RaidLinkReported { get; init; }
+
+    /// <summary>Raid Link: how many linked characters were connected when it was reported.</summary>
+    public int RaidLinkExpected { get; init; }
+
+    /// <summary>Raid Link: where the merged figures came from (empty when it isn't raid linked).</summary>
+    public string RaidLinkTip { get; init; } = string.Empty;
 
     /// <summary>How many fights a combined parse of picked fights covers ("Combined (5)"); 0 for a single fight.</summary>
     public int CombinedCount { get; init; }
@@ -270,7 +307,7 @@ public sealed record EncounterSnapshot(
             .Select(p => new ParticipantSnapshot(
                 p.Name, p.TotalDamage, p.PercentOfGroupDamage, p.Dps, p.ScaledDps, p.MaxHit, p.Hits, p.Misses, p.HitRate,
                 p.MaxCritHit, p.CritHitCount, p.CritRatePercent, Deaths: encounter.DeathsOf(p.Name), MaxNonCritHit: p.MaxNonCritHit, Attacks: p.AttackSlices(),
-                Pets: PetsOf(p, encounter)))
+                Pets: PetsOf(p, encounter)) { Slow = encounter.SlowOf(p.Name) })
             .OrderByDescending(p => p.TotalDamage)
             .ThenBy(p => p.Name, StringComparer.Ordinal)
             .ToArray();
@@ -308,6 +345,7 @@ public sealed record EncounterSnapshot(
             LastSeconds = encounter.LastSeconds(),
             TankSpans = encounter.TankSpans.ToArray(),
             LostControl = new ValueList<LostControlSnapshot>(encounter.LostControl.ToArray()),
+            Slows = new ValueList<CasterSlow>(encounter.SlowCasters.Select(c => new CasterSlow(c, encounter.SlowOf(c)!)).OrderBy(c => c.Name, StringComparer.Ordinal).ToArray()),
         };
     }
 
@@ -373,7 +411,10 @@ public sealed record EncounterSnapshot(
                     g.Max(p => p.MaxHit), hits, misses, hits + misses == 0 ? 0.0 : (double)hits / (hits + misses),
                     g.Max(p => p.MaxCritHit), crits, hits == 0 ? 0.0 : 100.0 * crits / hits,
                     g.Select(p => p.Class).FirstOrDefault(c => c.Length > 0) ?? string.Empty,
-                    DeathsOf(g.Key), g.Max(p => p.MaxNonCritHit), new AttackSliceList(slices), CombinePets(g, DeathsOf));
+                    DeathsOf(g.Key), g.Max(p => p.MaxNonCritHit), new AttackSliceList(slices), CombinePets(g, DeathsOf))
+                {
+                    Slow = g.Select(p => p.Slow).Where(s => s is not null).MaxBy(s => s!.Seconds),
+                };
             })
             .OrderByDescending(p => p.TotalDamage)
             .ThenBy(p => p.Name, StringComparer.Ordinal)
@@ -415,6 +456,8 @@ public sealed record EncounterSnapshot(
             Zone = ordered[0].Zone,
             TankSpans = ordered[0].TankSpans,
             LostControl = new ValueList<LostControlSnapshot>(parts.SelectMany(p => p.LostControl).Distinct().OrderBy(l => l.Start).ToArray()),
+            Slows = new ValueList<CasterSlow>(parts.SelectMany(p => p.Slows).GroupBy(s => s.Name, StringComparer.Ordinal)
+                .Select(g => g.MaxBy(s => s.Slow.Seconds)!).OrderBy(s => s.Name, StringComparer.Ordinal).ToArray()),
             LastSeconds = parts.SelectMany(p => p.LastSeconds).GroupBy(w => w.Name, StringComparer.Ordinal)
                 .Select(g => g.OrderByDescending(w => w.Died).ThenByDescending(w => w.End).First()).ToList(),
         };

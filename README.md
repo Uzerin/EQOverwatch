@@ -18,7 +18,8 @@ as many characters as you play, without touching the game.
 - Charm break, aggro, range, stun, lost control and food alerts for your boxes, and tells read aloud.
 
 **Damage and raids**
-- Live DPS meter from all your characters' logs (everyone, or only your group and raid), combined parses of fights you pick, a fight graph, tanking with taunt success rates, healing, deaths, spell casts and boss abilities.
+- Live DPS meter from all your characters' logs (everyone, or only your group and raid), combined parses of fights you pick, a fight graph, tanking with taunt success rates, each caster's slow uptime, healing, deaths, spell casts and boss abilities.
+- Raid Link: say one key in raid chat and every raider's app shares its own numbers after each boss kill, so everyone gets the whole raid's real parse.
 - One-click Discord picture of any fight, or automatic posts when a boss dies.
 - Mob History with kill times, mob levels and resists shared between players, and how many players ticked each raid boss; a Raid Bosses window lists every known raid boss by expansion.
 - Every fight from all your logs is kept; after the first read, only what's new is read when the app opens.
@@ -82,7 +83,11 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.23.0
+### 1.24.0
+- Raid Link: raiders share their own numbers after every boss kill, so everyone's Encounter list has the whole raid's real parse
+- Fight parses show Slow % on the row of the player who cast the slow
+
+### 1.23.x
 - New Game Updates tab: every EverQuest patch and hotfix note, searchable, with new ones marked and the likely next patch day
 - Taunt success rates in each fight's Damage Taken table
 - Tradeskills list the recipes that still give skill-ups past 300

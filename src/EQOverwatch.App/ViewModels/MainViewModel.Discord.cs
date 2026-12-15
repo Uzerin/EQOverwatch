@@ -97,6 +97,7 @@ public sealed partial class MainViewModel
             if (IsRaidBoss(fight.TargetName))
             {
                 _killedFights.Enqueue(fight);
+                _raidLinkKills.Enqueue(fight); // Raid Link: report the boss and the trash since the last report
             }
         };
     }
@@ -388,7 +389,14 @@ public sealed partial class MainViewModel
 
             if (DiscordKillsAuto && utcNow - killedUtc <= RaidLootWatch.LootWindow)
             {
-                _ = SendKill(fight, manual: false);
+                if (RaidLinkHoldsPosts)
+                {
+                    QueueRaidLinkPost(fight, utcNow); // posted once the raid's numbers are in
+                }
+                else
+                {
+                    _ = SendKill(fight, manual: false);
+                }
             }
         }
 
@@ -491,7 +499,7 @@ public sealed partial class MainViewModel
         return Send(reminder, manual: true);
     }
 
-    private Task SendKill(EncounterSnapshot fight, bool manual)
+    private Task SendKill(EncounterSnapshot fight, bool manual, bool update = false)
     {
         EncounterSnapshot shown = WithRegen(fight.WithClassesAt(ClassLabelAt));
         byte[] png;
@@ -506,7 +514,7 @@ public sealed partial class MainViewModel
 
         var post = new KillPost(
             fight.TargetName, DateTime.SpecifyKind(fight.EndTime, DateTimeKind.Local).ToUniversalTime(), fight.DurationSeconds, fight.TotalDamage,
-            fight.DurationSeconds > 0 ? fight.TotalDamage / fight.DurationSeconds : 0, fight.Zone, png);
+            fight.DurationSeconds > 0 ? fight.TotalDamage / fight.DurationSeconds : 0, fight.Zone, png, fight.RaidLinkReported, update);
         return Send(post, manual);
     }
 

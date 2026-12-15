@@ -34,6 +34,7 @@ public partial class CompanionApp : Application
     private EQOverwatch.App.Services.TellToastService? _tellToasts;
     private HttpClient? _sharedDropsHttp;
     private HttpClient? _gameNotesHttp;
+    private HttpClient? _raidLinkHttp;
 
     /// <summary>Passed to the old copy when an update could not be put in place, so it says so when it opens again.</summary>
     private const string UpdateFailedArgument = "--update-failed";
@@ -308,6 +309,11 @@ public partial class CompanionApp : Application
         _viewModel.ConfigureMobStats(new EQOverwatch.Core.History.HttpMobStatsService(_sharedDropsHttp));
         _viewModel.ConfigureResourceHunter(new EQOverwatch.Core.ResourceHunter.HttpResourceHunterService(_sharedDropsHttp));
         _viewModel.ConfigureItemFocusLookup(new EQOverwatch.Core.Spells.HttpItemFocusLookup(_sharedDropsHttp), Path.Combine(appData, "itemfoci.json"));
+
+        // Raid Link: its own client, outside the shared-data gate (it runs whenever a raid is linked).
+        _raidLinkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        _raidLinkHttp.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.SettingsFolderName);
+        _viewModel.ConfigureRaidLink(new EQOverwatch.Core.RaidLink.HttpRaidLinkClient(_raidLinkHttp), Path.Combine(appData, "raidlink.json.gz"));
 
         // The Game Updates tab reads the EverQuest forums' patch notes itself (a few pages per check once the first read is done).
         _gameNotesHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };

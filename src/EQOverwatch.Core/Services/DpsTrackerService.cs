@@ -752,6 +752,114 @@ public partial class DpsTrackerService : IDpsEventSink
     /// <summary>Called (outside the lock) with each fight that ended in a kill, as soon as its death line is read.</summary>
     public Action<EncounterSnapshot>? EncounterKilled { get; set; }
 
+    /// <summary>Finds a spell by name (set by the pipeline), so a log character's own slows can be timed. Null: no Slow % is kept.</summary>
+    public Func<string, EQOverwatch.Core.Spells.SpellInfo?>? SpellLookup { get; set; }
+
+    /// <summary>Each log character's last slow cast still waiting for its landing message: the spell and when the cast began.</summary>
+    private readonly Dictionary<string, (EQOverwatch.Core.Spells.SpellInfo Spell, DateTime At)> _ownSlowCasts = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How long after "You begin casting" a slow's landing message still counts as that cast's.</summary>
+    private static readonly TimeSpan SlowLandWindow = TimeSpan.FromSeconds(12);
+
+    /// <summary>A detrimental spell that changes attack speed (effect 11) and has a landing message: a slow.</summary>
+    public static bool IsSlow(EQOverwatch.Core.Spells.SpellInfo spell) =>
+        spell.Category == TimerOverlayCategory.Debuffs && spell.EffectIds is { } effects && effects.Contains(11) && spell.CastOnOtherSuffix.Length > 0;
+
+    /// <summary>"You begin casting X.": remembers it while X is a slow, so the landing line that follows is credited to this log's character.</summary>
+    private void NoteOwnCast(string spell)
+    {
+        if (_logOwner.Length == 0)
+        {
+            return;
+        }
+
+        if (SpellLookup?.Invoke(spell) is { } info && IsSlow(info))
+        {
+            _ownSlowCasts[_logOwner] = (info, _logClock);
+        }
+        else
+        {
+            _ownSlowCasts.Remove(_logOwner);
+        }
+    }
+
+    /// <summary>"a werebat yawns." after this log's own slow cast, or "Your X spell has worn off of a werebat.": times the slow on that fight.</summary>
+    private void ObserveSlowLine(string message)
+    {
+        lock (_gate)
+        {
+            if (_logOwner.Length == 0)
+            {
+                return;
+            }
+
+            const string wornMarker = " spell has worn off of ";
+            int worn = message.IndexOf(wornMarker, StringComparison.Ordinal);
+            if (message.StartsWith("Your ", StringComparison.Ordinal) && worn > 0)
+            {
+                string target = message[(worn + wornMarker.Length)..^1];
+                if (FindActive(target) is { } fading)
+                {
+                    fading.EndSlow(_logOwner, _logClock);
+                }
+
+                return;
+            }
+
+            if (!_ownSlowCasts.TryGetValue(_logOwner, out (EQOverwatch.Core.Spells.SpellInfo Spell, DateTime At) cast))
+            {
+                return;
+            }
+
+            if (_logClock - cast.At > SlowLandWindow || message.StartsWith("Your target resisted the ", StringComparison.Ordinal))
+            {
+                _ownSlowCasts.Remove(_logOwner);
+                return;
+            }
+
+            string suffix = cast.Spell.CastOnOtherSuffix;
+            if (message.Length <= suffix.Length + 1 || !message.EndsWith(suffix, StringComparison.Ordinal) || message[^(suffix.Length + 1)] != ' ')
+            {
+                return;
+            }
+
+            string mob = message[..^(suffix.Length + 1)];
+            int seconds = cast.Spell.BaseDurationSeconds > 0 ? cast.Spell.BaseDurationSeconds : 120;
+            _ownSlowCasts.Remove(_logOwner);
+            if (FindActive(mob) is { } fight)
+            {
+                fight.AddSlow(_logOwner, cast.Spell.Name, _logClock, seconds);
+                Publish();
+                return;
+            }
+
+            // Slowed before anyone hit it (a slow on the pull): kept for the fight that starts soon after.
+            string key = LowerArticle(mob);
+            _pendingSlows.RemoveAll(p => _logClock - p.At > PendingSlowWindow);
+            if (_pendingSlows.Count < 200)
+            {
+                _pendingSlows.Add((key, _logOwner, cast.Spell.Name, _logClock, seconds));
+            }
+        }
+    }
+
+    /// <summary>Slows that landed on a mob before its fight started: (mob, caster, spell, when, seconds).</summary>
+    private readonly List<(string Mob, string Caster, string Spell, DateTime At, int Seconds)> _pendingSlows = new();
+
+    /// <summary>How long before a fight's first hit a slow on its mob still counts for that fight.</summary>
+    private static readonly TimeSpan PendingSlowWindow = TimeSpan.FromSeconds(90);
+
+    /// <summary>The fight in progress with <paramref name="name"/> ("A werebat" at the start of a line is "a werebat"), or null.</summary>
+    private CombatEncounter? FindActive(string name)
+    {
+        if (_active.TryGetValue(name, out CombatEncounter? fight))
+        {
+            return fight;
+        }
+
+        return name.Length > 1 && char.IsUpper(name[0]) && _active.TryGetValue(char.ToLowerInvariant(name[0]) + name[1..], out fight) ? fight : null;
+    }
+
     /// <summary>Lets the roster learn from /who and /pet leader lines, including while a log is imported or caught up.</summary>
     public void OnNonCombatMessage(ReadOnlySpan<char> message)
     {
@@ -835,6 +943,12 @@ public partial class DpsTrackerService : IDpsEventSink
         {
             ObserveTaunt(taunter, tauntMob, taunt);
             return;
+        }
+
+        // A log character's own slow landing on (or wearing off) a fight's target.
+        if ((_ownSlowCasts.Count > 0 || message.StartsWith("Your ", StringComparison.Ordinal)) && message.Length > 2 && message[^1] == '.')
+        {
+            ObserveSlowLine(message.ToString());
         }
 
         // Boss casts and heals are not combat events, so they arrive here with the log clock set by the line's own timestamp.
@@ -1016,6 +1130,7 @@ public partial class DpsTrackerService : IDpsEventSink
                     return;
                 }
 
+                NoteOwnCast(spell);
                 RecordPlayerCast(_logOwner, spell);
                 return;
             }
@@ -1485,6 +1600,17 @@ public partial class DpsTrackerService : IDpsEventSink
             foreach (PlayerCastSnapshot early in _recentPlayerCasts.Where(c => timestamp - c.Time <= PlayerCastLead))
             {
                 encounter.AddPlayerCast(early);
+            }
+
+            if (_pendingSlows.Count > 0)
+            {
+                string named = LowerArticle(target);
+                foreach ((string mob, string caster, string spell, DateTime at, int seconds) in _pendingSlows.Where(p => p.Mob == named && timestamp - p.At <= PendingSlowWindow).ToList())
+                {
+                    encounter.AddSlow(caster, spell, at, seconds);
+                }
+
+                _pendingSlows.RemoveAll(p => p.Mob == named);
             }
 
             if (_recentCasts.Remove(target, out List<BossCastSnapshot>? earlier))

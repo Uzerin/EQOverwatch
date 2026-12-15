@@ -131,6 +131,15 @@ const HOOK_TYPES = { kill: "kills", loot: "loot", unlooted: "unlooted", reminder
 const HOOK_SAME_SECONDS = { kill: 180, loot: 120, unlooted: 600, reminder: 600 };
 const HOOK_POSTS_PER_HOUR = 120;
 const MAX_IMAGE = 8 * 1024 * 1024;
+const RAID_ROOM = /^[0-9a-f]{40}$/;
+const RAID_MEMBER = /^[0-9a-f]{32}$/;
+const RAID_SEALED = /^[A-Za-z0-9+/=]{40,400}$/;
+const RAID_KEEP_SECONDS = 86400;
+const RAID_SEEN_SECONDS = 600;
+const RAID_MAX_REPORT = 3 * 1024 * 1024; // base64 text
+const RAID_REPORTS_PER_DAY = 600;
+const RAID_MAX_MEMBERS = 120;
+const RAID_MAX_FETCH = 80;
 
 export default {
   async fetch(request, env) {
@@ -378,6 +387,11 @@ async function route(request, env) {
     if (parts.length === 4 && parts[3] === "post" && method === "POST") return hookPost(request, env, key);
   }
 
+  if (parts[1] === "raidlink" && parts.length === 3 && method === "POST") {
+    if (!RAID_ROOM.test(parts[2])) return json({ error: "That isn't a raid link." }, 400);
+    return raidLink(request, env, parts[2]);
+  }
+
   if (parts[1] === "ping" && parts.length === 2 && method === "POST") {
     return ping(request, env);
   }
@@ -587,10 +601,16 @@ async function hookPost(request, env, key) {
   }
 
   const same = HOOK_SAME_SECONDS[payload.type];
+  const reports = Number.isInteger(payload.n) && payload.n > 0 ? Math.min(payload.n, 1000) : 0;
   const earlier = await env.DB.prepare(
-    "SELECT 1 FROM hook_posts WHERE key = ? AND type = ? AND subject = ? AND t > ? AND t < ? LIMIT 1")
+    "SELECT t, msg, n, posted FROM hook_posts WHERE key = ? AND type = ? AND subject = ? AND t > ? AND t < ? LIMIT 1")
     .bind(key, payload.type, message.subject, t - same, t + same).first();
   if (earlier) {
+    // A Raid Link kill that more raiders have reported since it was posted: the posted picture is replaced (within 15 minutes).
+    if (payload.type === "kill" && payload.update === true && image && earlier.msg && reports > (earlier.n || 0) && now - earlier.posted < 900) {
+      return hookUpdate(env, key, hook.url, earlier, message.subject, reports, image);
+    }
+
     return json({ ok: true, duplicate: true });
   }
 
@@ -600,7 +620,7 @@ async function hookPost(request, env, key) {
   }
 
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO hook_posts (key, type, subject, t, posted) VALUES (?, ?, ?, ?, ?)").bind(key, payload.type, message.subject, t, now),
+    env.DB.prepare("INSERT INTO hook_posts (key, type, subject, t, posted, n) VALUES (?, ?, ?, ?, ?, ?)").bind(key, payload.type, message.subject, t, now, reports),
     env.DB.prepare("DELETE FROM hook_posts WHERE posted < ?").bind(now - 7 * 86400),
   ]);
 
@@ -616,7 +636,7 @@ async function hookPost(request, env, key) {
     const form = new FormData();
     form.append("payload_json", JSON.stringify(body));
     form.append("files[0]", new Blob([image], { type: "image/png" }), "kill.png");
-    sent = await fetch(hook.url, { method: "POST", body: form });
+    sent = await fetch(hook.url + "?wait=true", { method: "POST", body: form });
   } else {
     sent = await fetch(hook.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   }
@@ -631,7 +651,95 @@ async function hookPost(request, env, key) {
     return json({ error: `Discord answered ${sent.status}.` }, 502);
   }
 
+  if (image) {
+    try {
+      const posted = await sent.json();
+      if (posted && /^\d{5,25}$/.test(String(posted.id))) {
+        await env.DB.prepare("UPDATE hook_posts SET msg = ? WHERE key = ? AND type = ? AND subject = ? AND t = ?")
+          .bind(String(posted.id), key, payload.type, message.subject, t).run();
+      }
+    } catch {
+      // the post went out; it just can't be updated later
+    }
+  }
+
   return json({ ok: true });
+}
+
+/** Replaces a posted kill picture with a newer one that more Raid Link raiders reported. */
+async function hookUpdate(env, key, url, earlier, subject, reports, image) {
+  const form = new FormData();
+  form.append("payload_json", JSON.stringify({ attachments: [] }));
+  form.append("files[0]", new Blob([image], { type: "image/png" }), "kill.png");
+  const sent = await fetch(`${url}/messages/${earlier.msg}`, { method: "PATCH", body: form });
+  if (!sent.ok) {
+    return json({ ok: true, duplicate: true });
+  }
+
+  await env.DB.prepare("UPDATE hook_posts SET n = ? WHERE key = ? AND type = 'kill' AND subject = ? AND t = ?").bind(reports, key, subject, earlier.t).run();
+  return json({ ok: true, updated: true });
+}
+
+/**
+ * Raid Link: one call checks an app's linked characters in, sends its report after a raid boss kill (if any), and returns who is
+ * connected (seen in the last 10 minutes) and the reports after "since". The room is a hash of the key, and names and reports are
+ * encrypted with the key in the app, so this worker can read neither. Everything is gone after a day.
+ */
+async function raidLink(request, env, room) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    body = null;
+  }
+
+  const id = body && typeof body.id === "string" ? body.id : "";
+  const auth = await installFor(request, env, id);
+  if (auth.error) return auth.error;
+
+  const now = Math.floor(Date.now() / 1000);
+  const statements = [];
+  const members = Array.isArray(body.members) ? body.members.slice(0, 12) : [];
+  for (const m of members) {
+    if (m && RAID_MEMBER.test(m.m || "") && RAID_SEALED.test(m.n || "")) {
+      statements.push(env.DB.prepare(
+        "INSERT INTO raidlink_members (room, member, name, seen) VALUES (?, ?, ?, ?) ON CONFLICT(room, member) DO UPDATE SET name = excluded.name, seen = excluded.seen")
+        .bind(room, m.m, m.n, now));
+    }
+  }
+
+  for (const m of Array.isArray(body.left) ? body.left.slice(0, 12) : []) {
+    if (typeof m === "string" && RAID_MEMBER.test(m)) {
+      statements.push(env.DB.prepare("DELETE FROM raidlink_members WHERE room = ? AND member = ?").bind(room, m));
+    }
+  }
+
+  if (typeof body.report === "string" && body.report.length > 0) {
+    if (body.report.length > RAID_MAX_REPORT) return json({ error: "That report is too big." }, 413);
+    const today = await env.DB.prepare("SELECT COUNT(*) AS n FROM raidlink_reports WHERE room = ? AND t > ?").bind(room, now - RAID_KEEP_SECONDS).first();
+    if (today && today.n >= RAID_REPORTS_PER_DAY) return json({ error: "Too many reports in this raid link today." }, 429);
+    const row = await env.DB.prepare("INSERT INTO raidlink_reports (room, sender, t) VALUES (?, ?, ?) RETURNING seq").bind(room, id, now).first();
+    await env.FILES.put(`raidlink/${room}/${row.seq}`, body.report, { expirationTtl: RAID_KEEP_SECONDS + 3600 });
+  }
+
+  if (Math.random() < 0.05) {
+    statements.push(env.DB.prepare("DELETE FROM raidlink_members WHERE seen < ?").bind(now - RAID_KEEP_SECONDS));
+    statements.push(env.DB.prepare("DELETE FROM raidlink_reports WHERE t < ?").bind(now - RAID_KEEP_SECONDS));
+  }
+
+  if (statements.length > 0) await env.DB.batch(statements);
+
+  const since = Number.isInteger(body.since) && body.since > 0 ? body.since : 0;
+  const [seen, newer, last] = await Promise.all([
+    env.DB.prepare("SELECT member, name FROM raidlink_members WHERE room = ? AND seen > ? ORDER BY member LIMIT ?").bind(room, now - RAID_SEEN_SECONDS, RAID_MAX_MEMBERS).all(),
+    env.DB.prepare("SELECT seq FROM raidlink_reports WHERE room = ? AND seq > ? AND t > ? ORDER BY seq LIMIT ?").bind(room, since, now - RAID_KEEP_SECONDS, RAID_MAX_FETCH).all(),
+    env.DB.prepare("SELECT MAX(seq) AS seq FROM raidlink_reports WHERE room = ?").bind(room).first(),
+  ]);
+  const rows = newer.results || [];
+  const datas = await Promise.all(rows.map((r) => env.FILES.get(`raidlink/${room}/${r.seq}`)));
+  const reports = rows.map((r, i) => ({ s: r.seq, d: datas[i] })).filter((r) => r.d);
+  const next = rows.length >= RAID_MAX_FETCH ? rows[rows.length - 1].seq : Math.max(since, (last && last.seq) || 0);
+  return json({ members: (seen.results || []).map((m) => ({ m: m.member, n: m.name })), reports, next });
 }
 
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ merged file â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

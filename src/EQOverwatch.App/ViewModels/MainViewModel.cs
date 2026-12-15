@@ -901,6 +901,7 @@ public sealed partial class MainViewModel : ObservableObject
         TickControlAlerts(DateTime.UtcNow);
         TickItemFoci(DateTime.UtcNow);
         TickDiscord(DateTime.UtcNow);
+        TickRaidLink(DateTime.UtcNow);
         TickBossZones();
         UpdateNotShared();
         ApplyOverlayFade();
@@ -985,7 +986,7 @@ public sealed partial class MainViewModel : ObservableObject
                 all++;
                 if (InEncounterDates(encounter))
                 {
-                    liveEntries.Add(new EncounterEntry(encounter, Imported: false));
+                    liveEntries.Add(new EncounterEntry(RaidLinked(encounter), Imported: false));
                 }
             }
         }
@@ -1023,7 +1024,7 @@ public sealed partial class MainViewModel : ObservableObject
                 continue;
             }
 
-            ordered.Add(entry);
+            ordered.Add(entry with { Snapshot = RaidLinked(entry.Snapshot) });
         }
 
         while (li < liveEntries.Count)
@@ -1143,6 +1144,14 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         IReadOnlyList<ParticipantSnapshot> ranked = encounter.WithClassesAt(ClassLabelAt).Participants;
+        if (encounter.Slows.Any(s => !ranked.Any(p => p.Name == s.Name)))
+        {
+            // A slower that did no damage still gets a row, for its Slow %.
+            ranked = ranked.Concat(encounter.Slows.Where(s => !ranked.Any(p => p.Name == s.Name))
+                .Select(s => new ParticipantSnapshot(s.Name, 0, 0, 0, 0, 0, 0, 0, 0, Class: ClassLabelAt(s.Name, encounter.Server, encounter.StartTime)) { Slow = s.Slow }))
+                .ToList();
+        }
+
         long topDealt = ranked.Count > 0 ? ranked.Max(p => p.TotalDamage) : 0;
         for (int i = 0; i < ranked.Count; i++)
         {
@@ -1151,7 +1160,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Participants.Add(new ParticipantRowViewModel());
             }
 
-            Participants[i].Update(i + 1, ranked[i], topDealt);
+            Participants[i].Update(i + 1, ranked[i], topDealt, encounter.DurationSeconds);
             Participants[i].Benchmark = combined ? string.Empty : BenchmarkBadge(encounter, ranked[i]);
         }
 
@@ -1737,6 +1746,7 @@ public sealed partial class MainViewModel : ObservableObject
             LostControlAlertOverlay = Enum.IsDefined(settings.LostControlAlertOverlay) ? settings.LostControlAlertOverlay : AlertOverlay.FloatingText;
             FoodAlert = settings.FoodAlert;
             RestoreDiscord(settings);
+            RestoreRaidLink(settings);
             TakeHoldAlert = settings.TakeHoldAlert;
             ResistStreakAlert = settings.ResistStreakAlert;
             FeignDeathAlert = settings.FeignDeathAlert;
@@ -1785,6 +1795,7 @@ public sealed partial class MainViewModel : ObservableObject
         SavePhoneItems(settings);
         SavePhoneView(settings);
         SaveSharedSync(settings);
+        SaveRaidLink(settings);
         SaveEdition(settings);
         return settings;
     }
