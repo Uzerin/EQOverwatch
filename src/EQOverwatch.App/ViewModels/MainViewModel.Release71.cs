@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.App.Services;
@@ -129,7 +129,7 @@ public sealed partial class MainViewModel
     public const int RaidTab = 4;
     public const int ProgressTab = 5;
     public const int LogsTab = 7;
-    public const int MainTabCount = 10;
+    public const int MainTabCount = 11;
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void OpenBossKill(BossKillRow? row)

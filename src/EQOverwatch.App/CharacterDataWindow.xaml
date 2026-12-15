@@ -397,6 +397,17 @@
                 <DockPanel Margin="0,6,0,0">
                     <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource HintText}" Margin="0,6,0,0"
                                Text="Each combine this character's log shows: &quot;You have fashioned the items together&quot; made it, &quot;You lacked the skills&quot; failed."/>
+                    <DockPanel DockPanel.Dock="Right" Margin="16,0,0,0" MaxWidth="420">
+                        <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Text="Still Gives Skill-ups" Margin="0,0,0,2"/>
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,6" Text="{Binding RecipeSummary}"/>
+                        <DataGrid HorizontalAlignment="Left" ItemsSource="{Binding RecipeRows}" AutoGenerateColumns="False" CanUserAddRows="False"
+                                  CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Tradeskill" Binding="{Binding Tradeskill, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Recipe" Binding="{Binding Recipe, Mode=OneWay}" Width="Auto"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
                     <DataGrid HorizontalAlignment="Left" ItemsSource="{Binding TradeskillRows}" AutoGenerateColumns="False" CanUserAddRows="False"
                               CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
                         <DataGrid.Columns>

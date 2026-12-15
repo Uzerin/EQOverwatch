@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+﻿using System.Threading.Channels;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Parsing;
 
@@ -83,7 +83,8 @@ public static class LogEventProcessor
                         // "You ..." lines (your own casts and heals) belong to the log's character.
                         if (evt.CharacterName.Length > 0
                             && (evt.Line.AsSpan(LogLineFormat.MessageOffset).StartsWith("You begin casting ", StringComparison.Ordinal)
-                                || evt.Line.AsSpan(LogLineFormat.MessageOffset).StartsWith("You healed ", StringComparison.Ordinal)))
+                                || evt.Line.AsSpan(LogLineFormat.MessageOffset).StartsWith("You healed ", StringComparison.Ordinal)
+                                || IsTauntLine(evt.Line.AsSpan(LogLineFormat.MessageOffset))))
                         {
                             dpsSink.OnLogOwner(evt.CharacterName);
                         }
@@ -98,4 +99,9 @@ public static class LogEventProcessor
             }
         }
     }
+
+    /// <summary>A taunt result (any taunter): it is counted per log, so the log's character must be known even when no hit came first.</summary>
+    private static bool IsTauntLine(ReadOnlySpan<char> message) =>
+        message.EndsWith("'s attention!", StringComparison.Ordinal) || message.EndsWith("'s attention.", StringComparison.Ordinal)
+        || message.IndexOf(" failed to taunt ", StringComparison.Ordinal) > 0;
 }

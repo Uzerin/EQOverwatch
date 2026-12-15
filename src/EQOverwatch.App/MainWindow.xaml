@@ -605,6 +605,11 @@
 
             <!-- ═════════ Triggers (Custom, Raid, Spells, AAs & Discs) ═════════ -->
             <TabItem Header="Triggers">
+                <DockPanel>
+                <Border DockPanel.Dock="Bottom" Margin="6,4,6,2" Visibility="{Binding ShowLogIntervalTip, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
+                               Text="Tip: EverQuest writes its log once a second by default, so triggers can fire up to a second late. Type /loginterval 0 in game to have every line written at once."/>
+                </Border>
                 <TabControl Margin="0,6,0,0" SelectedIndex="{Binding SelectedTriggersTab, Mode=TwoWay}">
 
                     <!-- ═════════ Tab 2: Custom Triggers ═════════ -->
@@ -1556,6 +1561,7 @@
                         </Grid>
                     </TabItem>
                 </TabControl>
+                </DockPanel>
             </TabItem>
 
             <!-- ═════════ Encounter DPS ═════════ -->
@@ -1868,6 +1874,13 @@
                                                             ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Max hit" Binding="{Binding MaxHit, StringFormat=N0}" Width="Auto"
                                                             ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTextColumn Header="Taunt %" Binding="{Binding TauntText, Mode=OneWay}" Width="Auto">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource NumericCell}">
+                                                    <Setter Property="ToolTip" Value="{Binding TauntTip}"/>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
                                     </DockPanel>
@@ -4866,6 +4879,101 @@
                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding CommunityStatus}"/>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+
+            <!-- ═════════ Game Updates ═════════ -->
+            <TabItem AutomationProperties.Name="Game Updates">
+                <TabItem.Header>
+                    <!-- A dot while a patch or hotfix note newer than the last look is waiting. -->
+                    <StackPanel Orientation="Horizontal" Tag="Game Updates">
+                        <TextBlock Text="Game Updates" VerticalAlignment="Center"/>
+                        <Ellipse Width="8" Height="8" Margin="6,0,0,0" Fill="#EF4444" VerticalAlignment="Center"
+                                 Visibility="{Binding HasNewGameNotes, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+                </TabItem.Header>
+                <DockPanel Margin="12,10,12,8">
+                    <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding GameNotesStatus}"/>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <TextBlock Text="Search" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox Width="260" VerticalAlignment="Center" Text="{Binding GameNotesSearch, UpdateSourceTrigger=PropertyChanged, Delay=300}"
+                                 ToolTip="Finds notes whose title or text has every word typed here"/>
+                        <ComboBox Width="110" Margin="8,0,0,0" VerticalAlignment="Center" SelectedIndex="{Binding GameNotesFilter, Mode=TwoWay}">
+                            <ComboBoxItem Content="All"/>
+                            <ComboBoxItem Content="Patches"/>
+                            <ComboBoxItem Content="Hotfixes"/>
+                        </ComboBox>
+                        <Button Content="Check now" Command="{Binding CheckGameNotesNowCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                                ToolTip="Looks for new notes on the EverQuest forums now (the app also checks with its update check)."/>
+                        <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="16,0,0,0" Text="{Binding NextPatchText}"/>
+                    </WrapPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="320"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ListBox Grid.Column="0" ItemsSource="{Binding GameNoteRows}" SelectedItem="{Binding SelectedGameNote, Mode=TwoWay}"
+                                 VirtualizingPanel.IsVirtualizing="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="14"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="7" Height="7" Fill="#EF4444" VerticalAlignment="Top" Margin="0,6,0,0" ToolTip="New since you last looked"
+                                                 Visibility="{Binding IsNew, Converter={StaticResource BoolToVisibility}}"/>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Style="{StaticResource HintText}" FontSize="11">
+                                                <Run Text="{Binding Date, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding KindText, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <DockPanel Grid.Column="2">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right" Content="Open on forums" Command="{Binding OpenGameNoteCommand}" Style="{StaticResource SecondaryButton}"
+                                        VerticalAlignment="Center" ToolTip="Opens this note on the EverQuest forums in your browser."/>
+                                <TextBlock Text="{Binding GameNoteHeader}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding GameNoteLines}" Margin="0,0,8,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="{Binding Margin}" Padding="2,0" CornerRadius="2">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMatch}" Value="True">
+                                                                <Setter Property="Background" Value="#55B8860B"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsHeading}" Value="True">
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                    <Setter Property="FontSize" Value="14"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Grid>
+                </DockPanel>
             </TabItem>
 
             <!-- ═════════ Settings ═════════ -->

@@ -393,6 +393,14 @@ public sealed partial class CharacterDataViewModel : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<TradeskillRowView> _tradeskillRows = Array.Empty<TradeskillRowView>();
 
+    /// <summary>Recipes from <c>/outputfile recipes all</c> that still count toward skill past 300.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<EQOverwatch.Core.Characters.KnownRecipe> _recipeRows = Array.Empty<EQOverwatch.Core.Characters.KnownRecipe>();
+
+    /// <summary>"42 recipes in 5 tradeskills still give skill-ups past 300." or how to get the list.</summary>
+    [ObservableProperty]
+    private string _recipeSummary = string.Empty;
+
     [ObservableProperty]
     private IReadOnlyList<FactionRowView> _factionRows = Array.Empty<FactionRowView>();
 
@@ -815,6 +823,12 @@ public sealed partial class CharacterDataViewModel : ObservableObject
         {
             SkillRows = _progress.Skills(PersonaName).Where(r => Match(r.Skill) && (!OnlyUnmaxedSkills || !r.IsMaxed)).ToList();
             TradeskillRows = _progress.Tradeskills().Where(r => Match(r.Recipe)).ToList();
+            IReadOnlyList<EQOverwatch.Core.Characters.KnownRecipe> recipes = EQOverwatch.Core.Characters.RecipeFiles.Read(_eqFolder(), CharacterName, server);
+            RecipeRows = recipes.Where(r => Match(r.Recipe) || Match(r.Tradeskill)).ToList();
+            int skills = recipes.Select(r => r.Tradeskill).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            RecipeSummary = recipes.Count == 0
+                ? "Type /outputfile recipes all in game to list the recipes that still give skill-ups past 300."
+                : $"{recipes.Count:N0} recipe{(recipes.Count == 1 ? string.Empty : "s")} in {skills:N0} tradeskill{(skills == 1 ? string.Empty : "s")} still give skill-ups past 300 (from /outputfile recipes all).";
             FactionRows = _progress.Factions(PersonaName).Where(r => Match(r.Faction) || Match(r.ComesFrom)).ToList();
             FlagRows = (_progress.Flags?.Invoke() ?? Array.Empty<FlagRowView>()).Where(r => Match(r.Flag)).ToList();
             ChallengeRows = (_progress.Challenges?.Invoke() ?? Array.Empty<ChallengeRowView>()).Where(r => Match(r.Goal) || Match(r.Reward)).ToList();

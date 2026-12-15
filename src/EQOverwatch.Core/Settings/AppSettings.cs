@@ -127,12 +127,12 @@ public sealed partial class AppSettings
 
     /// <summary>
     /// Which tab arrangement <see cref="LastTabIndex"/> was saved with: 0 = the original 20 tabs, 1 = with the Triggers group,
-    /// 2 = with the Loot, Raid, Progress and Logs groups too.
+    /// 2 = with the Loot, Raid, Progress and Logs groups too, 3 = with the Game Updates tab before Settings.
     /// </summary>
     public int TabLayout { get; set; }
 
     /// <summary>The current tab arrangement; see <see cref="TabLayout"/>.</summary>
-    public const int CurrentTabLayout = 2;
+    public const int CurrentTabLayout = 3;
 
     /// <summary>
     /// Turns a tab index saved with an older arrangement into the current main tab and, when the old tab is now a sub-tab, its
@@ -144,6 +144,11 @@ public sealed partial class AppSettings
         if (layout >= CurrentTabLayout)
         {
             return (index, -1);
+        }
+
+        if (layout == 2)
+        {
+            return (index >= 9 ? index + 1 : index, -1); // Settings moved one place right for Game Updates
         }
 
         int triggersSub = -1;
@@ -227,6 +232,9 @@ public sealed partial class AppSettings
 
     /// <summary>Hours between checks for a newer version while the app stays open. 0 checks only when the app opens.</summary>
     public int UpdateCheckHours { get; set; } = 4;
+
+    /// <summary>The newest Game Updates note when that tab was last opened (newer ones are marked as new); null before the first look.</summary>
+    public DateTime? GameNotesSeenUtc { get; set; }
 
     /// <summary>The most players each table of the Discord fight picture shows (5 to 72).</summary>
     public int DiscordPictureRows { get; set; } = 25;

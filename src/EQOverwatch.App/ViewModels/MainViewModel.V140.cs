@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,7 +11,7 @@ public sealed record LogSizeRow(string Name, string Size, string Path);
 // Settings: how much room the logs take, and the biggest ones.
 public sealed partial class MainViewModel
 {
-    public const int SettingsMainTab = 9;
+    public const int SettingsMainTab = 10;
 
     /// <summary>"Your logs: 8.32 GB in 222 files", or empty before the logs are found.</summary>
     [ObservableProperty]

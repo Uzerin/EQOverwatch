@@ -134,6 +134,20 @@ public sealed partial class MainViewModel
     {
         OnPropertyChanged(nameof(ShowTablesHeld));
         ClearBadgeFor(value);
+        if (value == GameUpdatesTab)
+        {
+            OnGameUpdatesShown();
+        }
+        else if (value == TriggersTab)
+        {
+            RefreshLogIntervalTip();
+        }
+        else if (_gameNotesNewSince is not null)
+        {
+            _gameNotesNewSince = null;
+            RebuildGameNotes();
+        }
+
         if (value == SettingsMainTab)
         {
             RefreshLogSizes();

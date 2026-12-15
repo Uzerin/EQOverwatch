@@ -33,6 +33,7 @@ public partial class CompanionApp : Application
     private HttpClient? _updateHttp;
     private EQOverwatch.App.Services.TellToastService? _tellToasts;
     private HttpClient? _sharedDropsHttp;
+    private HttpClient? _gameNotesHttp;
 
     /// <summary>Passed to the old copy when an update could not be put in place, so it says so when it opens again.</summary>
     private const string UpdateFailedArgument = "--update-failed";
@@ -307,6 +308,13 @@ public partial class CompanionApp : Application
         _viewModel.ConfigureMobStats(new EQOverwatch.Core.History.HttpMobStatsService(_sharedDropsHttp));
         _viewModel.ConfigureResourceHunter(new EQOverwatch.Core.ResourceHunter.HttpResourceHunterService(_sharedDropsHttp));
         _viewModel.ConfigureItemFocusLookup(new EQOverwatch.Core.Spells.HttpItemFocusLookup(_sharedDropsHttp), Path.Combine(appData, "itemfoci.json"));
+
+        // The Game Updates tab reads the EverQuest forums' patch notes itself (a few pages per check once the first read is done).
+        _gameNotesHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        _gameNotesHttp.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) EQOverwatch");
+        HttpClient notesHttp = _gameNotesHttp;
+        _viewModel.ConfigureGameNotes(new EQOverwatch.Core.GameNotes.GameNoteService(
+            (url, cancel) => notesHttp.GetStringAsync(url, cancel), Path.Combine(appData, "gamenotes.json"), TimeSpan.FromMilliseconds(400)));
         _viewModel.NoticeRequested += notice => _tellToasts?.Show(notice.Title, notice.Text);
         _viewModel.LiveNoticeRequested += (notice, onlyWhenAway) => Dispatcher.BeginInvoke(() =>
         {

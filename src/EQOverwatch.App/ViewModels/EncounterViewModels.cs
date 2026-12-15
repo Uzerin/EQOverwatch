@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.App.Presentation;
 using EQOverwatch.Core.Models;
@@ -264,6 +264,14 @@ public sealed partial class DamageTakenRowViewModel : ObservableObject
     [ObservableProperty]
     private double _otherAvoidPercent;
 
+    /// <summary>Taunts that captured the target's attention fully or partly, e.g. "75.00%", or "—".</summary>
+    [ObservableProperty]
+    private string _tauntText = "—";
+
+    /// <summary>"12 full · 4 partial · 6 failed".</summary>
+    [ObservableProperty]
+    private string _tauntTip = string.Empty;
+
     /// <summary>Damage relative to the player who took the most (0 to 1): the length of the bar.</summary>
     [ObservableProperty]
     private double _barFraction;
@@ -291,6 +299,8 @@ public sealed partial class DamageTakenRowViewModel : ObservableObject
         RipostePercent = taken.RipostePercent;
         MissPercent = taken.MissPercent;
         OtherAvoidPercent = taken.OtherAvoidPercent;
+        TauntText = taken.TauntText;
+        TauntTip = taken.TauntTip;
         BarFraction = topDamage > 0 ? (double)taken.TotalDamage / topDamage : 0.0;
     }
 }

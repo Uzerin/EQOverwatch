@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+﻿using EQOverwatch.Core.Parsing;
+using System.Collections.ObjectModel;
 
 namespace EQOverwatch.Core.Models;
 
@@ -60,8 +61,23 @@ public sealed record DamageTakenSnapshot(
     int Rampages = 0,
     long RampageDamage = 0,
     int DotTicks = 0,
-    long DotDamage = 0)
+    long DotDamage = 0,
+    int TauntsFull = 0,
+    int TauntsPartial = 0,
+    int TauntsFailed = 0)
 {
+    /// <summary>Taunts this player (or pet) tried on the fight's target.</summary>
+    public int Taunts => TauntsFull + TauntsPartial + TauntsFailed;
+
+    /// <summary>Taunts that captured the target's attention fully or partly, in percent of all tries.</summary>
+    public double TauntPercent => Taunts > 0 ? 100.0 * (TauntsFull + TauntsPartial) / Taunts : 0.0;
+
+    /// <summary>"75.00%" or "—" without taunts, for the Damage Taken table.</summary>
+    public string TauntText => Taunts > 0 ? TauntPercent.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) + "%" : "—";
+
+    /// <summary>"12 full · 4 partial · 6 failed".</summary>
+    public string TauntTip => Taunts > 0 ? $"{TauntsFull:N0} full · {TauntsPartial:N0} partial · {TauntsFailed:N0} failed" : "No taunts in this fight";
+
     public string DisplayName => Deaths > 0 ? $"{Name} (Deaths: {Deaths})" : Name;
 
     /// <summary>Attacks the target made on this player that landed or failed (damage shield damage is not an attack).</summary>
@@ -263,7 +279,8 @@ public sealed record EncounterSnapshot(
         DamageTakenSnapshot[] taken = encounter.TakenStats
             .Select(t => new DamageTakenSnapshot(
                 t.Name, t.TotalDamage, takenTotal > 0 ? 100.0 * t.TotalDamage / takenTotal : 0.0, t.Hits, t.MaxHit, encounter.DeathsOf(t.Name), t.Avoided,
-                t.Dodges, t.Parries, t.Blocks, t.Ripostes, t.Misses, t.OtherAvoids, t.ShieldDamage, t.Rampages, t.RampageDamage, t.DotTicks, t.DotDamage))
+                t.Dodges, t.Parries, t.Blocks, t.Ripostes, t.Misses, t.OtherAvoids, t.ShieldDamage, t.Rampages, t.RampageDamage, t.DotTicks, t.DotDamage,
+                encounter.TauntsOf(t.Name, TauntOutcome.Full), encounter.TauntsOf(t.Name, TauntOutcome.Partial), encounter.TauntsOf(t.Name, TauntOutcome.Failed)))
             .OrderByDescending(t => t.TotalDamage)
             .ThenBy(t => t.Name, StringComparer.Ordinal)
             .ToArray();
@@ -372,7 +389,7 @@ public sealed record EncounterSnapshot(
                     g.Key, damage, takenTotal > 0 ? 100.0 * damage / takenTotal : 0.0, g.Sum(t => t.Hits), g.Max(t => t.MaxHit), DeathsOf(g.Key),
                     g.Sum(t => t.Avoided), g.Sum(t => t.Dodges), g.Sum(t => t.Parries), g.Sum(t => t.Blocks), g.Sum(t => t.Ripostes),
                     g.Sum(t => t.Missed), g.Sum(t => t.OtherAvoids), g.Sum(t => t.ShieldDamage), g.Sum(t => t.Rampages), g.Sum(t => t.RampageDamage),
-                    g.Sum(t => t.DotTicks), g.Sum(t => t.DotDamage));
+                    g.Sum(t => t.DotTicks), g.Sum(t => t.DotDamage), g.Sum(t => t.TauntsFull), g.Sum(t => t.TauntsPartial), g.Sum(t => t.TauntsFailed));
             })
             .OrderByDescending(t => t.TotalDamage)
             .ThenBy(t => t.Name, StringComparer.Ordinal)

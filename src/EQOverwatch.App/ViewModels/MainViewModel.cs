@@ -1596,6 +1596,7 @@ public sealed partial class MainViewModel : ObservableObject
             _pipeline.Cooldowns.IsEnabled = IsCooldownTrackerEnabled;
             CheckForUpdates = settings.CheckForUpdates;
             UpdateCheckHours = settings.UpdateCheckHours;
+            _gameNotesSeenUtc = settings.GameNotesSeenUtc;
             DiscordPictureRows = settings.DiscordPictureRows;
             RestoreSharedDrops(settings);
             RestoreSharedSync(settings);
@@ -1918,6 +1919,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsCooldownTrackerEnabled = IsCooldownTrackerEnabled,
         CheckForUpdates = CheckForUpdates,
         UpdateCheckHours = UpdateCheckHours,
+        GameNotesSeenUtc = _gameNotesSeenUtc,
         DiscordPictureRows = DiscordPictureRows,
         SkippedUpdateVersion = _skippedUpdateVersion,
         AnonymousSharing = AnonymousSharing,

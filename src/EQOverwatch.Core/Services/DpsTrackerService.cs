@@ -830,6 +830,13 @@ public partial class DpsTrackerService : IDpsEventSink
             Notice(noticed, notice);
         }
 
+        // Taunt results go to the fight with that target (each line counted once across the logs that show it).
+        if (EQOverwatch.Core.Parsing.TauntLineParser.TryParse(message, out string taunter, out string tauntMob, out EQOverwatch.Core.Parsing.TauntOutcome taunt))
+        {
+            ObserveTaunt(taunter, tauntMob, taunt);
+            return;
+        }
+
         // Boss casts and heals are not combat events, so they arrive here with the log clock set by the line's own timestamp.
         if (message.StartsWith("You begin casting ", StringComparison.Ordinal) && message.EndsWith(".", StringComparison.Ordinal))
         {
@@ -847,6 +854,30 @@ public partial class DpsTrackerService : IDpsEventSink
         else if (message.IndexOf(" healed ", StringComparison.Ordinal) > 0 && message.IndexOf(" hit point", StringComparison.Ordinal) > 0)
         {
             ObserveHeal(message.ToString());
+        }
+    }
+
+    private void ObserveTaunt(string taunter, string mob, EQOverwatch.Core.Parsing.TauntOutcome outcome)
+    {
+        lock (_gate)
+        {
+            if (taunter == "You")
+            {
+                if (_logOwner.Length == 0)
+                {
+                    return;
+                }
+
+                taunter = _logOwner;
+            }
+
+            if (!_active.TryGetValue(mob, out CombatEncounter? fight)
+                || _repeats.IsRepeat("t|" + taunter + "|" + mob + "|" + (int)outcome, _logClock, _logOwner))
+            {
+                return;
+            }
+
+            fight.AddTaunt(taunter, outcome);
         }
     }
 

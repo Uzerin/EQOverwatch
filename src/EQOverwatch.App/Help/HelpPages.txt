@@ -39,6 +39,8 @@ The Characters tab can add EQ Overwatch's buttons to hotbar 6 for a character (i
 Every character with a log the app can read: server, account, guild, level, class and when it last played. The first column shows which ones are logged in: their log had a line in the last minute.
 ### Character window
 Click Inventory / Profile to open a character's own window: inventory, spellbook, missing spells (with the vendors that sell them and their prices), key ring, focus effects, skills, tradeskills, faction, flags, achievements, AAs, played time, the epic quest and class history.
+### Recipes that still give skill-ups
+On the Tradeskills tab, Still Gives Skill-ups lists the recipes this character knows that still raise a tradeskill past 300. Type /outputfile recipes all in game to write them (one file per tradeskill in your EverQuest folder); the window reads them when it opens or refreshes.
 ### Class history
 The Class History tab lists every class the character had and from when, read from /who lines, guild dumps and class switches in the logs. Each fight in Encounter DPS uses the latest change at or before the fight's start. Pick a date, time and class and click Add change to add one anywhere in the list; Insert below sets the date and time to just after a row. Remove takes a change out. A change you add is kept when the logs are read again, and a log change you remove stays removed. The line underneath says how many fights in the Encounter DPS list changed class. When you take part in the Server Class Ranking, the character's raid boss kills that changed class are sent again at the next sync, and the ranking moves them to the new class.
 ### Missing spells by expansion
@@ -66,6 +68,8 @@ Only after fires only if another line came shortly before. Number check and Only
 Share copies a trigger as an {EQO:...} token for raid chat; other EQ Overwatch users get asked whether to accept it. Import reads triggers from GINA, EQLogParser or NAG.
 ### Grouping
 The list is grouped by expansion and zone, or by your own folders when Group by my own folders is ticked.
+### Faster triggers
+EverQuest writes its log once a second by default, so a trigger can fire up to a second after the line happened. Type /loginterval 0 in game to have every line written at once (it is saved as LogInterval=0 in eqclient.ini). The tip under the Triggers tab goes away once that is set.
 
 ## Raid
 ### Raid boss timers
@@ -106,7 +110,7 @@ Auto-detect my group and raid leaves out players outside your characters' groups
 
 ## Damage Taken
 ### Summary
-Damage taken by each player, with Avoid % split into Dodge, Parry, Block, Riposte, Miss and Other. Damage shields count as damage taken.
+Damage taken by each player, with Avoid % split into Dodge, Parry, Block, Riposte, Miss and Other. Damage shields count as damage taken. Taunt % is the share of each player's (or pet's) taunts on the mob that captured its attention fully or partly; hover it for the full, partial and failed counts. A taunt seen in several of your logs counts once.
 ### Last 20 Seconds
 Every hit and heal on the selected player in the last 20 seconds of the fight, for working out a death.
 ### Tank Timeline
@@ -269,6 +273,17 @@ How many players used EQ Overwatch today, this week and since it started, the da
 Platinum looted is the coin everyone picked up, all time. Raid bosses counts the raid boss kills players shared for Server First, all time and in the last week. Growth shows kills per week and players all time since the start; Busiest Times shows when kills happen, by day and hour in your local time (hover a square for its count). "Today" counts mean the last 24 hours.
 ### By Server
 The same counts for each server. Servers with special loot rules have their own row; every other server is counted together as All others. Updated about once an hour.
+
+# Game Updates
+## Game Updates
+### The notes
+Every post from the EverQuest forums' Game Update Notes board: monthly game updates, hotfixes and the update FAQ, newest first. The app reads the forum itself: the first time it reads every note (a few minutes), after that only new ones, each time it checks for an app update (Settings, General) and when you click Check now. The notes are kept on this PC, so they show without a connection.
+### Finding things
+Search finds notes whose title or text has every word you type, and marks the matching lines in yellow. The list can show all notes, only patches or only hotfixes. Open on forums opens the note in your browser.
+### New notes
+A red dot on the tab means a note came out since you last looked; the new notes have a dot in the list until you leave the tab.
+### Next game update
+Monthly updates usually come on the third Wednesday of the month, so the line at the top shows that day (next month's once this month's update is out). It is a guess; the forum announces the real date.
 
 # Settings
 ## General

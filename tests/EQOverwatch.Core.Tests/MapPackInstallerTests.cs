@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using EQOverwatch.Core.Maps;
 using EQOverwatch.Core.Settings;
@@ -159,7 +159,10 @@ public sealed class MapPackInstallerTests : IDisposable
     [InlineData(13, 1, 7, 1)]   // Log Search -> Logs / Log Search
     [InlineData(14, 1, 7, 0)]   // Chat -> Logs / Chat
     [InlineData(16, 1, 8, -1)]  // Settings
-    [InlineData(5, 2, 5, -1)]   // already current
+    [InlineData(5, 2, 5, -1)]   // grouped layout: unchanged before Settings
+    [InlineData(8, 2, 8, -1)]   // Community
+    [InlineData(9, 2, 10, -1)]  // Settings moved right for Game Updates
+    [InlineData(9, 3, 9, -1)]   // already current
     public void OldTabIndexMovesToTheGroupedLayout(int index, int layout, int expectedMain, int expectedSub)
     {
         Assert.Equal((expectedMain, expectedSub), AppSettings.MigrateTabIndex(index, layout));

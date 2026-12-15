@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EQOverwatch.Core;
@@ -283,6 +283,7 @@ public sealed partial class MainViewModel
         }
 
         _ = Maps.CheckPackUpdateAsync(); // a newer Overwatch map pack shows on the Maps tab's button
+        _ = CheckGameNotesAsync(); // new patch and hotfix notes for the Game Updates tab
 
         if (!background)
         {

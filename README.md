@@ -18,7 +18,7 @@ as many characters as you play, without touching the game.
 - Charm break, aggro, range, stun, lost control and food alerts for your boxes, and tells read aloud.
 
 **Damage and raids**
-- Live DPS meter from all your characters' logs (everyone, or only your group and raid), combined parses of fights you pick, a fight graph, tanking, healing, deaths, spell casts and boss abilities.
+- Live DPS meter from all your characters' logs (everyone, or only your group and raid), combined parses of fights you pick, a fight graph, tanking with taunt success rates, healing, deaths, spell casts and boss abilities.
 - One-click Discord picture of any fight, or automatic posts when a boss dies.
 - Mob History with kill times, mob levels and resists shared between players, and how many players ticked each raid boss; a Raid Bosses window lists every known raid boss by expansion.
 - Every fight from all your logs is kept; after the first read, only what's new is read when the app opens.
@@ -32,11 +32,12 @@ as many characters as you play, without touching the game.
 - Resource Hunter: every zone's bonus today, its history and how big the bonus is, shared between players.
 - TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock. Dates you export with /calendar in game are used too.
 - Legacy bonus, challenge achievements and learned AAs per character.
+- Game Updates: every EverQuest patch and hotfix note, searchable, with new ones marked and the likely next patch day.
 - Maps: the Overwatch map pack, your own labels on the in-game maps, and where each zone's mobs can spawn.
 
 **Your characters**
 - Inventory, worn gear, spellbook and missing spells for every character and class persona.
-- Skills with their caps, tradeskill success rates and faction for each character, and the days and hours each one played.
+- Skills with their caps, tradeskill success rates, recipes that still give skill-ups past 300, and faction for each character, and the days and hours each one played.
 - Gate collapse and Feign Death failure rates, and in-game data buttons on hotbar 6.
 - Duplicate logs are spotted and can be deleted; a log under another name can be linked to the character it really is.
 - On your phone: the online phone page looks up shared drops, mobs, Server First, the class ranking and your characters' items; the phone view browses Live DPS and timers, Fights, Raid, Loot, Characters and Chat (with log search) over your home Wi-Fi.
@@ -81,17 +82,15 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.22.3
-- Raid Bosses window lists built-in bosses once per Conqueror zone, with zones from the game's achievements
+### 1.23.0
+- New Game Updates tab: every EverQuest patch and hotfix note, searchable, with new ones marked and the likely next patch day
+- Taunt success rates in each fight's Damage Taken table
+- Tradeskills list the recipes that still give skill-ups past 300
+- Triggers tab tip: /loginterval 0 makes triggers fire without the game's one-second log delay
 
-### 1.22.2
-- Raid Bosses window shows the zone for built-in bosses you haven't fought yet
-
-### 1.22.1
-- Server-wide kill messages no longer mark raid bosses; chests and events they added are removed
-
-### 1.22.0
-- Raid Bosses window: every known raid boss by expansion, and add your own by zone and name
+### 1.22.x
+- Raid Bosses window: every known raid boss by expansion with its zone, and add your own by zone and name
+- Server-wide kill messages no longer mark raid bosses
 
 ### 1.21.x
 - Community stats on the phone view and the Items website

@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace EQOverwatch.Core.Models;
 
@@ -298,6 +298,30 @@ public sealed class CombatEncounter : ObservableObject
     }
 
     private readonly List<LostControlSnapshot> _lostControl = new();
+
+    private readonly Dictionary<string, (int Full, int Partial, int Failed)> _taunts = new(StringComparer.Ordinal);
+
+    /// <summary>A player or pet tried to taunt the fight's target.</summary>
+    internal void AddTaunt(string taunter, EQOverwatch.Core.Parsing.TauntOutcome outcome)
+    {
+        _taunts.TryGetValue(taunter, out (int Full, int Partial, int Failed) t);
+        _taunts[taunter] = outcome switch
+        {
+            EQOverwatch.Core.Parsing.TauntOutcome.Full => (t.Full + 1, t.Partial, t.Failed),
+            EQOverwatch.Core.Parsing.TauntOutcome.Partial => (t.Full, t.Partial + 1, t.Failed),
+            _ => (t.Full, t.Partial, t.Failed + 1),
+        };
+    }
+
+    /// <summary>How many of <paramref name="taunter"/>'s taunts on the target went <paramref name="outcome"/>.</summary>
+    internal int TauntsOf(string taunter, EQOverwatch.Core.Parsing.TauntOutcome outcome) =>
+        !_taunts.TryGetValue(taunter, out (int Full, int Partial, int Failed) t) ? 0
+        : outcome switch
+        {
+            EQOverwatch.Core.Parsing.TauntOutcome.Full => t.Full,
+            EQOverwatch.Core.Parsing.TauntOutcome.Partial => t.Partial,
+            _ => t.Failed,
+        };
 
     /// <summary>A log's own character lost control of itself (charm, fear or mind control) during the fight.</summary>
     internal void AddLostControl(string character, DateTime start, string spell, string caster)
