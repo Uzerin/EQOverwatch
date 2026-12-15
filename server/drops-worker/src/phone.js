@@ -453,7 +453,12 @@ a{color:#58a6ff}
   function showCommunity() {
     var ticket = ++asked;
     say("Loading…");
-    get("/v1/community").then(function (c) {
+    // Always a fresh copy, checked; one more try before saying it failed (an error answer used to show as all zeros).
+    function load() {
+      return fetch("/v1/community", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (c) { if (!c || typeof c.ever !== "number" || !c.latest) throw new Error("bad"); return c; });
+    }
+    load().catch(function () { return new Promise(function (ok) { setTimeout(ok, 1500); }).then(load); }).then(function (c) {
       if (ticket !== asked) return;
       say("Counts only, no names. Updated hourly; “All others” is every server with normal loot rules.");
       function rows(title, pairs, cls) {
@@ -500,7 +505,11 @@ a{color:#58a6ff}
         var hours = el("div", "g"); hours.style.cssText = "display:flex;justify-content:space-between;font-size:10px;margin:3px 0 0 28px";
         ["12a", "6a", "12p", "6p", "11p"].forEach(function (t) { hours.appendChild(el("span", null, t)); }); hb.appendChild(hours);
       }
-    }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
+    }).catch(function () {
+      if (ticket !== asked) return;
+      say("Couldn't load community stats.", true);
+      var again = el("button", null, "Retry"); again.style.cssText = "margin:4px 16px;background:#262a33;color:#cfd6dd;border:0;border-radius:14px;padding:6px 16px;font-size:14px"; again.onclick = showCommunity; list.textContent = ""; list.appendChild(again);
+    });
   }
 
   // Server Class Ranking: players who chose to take part, per class, for one expansion of one server.

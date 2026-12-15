@@ -387,7 +387,7 @@ async function route(request, env) {
   }
 
   if (parts[1] === "community" && parts.length === 2 && method === "GET") {
-    return json(await communityStats(env), 200, { "Cache-Control": "public, max-age=300" });
+    return json(await communityStatsOrLast(env), 200, { "Cache-Control": "public, max-age=300" });
   }
 
   if (parts[1] === "stats" && parts.length === 2 && method === "GET") {
@@ -2692,6 +2692,31 @@ async function sharingStats(env) {
  * The Community tab: counts only, no ids or names. Players come from the daily pings (and the servers they named); kills, drops and items
  * from the merged drops; leveling hours from shared leveling. Normal-loot servers are pooled as "others", like the drop data.
  */
+// The last good Community answer: kept in memory, and saved in meta about once an hour so every data center has one.
+let lastCommunity = null;
+let lastCommunitySaved = 0;
+
+/** The Community counts, or the last good ones when working them out fails (an error used to show as all zeros). */
+async function communityStatsOrLast(env) {
+  try {
+    const stats = await communityStats(env);
+    lastCommunity = stats;
+    const now = Math.floor(Date.now() / 1000);
+    if (now - lastCommunitySaved >= 3600) {
+      lastCommunitySaved = now;
+      await env.DB.prepare("INSERT INTO meta (key, value) VALUES ('community_last', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(JSON.stringify(stats)).run().catch(() => {});
+    }
+    return stats;
+  } catch (err) {
+    console.error("community stats failed", String(err && err.stack || err));
+    if (lastCommunity) return lastCommunity;
+    const row = await env.DB.prepare("SELECT value FROM meta WHERE key = 'community_last'").first().catch(() => null);
+    if (row && typeof row.value === "string") return JSON.parse(row.value);
+    throw err;
+  }
+}
+
 async function communityStats(env) {
   const now = Math.floor(Date.now() / 1000);
   const today = day(now);
