@@ -165,7 +165,7 @@ async function route(request, env) {
 
   if (parts.length === 1 && parts[0] === "items" && method === "GET") {
     return new Response(PHONE_PAGE, { headers: {
-      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600", "Referrer-Policy": "no-referrer",
+      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Referrer-Policy": "no-referrer",
       "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'",
     } });
   }

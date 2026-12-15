@@ -600,6 +600,7 @@ a{color:#58a6ff}
   }
 
   function show(which) {
+    if (TABS[which]) { try { store.setItem("eqoTab", which); } catch (e) {} }
     tab = which;
     mob = null;
     Object.keys(TABS).forEach(function (t) { document.getElementById(TABS[t]).className = t === which ? "on" : ""; });
@@ -625,7 +626,9 @@ a{color:#58a6ff}
     if (navigator.share) { navigator.share({ title: "EQ Overwatch Items", url: link }).catch(function () {}); return; }
     (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { say("Link copied: " + link); }, function () { say(link); });
   };
-  show(key && hash.get("k") ? "mine" : "drops");
+  // Reopen the tab that was open (a reload used to go back to Drops); My Characters only while its key is kept.
+  var last = store.getItem("eqoTab") || "";
+  show(key && hash.get("k") ? "mine" : TABS[last] && (last !== "mine" || key) ? last : "drops");
 })();
 </script>
 </body></html>`;
