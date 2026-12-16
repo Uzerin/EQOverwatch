@@ -141,12 +141,26 @@ const RAID_REPORTS_PER_DAY = 600;
 const RAID_MAX_MEMBERS = 120;
 const RAID_MAX_FETCH = 80;
 
+/** A short, plain reason for an unexpected server error, safe to show in the app. */
+function reasonFor(message) {
+  const m = message.toLowerCase();
+  if (m.includes("too many api requests") || m.includes("subrequest")) return "the upload needed too many database steps";
+  if (m.includes("memory")) return "the upload was too big to work through";
+  if (m.includes("d1_error") || m.includes("sqlite") || m.includes("d1")) return "a database error";
+  if (m.includes("timeout") || m.includes("timed out")) return "the server took too long";
+  return "unexpected error";
+}
+
 export default {
   async fetch(request, env) {
     try {
       return await route(request, env);
     } catch (err) {
-      return json({ error: "Something went wrong." }, 500);
+      // Logged (path and error, never headers or keys) so the cause shows in the worker's logs; the app shows the reason.
+      const path = new URL(request.url).pathname.split("/").slice(0, 3).join("/");
+      const message = String((err && err.message) || err).slice(0, 300);
+      console.error(JSON.stringify({ path, method: request.method, error: message }));
+      return json({ error: `Something went wrong on the server (${reasonFor(message)}).`, reason: reasonFor(message) }, 500);
     }
   },
 
@@ -946,17 +960,27 @@ async function notMobsUpload(request, env, server, id) {
   const wanted = new Set(hashes);
   const { results: names } = await env.DB.prepare(
     "SELECT DISTINCT mob FROM totals WHERE server = ? AND kind = 0 AND item = '' AND mob NOT LIKE '% %'").bind(server).all();
-  const removed = [];
+  // Batched (a few database calls per 50 names, not two per name), so a long list stays well inside the per-request call limit.
+  const matched = [];
   for (const r of names || []) {
-    if (!wanted.has(await sha256(r.mob.toLowerCase()))) continue;
-    const drop = await env.DB.prepare("SELECT 1 FROM events WHERE server = ? AND kind = 1 AND mob = ? LIMIT 1").bind(server, r.mob).first();
-    if (drop) continue;
-    await env.DB.batch([
+    if (wanted.has(await sha256(r.mob.toLowerCase()))) matched.push(r.mob);
+  }
+
+  const removed = [];
+  for (let i = 0; i < matched.length; i += 50) {
+    const part = matched.slice(i, i + 50);
+    const { results: dropped } = await env.DB.prepare(
+      `SELECT DISTINCT mob FROM events WHERE server = ? AND kind = 1 AND mob IN (${part.map(() => "?").join(", ")})`)
+      .bind(server, ...part).all();
+    const hasDrop = new Set((dropped || []).map((d) => d.mob));
+    const gone = part.filter((m) => !hasDrop.has(m));
+    if (gone.length === 0) continue;
+    await env.DB.batch(gone.flatMap((mob) => [
       env.DB.prepare("INSERT OR IGNORE INTO dirty (server, kind, zone, mob, item) SELECT DISTINCT server, kind, zone, mob, item FROM events " +
-        "WHERE server = ? AND mob = ?").bind(server, r.mob),
-      env.DB.prepare("DELETE FROM events WHERE server = ? AND mob = ?").bind(server, r.mob),
-    ]);
-    removed.push(r.mob);
+        "WHERE server = ? AND mob = ?").bind(server, mob),
+      env.DB.prepare("DELETE FROM events WHERE server = ? AND mob = ?").bind(server, mob),
+    ]));
+    removed.push(...gone);
   }
 
   if (removed.length > 0) await env.DB.prepare("DELETE FROM meta WHERE key = 'caught_up'").run(); // recount soon, not tomorrow

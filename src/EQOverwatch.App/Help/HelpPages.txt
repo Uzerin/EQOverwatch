@@ -333,6 +333,8 @@ Windows notifications for tells, level-ups and personal bests while EverQuest is
 ## Sharing
 ### Anonymous sharing
 Sends your kills and drops, raid boss ticks, experience, mob stats and zone bonuses, and uses everyone's. No names leave your PC; each install shares under a random id. Delete everything I shared removes it. Shared data syncs when the app opens after you played, every hour while you play, and when you close it; the Drop Table's shared counts are worked out four times a day.
+### Sharing light
+The Sharing light in the top bar is green when the last uploads and downloads worked and red when one failed; hover over it for the reason. A failed part tries again on its own every 15 minutes. Click the red light, or Retry now in Settings, Sharing, to try at once.
 ### Not from shared info
 A tab that normally includes everyone's shared data (Drop Table, Mob History, Server Class Ranking, Leveling, Plat Per Hour, Resource Hunter, TLP) shows this warning when that sharing is off, so you know it shows only what your own logs saw. Overlays never show it.
 ### Server First and Server Class Ranking

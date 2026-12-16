@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.24.2
+- Improved sharing problem handling and clarity
+
 ### 1.24.1
 - Fixed Mob History listing each kill twice after reading one character's log; the extra copies are removed
 

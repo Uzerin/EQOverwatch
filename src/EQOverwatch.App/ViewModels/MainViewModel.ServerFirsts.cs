@@ -524,7 +524,9 @@ public sealed partial class MainViewModel
         SharingLightColor = _sharingErrors.Count == 0 ? "#3FB950" : "#E5534B";
         SharingLightTip = _sharingErrors.Count == 0
             ? "Sharing: the last uploads and downloads worked."
-            : "Sharing problem: " + string.Join("; ", _sharingErrors.Select(p => $"{p.Key}: {p.Value}"));
+            : "Sharing problem: " + string.Join("; ", _sharingErrors.Select(p => $"{p.Key}: {p.Value}"))
+              + "\nTries again on its own every 15 minutes. Click the light to try now.";
+        NoteSharingProblems();
     }
 
     private void UpdateShareSummaries()
