@@ -114,6 +114,11 @@ public sealed class BossHistoryStore
                     {
                         _fights[Key(fight)] = fight;
                     }
+
+                    if (RemoveMisfiled(_fights) > 0)
+                    {
+                        Save();
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -145,9 +150,9 @@ public sealed class BossHistoryStore
                     continue;
                 }
 
-                if (_seen.TryGetValue(s, out string? seenTag) && seenTag == tag)
+                if (_seen.TryGetValue(s, out string? seenTag) && (seenTag == tag || (string.IsNullOrWhiteSpace(character) && !seenTag.StartsWith('|'))))
                 {
-                    continue;
+                    continue; // already filed, or filed under the log it was read from (not filed again as every log combined)
                 }
 
                 _seen.AddOrUpdate(s, tag);
@@ -237,6 +242,35 @@ public sealed class BossHistoryStore
         }
 
         return added;
+    }
+
+    /// <summary>
+    /// Takes out fights filed under one character's log that are copies of a fight read from every log combined (same mob, start, length
+    /// and damage). 1.24.0 and earlier could file every saved fight under the last log read on its own, so each kill was listed twice.
+    /// Returns how many were taken out.
+    /// </summary>
+    internal static int RemoveMisfiled(Dictionary<string, BossFight> fights)
+    {
+        var combined = new HashSet<(string, DateTime, double, long)>();
+        foreach (BossFight f in fights.Values)
+        {
+            if (string.IsNullOrEmpty(f.Character))
+            {
+                combined.Add((f.Boss.ToUpperInvariant(), f.Start, f.Seconds, f.Damage));
+            }
+        }
+
+        List<string> copies = fights
+            .Where(f => !string.IsNullOrEmpty(f.Value.Character)
+                        && combined.Contains((f.Value.Boss.ToUpperInvariant(), f.Value.Start, f.Value.Seconds, f.Value.Damage)))
+            .Select(f => f.Key)
+            .ToList();
+        foreach (string key in copies)
+        {
+            fights.Remove(key);
+        }
+
+        return copies.Count;
     }
 
     private static HashSet<string> BossKeys(Dictionary<string, HashSet<string>> byBoss, string boss)

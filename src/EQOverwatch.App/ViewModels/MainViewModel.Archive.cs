@@ -39,6 +39,7 @@ public sealed partial class MainViewModel
     private readonly MobLevelStore _mobLevels;
     private string? _historicalCharacter;
     private string? _historicalServer;
+    private HashSet<EncounterSnapshot>? _beforeImport;
     private string? _dataDirectory;
     private long _bossLiveVersion = -1;
     private long _bossHistoricalVersion = -1;
@@ -75,10 +76,12 @@ public sealed partial class MainViewModel
                 CheckPersonalBests(live.Completed);
             }
 
-            if (imported.Version != _bossHistoricalVersion)
+            if (imported.Version != _bossHistoricalVersion && !IsImporting)
             {
+                // A log being read files its own fights when the read ends (FileImportedFights); everything else in the list (fights
+                // restored from disk, caught up or read earlier) keeps its own server and is never filed under that log's character.
                 _bossHistoricalVersion = imported.Version;
-                _bossHistory.Record(imported.Completed, _historicalCharacter, _historicalServer);
+                _bossHistory.Record(imported.Completed);
                 RecordRaidDps(imported.Completed);
                 _pipeline.BossAbilities.Learn(imported.Completed);
                 QueueClassRanking(imported.Completed); // old logs read in: past expansions' kills for the ranking
@@ -100,6 +103,7 @@ public sealed partial class MainViewModel
     /// </summary>
     private void NoteHistoricalSource(IReadOnlyList<string> paths)
     {
+        _beforeImport = new HashSet<EncounterSnapshot>(_pipeline.HistoricalDps.CompletedNow(), ReferenceEqualityComparer.Instance);
         if (paths.Count != 1)
         {
             _historicalCharacter = null;
@@ -118,6 +122,25 @@ public sealed partial class MainViewModel
             _historicalCharacter = Path.GetFileNameWithoutExtension(path);
             _historicalServer = null;
         }
+    }
+
+    /// <summary>
+    /// Called when a read ends (finished, stopped or failed): files the fights that read added under the log's character and server.
+    /// Only fights that were not in the list before the read are tagged, so fights from other logs are never filed under this one.
+    /// </summary>
+    private void FileImportedFights()
+    {
+        HashSet<EncounterSnapshot>? before = _beforeImport;
+        _beforeImport = null;
+        if (before is null)
+        {
+            return;
+        }
+
+        List<EncounterSnapshot> added = _pipeline.HistoricalDps.CompletedNow().Where(s => !before.Contains(s)).ToList();
+        _bossHistory.Record(added, _historicalCharacter, _historicalServer);
+        _historicalCharacter = null;
+        _historicalServer = null;
     }
 
     /// <summary>The fights on the server chosen in the Server box (every fight with All servers).</summary>

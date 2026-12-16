@@ -700,6 +700,7 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             _importCts = null;
+            FileImportedFights();
             IsImporting = false;
         }
 
