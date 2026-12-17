@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.25.1
+- Leveling has its own Tasks tab: every task, and its median experience at each level it was done; tasks finished by a kill are now counted
+
 ### 1.25.0
 - Added task experience to the Leveling tab: how much XP each task gives at your level
 

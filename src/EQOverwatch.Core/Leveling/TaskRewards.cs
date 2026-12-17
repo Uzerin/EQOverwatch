@@ -24,13 +24,17 @@ public sealed record TaskScanState(long Offset, string? Zone, int Level, int Leg
 /// <summary>Everyone's task rewards, summed per player, task, zone and level (from the shared service).</summary>
 public sealed record SharedTaskRow(string Server, string Task, string Zone, int Level, string Player, double Xp, int Aa, int Completions);
 
-/// <summary>A row of the Leveling tab's task table.</summary>
-public sealed record TaskXpRank(string Task, string Zone, double XpPerCompletion, double AaPerCompletion, int MinLevel, int MaxLevel, int Completions, int Players);
+/// <summary>A task in the Tasks list: its zone, the levels it was done at, how many times and by how many players.</summary>
+public sealed record TaskSummary(string Task, string Zone, int MinLevel, int MaxLevel, int Completions, int Players);
+
+/// <summary>One level of a task: the median of each player's reward per completion, how many times and by how many players.</summary>
+public sealed record TaskLevel(int Level, double Xp, double Aa, int Completions, int Players);
 
 /// <summary>
 /// Finds task rewards in a log. A task finishes with "Your task 'X' has been updated." and, in the same second, the reward's
-/// "You gain experience! (N%)" (and at the level cap an ability point). A second that also has a kill (party or raid experience, a mob
-/// slain, a corpse talking) is a kill that moved the task along, not a reward, and is left out.
+/// "You gain experience! (N%)" (and at the level cap an ability point). A second that also has a kill (a mob slain, a corpse talking) is
+/// usually a kill that moved the task along; it still counts as the reward when the task's replay timer started in that second, or when
+/// the kill gave party or raid experience of its own (then the solo experience is the reward).
 /// </summary>
 public sealed partial class TaskRewardScanner
 {
@@ -62,6 +66,8 @@ public sealed partial class TaskRewardScanner
     private bool _gained;
     private int _aa;
     private bool _kill;
+    private bool _groupGain;
+    private bool _replay;
 
     public TaskRewardScanner(TaskScanState? state = null)
     {
@@ -112,6 +118,7 @@ public sealed partial class TaskRewardScanner
             if (xp.Groups["kind"].Success)
             {
                 _kill = true; // party or raid experience comes from a kill
+                _groupGain = true;
                 return;
             }
 
@@ -121,6 +128,12 @@ public sealed partial class TaskRewardScanner
                 _xp += double.Parse(xp.Groups["p"].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
             }
 
+            return;
+        }
+
+        if (message.StartsWith("You have received a replay timer for '", StringComparison.Ordinal))
+        {
+            _replay = true; // the task is done
             return;
         }
 
@@ -172,7 +185,7 @@ public sealed partial class TaskRewardScanner
     // The second is over: a task update with solo experience (or an AA point) and no kill was a reward.
     private void Commit()
     {
-        if (_task is not null && _taskZone is not null && _gained && !_kill && (_xp > 0 || _aa > 0))
+        if (_task is not null && _taskZone is not null && _gained && (_xp > 0 || _aa > 0) && (!_kill || _replay || _groupGain))
         {
             long time = new DateTimeOffset(DateTime.SpecifyKind(_second, DateTimeKind.Local)).ToUnixTimeSeconds();
             _found.Add(new TaskReward(_task, _taskZone, _taskLevel, Math.Round(_xp / (1 + (_legacy / 100.0)), 4), _aa, time));
@@ -184,6 +197,8 @@ public sealed partial class TaskRewardScanner
         _gained = false;
         _aa = 0;
         _kill = false;
+        _groupGain = false;
+        _replay = false;
     }
 
     /// <summary>Ends the second in progress and returns every reward found so far (and forgets them).</summary>
@@ -264,7 +279,8 @@ public sealed partial class TaskRewardScanner
 /// <summary>Your own task rewards, read from your logs a little at a time, kept in a JSON file with what has been shared. Thread-safe.</summary>
 public sealed class TaskRewardStore
 {
-    private const int FileVersion = 1;
+    /// <summary>2: tasks finished by a kill count (1.25.1); older files are read again from the logs.</summary>
+    private const int FileVersion = 2;
 
     private sealed class SavedFile
     {
@@ -417,38 +433,43 @@ public sealed class TaskRewardStore
     }
 }
 
-/// <summary>Ranks tasks for a level from your own rewards and everyone's shared ones.</summary>
+/// <summary>Lists tasks and their rewards per level from your own rewards and everyone's shared ones.</summary>
 public static class TaskXpRanking
 {
-    /// <summary>The levels either side of the picked level that count.</summary>
-    public const int LevelSpread = 2;
-
     /// <summary>Your own rewards as rows (player "you").</summary>
     public static IEnumerable<SharedTaskRow> Rows(string server, IEnumerable<TaskReward> rewards) =>
         rewards.GroupBy(r => (r.Task, r.Zone, r.Level))
             .Select(g => new SharedTaskRow(server, g.Key.Task, g.Key.Zone, g.Key.Level, "you", g.Sum(r => r.Xp), g.Sum(r => r.Aa), g.Count()));
 
     /// <summary>
-    /// Tasks done within <see cref="LevelSpread"/> levels of <paramref name="level"/>: the median of each player's experience per completion
-    /// (so one player's many runs count once), most experience first.
+    /// Every task in the rows, A to Z. Some tasks can be done in many zones: the zone shown is the one it was done in most, with how many
+    /// others ("Valdeholm +2").
     /// </summary>
-    public static IReadOnlyList<TaskXpRank> Rank(IEnumerable<SharedTaskRow> rows, int level, bool aa)
-    {
-        return rows.Where(r => Math.Abs(r.Level - level) <= LevelSpread && r.Completions > 0)
-            .GroupBy(r => (Task: r.Task.ToLowerInvariant(), Zone: r.Zone.ToLowerInvariant()))
+    public static IReadOnlyList<TaskSummary> List(IEnumerable<SharedTaskRow> rows) =>
+        rows.Where(r => r.Completions > 0)
+            .GroupBy(r => r.Task.ToLowerInvariant())
+            .Select(g =>
+            {
+                var zones = g.GroupBy(r => r.Zone.ToLowerInvariant()).OrderByDescending(z => z.Sum(r => r.Completions)).ThenBy(z => z.Key).ToList();
+                string zone = zones[0].First().Zone + (zones.Count > 1 ? " +" + (zones.Count - 1).ToString(CultureInfo.InvariantCulture) : string.Empty);
+                return new TaskSummary(g.First().Task, zone, g.Min(r => r.Level), g.Max(r => r.Level), g.Sum(r => r.Completions),
+                    g.Select(r => r.Player).Distinct().Count());
+            })
+            .OrderBy(t => t.Task, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    /// <summary>One task's rewards per level, highest level first: the median of each player's reward per completion at that level.</summary>
+    public static IReadOnlyList<TaskLevel> ByLevel(IEnumerable<SharedTaskRow> rows, string task) =>
+        rows.Where(r => r.Completions > 0 && r.Task.Equals(task, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(r => r.Level)
             .Select(g =>
             {
                 var players = g.GroupBy(r => r.Player).Select(p => (Xp: p.Sum(r => r.Xp) / p.Sum(r => r.Completions), Aa: (double)p.Sum(r => r.Aa) / p.Sum(r => r.Completions)))
                     .ToList();
-                return new TaskXpRank(g.First().Task, g.First().Zone, Median(players.Select(p => p.Xp)), Median(players.Select(p => p.Aa)),
-                    g.Min(r => r.Level), g.Max(r => r.Level), g.Sum(r => r.Completions), players.Count);
+                return new TaskLevel(g.Key, Median(players.Select(p => p.Xp)), Median(players.Select(p => p.Aa)), g.Sum(r => r.Completions), players.Count);
             })
-            .Where(r => r.XpPerCompletion > 0 || r.AaPerCompletion > 0)
-            .OrderByDescending(r => aa ? r.AaPerCompletion : r.XpPerCompletion)
-            .ThenByDescending(r => aa ? r.XpPerCompletion : r.AaPerCompletion)
-            .ThenBy(r => r.Task, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(l => l.Level)
             .ToList();
-    }
 
     private static double Median(IEnumerable<double> values)
     {

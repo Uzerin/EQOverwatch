@@ -51,15 +51,22 @@ public class TaskRewardTests
             "+1",
             "You gain experience! (3.000%)",
             "+5",
+            "Your task 'A Simple Task' has been updated.",
+            "You have received a replay timer for 'A Simple Task': 0d:15h:28m:3s remaining.",
+            "You gain experience! (19.466%)",
+            "You gain party experience! (0.856%)",
+            "A royal guardsman was slain by Quillwick!",
+            "+5",
             "Your task 'Roost, The Ledge' has been updated.",
             "You have gained an ability point!  You now have 3 ability points.",
             "You gain experience!");
         try
         {
             (IReadOnlyList<TaskReward> rewards, TaskScanState state) = TaskRewardScanner.ScanLog(path, null);
-            Assert.Equal(2, rewards.Count);
+            Assert.Equal(3, rewards.Count);
             Assert.Equal(("Roost, The Grove", "Blackfeather Roost", 44, 8.594, 0), (rewards[0].Task, rewards[0].Zone, rewards[0].Level, rewards[0].Xp, rewards[0].Aa));
-            Assert.Equal(("Roost, The Ledge", 0.0, 1), (rewards[1].Task, rewards[1].Xp, rewards[1].Aa));
+            Assert.Equal(("A Simple Task", 9.733), (rewards[1].Task, rewards[1].Xp)); // finished by a kill: the solo experience is the reward
+            Assert.Equal(("Roost, The Ledge", 0.0, 1), (rewards[2].Task, rewards[2].Xp, rewards[2].Aa));
             Assert.Equal(new FileInfo(path).Length, state.Offset);
             Assert.Empty(TaskRewardScanner.ScanLog(path, state).Rewards); // read once
         }
@@ -70,19 +77,26 @@ public class TaskRewardTests
     }
 
     [Fact]
-    public void Tasks_rank_by_each_players_median_reward_near_the_level()
+    public void Tasks_list_a_to_z_and_each_level_shows_the_median_of_each_players_reward()
     {
         var rows = new List<SharedTaskRow>
         {
             new("vaniki", "Roost, The Grove", "Blackfeather Roost", 45, "you", 34, 0, 2),
-            new("vaniki", "Roost, The Grove", "Blackfeather Roost", 44, "p1", 10, 0, 1),
-            new("vaniki", "Roost, The Grove", "Blackfeather Roost", 46, "p2", 60, 0, 3),
-            new("vaniki", "Roost, The Ledge", "Blackfeather Roost", 45, "p1", 8, 0, 1),
-            new("vaniki", "Far Away", "Somewhere", 60, "p1", 50, 0, 1),
+            new("vaniki", "Roost, The Grove", "Blackfeather Roost", 45, "p1", 10, 0, 1),
+            new("vaniki", "Roost, The Grove", "Blackfeather Roost", 45, "p2", 60, 0, 3),
+            new("vaniki", "Roost, The Grove", "Blackfeather Roost", 50, "p1", 4, 0, 1),
+            new("vaniki", "A Simple Task", "Kael Drakkel", 73, "you", 29.2, 0, 3),
+            new("vaniki", "A Simple Task", "Valdeholm", 74, "you", 9.0, 0, 1),
+            new("vaniki", "A Simple Task", "Barren Coast", 74, "p1", 9.0, 0, 1),
         };
-        IReadOnlyList<TaskXpRank> ranked = TaskXpRanking.Rank(rows, 45, aa: false);
-        Assert.Equal(new[] { "Roost, The Grove", "Roost, The Ledge" }, ranked.Select(r => r.Task));
-        Assert.Equal((17.0, 44, 46, 6, 3), (ranked[0].XpPerCompletion, ranked[0].MinLevel, ranked[0].MaxLevel, ranked[0].Completions, ranked[0].Players));
+        IReadOnlyList<TaskSummary> list = TaskXpRanking.List(rows);
+        Assert.Equal(new[] { "A Simple Task", "Roost, The Grove" }, list.Select(t => t.Task));
+        Assert.Equal((45, 50, 7, 3), (list[1].MinLevel, list[1].MaxLevel, list[1].Completions, list[1].Players));
+        Assert.Equal(("Kael Drakkel +2", 5, 2), (list[0].Zone, list[0].Completions, list[0].Players)); // done in three zones
+
+        IReadOnlyList<TaskLevel> levels = TaskXpRanking.ByLevel(rows, "roost, the grove");
+        Assert.Equal(new[] { 50, 45 }, levels.Select(l => l.Level));
+        Assert.Equal((17.0, 6, 3), (levels[1].Xp, levels[1].Completions, levels[1].Players)); // players' 17, 10 and 20 per completion
 
         byte[] packed = TaskXpRanking.Pack(new[] { new TaskReward("Roost, The Grove", "Blackfeather Roost", 45, 8.5, 0, 1_765_000_000) });
         Assert.Equal(0x1f, packed[0]);

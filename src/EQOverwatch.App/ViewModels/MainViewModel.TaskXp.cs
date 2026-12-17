@@ -6,22 +6,43 @@ using EQOverwatch.Core.Leveling;
 
 namespace EQOverwatch.App.ViewModels;
 
-/// <summary>A row of the Leveling tab's task table.</summary>
-public sealed record TaskXpView(string Task, string Zone, string Xp, string Levels, int Completions, int Players);
+/// <summary>A task in the Tasks list.</summary>
+public sealed record TaskListView(string Task, string Zone, string Levels, int Completions, int Players);
 
-// Task experience on the Leveling tab: the reward each task gave at a level, from your logs and everyone's shared rewards on the server.
+/// <summary>One level of the picked task.</summary>
+public sealed record TaskLevelView(int Level, string Xp, int Completions, int Players);
+
+// Leveling → Tasks: every task done on a server (your logs and everyone's shared rewards), and the picked task's reward at each level.
 public sealed partial class MainViewModel
 {
     private readonly TaskRewardStore _taskRewards = new();
     private IReadOnlyList<SharedTaskRow> _sharedTasks = Array.Empty<SharedTaskRow>();
     private DateTime _nextTaskDownload = DateTime.MinValue;
     private readonly Dictionary<string, DateTime> _nextTaskUpload = new(StringComparer.OrdinalIgnoreCase);
+    private bool _taskServerByHand;
+    private bool _showingTasks;
 
-    public ObservableCollection<TaskXpView> LevelingTaskRows { get; } = new();
+    public ObservableCollection<TaskListView> TaskRows { get; } = new();
+    public ObservableCollection<TaskLevelView> TaskLevelRows { get; } = new();
 
-    /// <summary>"Task experience at levels 43–47", or a line saying none is known yet.</summary>
+    /// <summary>The Tasks tab's server: follows the Zones tab's until picked by hand.</summary>
     [ObservableProperty]
-    private string _levelingTasksTitle = string.Empty;
+    private string? _taskServer;
+
+    /// <summary>Filters the task list by task or zone.</summary>
+    [ObservableProperty]
+    private string _taskFind = string.Empty;
+
+    [ObservableProperty]
+    private TaskListView? _selectedTaskRow;
+
+    /// <summary>"Tasks on Vaniki (5)", or a line saying none is known yet.</summary>
+    [ObservableProperty]
+    private string _tasksTitle = string.Empty;
+
+    /// <summary>"A Simple Task - Level 80 by level".</summary>
+    [ObservableProperty]
+    private string _taskLevelsTitle = string.Empty;
 
     /// <summary>The task rewards found in your logs, for tests.</summary>
     public TaskRewardStore TaskRewards => _taskRewards;
@@ -30,8 +51,21 @@ public sealed partial class MainViewModel
     public void SetSharedTasks(IReadOnlyList<SharedTaskRow> rows)
     {
         _sharedTasks = rows;
-        ShowTaskXp();
+        ShowTasks();
     }
+
+    partial void OnTaskServerChanged(string? value)
+    {
+        if (!_showingTasks && value is not null) // null: the server list is being rebuilt
+        {
+            _taskServerByHand = true;
+            ShowTasks();
+        }
+    }
+
+    partial void OnTaskFindChanged(string value) => ShowTasks();
+
+    partial void OnSelectedTaskRowChanged(TaskListView? value) => ShowTaskLevels();
 
     private void ConfigureTaskRewards(string levelingPath)
     {
@@ -79,40 +113,90 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Refills the task table for the Leveling tab's server and level (UI thread).</summary>
-    private void ShowTaskXp()
+    /// <summary>Your rewards and everyone's shared ones on a server.</summary>
+    private List<SharedTaskRow> TaskRowsOn(string server)
     {
-        LevelingTaskRows.Clear();
-        if (SelectedLevelingServer is not { } server)
+        var rows = TaskXpRanking.Rows(server.ToLowerInvariant(), _taskRewards.Rewards(server)).ToList();
+        if (UseSharedLeveling)
         {
-            LevelingTasksTitle = string.Empty;
+            rows.AddRange(_sharedTasks.Where(r => r.Server.Equals(server, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>Refills the task list for the Tasks tab's server and search, keeping the picked task (UI thread).</summary>
+    private void ShowTasks()
+    {
+        if (_showingTasks)
+        {
+            return;
+        }
+
+        _showingTasks = true;
+        try
+        {
+            if (!_taskServerByHand && SelectedLevelingServer is { } follow)
+            {
+                TaskServer = follow;
+            }
+
+            TaskListView? keep = SelectedTaskRow;
+            TaskRows.Clear();
+            if (TaskServer is not { } server)
+            {
+                TasksTitle = string.Empty;
+                SelectedTaskRow = null;
+                return;
+            }
+
+            CultureInfo culture = CultureInfo.CurrentCulture;
+            string find = TaskFind.Trim();
+            IReadOnlyList<TaskSummary> all = TaskXpRanking.List(TaskRowsOn(server));
+            foreach (TaskSummary t in all.Where(t => find.Length == 0 || t.Task.Contains(find, StringComparison.OrdinalIgnoreCase)
+                                                     || t.Zone.Contains(find, StringComparison.OrdinalIgnoreCase)))
+            {
+                string levels = t.MinLevel == t.MaxLevel ? t.MinLevel.ToString(culture) : $"{t.MinLevel.ToString(culture)}–{t.MaxLevel.ToString(culture)}";
+                TaskRows.Add(new TaskListView(t.Task, t.Zone, levels, t.Completions, t.Players));
+            }
+
+            string name = EQOverwatch.Core.Tlp.ServerNames.Display(server);
+            TasksTitle = all.Count == 0 ? $"No task rewards seen on {name} yet."
+                : TaskRows.Count == all.Count ? $"Tasks on {name} ({all.Count.ToString(culture)})"
+                : $"Tasks on {name} ({TaskRows.Count.ToString(culture)} of {all.Count.ToString(culture)})";
+            SelectedTaskRow = TaskRows.FirstOrDefault(t => keep is not null && t.Task == keep.Task) ?? TaskRows.FirstOrDefault();
+        }
+        finally
+        {
+            _showingTasks = false;
+        }
+
+        ShowTaskLevels();
+    }
+
+    /// <summary>The picked task's reward at each level, highest first.</summary>
+    private void ShowTaskLevels()
+    {
+        TaskLevelRows.Clear();
+        if (SelectedTaskRow is not { } task || TaskServer is not { } server)
+        {
+            TaskLevelsTitle = string.Empty;
             return;
         }
 
         CultureInfo culture = CultureInfo.CurrentCulture;
-        int level = Math.Max(1, LevelingLevel);
-        IEnumerable<SharedTaskRow> rows = TaskXpRanking.Rows(server.ToLowerInvariant(), _taskRewards.Rewards(server));
-        if (UseSharedLeveling)
+        foreach (TaskLevel l in TaskXpRanking.ByLevel(TaskRowsOn(server), task.Task))
         {
-            rows = rows.Concat(_sharedTasks.Where(r => r.Server.Equals(server, StringComparison.OrdinalIgnoreCase)));
-        }
-
-        foreach (TaskXpRank r in TaskXpRanking.Rank(rows.ToList(), level, LevelingAa))
-        {
-            string xp = r.XpPerCompletion > 0 ? r.XpPerCompletion.ToString("0.0", culture) + "%" : string.Empty;
-            if (r.AaPerCompletion > 0 && (LevelingAa || r.XpPerCompletion <= 0))
+            string xp = l.Xp > 0 ? l.Xp.ToString("0.0", culture) + "%" : string.Empty;
+            if (l.Aa > 0)
             {
-                string aa = r.AaPerCompletion.ToString("0.##", culture) + " AA";
-                xp = xp.Length > 0 ? $"{aa} · {xp}" : aa;
+                string aa = l.Aa.ToString("0.##", culture) + " AA";
+                xp = xp.Length > 0 ? $"{xp} · {aa}" : aa;
             }
 
-            string levels = r.MinLevel == r.MaxLevel ? r.MinLevel.ToString(culture) : $"{r.MinLevel.ToString(culture)}–{r.MaxLevel.ToString(culture)}";
-            LevelingTaskRows.Add(new TaskXpView(r.Task, r.Zone, xp, levels, r.Completions, r.Players));
+            TaskLevelRows.Add(new TaskLevelView(l.Level, xp, l.Completions, l.Players));
         }
 
-        string range = $"{Math.Max(1, level - TaskXpRanking.LevelSpread).ToString(culture)}–{(level + TaskXpRanking.LevelSpread).ToString(culture)}";
-        LevelingTasksTitle = LevelingTaskRows.Count == 0
-            ? $"No task rewards seen at levels {range} on {EQOverwatch.Core.Tlp.ServerNames.Display(server)} yet."
-            : $"Task experience at levels {range}";
+        TaskLevelsTitle = $"{task.Task} by level";
     }
 }

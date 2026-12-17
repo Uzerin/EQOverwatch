@@ -579,7 +579,7 @@ public sealed partial class MainViewModel
             _levelingShowing = false;
         }
 
-        ShowTaskXp();
+        ShowTasks();
     }
 
     /// <summary>The server's expansions: the ones set by hand on this tab, or every expansion up to the newest zone seen there.</summary>

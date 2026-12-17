@@ -3658,156 +3658,180 @@
                     </TabItem>
 
                     <TabItem Header="Leveling">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel Margin="6">
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedLevelingServer}" Tag="Leveling" SelectionChanged="ServerPicker_Changed" Margin="0,0,16,0"/>
-                                    <TextBlock Text="Level" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <TextBox Width="50" VerticalAlignment="Center" Text="{Binding LevelingLevel, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
-                                    <RadioButton Content="Solo" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind"
-                                                 IsChecked="{Binding LevelingSolo}"/>
-                                    <RadioButton Content="Group" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind" IsChecked="{Binding LevelingGroupChoice}"/>
-                                    <RadioButton Content="AA" VerticalAlignment="Center" GroupName="LevelingKind" IsChecked="{Binding LevelingAa}"
-                                                 ToolTip="Ranks zones by AA points per hour, solo and group together. Picked on its own at the server's highest level seen."/>
-                                </StackPanel>
-                                <TextBlock Margin="0,-4,0,8" Text="{Binding LevelingFollowText}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
-                                            <Style.Triggers>
-                                                <Trigger Property="Text" Value="">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </Trigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <StackPanel Margin="0,0,0,10" Visibility="{Binding HasRuleset, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="{Binding RulesetNext}" Foreground="#5CC98A" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{Binding RulesetNow}" Style="{StaticResource HintText}" TextWrapping="Wrap"/>
-                                </StackPanel>
-
-                                <TextBlock FontWeight="SemiBold" Text="Expansions on this server" Margin="0,0,0,4"/>
-                                <ItemsControl ItemsSource="{Binding LevelingExpansionChoices}" HorizontalAlignment="Left">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <WrapPanel MaxWidth="900"/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" Margin="0,2,14,2"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
-                                    <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Text="{Binding LevelingExpansionHint}"/>
-                                    <Button Content="Use zones seen" Command="{Binding UseZonesSeenForExpansionsCommand}" Margin="10,0,0,0" Style="{StaticResource SecondaryButton}"/>
-                                </StackPanel>
-
-                                <TextBlock Margin="0,0,0,6" Foreground="#6FDC8C" Text="{Binding LevelingEtaText}"/>
-                                <TextBlock Margin="0,0,0,6" Foreground="#E8C66A" FontWeight="SemiBold" Text="{Binding BonusXpText}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Style.Triggers>
-                                                <Trigger Property="Text" Value="">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </Trigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding LevelingScopeText}"
-                                           ToolTip="Today's Resource Hunter experience and AA bonus zones come first, then the best zones. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order."/>
-                                <DataGrid ItemsSource="{Binding LevelingZoneRows}" SelectedItem="{Binding SelectedLevelingZone, Mode=TwoWay}" HorizontalAlignment="Left"
-                                          AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single"
-                                          IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,8">
-                                    <DataGrid.RowStyle>
-                                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Pinned}" Value="True">
-                                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                                    <Setter Property="ToolTip" Value="A Resource Hunter bonus zone today: shown first."/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </DataGrid.RowStyle>
-                                    <DataGrid.CellStyle>
-                                        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Pinned}" Value="True">
-                                                    <Setter Property="Foreground" Value="#6FDC8C"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </DataGrid.CellStyle>
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="#" Binding="{Binding Rank, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="Expansion" Binding="{Binding Expansion, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="Your XP/hour" Binding="{Binding YourXpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}">
-                                            <DataGridTextColumn.HeaderStyle>
-                                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-                                                    <Setter Property="ToolTip" Value="Your own characters' XP per hour in the zone over the last 7 days (all levels)."/>
+                        <TabControl Margin="0,6,0,0">
+                            <TabItem Header="Zones">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="6">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                            <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedLevelingServer}" Tag="Leveling" SelectionChanged="ServerPicker_Changed" Margin="0,0,16,0"/>
+                                            <TextBlock Text="Level" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBox Width="50" VerticalAlignment="Center" Text="{Binding LevelingLevel, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
+                                            <RadioButton Content="Solo" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind"
+                                                         IsChecked="{Binding LevelingSolo}"/>
+                                            <RadioButton Content="Group" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind" IsChecked="{Binding LevelingGroupChoice}"/>
+                                            <RadioButton Content="AA" VerticalAlignment="Center" GroupName="LevelingKind" IsChecked="{Binding LevelingAa}"
+                                                         ToolTip="Ranks zones by AA points per hour, solo and group together. Picked on its own at the server's highest level seen."/>
+                                        </StackPanel>
+                                        <TextBlock Margin="0,-4,0,8" Text="{Binding LevelingFollowText}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Text" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
                                                 </Style>
-                                            </DataGridTextColumn.HeaderStyle>
-                                        </DataGridTextColumn>
-                                        <DataGridTextColumn Header="Kills/hour" Binding="{Binding KillsPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Plat/hour" Binding="{Binding PlatPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Mob Levels" Binding="{Binding MobLevels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Bonus Today" Binding="{Binding BonusToday, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Hours" Binding="{Binding Hours, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Data" Binding="{Binding Data, Mode=OneWay}" Width="Auto"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <StackPanel Margin="0,0,0,10" Visibility="{Binding HasRuleset, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="{Binding RulesetNext}" Foreground="#5CC98A" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding RulesetNow}" Style="{StaticResource HintText}" TextWrapping="Wrap"/>
+                                        </StackPanel>
 
-                                <TextBlock FontWeight="SemiBold" Margin="0,6,0,6" Text="{Binding LevelingBestMobsTitle}"/>
-                                <DataGrid ItemsSource="{Binding LevelingBestMobs}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
-                                          IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,14">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Mob" Binding="{Binding Mob, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="XP/kill" Binding="{Binding XpPerKill, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Your Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                        <TextBlock FontWeight="SemiBold" Text="Expansions on this server" Margin="0,0,0,4"/>
+                                        <ItemsControl ItemsSource="{Binding LevelingExpansionChoices}" HorizontalAlignment="Left">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel MaxWidth="900"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" Margin="0,2,14,2"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
+                                            <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Text="{Binding LevelingExpansionHint}"/>
+                                            <Button Content="Use zones seen" Command="{Binding UseZonesSeenForExpansionsCommand}" Margin="10,0,0,0" Style="{StaticResource SecondaryButton}"/>
+                                        </StackPanel>
 
-                                <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding LevelingTasksTitle}"/>
-                                <DataGrid ItemsSource="{Binding LevelingTaskRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
-                                          IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="320" Margin="0,0,0,4">
-                                    <DataGrid.Style>
-                                        <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding LevelingTaskRows.Count}" Value="0">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </DataGrid.Style>
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Task" Binding="{Binding Task, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="XP per Completion" Binding="{Binding Xp, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Levels Seen" Binding="{Binding Levels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Completions" Binding="{Binding Completions, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                        <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,0,14"
-                                           Text="Percent of a level each task's reward gave, without legacy bonus. From your logs and shared leveling on this server. Kill experience during a task isn't counted."/>
+                                        <TextBlock Margin="0,0,0,6" Foreground="#6FDC8C" Text="{Binding LevelingEtaText}"/>
+                                        <TextBlock Margin="0,0,0,6" Foreground="#E8C66A" FontWeight="SemiBold" Text="{Binding BonusXpText}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Text" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding LevelingScopeText}"
+                                                   ToolTip="Today's Resource Hunter experience and AA bonus zones come first, then the best zones. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order."/>
+                                        <DataGrid ItemsSource="{Binding LevelingZoneRows}" SelectedItem="{Binding SelectedLevelingZone, Mode=TwoWay}" HorizontalAlignment="Left"
+                                                  AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single"
+                                                  IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,8">
+                                            <DataGrid.RowStyle>
+                                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Pinned}" Value="True">
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                            <Setter Property="ToolTip" Value="A Resource Hunter bonus zone today: shown first."/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </DataGrid.RowStyle>
+                                            <DataGrid.CellStyle>
+                                                <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Pinned}" Value="True">
+                                                            <Setter Property="Foreground" Value="#6FDC8C"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </DataGrid.CellStyle>
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="#" Binding="{Binding Rank, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
+                                                <DataGridTextColumn Header="Expansion" Binding="{Binding Expansion, Mode=OneWay}" Width="Auto"/>
+                                                <DataGridTextColumn Header="Your XP/hour" Binding="{Binding YourXpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}">
+                                                    <DataGridTextColumn.HeaderStyle>
+                                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                                            <Setter Property="ToolTip" Value="Your own characters' XP per hour in the zone over the last 7 days (all levels)."/>
+                                                        </Style>
+                                                    </DataGridTextColumn.HeaderStyle>
+                                                </DataGridTextColumn>
+                                                <DataGridTextColumn Header="Kills/hour" Binding="{Binding KillsPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Plat/hour" Binding="{Binding PlatPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Mob Levels" Binding="{Binding MobLevels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Bonus Today" Binding="{Binding BonusToday, Mode=OneWay}" Width="Auto"/>
+                                                <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Hours" Binding="{Binding Hours, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Data" Binding="{Binding Data, Mode=OneWay}" Width="Auto"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
 
-                                <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Leveling path"/>
-                                <DataGrid ItemsSource="{Binding LevelingPathRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
-                                          IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="420" Margin="0,0,0,10">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto"/>
-                                        <DataGridTextColumn Header="Best Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" Text="{Binding LevelingStatus}"/>
-                            </StackPanel>
-                        </ScrollViewer>
+                                        <TextBlock FontWeight="SemiBold" Margin="0,6,0,6" Text="{Binding LevelingBestMobsTitle}"/>
+                                        <DataGrid ItemsSource="{Binding LevelingBestMobs}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
+                                                  IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,14">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Mob" Binding="{Binding Mob, Mode=OneWay}" Width="Auto"/>
+                                                <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="XP/kill" Binding="{Binding XpPerKill, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Your Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+
+                                        <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Leveling path"/>
+                                        <DataGrid ItemsSource="{Binding LevelingPathRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
+                                                  IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="420" Margin="0,0,0,10">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto"/>
+                                                <DataGridTextColumn Header="Best Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" Text="{Binding LevelingStatus}"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                            <TabItem Header="Tasks">
+                                <Grid Margin="6">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding TaskServer}" Margin="0,0,16,0"/>
+                                        <TextBlock Text="Find" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBox Width="180" VerticalAlignment="Center" Text="{Binding TaskFind, UpdateSourceTrigger=PropertyChanged}" ToolTip="Task or zone"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding TasksTitle}"/>
+                                    <DataGrid Grid.Row="2" Grid.Column="0" ItemsSource="{Binding TaskRows}" SelectedItem="{Binding SelectedTaskRow, Mode=TwoWay}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                              AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Task" Binding="{Binding Task, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Completions" Binding="{Binding Completions, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" FontWeight="SemiBold" Margin="28,0,0,6" Text="{Binding TaskLevelsTitle}"/>
+                                    <DataGrid Grid.Row="2" Grid.Column="1" ItemsSource="{Binding TaskLevelRows}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="28,0,0,0"
+                                              AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Level" Binding="{Binding Level, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Median XP" Binding="{Binding Xp, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Completions" Binding="{Binding Completions, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <TextBlock Grid.Row="3" Grid.ColumnSpan="3" Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                               Text="Median percent of a level the task's reward gave at each level (legacy bonus taken out; AA points at the level cap). From your logs and shared leveling on this server. Each player counts once per level."/>
+                                </Grid>
+                            </TabItem>
+                        </TabControl>
                     </TabItem>
 
                     <TabItem Header="Plat Per Hour">
