@@ -69,7 +69,7 @@ public sealed partial class MainViewModel
             }));
         }
 
-        foreach (IGrouping<string, (string Spell, string Who, bool Has)> spell in SpellOwners()
+        foreach (IGrouping<string, (string Spell, string Who, bool Has, string Server)> spell in SpellOwners()
                      .Where(s => Has(s.Spell))
                      .GroupBy(s => s.Spell, StringComparer.OrdinalIgnoreCase)
                      .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
@@ -78,11 +78,13 @@ public sealed partial class MainViewModel
             string have = string.Join(", ", spell.Where(s => s.Has).Select(s => s.Who).Distinct(StringComparer.OrdinalIgnoreCase).Take(4));
             string missing = string.Join(", ", spell.Where(s => !s.Has).Select(s => s.Who).Distinct(StringComparer.OrdinalIgnoreCase).Take(4));
             string detail = have.Length > 0 ? "Scribed: " + have : "Missing: " + missing;
-            string owner = spell.FirstOrDefault(s => s.Has).Who ?? spell.First().Who;
+            var first = spell.Any(s => s.Has) ? spell.First(s => s.Has) : spell.First();
+            string owner = first.Who;
+            string ownerServer = first.Server;
             bool scribed = have.Length > 0;
             hits.Add(new SearchHit("Spells", spell.Key, detail, () =>
             {
-                if (Logs.FirstOrDefault(l => l.CharacterName.Equals(owner, StringComparison.OrdinalIgnoreCase)) is { } log)
+                if (LogNamed(owner, ownerServer) is { } log)
                 {
                     OpenCharacterData(log, scribed ? Core.Characters.OutputFileKind.Spellbook : Core.Characters.OutputFileKind.MissingSpells);
                 }
@@ -141,18 +143,18 @@ public sealed partial class MainViewModel
     private const int MapsMainTab = 6;
 
     /// <summary>Every spell in your characters' spellbooks (and missing-spell lists), with who has it.</summary>
-    private IEnumerable<(string Spell, string Who, bool Has)> SpellOwners()
+    private IEnumerable<(string Spell, string Who, bool Has, string Server)> SpellOwners()
     {
         foreach (CharacterData data in _characterData.All())
         {
             foreach (SpellListEntry entry in data.Spellbook)
             {
-                yield return (entry.Name, data.Name, true);
+                yield return (entry.Name, data.Name, true, data.Server);
             }
 
             foreach (SpellListEntry entry in data.Missing)
             {
-                yield return (entry.Name, data.Name, false);
+                yield return (entry.Name, data.Name, false, data.Server);
             }
         }
     }

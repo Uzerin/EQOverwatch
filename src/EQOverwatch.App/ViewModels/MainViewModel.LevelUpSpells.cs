@@ -72,7 +72,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        string server = Logs.FirstOrDefault(l => l.CharacterName.Equals(character, StringComparison.OrdinalIgnoreCase))?.ServerName ?? string.Empty;
+        string server = LogNamed(character)?.ServerName ?? string.Empty;
         IReadOnlyList<(string Name, string Where)> spells = NewSpellsAt(character, server, level);
         if (spells.Count > 0)
         {

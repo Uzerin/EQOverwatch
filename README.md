@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.24.5
+- Fixed the Experience tab and other views mixing up characters with the same name on different servers
+
 ### 1.24.4
 - Fixed bonus alerts and Leveling picking up another server's character with the same name
 

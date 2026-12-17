@@ -25,7 +25,7 @@ public partial class MainViewModel
         }
 
         if (_pipeline.Activity.MostRecentCharacter() is { } name
-            && Logs.FirstOrDefault(l => l.CharacterName.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } active)
+            && LogNamed(name) is { } active)
         {
             return active;
         }

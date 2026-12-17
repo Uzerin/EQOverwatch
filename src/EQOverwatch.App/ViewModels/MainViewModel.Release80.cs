@@ -394,7 +394,7 @@ public sealed partial class MainViewModel
             .OrderByDescending(l => _pipeline.Activity.LastLineOn(l.CharacterName, l.ServerName))
             .Select(l => l.CharacterName).FirstOrDefault();
         double progress = _pipeline.Experience.Rows(DateTime.UtcNow, (n, s) => _pipeline.Roster.GetLevel(n, s))
-            .FirstOrDefault(r => r.Character.Equals(character, StringComparison.OrdinalIgnoreCase))?.ProgressPercent ?? 0;
+            .FirstOrDefault(r => r.Character.Equals(character, StringComparison.OrdinalIgnoreCase) && r.Server.Equals(server, StringComparison.OrdinalIgnoreCase))?.ProgressPercent ?? 0;
         double toLevel = Math.Max(0, 100 - progress);
         int bandEnd = LevelingRanking.BandOf(LevelingLevel) + LevelingRanking.BandSize - 1;
         double toBand = toLevel + (100.0 * Math.Max(0, bandEnd - LevelingLevel));
@@ -457,7 +457,7 @@ public sealed partial class MainViewModel
     /// <summary>The Experience tab's zone median: everyone's XP per hour in the character's zone and level band, or "—".</summary>
     private string ZoneMedianFor(ExperienceRow row)
     {
-        WatchedLogConfig? log = Logs.FirstOrDefault(l => l.CharacterName.Equals(row.Character, StringComparison.OrdinalIgnoreCase));
+        WatchedLogConfig? log = LogNamed(row.Character, row.Server);
         if (log is null || row.Level <= 0 || _pipeline.Zones.Get(log.CharacterName, log.ServerName)?.Zone is not { } zone)
         {
             return "—";

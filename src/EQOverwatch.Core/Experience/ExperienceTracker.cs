@@ -15,7 +15,7 @@ namespace EQOverwatch.Core.Experience;
 public sealed record ExperienceRow(
     string Character, int Level, double XpPercent, double XpPerHour, double? ProgressPercent, TimeSpan? NextLevelIn,
     int AaGained, double AaPerHour, int Kills, int PartyKills, int RaidKills, int SoloKills, int LevelsGained, DateTime LastGainUtc,
-    TimeSpan? NextAaIn = null, TimeSpan Played = default);
+    TimeSpan? NextAaIn = null, TimeSpan Played = default, string Server = "");
 
 /// <summary>
 /// Adds up the experience lines of every character's live log since the app opened (or since <see cref="Reset"/>):
@@ -42,7 +42,9 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
     private readonly object _gate = new();
     private readonly Dictionary<string, Stats> _stats = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (int Level, double? Progress)> _known = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _servers = new(StringComparer.OrdinalIgnoreCase); // character -> server of its log
+    // Counts are kept per character and server ("Ream|vaniki"): names can repeat across servers. Lines without a server use the name.
+    private readonly Dictionary<string, string> _servers = new(StringComparer.OrdinalIgnoreCase); // key -> server of its log
+    private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase); // key -> character name
     private readonly Dictionary<string, (DateTime Last, double Seconds)> _active = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A pause longer than this between two lines of a log is time away, not played (as on the Session tab).</summary>
@@ -92,8 +94,11 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
         Interlocked.Increment(ref _version);
     }
 
+    private static string Key(string character, string? server) =>
+        string.IsNullOrEmpty(server) ? character : character + "|" + server.ToLowerInvariant();
+
     /// <summary>What a log said about a character before this session: its level and how far into it (null when not known).</summary>
-    public void SetStartingPoint(string character, int level, double? progressPercent)
+    public void SetStartingPoint(string character, int level, double? progressPercent, string? server = null)
     {
         if (string.IsNullOrWhiteSpace(character) || level <= 0)
         {
@@ -102,6 +107,14 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
 
         lock (_gate)
         {
+            string name = character;
+            character = Key(name, server);
+            if (!string.IsNullOrEmpty(server))
+            {
+                _names[character] = name;
+                _servers[character] = server;
+            }
+
             if (_stats.TryGetValue(character, out Stats? stats))
             {
                 if (stats.Level == 0)
@@ -123,19 +136,26 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
     {
         if (!string.IsNullOrEmpty(serverName) && !string.IsNullOrEmpty(characterName))
         {
+            string key = Key(characterName, serverName);
             lock (_gate)
             {
-                if (!_servers.TryGetValue(characterName, out string? known) || !known.Equals(serverName, StringComparison.Ordinal))
+                if (!_servers.ContainsKey(key))
                 {
-                    _servers[characterName] = serverName;
+                    _servers[key] = serverName;
+                    _names[key] = characterName;
                 }
             }
+
+            characterName = key;
         }
 
-        OnLine(characterName, message, receivedUtc);
+        Count(characterName, message, receivedUtc);
     }
 
-    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc)
+    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc) => Count(characterName, message, receivedUtc);
+
+    // characterName is the key: "name|server", or the name alone for lines without a server.
+    private void Count(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
         CountActive(characterName, receivedUtc);
         if (message.Length < 20 || !message.StartsWith("You ", StringComparison.Ordinal))
@@ -277,7 +297,8 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
         lock (_gate)
         {
             return _stats
-                .OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(p => _names.GetValueOrDefault(p.Key, p.Key), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(p =>
                 {
                     Stats s = p.Value;
@@ -288,14 +309,16 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
                     TimeSpan? next = s.Progress is { } progress && perHour > 0.0001
                         ? TimeSpan.FromHours(Math.Max(0, 100 - progress) / perHour)
                         : null;
-                    int level = s.Level > 0 ? s.Level : levelOnServer?.Invoke(p.Key, _servers.GetValueOrDefault(p.Key, string.Empty)) ?? 0;
+                    string name = _names.GetValueOrDefault(p.Key, p.Key);
+                    string server = _servers.GetValueOrDefault(p.Key, string.Empty);
+                    int level = s.Level > 0 ? s.Level : levelOnServer?.Invoke(name, server) ?? 0;
                     // The next AA point: the session's time per point, counted from the last one.
                     TimeSpan? nextAa = s.Aa > 0 && s.LastAaUtc != default
                         ? TimeSpan.FromHours(Math.Max(0, 1.0 / (s.Aa / hours) - (nowUtc - s.LastAaUtc).TotalHours))
                         : null;
                     return new ExperienceRow(
-                        p.Key, level, s.Xp, perHour, s.Progress, next, s.Aa, s.Aa / hours, s.Kills, s.Party, s.Raid, s.Solo, s.Levels, s.LastGainUtc, nextAa,
-                        TimeSpan.FromSeconds(played));
+                        name, level, s.Xp, perHour, s.Progress, next, s.Aa, s.Aa / hours, s.Kills, s.Party, s.Raid, s.Solo, s.Levels, s.LastGainUtc, nextAa,
+                        TimeSpan.FromSeconds(played), server);
                 })
                 .ToList();
         }

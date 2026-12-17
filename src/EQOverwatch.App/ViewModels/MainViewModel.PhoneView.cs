@@ -387,7 +387,7 @@ public sealed partial class MainViewModel
 
     private object PhoneCharacters()
     {
-        var xp = ExperienceRows.GroupBy(r => r.Character, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var xp = ExperienceRows.GroupBy(r => r.Character + "|" + r.Server, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         return new
         {
             rows = SortedCharacters.Select(l => new
@@ -397,21 +397,22 @@ public sealed partial class MainViewModel
                 level = l.LevelText,
                 cls = l.ClassText,
                 active = l.IsActiveNow,
-                xp = xp.TryGetValue(l.CharacterName, out ExperienceRowView? x) && x.XpSession is { Length: > 0 } s && s != "—" ? "XP " + s : string.Empty,
+                xp = (xp.TryGetValue(l.CharacterName + "|" + l.ServerName, out ExperienceRowView? x) || xp.TryGetValue(l.CharacterName + "|", out x)) && x.XpSession is { Length: > 0 } s && s != "—" ? "XP " + s : string.Empty,
             }).ToList(),
         };
     }
 
     private object? PhoneCharacter(string name)
     {
-        WatchedLogConfig? log = SortedCharacters.FirstOrDefault(l => l.CharacterName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        WatchedLogConfig? log = LogNamed(name);
         if (log is null)
         {
             return null;
         }
 
         var experience = new List<string[]>();
-        if (ExperienceRows.FirstOrDefault(r => r.Character.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } x)
+        if (ExperienceRows.FirstOrDefault(r => r.Character.Equals(name, StringComparison.OrdinalIgnoreCase)
+                                               && (r.Server.Length == 0 || r.Server.Equals(log.ServerName, StringComparison.OrdinalIgnoreCase))) is { } x)
         {
             experience.Add(["XP this session", x.XpSession]);
             experience.Add(["XP per hour", x.XpPerHour]);

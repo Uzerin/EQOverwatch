@@ -585,9 +585,11 @@ public sealed partial class MainViewModel
     /// "100% (Nov 18)": the character's legacy bonus from its log; without one, the newest from another character on the same account
     /// and server ("100% (from Ream, Nov 18)"); a dash otherwise. Warns on a day an unlock raises the level cap.
     /// </summary>
-    public string LegacyBonusText(string character)
+    public string LegacyBonusText(string character, string? server = null)
     {
-        string server = Logs.FirstOrDefault(l => l.CharacterName.Equals(character, StringComparison.OrdinalIgnoreCase))?.ServerName ?? string.Empty;
+        // By character and server: the same name on another server has its own bonus (or none).
+        server = !string.IsNullOrEmpty(server) ? server
+            : Logs.FirstOrDefault(l => l.CharacterName.Equals(character, StringComparison.OrdinalIgnoreCase))?.ServerName ?? string.Empty;
         CultureInfo culture = CultureInfo.CurrentCulture;
         string When(DateTime? seen) => seen is { } at ? at.ToLocalTime().ToString("MMM d", culture) : string.Empty;
         string reset = string.Empty;

@@ -97,7 +97,7 @@ public sealed partial class MainViewModel
     /// <summary>The buff tracker's view of a character: its class (for the spell level) and its duration choices.</summary>
     private CasterDuration? CasterDurationFor(string name)
     {
-        WatchedLogConfig? log = Logs.FirstOrDefault(l => l.CharacterName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        WatchedLogConfig? log = LogNamed(name);
         if (log is null)
         {
             return null;
