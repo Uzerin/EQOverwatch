@@ -163,6 +163,7 @@ public sealed partial class MainViewModel
         {
             if (value)
             {
+                _levelingKindByHand = true;
                 LevelingAa = false;
                 LevelingGroup = false;
             }
@@ -177,6 +178,7 @@ public sealed partial class MainViewModel
         {
             if (value)
             {
+                _levelingKindByHand = true;
                 LevelingAa = false;
                 LevelingGroup = true;
             }
@@ -197,11 +199,22 @@ public sealed partial class MainViewModel
 
     partial void OnLevelingLevelChanged(int value) => ShowLeveling();
 
+    /// <summary>The server the Solo/Group/AA choice belongs to, and whether it was picked by hand there (switching between your
+    /// characters on that server, as boxed characters do all through a fight, keeps a hand-picked choice).</summary>
+    private string? _levelingKindServer;
+    private bool _levelingKindByHand;
+
     partial void OnSelectedLevelingServerChanged(string? value)
     {
         if (value is null)
         {
             return;
+        }
+
+        if (!string.Equals(_levelingKindServer, value, StringComparison.OrdinalIgnoreCase))
+        {
+            _levelingKindServer = value;
+            _levelingKindByHand = false; // another server: Solo/Group/AA is picked for it again
         }
 
         if (_levelingShowing)
@@ -212,8 +225,12 @@ public sealed partial class MainViewModel
 
         _levelingShowing = true;
         LevelingLevel = LevelOnServer(value);
-        int top = _leveling.Stretches(value).Select(s => s.Level).DefaultIfEmpty(0).Max();
-        LevelingAa = top > 0 && LevelingLevel >= top && LevelingLevel >= 50; // at the server's highest level seen: AA points
+        if (!_levelingKindByHand)
+        {
+            int top = _leveling.Stretches(value).Select(s => s.Level).DefaultIfEmpty(0).Max();
+            LevelingAa = top > 0 && LevelingLevel >= top && LevelingLevel >= 50; // at the server's highest level seen: AA points
+        }
+
         _levelingShowing = false;
         ShowLeveling(rebuildExpansions: true);
     }

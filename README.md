@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.24.3
+- Fixed the Leveling tab switching back to AA during combat
+
 ### 1.24.2
 - Improved sharing problem handling and clarity
 

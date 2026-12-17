@@ -66,6 +66,11 @@ public sealed partial class MainViewModel
 
     partial void OnLevelingAaChanged(bool value)
     {
+        if (value && !_levelingShowing)
+        {
+            _levelingKindByHand = true; // the AA button
+        }
+
         OnPropertyChanged(nameof(LevelingSolo));
         OnPropertyChanged(nameof(LevelingGroupChoice));
         ShowLeveling();
