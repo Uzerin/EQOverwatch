@@ -129,8 +129,10 @@ public sealed partial class MainViewModel
         }
 
         DateTime now = DateTime.UtcNow;
-        var active = _pipeline.Activity.LastLines().Where(a => now - a.LastLineUtc < TimeSpan.FromSeconds(60)).Select(a => a.Character)
-            .Where(c => Logs.Any(l => l.CharacterName.Equals(c, StringComparison.OrdinalIgnoreCase) && l.ServerName.Equals(server, StringComparison.OrdinalIgnoreCase)))
+        // By character and server: a name you also use on another server doesn't count here.
+        var active = Logs.Where(l => !string.IsNullOrEmpty(l.CharacterName) && l.ServerName.Equals(server, StringComparison.OrdinalIgnoreCase))
+            .Select(l => l.CharacterName).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(c => _pipeline.Activity.IsActive(c, server, now))
             .Select(c => (Name: c, Level: _pipeline.Roster.GetLevel(c, server))).Where(c => c.Level > 0).ToList();
         if (active.Count == 0)
         {

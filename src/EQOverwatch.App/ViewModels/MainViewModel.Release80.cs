@@ -391,7 +391,7 @@ public sealed partial class MainViewModel
 
         // How far into the level the character on this server you played last is (0 when not known).
         string? character = Logs.Where(l => string.Equals(l.ServerName, server, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(l => _pipeline.Activity.LastLines().FirstOrDefault(x => x.Character.Equals(l.CharacterName, StringComparison.OrdinalIgnoreCase)).LastLineUtc)
+            .OrderByDescending(l => _pipeline.Activity.LastLineOn(l.CharacterName, l.ServerName))
             .Select(l => l.CharacterName).FirstOrDefault();
         double progress = _pipeline.Experience.Rows(DateTime.UtcNow, (n, s) => _pipeline.Roster.GetLevel(n, s))
             .FirstOrDefault(r => r.Character.Equals(character, StringComparison.OrdinalIgnoreCase))?.ProgressPercent ?? 0;

@@ -132,6 +132,23 @@ public sealed class CharacterActivityService : ILogActivityObserver
         }
     }
 
+    /// <summary>
+    /// When the character's log on that server last had a line (UTC), or MinValue. Characters on different servers can share a name, so
+    /// this is the one to use when the server matters. With no server, any server counts.
+    /// </summary>
+    public DateTime LastLineOn(string character, string? server)
+    {
+        lock (_gate)
+        {
+            if (string.IsNullOrWhiteSpace(server))
+            {
+                return _characters.TryGetValue(character, out Seen? seen) ? seen.LastLineUtc : DateTime.MinValue;
+            }
+
+            return _onServer.TryGetValue(character + "|" + server, out DateTime last) ? last : DateTime.MinValue;
+        }
+    }
+
     /// <summary>When each character's log last had a line (UTC).</summary>
     public IReadOnlyList<(string Character, DateTime LastLineUtc)> LastLines()
     {

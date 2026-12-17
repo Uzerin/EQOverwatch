@@ -242,7 +242,7 @@ public sealed partial class MainViewModel
     /// <summary>Your character on a server you played last (by its log's last line), or null.</summary>
     private string? LevelingCharacter(string server) =>
         Logs.Where(l => string.Equals(l.ServerName, server, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(l.CharacterName))
-            .OrderByDescending(l => _pipeline.Activity.LastLines().FirstOrDefault(x => x.Character.Equals(l.CharacterName, StringComparison.OrdinalIgnoreCase)).LastLineUtc)
+            .OrderByDescending(l => _pipeline.Activity.LastLineOn(l.CharacterName, l.ServerName))
             .Select(l => l.CharacterName).FirstOrDefault();
 
     /// <summary>
@@ -466,7 +466,7 @@ public sealed partial class MainViewModel
 
                 // Every live and TLP server can be picked; it starts on one you play (the one played last first).
                 string? played = Logs.Where(l => !string.IsNullOrEmpty(l.ServerName))
-                    .OrderByDescending(l => _pipeline.Activity.LastLines().FirstOrDefault(x => x.Character.Equals(l.CharacterName, StringComparison.OrdinalIgnoreCase)).LastLineUtc)
+                    .OrderByDescending(l => _pipeline.Activity.LastLineOn(l.CharacterName, l.ServerName))
                     .Select(l => l.ServerName.ToLowerInvariant()).FirstOrDefault() ?? _leveling.Servers().FirstOrDefault();
                 SelectedLevelingServer = keep is not null && servers.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep
                     : played is not null && servers.Contains(played, StringComparer.OrdinalIgnoreCase) ? played : servers.FirstOrDefault();

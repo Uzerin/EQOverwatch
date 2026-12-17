@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.24.4
+- Fixed bonus alerts and Leveling picking up another server's character with the same name
+
 ### 1.24.3
 - Fixed the Leveling tab switching back to AA during combat
 
