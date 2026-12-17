@@ -392,3 +392,19 @@ CREATE TABLE IF NOT EXISTS task_uploads (
   updated INTEGER NOT NULL,
   PRIMARY KEY (server, id)
 );
+
+-- Sharing errors apps reported (v1/errors): the install as a hash, the version and edition running when it happened, what failed, the
+-- reply code and message; the same error again adds to count. Kept 90 days.
+CREATE TABLE IF NOT EXISTS error_reports (
+  install TEXT NOT NULL,
+  version TEXT NOT NULL,
+  edition TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  status INTEGER NOT NULL,
+  message TEXT NOT NULL,
+  first INTEGER NOT NULL,
+  last INTEGER NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (install, version, kind, status, message)
+);
+CREATE INDEX IF NOT EXISTS error_reports_last ON error_reports (last);

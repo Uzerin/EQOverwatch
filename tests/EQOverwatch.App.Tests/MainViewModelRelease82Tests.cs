@@ -47,7 +47,7 @@ public partial class MainViewModelTests
     public async Task Resource_hunter_bonuses_show_on_the_tells_overlay_are_shared_and_fill_the_leveling_list()
     {
         using var h = new Harness();
-        DateTime now = DateTime.UtcNow;
+        DateTime now = DateTime.UtcNow.Date.AddHours(20); // midday Pacific: five minutes later is still the same day
         h.Vm.BoxAlertClock = () => now;
         var service = new FakeResourceService();
         h.Vm.ConfigureResourceHunter(service);

@@ -515,10 +515,13 @@ public sealed partial class MainViewModel
         if (error is null)
         {
             _sharingErrors.Remove(kind);
+            SendSharingErrors(); // the service answers: report what failed before
         }
         else
         {
+            bool newProblem = !_sharingErrors.TryGetValue(kind, out string? had) || had != error;
             _sharingErrors[kind] = error;
+            NoteSharingError(kind, error, newProblem);
         }
 
         SharingLightColor = _sharingErrors.Count == 0 ? "#3FB950" : "#E5534B";

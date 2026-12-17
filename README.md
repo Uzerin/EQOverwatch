@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.25.5
+- Sharing errors are reported so they can be fixed, and listed under Problems lately
+
 ### 1.25.4
 - Leveling shows median mob HP per zone and each mob's HP; Community tab shows task completions shared; Phone View stays on its tab when refreshed
 

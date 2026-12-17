@@ -298,6 +298,10 @@ async function route(request, env) {
     if (parts.length === 4 && method === "DELETE" && ID.test(parts[3])) return removeMine(request, env, server, parts[3], "leveling");
   }
 
+  if (parts[1] === "errors" && parts.length === 2 && method === "POST") {
+    return errorsReport(request, env);
+  }
+
   if (parts[1] === "tasks" && parts.length >= 3) {
     const server = parts[2].toLowerCase();
     if (!SERVER.test(server)) {
@@ -3536,6 +3540,59 @@ function concat(chunks, total) {
 async function gzip(text) {
   const stream = new Blob([new TextEncoder().encode(text)]).stream().pipeThrough(new CompressionStream("gzip"));
   return await new Response(stream).arrayBuffer();
+}
+
+// ───────────── Sharing error reports ─────────────
+
+const ERROR_KEEP_SECONDS = 90 * 86400;
+const ERRORS_PER_INSTALL_PER_DAY = 50;
+const ERRORS_PER_DAY = 5000;
+const ERROR_TEXT = 300;
+
+/**
+ * Sharing errors an app ran into: what failed, the reply code, the message (the app takes out names and paths) and the version that was
+ * running then. No install key is needed, so an install whose key is refused can still report it; the id is kept only as a hash, to tell
+ * one player's repeated errors from many players'. The same error again adds to its count. Kept 90 days.
+ */
+async function errorsReport(request, env) {
+  if (Number(request.headers.get("Content-Length") || "0") > 32 * 1024) return json({ error: "Too big." }, 413);
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Bad JSON." }, 400);
+  }
+
+  const id = typeof body?.id === "string" ? body.id : "";
+  const reports = Array.isArray(body?.reports) ? body.reports.slice(0, ERRORS_PER_INSTALL_PER_DAY) : [];
+  if (!ID.test(id) || reports.length === 0) return json({ error: "That isn't an error report." }, 400);
+
+  const now = Math.floor(Date.now() / 1000);
+  const install = (await sha256("errors|" + id)).slice(0, 16);
+  const [mine, all] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS n FROM error_reports WHERE install = ? AND last >= ?").bind(install, now - 86400).first(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM error_reports WHERE last >= ?").bind(now - 86400).first(),
+  ]);
+  if ((mine?.n || 0) >= ERRORS_PER_INSTALL_PER_DAY || (all?.n || 0) >= ERRORS_PER_DAY) {
+    return json({ error: "Enough error reports for today." }, 429);
+  }
+
+  const text = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  const statements = [env.DB.prepare("DELETE FROM error_reports WHERE last < ?").bind(now - ERROR_KEEP_SECONDS)];
+  for (const r of reports) {
+    const kind = text(r?.kind, 40), message = text(r?.msg, ERROR_TEXT);
+    if (!kind || !message) continue;
+    const t = Number.isFinite(r?.t) ? Math.min(now, Math.max(now - ERROR_KEEP_SECONDS, Math.floor(r.t))) : now;
+    const count = Number.isFinite(r?.n) ? Math.min(1000, Math.max(1, Math.floor(r.n))) : 1;
+    statements.push(env.DB.prepare(
+      "INSERT INTO error_reports (install, version, edition, kind, status, message, first, last, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(install, version, kind, status, message) DO UPDATE SET count = count + excluded.count, " +
+      "first = MIN(first, excluded.first), last = MAX(last, excluded.last)")
+      .bind(install, text(r?.v, 20) || "?", text(r?.e, 40), kind, Number.isFinite(r?.status) ? Math.floor(r.status) : 0, message, t, t, count));
+  }
+
+  await env.DB.batch(statements);
+  return json({ ok: true, kept: statements.length - 1 });
 }
 
 async function sha256(text) {

@@ -17,5 +17,9 @@ id = "24559c568c36406a8a281bb674c5886f"
 [triggers]
 crons = ["*/10 * * * *"]
 
+# Worker logs, so failures on the service side are kept and can be looked up.
+[observability]
+enabled = true
+
 [limits]
 cpu_ms = 60000
