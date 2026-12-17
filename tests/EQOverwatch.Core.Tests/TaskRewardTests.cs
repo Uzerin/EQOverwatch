@@ -103,4 +103,25 @@ public class TaskRewardTests
         IReadOnlyList<SharedTaskRow> parsed = TaskXpRanking.Parse("{\"rows\":[{\"v\":\"Vaniki\",\"n\":\"Roost, The Grove\",\"z\":\"Blackfeather Roost\",\"l\":45,\"p\":2,\"x\":17.0,\"a\":0,\"c\":2}]}");
         Assert.Equal(new SharedTaskRow("vaniki", "Roost, The Grove", "Blackfeather Roost", 45, "p2", 17.0, 0, 2), Assert.Single(parsed));
     }
+
+    [Fact]
+    public void Missing_levels_are_estimated_once_three_are_seen_and_ability_points_are_kept_apart()
+    {
+        var rows = new List<SharedTaskRow>
+        {
+            new("vaniki", "A Simple Task", "Valdeholm", 70, "p1", 24, 0, 1),
+            new("vaniki", "A Simple Task", "Valdeholm", 72, "p1", 12, 0, 1),
+            new("vaniki", "A Simple Task", "Valdeholm", 76, "p2", 6, 0, 1),
+            new("vaniki", "A Simple Task", "Valdeholm", 85, "p2", 0, 2, 1),
+        };
+        IReadOnlyList<TaskXpLevel> xp = TaskXpRanking.XpByLevel(rows, "A Simple Task");
+        Assert.Equal(new[] { 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68 }, xp.Select(l => l.Level));
+        Assert.Equal(12 * Math.Sqrt(0.5), xp.Single(l => l.Level == 74).Xp, 0.01); // halfway along the curve from 72 to 76
+        Assert.True(xp.Single(l => l.Level == 74).Estimated);
+        Assert.Equal(48, xp.Single(l => l.Level == 68).Xp, 0.01); // the trend of the two lowest, past the end
+        Assert.False(xp.Single(l => l.Level == 72).Estimated);
+        Assert.Equal((85, 2.0), (Assert.Single(TaskXpRanking.AaByLevel(rows, "A Simple Task")).Level, TaskXpRanking.AaByLevel(rows, "A Simple Task")[0].Aa));
+
+        Assert.Equal(2, TaskXpRanking.XpByLevel(rows.Take(2), "A Simple Task").Count); // two levels seen: nothing estimated
+    }
 }

@@ -9,8 +9,8 @@ namespace EQOverwatch.App.ViewModels;
 /// <summary>A task in the Tasks list.</summary>
 public sealed record TaskListView(string Task, string Zone, string Levels, int Completions, int Players);
 
-/// <summary>One level of the picked task.</summary>
-public sealed record TaskLevelView(int Level, string Xp, int Completions, int Players);
+/// <summary>One level of the picked task: experience (estimated levels show "~" and "estimated") or ability points.</summary>
+public sealed record TaskLevelView(int Level, string Reward, string Completions, string Players, bool Estimated);
 
 // Leveling → Tasks: every task done on a server (your logs and everyone's shared rewards), and the picked task's reward at each level.
 public sealed partial class MainViewModel
@@ -24,6 +24,11 @@ public sealed partial class MainViewModel
 
     public ObservableCollection<TaskListView> TaskRows { get; } = new();
     public ObservableCollection<TaskLevelView> TaskLevelRows { get; } = new();
+    public ObservableCollection<TaskLevelView> TaskAaRows { get; } = new();
+
+    /// <summary>The AA table shows only for tasks that gave ability points.</summary>
+    [ObservableProperty]
+    private bool _hasTaskAa;
 
     /// <summary>The Tasks tab's server: follows the Zones tab's until picked by hand.</summary>
     [ObservableProperty]
@@ -178,25 +183,30 @@ public sealed partial class MainViewModel
     private void ShowTaskLevels()
     {
         TaskLevelRows.Clear();
+        TaskAaRows.Clear();
         if (SelectedTaskRow is not { } task || TaskServer is not { } server)
         {
             TaskLevelsTitle = string.Empty;
+            HasTaskAa = false;
             return;
         }
 
         CultureInfo culture = CultureInfo.CurrentCulture;
-        foreach (TaskLevel l in TaskXpRanking.ByLevel(TaskRowsOn(server), task.Task))
+        List<SharedTaskRow> rows = TaskRowsOn(server);
+        foreach (TaskXpLevel l in TaskXpRanking.XpByLevel(rows, task.Task))
         {
-            string xp = l.Xp > 0 ? l.Xp.ToString("0.0", culture) + "%" : string.Empty;
-            if (l.Aa > 0)
-            {
-                string aa = l.Aa.ToString("0.##", culture) + " AA";
-                xp = xp.Length > 0 ? $"{xp} · {aa}" : aa;
-            }
-
-            TaskLevelRows.Add(new TaskLevelView(l.Level, xp, l.Completions, l.Players));
+            string xp = l.Xp.ToString("0.0", culture) + "%";
+            TaskLevelRows.Add(l.Estimated
+                ? new TaskLevelView(l.Level, "~" + xp, "estimated", string.Empty, true)
+                : new TaskLevelView(l.Level, xp, l.Completions.ToString(culture), l.Players.ToString(culture), false));
         }
 
-        TaskLevelsTitle = $"{task.Task} by level";
+        foreach (TaskLevel l in TaskXpRanking.AaByLevel(rows, task.Task))
+        {
+            TaskAaRows.Add(new TaskLevelView(l.Level, l.Aa.ToString("0.##", culture), l.Completions.ToString(culture), l.Players.ToString(culture), false));
+        }
+
+        HasTaskAa = TaskAaRows.Count > 0;
+        TaskLevelsTitle = TaskLevelRows.Count > 0 ? $"{task.Task}: experience by level" : $"{task.Task}: no experience rewards seen";
     }
 }

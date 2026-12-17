@@ -3798,9 +3798,10 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,0,0,8">
+                                    <StackPanel Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding TaskServer}" Margin="0,0,16,0"/>
                                         <TextBlock Text="Find" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -3820,15 +3821,45 @@
                                     <TextBlock Grid.Row="1" Grid.Column="1" FontWeight="SemiBold" Margin="28,0,0,6" Text="{Binding TaskLevelsTitle}"/>
                                     <DataGrid Grid.Row="2" Grid.Column="1" ItemsSource="{Binding TaskLevelRows}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="28,0,0,0"
                                               AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                        <DataGrid.RowStyle>
+                                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Estimated}" Value="True">
+                                                        <Setter Property="FontStyle" Value="Italic"/>
+                                                        <Setter Property="Opacity" Value="0.6"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGrid.RowStyle>
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="Level" Binding="{Binding Level, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                            <DataGridTextColumn Header="Median XP" Binding="{Binding Xp, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Median XP" Binding="{Binding Reward, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                             <DataGridTextColumn Header="Completions" Binding="{Binding Completions, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                             <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <TextBlock Grid.Row="3" Grid.ColumnSpan="3" Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" Margin="0,8,0,0"
-                                               Text="Median percent of a level the task's reward gave at each level (legacy bonus taken out; AA points at the level cap). From your logs and shared leveling on this server. Each player counts once per level."/>
+                                    <TextBlock Grid.Row="1" Grid.Column="2" FontWeight="SemiBold" Margin="28,0,0,6" Text="AA by level" Visibility="{Binding HasTaskAa, Converter={StaticResource BoolToVisibility}}"/>
+                                    <DataGrid Grid.Row="2" Grid.Column="2" ItemsSource="{Binding TaskAaRows}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="28,0,0,0" Visibility="{Binding HasTaskAa, Converter={StaticResource BoolToVisibility}}"
+                                              AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                        <DataGrid.RowStyle>
+                                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Estimated}" Value="True">
+                                                        <Setter Property="FontStyle" Value="Italic"/>
+                                                        <Setter Property="Opacity" Value="0.6"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGrid.RowStyle>
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Level" Binding="{Binding Level, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Median AA" Binding="{Binding Reward, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Completions" Binding="{Binding Completions, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <TextBlock Grid.Row="3" Grid.ColumnSpan="4" Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                               Text="Median percent of a level the task's reward gave at each level (legacy bonus taken out); ability points are in their own table. Once 3 levels are seen, levels nobody has done yet are estimated (in grey), between them and up to 2 levels beyond. From your logs and shared leveling on this server. Each player counts once per level."/>
                                 </Grid>
                             </TabItem>
                         </TabControl>

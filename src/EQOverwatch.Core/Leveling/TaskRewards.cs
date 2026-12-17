@@ -30,6 +30,9 @@ public sealed record TaskSummary(string Task, string Zone, int MinLevel, int Max
 /// <summary>One level of a task: the median of each player's reward per completion, how many times and by how many players.</summary>
 public sealed record TaskLevel(int Level, double Xp, double Aa, int Completions, int Players);
 
+/// <summary>A task's experience reward at a level: seen (median, completions, players) or estimated from the levels around it.</summary>
+public sealed record TaskXpLevel(int Level, double Xp, int Completions, int Players, bool Estimated);
+
 /// <summary>
 /// Finds task rewards in a log. A task finishes with "Your task 'X' has been updated." and, in the same second, the reward's
 /// "You gain experience! (N%)" (and at the level cap an ability point). A second that also has a kill (a mob slain, a corpse talking) is
@@ -470,6 +473,58 @@ public static class TaskXpRanking
             })
             .OrderByDescending(l => l.Level)
             .ToList();
+
+    /// <summary>Levels seen before levels nobody has done are estimated.</summary>
+    public const int EstimateFrom = 3;
+
+    /// <summary>How far past the lowest and highest seen level estimates go.</summary>
+    public const int EstimateBeyond = 2;
+
+    /// <summary>
+    /// A task's experience reward per level, highest first: the levels seen, and once <see cref="EstimateFrom"/> levels are seen, the
+    /// missing ones between them and up to <see cref="EstimateBeyond"/> past each end, estimated. A reward shrinks smoothly as a share
+    /// of a level, so an estimate follows the curve (log-linear) between the seen levels either side, or the trend of the nearest two
+    /// past the ends.
+    /// </summary>
+    public static IReadOnlyList<TaskXpLevel> XpByLevel(IEnumerable<SharedTaskRow> rows, string task, int maxLevel = 130)
+    {
+        List<TaskXpLevel> seen = ByLevel(rows, task).Where(l => l.Xp > 0)
+            .Select(l => new TaskXpLevel(l.Level, l.Xp, l.Completions, l.Players, false)).OrderBy(l => l.Level).ToList();
+        var all = new List<TaskXpLevel>(seen);
+        if (seen.Count >= EstimateFrom)
+        {
+            int low = Math.Max(1, seen[0].Level - EstimateBeyond);
+            int high = Math.Min(maxLevel, seen[^1].Level + EstimateBeyond);
+            for (int level = low; level <= high; level++)
+            {
+                if (seen.Any(s => s.Level == level))
+                {
+                    continue;
+                }
+
+                TaskXpLevel a, b;
+                int next = seen.FindIndex(s => s.Level > level);
+                if (next <= 0)
+                {
+                    (a, b) = next == 0 ? (seen[0], seen[1]) : (seen[^2], seen[^1]);
+                }
+                else
+                {
+                    (a, b) = (seen[next - 1], seen[next]);
+                }
+
+                double t = (double)(level - a.Level) / (b.Level - a.Level);
+                double xp = Math.Exp(Math.Log(a.Xp) + (Math.Log(b.Xp) - Math.Log(a.Xp)) * t);
+                all.Add(new TaskXpLevel(level, Math.Round(xp, 3), 0, 0, true));
+            }
+        }
+
+        return all.OrderByDescending(l => l.Level).ToList();
+    }
+
+    /// <summary>A task's ability point reward per level, highest first (levels where it gave any).</summary>
+    public static IReadOnlyList<TaskLevel> AaByLevel(IEnumerable<SharedTaskRow> rows, string task) =>
+        ByLevel(rows, task).Where(l => l.Aa > 0).ToList();
 
     private static double Median(IEnumerable<double> values)
     {

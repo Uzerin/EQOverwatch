@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.25.2
+- Tasks tab: AA rewards have their own table, and levels nobody has done yet show an estimated experience reward
+
 ### 1.25.1
 - Leveling has its own Tasks tab: every task, and its median experience at each level it was done; tasks finished by a kill are now counted
 
