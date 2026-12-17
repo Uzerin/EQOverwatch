@@ -4,7 +4,11 @@ using System.Text.Json;
 namespace EQOverwatch.Core.Drops;
 
 /// <summary>One server's (or "others", the pooled normal-loot servers') community counts.</summary>
-public sealed record CommunityServer(string Server, int PlayersToday, int PlayersEver, long Kills, long Drops, int Items, long LevelingHours);
+public sealed record CommunityServer(string Server, int PlayersToday, int PlayersEver, long Kills, long Drops, int Items, long LevelingHours)
+{
+    /// <summary>Task completions shared (0 from a service before 1.25.4).</summary>
+    public long Tasks { get; init; }
+}
 
 /// <summary>One week of the Community growth chart: kills that week and players all time by its end.</summary>
 public sealed record CommunityWeek(string Start, long Kills, int Players);
@@ -14,6 +18,9 @@ public sealed record CommunityStats(
     int PlayersToday, int PlayersWeek, int PlayersEver, string Since, long Kills, long Drops, int Items, long LevelingHours,
     long Downloads, int Releases, string Latest, string LatestDate, IReadOnlyList<CommunityServer> Servers)
 {
+    /// <summary>Task completions shared (0 from a service before 1.25.4).</summary>
+    public long Tasks { get; init; }
+
     /// <summary>Platinum everyone looted, in copper.</summary>
     public long Copper { get; init; }
 
@@ -64,7 +71,7 @@ public sealed record CommunityStats(
                 if (row.ValueKind == JsonValueKind.Object && Text(row, "s") is { Length: > 0 } server)
                 {
                     servers.Add(new CommunityServer(server, (int)Num(row, "today"), (int)Num(row, "ever"), Num(row, "k"), Num(row, "d"),
-                        (int)Num(row, "i"), Num(row, "h")));
+                        (int)Num(row, "i"), Num(row, "h")) { Tasks = Num(row, "t") });
                 }
             }
         }
@@ -88,6 +95,7 @@ public sealed record CommunityStats(
             Num(root, "k"), Num(root, "d"), (int)Num(root, "i"), Num(root, "h"), Num(root, "downloads"), (int)Num(root, "releases"),
             Text(root, "latest"), Text(root, "latestDate"), servers)
         {
+            Tasks = Num(root, "t"),
             Copper = Num(root, "copper"),
             RaidKills = (int)Num(root, "raids"),
             RaidKillsWeek = (int)Num(root, "raidsWeek"),

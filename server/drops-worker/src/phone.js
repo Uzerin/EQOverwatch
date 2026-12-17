@@ -473,7 +473,7 @@ a{color:#58a6ff}
         ["Downloads", n(c.downloads) + " · latest v" + c.latest + " on " + day(c.latestDate)],
         ["Platinum looted", n(Math.floor((c.copper || 0) / 1000)) + " pp all time", "#e3b341"],
         ["Raid bosses", n(c.raids) + " killed all time · " + n(c.raidsWeek) + " last week"],
-        ["Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " items · " + n(c.h) + " leveling hours"]]);
+        ["Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " items · " + n(c.h) + " leveling hours" + (c.t ? " · " + n(c.t) + " tasks" : "")]]);
       if ((c.servers || []).length) rows("By server today", c.servers.map(function (s) { return [label(s.s), n(s.today)]; }));
       var g = c.growth || [];
       if (g.length > 1) {

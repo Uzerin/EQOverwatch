@@ -9,7 +9,8 @@ namespace EQOverwatch.App.ViewModels;
 public sealed record CommunityHeatCell(double Strength, string Tip);
 
 /// <summary>One row of the Community tab's server table.</summary>
-public sealed record CommunityServerView(string Server, string PlayersToday, string PlayersEver, string Kills, string Drops, string Items, string LevelingHours);
+public sealed record CommunityServerView(string Server, string PlayersToday, string PlayersEver, string Kills, string Drops, string Items, string LevelingHours,
+    string Tasks = "0");
 
 // The Community tab: EQ Overwatch's community counts (no names), read with the player count about once an hour.
 public sealed partial class MainViewModel
@@ -49,7 +50,7 @@ public sealed partial class MainViewModel
         CultureInfo c = CultureInfo.CurrentCulture;
         string N(long n) => n.ToString("N0", c);
         CommunityPlayersText = $"{N(stats.PlayersToday)} today · {N(stats.PlayersWeek)} this week · {N(stats.PlayersEver)} all time";
-        CommunityDataText = $"{N(stats.Kills)} kills · {N(stats.Drops)} drops · {N(stats.Items)} items · {N(stats.LevelingHours)} leveling hours";
+        CommunityDataText = $"{N(stats.Kills)} kills · {N(stats.Drops)} drops · {N(stats.Items)} items · {N(stats.LevelingHours)} leveling hours · {N(stats.Tasks)} tasks";
         CommunityDownloadsText = stats.Releases == 0 ? "—"
             : $"{N(stats.Downloads)} · latest v{stats.Latest} on {CommunityStats.Day(stats.LatestDate)} · {N(stats.Releases)} releases";
         CommunitySinceText = stats.Since.Length > 0 ? CommunityStats.Day(stats.Since) : "—";
@@ -77,7 +78,7 @@ public sealed partial class MainViewModel
         {
             string name = s.Server.Equals("others", StringComparison.OrdinalIgnoreCase) ? "All others"
                 : c.TextInfo.ToTitleCase(s.Server.ToLowerInvariant());
-            CommunityServers.Add(new CommunityServerView(name, N(s.PlayersToday), N(s.PlayersEver), N(s.Kills), N(s.Drops), N(s.Items), N(s.LevelingHours)));
+            CommunityServers.Add(new CommunityServerView(name, N(s.PlayersToday), N(s.PlayersEver), N(s.Kills), N(s.Drops), N(s.Items), N(s.LevelingHours), N(s.Tasks)));
         }
 
         CommunityStatus = "Counts only, no names. Updated hourly; \"All others\" is every server with normal loot rules.";

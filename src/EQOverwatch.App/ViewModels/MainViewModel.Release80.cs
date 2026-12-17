@@ -402,6 +402,57 @@ public sealed partial class MainViewModel
                $"at {where} ({rate.ToString("0.0", culture)}%/hour).";
     }
 
+    /// <summary>The mobs seen in a zone and their level ranges, from your /cons and everyone's.</summary>
+    private Dictionary<string, (int Lo, int Hi)> ZoneMobs(string zone, HashSet<string> killed)
+    {
+        var levels = new Dictionary<string, (int Lo, int Hi)>(StringComparer.OrdinalIgnoreCase);
+        void Add(string mob, int lo, int hi) =>
+            levels[mob] = levels.TryGetValue(mob, out var had) ? (Math.Min(had.Lo, lo), Math.Max(had.Hi, hi)) : (lo, hi);
+        foreach (MobLevels l in _mobLevels.All().Where(l => l.Zone is not null && l.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase) && IsSureMob(l.Mob, killed)))
+        {
+            Add(l.Mob, l.Lowest, l.Highest);
+        }
+
+        foreach (SharedLevel l in SharedMobs()?.Levels.Where(l => l.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase) && !IsPlayerOrPet(l.Mob)) ?? Enumerable.Empty<SharedLevel>())
+        {
+            Add(l.Mob, l.Lowest, l.Highest);
+        }
+
+        return levels;
+    }
+
+    /// <summary>
+    /// The median hit points of a zone's mobs in the level band (each mob once, from everyone's kills); the zone's other mobs when none
+    /// in the band has known hit points. "—" when none is known.
+    /// </summary>
+    private string ZoneMedianHp(string zone, int bandLow, int bandHigh, HashSet<string> killed)
+    {
+        return MedianHpText(ZoneMobs(zone, killed)
+            .Select(p => (RegenFor(p.Key, zone)?.HitPoints ?? 0, p.Value.Hi >= bandLow && p.Value.Lo <= bandHigh)));
+    }
+
+    /// <summary>The median of the mobs' known hit points in the band (or of them all when none in the band is known), or "—".</summary>
+    public static string MedianHpText(IEnumerable<(long Hp, bool InBand)> mobs)
+    {
+        var known = mobs.Where(m => m.Hp > 0).ToList();
+        List<long> hp = known.Where(m => m.InBand).Select(m => m.Hp).ToList();
+        if (hp.Count == 0)
+        {
+            hp = known.Select(m => m.Hp).ToList();
+        }
+
+        if (hp.Count == 0)
+        {
+            return "—";
+        }
+
+        hp.Sort();
+        long median = hp.Count % 2 == 1 ? hp[hp.Count / 2] : (hp[hp.Count / 2 - 1] + hp[hp.Count / 2]) / 2;
+        return HpText(median);
+    }
+
+    private static string HpText(long? hp) => hp is > 0 ? hp.Value.ToString("N0", CultureInfo.CurrentCulture) : "—";
+
     /// <summary>The selected zone's mobs, most experience per kill near your level first.</summary>
     private void ShowBestMobs()
     {
@@ -413,19 +464,7 @@ public sealed partial class MainViewModel
         }
 
         string zone = zoneRow.Zone;
-        var levels = new Dictionary<string, (int Lo, int Hi)>(StringComparer.OrdinalIgnoreCase);
-        void Add(string mob, int lo, int hi) =>
-            levels[mob] = levels.TryGetValue(mob, out var had) ? (Math.Min(had.Lo, lo), Math.Max(had.Hi, hi)) : (lo, hi);
-        HashSet<string> killed = KilledMobs();
-        foreach (MobLevels l in _mobLevels.All().Where(l => l.Zone is not null && l.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase) && IsSureMob(l.Mob, killed)))
-        {
-            Add(l.Mob, l.Lowest, l.Highest);
-        }
-
-        foreach (SharedLevel l in SharedMobs()?.Levels.Where(l => l.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase) && !IsPlayerOrPet(l.Mob)) ?? Enumerable.Empty<SharedLevel>())
-        {
-            Add(l.Mob, l.Lowest, l.Highest);
-        }
+        Dictionary<string, (int Lo, int Hi)> levels = ZoneMobs(zone, KilledMobs());
 
         // Experience per kill your characters on this server got near this level.
         var xp = new Dictionary<string, (double Total, int Kills)>(StringComparer.OrdinalIgnoreCase);
@@ -446,7 +485,7 @@ public sealed partial class MainViewModel
         {
             bool known = xp.TryGetValue(mob, out var x) && x.Kills > 0;
             LevelingBestMobs.Add(new BestMobView(mob, lo == hi ? lo.ToString(culture) : $"{lo.ToString(culture)}–{hi.ToString(culture)}",
-                known ? (x.Total / x.Kills).ToString("0.00", culture) + "%" : "—", known ? x.Kills : 0));
+                known ? (x.Total / x.Kills).ToString("0.00", culture) + "%" : "—", known ? x.Kills : 0, HpText(RegenFor(mob, zone)?.HitPoints)));
         }
 
         LevelingBestMobsTitle = LevelingBestMobs.Count == 0

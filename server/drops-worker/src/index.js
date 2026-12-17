@@ -2953,7 +2953,7 @@ async function communityStats(env) {
       `UNION ALL SELECT id, server, 0 FROM uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked}) ` +
       `UNION ALL SELECT id, server, 0 FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
       .bind(...drop, ...drop, ...drop).all(),
-    cachedValue("community-totals-v3", 3600, () => communityTotals(env)),
+    cachedValue("community-totals-v4", 3600, () => communityTotals(env)),
     cachedValue("community-history-v2", 6 * 3600, () => communityHistory(env)),
     cachedValue("community-releases-v1", 300, releases), // a new release shows within minutes
     lastDayWithoutServer(env, now - 86400),
@@ -2972,15 +2972,15 @@ async function communityStats(env) {
 
   const names = new Set([...players.keys(), ...Object.keys(totals.servers)]);
   const servers = [...names].map(s => {
-    const t = totals.servers[s] || { k: 0, d: 0, i: 0, h: 0 };
-    return { s, today: players.get(s)?.today.size || 0, ever: players.get(s)?.ever.size || 0, k: t.k, d: t.d, i: t.i, h: t.h };
+    const t = totals.servers[s] || { k: 0, d: 0, i: 0, h: 0, t: 0 };
+    return { s, today: players.get(s)?.today.size || 0, ever: players.get(s)?.ever.size || 0, k: t.k, d: t.d, i: t.i, h: t.h, t: t.t || 0 };
   }).sort((a, b) => (a.s === "others") - (b.s === "others") || a.s.localeCompare(b.s));
   return {
     today: active?.today || 0,
     week: active?.week || 0,
     ever: everyone?.ever || 0,
     since: everyone?.first ? day(everyone.first) : "",
-    k: totals.k, d: totals.d, i: totals.i, h: totals.h,
+    k: totals.k, d: totals.d, i: totals.i, h: totals.h, t: totals.t || 0,
     downloads: github.downloads, releases: github.releases, latest: github.latest, latestDate: github.latestDate,
     copper: totals.copper || 0,
     raids: history.raids, raidsWeek: history.raidsWeek,
@@ -2990,30 +2990,34 @@ async function communityStats(env) {
   };
 }
 
-/** The Community page's heavy totals (kills, drops, items, leveling hours, downloads), per pooled server. */
+/** The Community page's heavy totals (kills, drops, items, leveling hours, task completions, downloads), per pooled server. */
 async function communityTotals(env) {
   const drop = [...DROP_SERVERS];
   const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
-  const [merged, items, allItems, leveling, coin] = await Promise.all([
+  const [merged, items, allItems, leveling, coin, tasks] = await Promise.all([
     env.DB.prepare(`SELECT server AS s, kills AS k, drops AS d FROM merged WHERE server IN ${inList(drop)}`).bind(...drop).all(),
     env.DB.prepare(`SELECT server AS s, item FROM totals WHERE kind = 1 AND server IN ${inList(drop)} GROUP BY server, item`).bind(...drop).all(),
     env.DB.prepare(`SELECT COUNT(DISTINCT item) AS i FROM totals WHERE kind = 1 AND server IN ${inList(drop)}`).bind(...drop).first(),
     env.DB.prepare(`SELECT server AS s, SUM(seconds) AS secs FROM leveling WHERE server IN ${inList(drop)} AND contributor NOT IN (${blocked}) GROUP BY server`)
       .bind(...drop).all(),
     env.DB.prepare(`SELECT SUM(copper) AS c FROM coin WHERE server IN ${inList(drop)} AND contributor NOT IN (${blocked})`).bind(...drop).first(),
+    env.DB.prepare(`SELECT server AS s, COUNT(*) AS n FROM task_rewards WHERE server IN ${inList(drop)} AND contributor NOT IN (${blocked}) GROUP BY server`)
+      .bind(...drop).all(),
   ]);
   const rows = {};
-  const row = s => rows[s] || (rows[s] = { k: 0, d: 0, items: new Set(), h: 0 });
+  const row = s => rows[s] || (rows[s] = { k: 0, d: 0, items: new Set(), h: 0, t: 0 });
   for (const r of merged.results || []) { const x = row(pool(r.s)); x.k += r.k || 0; x.d += r.d || 0; }
   for (const r of items.results || []) row(pool(r.s)).items.add((r.item || "").toLowerCase());
   for (const r of leveling.results || []) row(pool(r.s)).h += (r.secs || 0) / 3600;
+  for (const r of tasks.results || []) row(pool(r.s)).t += r.n || 0;
   const servers = {};
-  for (const [s, x] of Object.entries(rows)) servers[s] = { k: x.k, d: x.d, i: x.items.size, h: Math.round(x.h) };
+  for (const [s, x] of Object.entries(rows)) servers[s] = { k: x.k, d: x.d, i: x.items.size, h: Math.round(x.h), t: x.t };
   const all = Object.values(servers);
   return {
     servers,
     k: all.reduce((t, r) => t + r.k, 0), d: all.reduce((t, r) => t + r.d, 0), i: allItems?.i || 0, h: all.reduce((t, r) => t + r.h, 0),
+    t: all.reduce((n, r) => n + r.t, 0),
     copper: coin?.c || 0,
   };
 }

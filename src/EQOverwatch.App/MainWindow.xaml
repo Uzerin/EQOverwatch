@@ -3757,6 +3757,7 @@
                                                 <DataGridTextColumn Header="Kills/hour" Binding="{Binding KillsPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                 <DataGridTextColumn Header="Plat/hour" Binding="{Binding PlatPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                 <DataGridTextColumn Header="Mob Levels" Binding="{Binding MobLevels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Median Mob HP" Binding="{Binding MedianHp, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                 <DataGridTextColumn Header="Bonus Today" Binding="{Binding BonusToday, Mode=OneWay}" Width="Auto"/>
                                                 <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                 <DataGridTextColumn Header="Hours" Binding="{Binding Hours, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
@@ -3770,6 +3771,7 @@
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="Mob" Binding="{Binding Mob, Mode=OneWay}" Width="Auto"/>
                                                 <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="HP" Binding="{Binding Hp, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                 <DataGridTextColumn Header="XP/kill" Binding="{Binding XpPerKill, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                 <DataGridTextColumn Header="Your Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                             </DataGrid.Columns>
@@ -5009,6 +5011,7 @@
                                 <DataGridTextColumn Header="Drops" Binding="{Binding Drops, Mode=OneWay}" Width="Auto"/>
                                 <DataGridTextColumn Header="Items" Binding="{Binding Items, Mode=OneWay}" Width="Auto"/>
                                 <DataGridTextColumn Header="Leveling Hours" Binding="{Binding LevelingHours, Mode=OneWay}" Width="Auto"/>
+                                <DataGridTextColumn Header="Tasks" Binding="{Binding Tasks, Mode=OneWay}" Width="Auto"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding CommunityStatus}"/>

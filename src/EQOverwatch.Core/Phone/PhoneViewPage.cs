@@ -61,6 +61,10 @@ community:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
 help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.5"/>'};
 const names={live:'Live',fights:'Fights',raid:'Raid',loot:'Loot',chars:'Chars',chat:'Chat',community:'Community',help:'Help'};
 let st={who:'',tab:'live',fight:null,fightView:'dps',loot:'log',platWho:'',platDays:'30',chat:'all',char:null,helpTab:'',helpPage:'',help:null,q:'',search:null,searching:false};
+// A refresh reopens the tab and choices that were open (this browser tab only; it used to go back to Live).
+const KEEP=['who','tab','fightView','loot','platWho','platDays','chat','char','helpTab','helpPage'];
+try{const k=JSON.parse(sessionStorage.getItem('eqoPhoneView')||'{}');KEEP.forEach(x=>{if(typeof k[x]=='string')st[x]=k[x];});if(!names[st.tab])st.tab='live';}catch(_){}
+const keep=()=>{try{const k={};KEEP.forEach(x=>{if(typeof st[x]=='string')k[x]=st[x];});sessionStorage.setItem('eqoPhoneView',JSON.stringify(k));}catch(_){}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=v=>Math.round(v||0).toLocaleString();
 const secs=s=>{s=Math.round(s||0);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0');};
@@ -123,7 +127,7 @@ async chat(){let h=chips([['all','All'],['tells','Tells'],['group','Group'],['ra
 async community(){const d=await get('community');if(!d.ready)return empty('Community stats load after the app’s next sync.');
  const w=(a,b)=>`<div class="r"><span style="white-space:nowrap">${a}</span><span style="white-space:normal">${b}</span></div>`;
  let h='<div class="h">Community</div>'+w('Players',esc(d.players))+w('Downloads',esc(d.downloads))+w('Platinum looted',`<span class="amber">${esc(d.platinum)}</span>`)+w('Raid bosses',esc(d.raids))+w('Shared data',`<span class="t">${esc(d.data)}</span>`);
- if(d.servers.length)h+='<div class="h">By server today</div>'+d.servers.map(s=>row(esc(s.name),esc(s.today))).join('');
+ if(d.servers.length)h+='<div class="h">By server today</div>'+d.servers.map(s=>row(esc(s.name),esc(s.today)+(s.tasks&&s.tasks!='0'?` <span class="t">· ${esc(s.tasks)} tasks</span>`:''))).join('');
  if(d.growth.length>1){const g=d.growth,W=340,H=90,bw=W/g.length,mk=Math.max(1,...g.map(w=>w.kills)),mp=Math.max(1,...g.map(w=>w.players));
   const bars=g.map((w,i)=>{const bh=Math.max(1,w.kills/mk*(H-6));return `<rect x="${i*bw+1}" y="${H-bh}" width="${Math.max(1,bw-2)}" height="${bh}" rx="2" fill="#3a6ea5"><title>${esc(w.start)}: ${n0(w.kills)} kills, ${n0(w.players)} players</title></rect>`;}).join('');
   const line=g.map((w,i)=>`${(i*bw+bw/2).toFixed(1)},${(H-w.players/mp*(H-6)).toFixed(1)}`).join(' ');
@@ -145,11 +149,11 @@ async function draw(scrollTop){if(busy)return;busy=true;const keep=bd.scrollTop;
  catch(e){stateEl.textContent='● Can’t reach your PC';stateEl.className='off';if(String(e.message)=='403')bd.innerHTML=empty('This link is not valid any more. Scan the QR code on Settings, Sharing again.');}
  finally{busy=false;}}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data-act]');if(!t)return;e.preventDefault();
- if(t.dataset.tab){st.tab=t.dataset.tab;nav();draw(true);return;}
+ if(t.dataset.tab){st.tab=t.dataset.tab;keep();nav();draw(true);return;}
  const a=t.dataset.act,v=t.dataset.v;
  if(a=='fight')st.fight=+v;if(a=='unfight')st.fight=null;if(a=='fv')st.fightView=v;if(a=='loot')st.loot=v;
  if(a=='char')st.char=v;if(a=='who')st.who=v;if(a=='pw')st.platWho=v;if(a=='pd')st.platDays=v;if(a=='unchar')st.char=null;if(a=='chat')st.chat=v;if(a=='ht'){st.helpTab=v;st.helpPage='';}if(a=='hp')st.helpPage=v;
- if(a=='search')return;draw(a!='fv'&&a!='loot'&&a!='who');});
+ keep();if(a=='search')return;draw(a!='fv'&&a!='loot'&&a!='who');});
 document.addEventListener('submit',async e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(!q)return;st.q=q;st.searching=true;document.getElementById('q').blur();draw();
  try{st.search=await get('search?q='+encodeURIComponent(q));}catch(_){st.search={status:'The search did not finish.',rows:[]};}st.searching=false;busy=false;draw();});
 nav();draw(true);

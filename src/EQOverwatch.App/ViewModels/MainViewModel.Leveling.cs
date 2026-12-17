@@ -13,10 +13,10 @@ namespace EQOverwatch.App.ViewModels;
 /// <summary>A zone on the Leveling tab.</summary>
 public sealed record LevelingZoneView(string Zone, string Expansion, string XpPerHour, string KillsPerHour, int Players, string Hours, string Data,
     string PlatPerHour = "—", string MobLevels = "—", string BonusToday = "—", string WithBonus = "—", string YourXpPerHour = "—", int Rank = 0,
-    bool Pinned = false);
+    bool Pinned = false, string MedianHp = "—");
 
 /// <summary>A mob in the selected zone: its levels and the experience per kill your characters got near your level.</summary>
-public sealed record BestMobView(string Mob, string Levels, string XpPerKill, int Kills);
+public sealed record BestMobView(string Mob, string Levels, string XpPerKill, int Kills, string Hp = "—");
 
 /// <summary>One level band of the leveling path.</summary>
 public sealed record LevelingPathView(string Levels, string Zone, string XpPerHour = "");
@@ -530,6 +530,8 @@ public sealed partial class MainViewModel
             }
 
             int rank = 0;
+            int bandLow = LevelingRanking.BandOf(LevelingLevel);
+            HashSet<string> killedMobs = KilledMobs();
             foreach (ZoneRank r in shown)
             {
                 bool isPinned = Pin(r) < 2;
@@ -553,7 +555,8 @@ public sealed partial class MainViewModel
                     bonusText,
                     YourXpPerHour: YourZoneXp(r.Zone),
                     Rank: ++rank,
-                    Pinned: isPinned));
+                    Pinned: isPinned,
+                    MedianHp: ZoneMedianHp(r.Zone, bandLow, bandLow + LevelingRanking.BandSize - 1, killedMobs)));
             }
 
             SelectedLevelingZone = LevelingZoneRows.FirstOrDefault(z => z.Zone == keepZone) ?? LevelingZoneRows.FirstOrDefault();

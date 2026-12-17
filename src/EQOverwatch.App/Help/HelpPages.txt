@@ -239,7 +239,7 @@ Each character's play time, XP, platinum, kills and skill-ups by day, with a tim
 
 ## Leveling
 ### Best zones
-The best zones for a level, solo, in a group or for AA, ranked from your own play and every server's shared data. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. Pick any server to see the zones of the expansions open there; it starts on the server and level of the character you play, and follows you when you log in on another or level up. Solo, Group or AA starts on AA at the server's top level; a choice you click stays while you switch between your characters there. On Resource Hunter servers, today's experience and AA bonus zones are listed first. The time to your next level uses your own XP rate. A zone is ranked once 3 players and 5 hours are in; until then the Data column shows what it still needs.
+The best zones for a level, solo, in a group or for AA, ranked from your own play and every server's shared data. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. Pick any server to see the zones of the expansions open there; it starts on the server and level of the character you play, and follows you when you log in on another or level up. Solo, Group or AA starts on AA at the server's top level; a choice you click stays while you switch between your characters there. On Resource Hunter servers, today's experience and AA bonus zones are listed first. The time to your next level uses your own XP rate. A zone is ranked once 3 players and 5 hours are in; until then the Data column shows what it still needs. Median Mob HP is the middle hit points of the zone's mobs in your level band (or of all its mobs when none in the band is known), and Best mobs shows each mob's HP, both worked out from everyone's kills.
 ### Leveling path
 The best zone for each level in turn, from every server's data.
 ### Tasks
@@ -284,7 +284,7 @@ Searches every line of your logs. Every word must be in the line; put a phrase i
 # Community
 ## Community
 ### EQ Overwatch
-How many players used EQ Overwatch today, this week and since it started, the data everyone has shared (kills, drops, items and leveling hours) and how often the app was downloaded. Counts only: no names, and nothing about any one player.
+How many players used EQ Overwatch today, this week and since it started, the data everyone has shared (kills, drops, items, leveling hours and task completions) and how often the app was downloaded. Counts only: no names, and nothing about any one player.
 ### Platinum, raids and charts
 Platinum looted is the coin everyone picked up, all time. Raid bosses counts the raid boss kills players shared for Server First, all time and in the last week. Growth shows kills per week and players all time since the start; Busiest Times shows when kills happen, by day and hour in your local time (hover a square for its count). "Today" counts mean the last 24 hours.
 ### By Server
@@ -342,6 +342,6 @@ A tab that normally includes everyone's shared data (Drop Table, Mob History, Se
 ### Server First and Server Class Ranking
 Not anonymous: these share character names (and guilds for Server First). Each is off until you turn it on.
 ### Phone
-Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi, including community stats and these Help pages.
+Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi, including community stats and these Help pages; a refresh keeps the tab you were on.
 ### Discord
 Sends fight pictures and loot lists to the Discord keys said in raid chat, automatically or with the Send to Discord buttons.

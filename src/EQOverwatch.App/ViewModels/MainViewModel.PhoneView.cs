@@ -216,7 +216,7 @@ public sealed partial class MainViewModel
         platinum = CommunityPlatinumText,
         raids = CommunityRaidText,
         data = CommunityDataText,
-        servers = CommunityServers.Select(s => new { name = s.Server, today = s.PlayersToday }).ToList(),
+        servers = CommunityServers.Select(s => new { name = s.Server, today = s.PlayersToday, tasks = s.Tasks }).ToList(),
         growth = (CommunityGrowth ?? Array.Empty<CommunityWeek>()).Select(w => new { start = CommunityStats.Day(w.Start), kills = w.Kills, players = w.Players }).ToList(),
         heat = CommunityHeat.Select(h => new { s = Math.Round(h.Strength, 2), t = h.Tip }).ToList(),
         status = CommunityStatus,

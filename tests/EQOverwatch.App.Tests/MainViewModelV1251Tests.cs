@@ -1,9 +1,10 @@
+using EQOverwatch.Core.Drops;
 using EQOverwatch.Core.Leveling;
 using Xunit;
 
 namespace EQOverwatch.App.Tests;
 
-/// <summary>1.25.1–1.25.2: Leveling → Tasks lists every task on the server, and the picked task's reward at each level.</summary>
+/// <summary>1.25.1–1.25.4: Leveling → Tasks lists every task on the server, and the picked task's reward at each level.</summary>
 public partial class MainViewModelTests
 {
     [Fact]
@@ -48,5 +49,25 @@ public partial class MainViewModelTests
         h.Vm.SelectedLevelingServer = "vaniki";
         Assert.Equal("frostreaver", h.Vm.TaskServer);
         Assert.Equal("Elsewhere", Assert.Single(h.Vm.TaskRows).Task);
+    }
+
+    [Fact]
+    public void Zone_median_hp_uses_the_mobs_in_the_band_and_falls_back_to_the_zone()
+    {
+        string n(long v) => v.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+        Assert.Equal(n(30000), EQOverwatch.App.ViewModels.MainViewModel.MedianHpText(new[] { (20000L, true), (30000L, true), (90000L, true), (500000L, false), (0L, true) }));
+        Assert.Equal(n(25000), EQOverwatch.App.ViewModels.MainViewModel.MedianHpText(new[] { (20000L, true), (30000L, true) }));
+        Assert.Equal(n(500000), EQOverwatch.App.ViewModels.MainViewModel.MedianHpText(new[] { (500000L, false), (0L, true) })); // none known in the band
+        Assert.Equal("—", EQOverwatch.App.ViewModels.MainViewModel.MedianHpText(Array.Empty<(long, bool)>()));
+    }
+
+    [Fact]
+    public void Community_shows_task_completions_overall_and_per_server()
+    {
+        using var h = new Harness();
+        h.Vm.SetCommunity(CommunityStats.Parse("""{"today":1,"week":2,"ever":3,"k":10,"d":20,"i":5,"h":7,"t":1234,"servers":[{"s":"vaniki","today":1,"ever":2,"k":1,"d":1,"i":1,"h":1,"t":33}]}"""));
+        Assert.EndsWith("7 leveling hours · " + 1234.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " tasks", h.Vm.CommunityDataText);
+        Assert.Equal("33", Assert.Single(h.Vm.CommunityServers).Tasks);
+        Assert.Equal(0, CommunityStats.Parse("""{"servers":[{"s":"vaniki"}]}""").Servers[0].Tasks); // an older service
     }
 }
