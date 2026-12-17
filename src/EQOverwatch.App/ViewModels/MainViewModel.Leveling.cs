@@ -105,6 +105,7 @@ public sealed partial class MainViewModel
     {
         _levelingService = service;
         _leveling.SetStoragePath(storagePath);
+        ConfigureTaskRewards(storagePath);
         _nextLevelingScan = DateTime.MinValue;
         ShowLeveling();
     }
@@ -301,8 +302,12 @@ public sealed partial class MainViewModel
         _levelingBusy = true;
         try
         {
-            await Task.Run(() => _leveling.Scan(logs, nowUtc));
-            IEnumerable<string> servers = _leveling.Servers().Concat(logs.Select(l => l.Server.ToLowerInvariant())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            await Task.Run(() =>
+            {
+                _leveling.Scan(logs, nowUtc);
+                ScanTaskRewards(logs);
+            });
+            IEnumerable<string> servers = _leveling.Servers().Concat(_taskRewards.Servers()).Concat(logs.Select(l => l.Server.ToLowerInvariant())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (_levelingService is { } remover && _leveling.ReadAgain)
             {
                 // Read again under a newer power-leveling rule: what was shared under the old one is taken down, then shared again.
@@ -311,6 +316,7 @@ public sealed partial class MainViewModel
                     foreach (string server in servers)
                     {
                         await remover.DeleteAsync(server, _levelingId, _levelingKey);
+                        _taskRewards.ForgetShared(server); // the task rewards went with it: shared again
                     }
                 }
 
@@ -325,6 +331,7 @@ public sealed partial class MainViewModel
                 }
 
                 await DownloadAllLevelingAsync(service, nowUtc);
+                await SyncTaskRewardsAsync(service, servers, nowUtc);
 
                 ReportSharing("Leveling", null);
             }
@@ -571,6 +578,8 @@ public sealed partial class MainViewModel
         {
             _levelingShowing = false;
         }
+
+        ShowTaskXp();
     }
 
     /// <summary>The server's expansions: the ones set by hand on this tab, or every expansion up to the newest zone seen there.</summary>

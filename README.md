@@ -83,24 +83,16 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.24.5
-- Fixed the Experience tab and other views mixing up characters with the same name on different servers
+### 1.25.0
+- Added task experience to the Leveling tab: how much XP each task gives at your level
 
-### 1.24.4
-- Fixed bonus alerts and Leveling picking up another server's character with the same name
-
-### 1.24.3
-- Fixed the Leveling tab switching back to AA during combat
-
-### 1.24.2
-- Improved sharing problem handling and clarity
-
-### 1.24.1
-- Fixed Mob History listing each kill twice after reading one character's log; the extra copies are removed
-
-### 1.24.0
+### 1.24.x
 - Raid Link: raiders share their own numbers after every boss kill, so everyone's Encounter list has the whole raid's real parse
 - Fight parses show Slow % on the row of the player who cast the slow
+- Fixed Mob History listing each kill twice after reading one character's log; the extra copies are removed
+- Improved sharing problem handling and clarity
+- Fixed the Leveling tab switching back to AA during combat
+- Fixed bonus alerts, Leveling and the Experience tab mixing up characters with the same name on different servers
 
 ### 1.23.x
 - New Game Updates tab: every EverQuest patch and hotfix note, searchable, with new ones marked and the likely next patch day

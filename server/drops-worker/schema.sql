@@ -371,3 +371,24 @@ CREATE TABLE IF NOT EXISTS raidlink_reports (
 );
 CREATE INDEX IF NOT EXISTS raidlink_reports_room ON raidlink_reports (room, seq);
 CREATE INDEX IF NOT EXISTS raidlink_reports_t ON raidlink_reports (t);
+
+-- Shared task rewards (no names): the task, the zone, the level, the experience the reward gave (legacy bonus taken out) and AA points.
+CREATE TABLE IF NOT EXISTS task_rewards (
+  server TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  task TEXT NOT NULL COLLATE NOCASE,
+  zone TEXT NOT NULL COLLATE NOCASE,
+  level INTEGER NOT NULL,
+  xp REAL NOT NULL,
+  aa INTEGER NOT NULL,
+  t INTEGER NOT NULL,
+  PRIMARY KEY (server, contributor, t, task)
+);
+
+-- The last task upload of each install on each server (once an hour).
+CREATE TABLE IF NOT EXISTS task_uploads (
+  server TEXT NOT NULL,
+  id TEXT NOT NULL,
+  updated INTEGER NOT NULL,
+  PRIMARY KEY (server, id)
+);

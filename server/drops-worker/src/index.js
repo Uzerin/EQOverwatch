@@ -15,7 +15,9 @@
 //   PUT    /v1/leveling/{server}/{id}    upload leveling stretches (gzip JSON, X-Install-Key)  once an hour
 //   GET    /v1/leveling/{server}[?skip=id] everyone's leveling per player, zone, 5-level band, solo/group (players numbered, not named)
 //   GET    /v1/leveling/all[?skip=id]    the same for every live and TLP server at once, each row with its server (v)
-//   DELETE /v1/leveling/{server}/{id}    take your leveling down          (X-Install-Key)
+//   DELETE /v1/leveling/{server}/{id}    take your leveling down          (X-Install-Key) (task rewards too)
+//   PUT    /v1/tasks/{server}/{id}       upload task rewards: task, zone, level, experience, AA (gzip JSON, X-Install-Key)  once an hour
+//   GET    /v1/tasks/all[?skip=id]       everyone's task rewards per server, player, task, zone and level (players numbered, not named)
 //   PUT    /v1/firsts/{server}/{id}      share raid fights for Server First, WITH names and guilds (X-Install-Key)  up to 200 a day
 //   GET    /v1/firsts/{server}[?me=id]   each mob's first kill, open raid targets and class benchmarks
 //   PUT    /v1/mobs/{server}/{id}        share mob stats: kills, /con levels by zone, resist counts, vendor purchases, spell eras (no names)  once a day
@@ -294,6 +296,19 @@ async function route(request, env) {
     }
     if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return levelingUpload(request, env, server, parts[3]);
     if (parts.length === 4 && method === "DELETE" && ID.test(parts[3])) return removeMine(request, env, server, parts[3], "leveling");
+  }
+
+  if (parts[1] === "tasks" && parts.length >= 3) {
+    const server = parts[2].toLowerCase();
+    if (!SERVER.test(server)) {
+      return json({ error: "Bad server." }, 400);
+    }
+
+    if (parts.length === 3 && method === "GET" && server === "all") return tasksDownloadAll(env, url.searchParams.get("skip") || "");
+    if (parts.length === 4 && method === "PUT" && !DROP_SERVERS.has(server)) {
+      return json({ error: "That server isn't supported for shared data.", unsupported: true }, 403);
+    }
+    if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return tasksUpload(request, env, server, parts[3]);
   }
 
   if (parts[1] === "mobs" && parts.length >= 3) {
@@ -1411,6 +1426,8 @@ async function removeMine(request, env, server, id, kind) {
       env.DB.prepare("DELETE FROM leveling WHERE server = ? AND contributor = ?").bind(server, id),
       env.DB.prepare("DELETE FROM leveling_extra WHERE server = ? AND contributor = ?").bind(server, id),
       env.DB.prepare("DELETE FROM leveling_uploads WHERE server = ? AND id = ?").bind(server, id),
+      env.DB.prepare("DELETE FROM task_rewards WHERE server = ? AND contributor = ?").bind(server, id),
+      env.DB.prepare("DELETE FROM task_uploads WHERE server = ? AND id = ?").bind(server, id),
     ]);
   } else if (kind === "mobs") {
     await env.DB.batch([
@@ -1431,6 +1448,76 @@ async function removeMine(request, env, server, id, kind) {
   }
 
   return json({ ok: true });
+}
+
+// ───────────────────────── shared task rewards ─────────────────────────
+
+const TASKS_FORMAT = "EQOverwatchTasks";
+const MAX_TASKS = 20_000;
+
+/** Adds an install's task rewards (once an hour per server, an existing install only). The same reward sent again is not added twice. */
+async function tasksUpload(request, env, server, id) {
+  const key = request.headers.get("X-Install-Key") || "";
+  if (!KEY.test(key)) {
+    return json({ error: "Missing install key." }, 401);
+  }
+
+  const install = await env.DB.prepare("SELECT key_hash, blocked FROM installs WHERE id = ?").bind(id).first();
+  if (!install || !equal(install.key_hash, await sha256(key))) return json({ error: "Share leveling first." }, 403);
+  if (install.blocked) return json({ error: "This install's uploads are turned off." }, 403);
+
+  const now = Math.floor(Date.now() / 1000);
+  const last = await env.DB.prepare("SELECT updated FROM task_uploads WHERE server = ? AND id = ?").bind(server, id).first();
+  if (last && now - last.updated < MIN_SECONDS_BETWEEN_SYNC_UPLOADS) {
+    return json({ error: "Uploaded in the last hour already.", retryAfter: MIN_SECONDS_BETWEEN_SYNC_UPLOADS - (now - last.updated) }, 429);
+  }
+
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.length < 20 || bytes.length > MAX_BYTES || bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
+    return json({ error: "That isn't a task file." }, 400);
+  }
+
+  let file;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    file = JSON.parse(await new Response(stream).text());
+  } catch {
+    file = null;
+  }
+
+  if (!file || file.format !== TASKS_FORMAT || !Array.isArray(file.tasks) || file.tasks.length > MAX_TASKS) {
+    return json({ error: "That isn't a task file." }, 400);
+  }
+
+  const rows = file.tasks.filter((r) =>
+    r && typeof r.n === "string" && r.n.length > 0 && r.n.length <= 128 && typeof r.z === "string" && r.z.length > 0 && r.z.length <= 64
+    && Number.isInteger(r.l) && r.l >= 1 && r.l <= 255 && typeof r.x === "number" && r.x >= 0 && r.x <= 1000
+    && Number.isInteger(r.a) && r.a >= 0 && r.a <= 100 && Number.isInteger(r.t) && r.t >= LEVELING_OLDEST && r.t <= now + 86400);
+
+  const insert = env.DB.prepare(
+    "INSERT OR IGNORE INTO task_rewards (server, contributor, task, zone, level, xp, aa, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  for (let i = 0; i < rows.length; i += 50) {
+    await env.DB.batch(rows.slice(i, i + 50).map((r) => insert.bind(server, id, r.n, r.z, r.l, r.x, r.a, r.t)));
+  }
+
+  await env.DB.prepare("INSERT INTO task_uploads (server, id, updated) VALUES (?, ?, ?) ON CONFLICT(server, id) DO UPDATE SET updated = excluded.updated")
+    .bind(server, id, now).run();
+  return json({ ok: true, added: rows.length });
+}
+
+/** Everyone's task rewards on every live and TLP server, summed per server, player, task, zone and level (players numbered, not named). */
+async function tasksDownloadAll(env, skip) {
+  const set = [...DROP_SERVERS];
+  const result = await env.DB.prepare(
+    "SELECT server, contributor, task, zone, level, SUM(xp) AS x, SUM(aa) AS a, COUNT(*) AS c FROM task_rewards " +
+    `WHERE server IN ${inList(set)} AND contributor <> ? AND contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ` +
+    "GROUP BY server, contributor, task, zone, level").bind(...set, ID.test(skip) ? skip : "").all();
+  const numbers = new Map();
+  const rows = (result.results || []).map((r) => {
+    if (!numbers.has(r.contributor)) numbers.set(r.contributor, numbers.size + 1);
+    return { v: r.server, n: r.task, z: r.zone, l: r.level, p: numbers.get(r.contributor), x: r.x, a: r.a, c: r.c };
+  });
+  return json({ rows, players: numbers.size }, 200, { "Cache-Control": "public, max-age=3600" });
 }
 
 function count(v) {

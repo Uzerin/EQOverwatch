@@ -3773,6 +3773,30 @@
                                     </DataGrid.Columns>
                                 </DataGrid>
 
+                                <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding LevelingTasksTitle}"/>
+                                <DataGrid ItemsSource="{Binding LevelingTaskRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
+                                          IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="320" Margin="0,0,0,4">
+                                    <DataGrid.Style>
+                                        <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding LevelingTaskRows.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGrid.Style>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Task" Binding="{Binding Task, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="XP per Completion" Binding="{Binding Xp, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTextColumn Header="Levels Seen" Binding="{Binding Levels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTextColumn Header="Completions" Binding="{Binding Completions, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,0,14"
+                                           Text="Percent of a level each task's reward gave, without legacy bonus. From your logs and shared leveling on this server. Kill experience during a task isn't counted."/>
+
                                 <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Leveling path"/>
                                 <DataGrid ItemsSource="{Binding LevelingPathRows}" HorizontalAlignment="Left" AutoGenerateColumns="False" CanUserAddRows="False"
                                           IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="420" Margin="0,0,0,10">

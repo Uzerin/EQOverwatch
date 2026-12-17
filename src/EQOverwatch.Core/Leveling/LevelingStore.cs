@@ -230,13 +230,22 @@ public interface ILevelingService
     /// <summary>Everyone else's leveling on every live and TLP server at once, each row with its server.</summary>
     Task<SharedLeveling> DownloadAllAsync(string id, CancellationToken cancellation = default) => DownloadAsync("all", id, cancellation);
 
-    /// <summary>Takes down everything this install shared for leveling on <paramref name="server"/>.</summary>
+    /// <summary>Takes down everything this install shared for leveling on <paramref name="server"/> (task rewards too).</summary>
     Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default);
+
+    /// <summary>Uploads task rewards (no names). False when the service says it was uploaded too recently.</summary>
+    Task<bool> UploadTasksAsync(string server, string id, string key, IReadOnlyList<TaskReward> rewards, CancellationToken cancellation = default) =>
+        Task.FromResult(true);
+
+    /// <summary>Everyone else's task rewards on every live and TLP server, per player, task, zone and level.</summary>
+    Task<IReadOnlyList<SharedTaskRow>> DownloadAllTasksAsync(string id, CancellationToken cancellation = default) =>
+        Task.FromResult<IReadOnlyList<SharedTaskRow>>(Array.Empty<SharedTaskRow>());
 }
 
 public sealed class HttpLevelingService : ILevelingService
 {
     public const string Format = "EQOverwatchLeveling";
+    public const string TaskFormat = "EQOverwatchTasks";
 
     private readonly HttpClient _http;
     private readonly Uri _base;
@@ -280,6 +289,30 @@ public sealed class HttpLevelingService : ILevelingService
 
         await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
         return true;
+    }
+
+    public async Task<bool> UploadTasksAsync(string server, string id, string key, IReadOnlyList<TaskReward> rewards, CancellationToken cancellation = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(_base, $"v1/tasks/{Uri.EscapeDataString(server.ToLowerInvariant())}/{Uri.EscapeDataString(id)}"));
+        request.Headers.Add("X-Install-Key", key);
+        request.Content = new ByteArrayContent(TaskXpRanking.Pack(rewards));
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/gzip");
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            return false;
+        }
+
+        await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<SharedTaskRow>> DownloadAllTasksAsync(string id, CancellationToken cancellation = default)
+    {
+        var address = new Uri(_base, $"v1/tasks/all?skip={Uri.EscapeDataString(id)}");
+        using HttpResponseMessage response = await _http.GetAsync(address, cancellation).ConfigureAwait(false);
+        await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
+        return TaskXpRanking.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
     }
 
     public async Task<SharedLeveling> DownloadAsync(string server, string id, CancellationToken cancellation = default)

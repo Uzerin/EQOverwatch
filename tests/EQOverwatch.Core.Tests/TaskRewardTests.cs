@@ -1,0 +1,92 @@
+using System.Globalization;
+using EQOverwatch.Core.Leveling;
+using Xunit;
+
+namespace EQOverwatch.Core.Tests;
+
+/// <summary>1.25.0: task rewards read from the log and ranked for the Leveling tab.</summary>
+public class TaskRewardTests
+{
+    private static string Log(params string[] lines)
+    {
+        string path = Path.Combine(Path.GetTempPath(), "eqlog_Quillwick_testserver_" + Guid.NewGuid().ToString("N") + ".txt");
+        DateTime t = new(2026, 12, 1, 20, 0, 0);
+        var text = new List<string>();
+        foreach (string line in lines)
+        {
+            if (line.StartsWith("+", StringComparison.Ordinal))
+            {
+                t = t.AddSeconds(int.Parse(line[1..], CultureInfo.InvariantCulture));
+                continue;
+            }
+
+            text.Add("[" + t.ToString("ddd MMM dd HH:mm:ss yyyy", CultureInfo.InvariantCulture) + "] " + line);
+        }
+
+        File.WriteAllText(path, string.Join("\n", text) + "\n");
+        return path;
+    }
+
+    [Fact]
+    public void A_reward_is_a_task_update_with_solo_experience_and_no_kill_in_the_same_second()
+    {
+        string path = Log(
+            "You have entered Blackfeather Roost.",
+            "You have gained a level! Welcome to level 44!",
+            "Your legacy server experience bonus for reaching the maximum level has increased to 100%!",
+            "+5",
+            "Your task 'Roost, The Grove' has been updated.",
+            "You gain experience! (17.188%)",
+            "You complete the trade with a tame Griffon.",
+            "+5",
+            "Your task 'Roost, The Cliffs' has been updated.",
+            "You gain party experience! (5.920%)",
+            "A harpy noble's corpse says, 'You will pay!'",
+            "+5",
+            "Your task 'Roost, The Cliffs' has been updated.",
+            "You gain experience! (2.000%)",
+            "A harpy noble has been slain by Quillwick!",
+            "+5",
+            "Your task 'Roost, The Cliffs' has been updated.",
+            "+1",
+            "You gain experience! (3.000%)",
+            "+5",
+            "Your task 'Roost, The Ledge' has been updated.",
+            "You have gained an ability point!  You now have 3 ability points.",
+            "You gain experience!");
+        try
+        {
+            (IReadOnlyList<TaskReward> rewards, TaskScanState state) = TaskRewardScanner.ScanLog(path, null);
+            Assert.Equal(2, rewards.Count);
+            Assert.Equal(("Roost, The Grove", "Blackfeather Roost", 44, 8.594, 0), (rewards[0].Task, rewards[0].Zone, rewards[0].Level, rewards[0].Xp, rewards[0].Aa));
+            Assert.Equal(("Roost, The Ledge", 0.0, 1), (rewards[1].Task, rewards[1].Xp, rewards[1].Aa));
+            Assert.Equal(new FileInfo(path).Length, state.Offset);
+            Assert.Empty(TaskRewardScanner.ScanLog(path, state).Rewards); // read once
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Tasks_rank_by_each_players_median_reward_near_the_level()
+    {
+        var rows = new List<SharedTaskRow>
+        {
+            new("vaniki", "Roost, The Grove", "Blackfeather Roost", 45, "you", 34, 0, 2),
+            new("vaniki", "Roost, The Grove", "Blackfeather Roost", 44, "p1", 10, 0, 1),
+            new("vaniki", "Roost, The Grove", "Blackfeather Roost", 46, "p2", 60, 0, 3),
+            new("vaniki", "Roost, The Ledge", "Blackfeather Roost", 45, "p1", 8, 0, 1),
+            new("vaniki", "Far Away", "Somewhere", 60, "p1", 50, 0, 1),
+        };
+        IReadOnlyList<TaskXpRank> ranked = TaskXpRanking.Rank(rows, 45, aa: false);
+        Assert.Equal(new[] { "Roost, The Grove", "Roost, The Ledge" }, ranked.Select(r => r.Task));
+        Assert.Equal((17.0, 44, 46, 6, 3), (ranked[0].XpPerCompletion, ranked[0].MinLevel, ranked[0].MaxLevel, ranked[0].Completions, ranked[0].Players));
+
+        byte[] packed = TaskXpRanking.Pack(new[] { new TaskReward("Roost, The Grove", "Blackfeather Roost", 45, 8.5, 0, 1_765_000_000) });
+        Assert.Equal(0x1f, packed[0]);
+        IReadOnlyList<SharedTaskRow> parsed = TaskXpRanking.Parse("{\"rows\":[{\"v\":\"Vaniki\",\"n\":\"Roost, The Grove\",\"z\":\"Blackfeather Roost\",\"l\":45,\"p\":2,\"x\":17.0,\"a\":0,\"c\":2}]}");
+        Assert.Equal(new SharedTaskRow("vaniki", "Roost, The Grove", "Blackfeather Roost", 45, "p2", 17.0, 0, 2), Assert.Single(parsed));
+    }
+}
