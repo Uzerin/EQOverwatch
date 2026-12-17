@@ -66,7 +66,7 @@ public sealed partial class MainViewModel
 
     partial void OnLevelingAaChanged(bool value)
     {
-        if (value && !_levelingShowing)
+        if (value && !_levelingKindAuto)
         {
             _levelingKindByHand = true; // the AA button
         }

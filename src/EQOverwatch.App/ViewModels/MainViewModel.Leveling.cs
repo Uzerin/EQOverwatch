@@ -203,6 +203,7 @@ public sealed partial class MainViewModel
     /// characters on that server, as boxed characters do all through a fight, keeps a hand-picked choice).</summary>
     private string? _levelingKindServer;
     private bool _levelingKindByHand;
+    private bool _levelingKindAuto;
 
     partial void OnSelectedLevelingServerChanged(string? value)
     {
@@ -228,7 +229,9 @@ public sealed partial class MainViewModel
         if (!_levelingKindByHand)
         {
             int top = _leveling.Stretches(value).Select(s => s.Level).DefaultIfEmpty(0).Max();
+            _levelingKindAuto = true;
             LevelingAa = top > 0 && LevelingLevel >= top && LevelingLevel >= 50; // at the server's highest level seen: AA points
+            _levelingKindAuto = false;
         }
 
         _levelingShowing = false;
