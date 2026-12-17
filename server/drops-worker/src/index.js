@@ -2959,7 +2959,7 @@ async function communityStats(env) {
       .bind(...drop, ...drop, ...drop).all(),
     cachedValue("community-totals-v4", 3600, () => communityTotals(env)),
     cachedValue("community-history-v2", 6 * 3600, () => communityHistory(env)),
-    cachedValue("community-releases-v1", 300, releases), // a new release shows within minutes
+    releasesOrLast(env), // a new release shows within minutes
     lastDayWithoutServer(env, now - 86400),
   ]);
 
@@ -3080,6 +3080,29 @@ async function cachedValue(name, seconds, make) {
   if (hit) return hit.json();
   const value = await make();
   await cache.put(key, json(value, 200, { "Cache-Control": `public, max-age=${seconds}` }));
+  return value;
+}
+
+/**
+ * The release counts, kept 5 minutes per data center. GitHub refuses some data centers now and then (its limit is per address,
+ * shared with other sites): then the last good counts are used, and a failed lookup is kept only a minute.
+ */
+async function releasesOrLast(env) {
+  const cache = caches.default;
+  const key = new Request("https://cache.eqoverwatch/value/community-releases-v2");
+  const hit = await cache.match(key);
+  if (hit) return hit.json();
+  let value = await releases();
+  let keep = 300;
+  if (value.latest) {
+    await env.DB.prepare("INSERT INTO meta (key, value) VALUES ('releases_last', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .bind(JSON.stringify(value)).run().catch(() => {});
+  } else {
+    keep = 60;
+    const row = await env.DB.prepare("SELECT value FROM meta WHERE key = 'releases_last'").first().catch(() => null);
+    if (row && typeof row.value === "string") value = JSON.parse(row.value);
+  }
+  await cache.put(key, json(value, 200, { "Cache-Control": `public, max-age=${keep}` }));
   return value;
 }
 

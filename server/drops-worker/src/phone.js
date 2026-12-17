@@ -456,7 +456,7 @@ a{color:#58a6ff}
     // Always a fresh copy, checked; one more try before saying it failed (an error answer used to show as all zeros).
     function load() {
       return fetch("/v1/community", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (c) { if (!c || typeof c.ever !== "number" || !c.latest) throw new Error("bad"); return c; });
+        .then(function (c) { if (!c || typeof c.ever !== "number") throw new Error("bad"); return c; });
     }
     load().catch(function () { return new Promise(function (ok) { setTimeout(ok, 1500); }).then(load); }).then(function (c) {
       if (ticket !== asked) return;
@@ -470,10 +470,10 @@ a{color:#58a6ff}
       }
       rows(null, [
         ["Players", n(c.today) + " today · " + n(c.week) + " this week · " + n(c.ever) + " all time"],
-        ["Downloads", n(c.downloads) + " · latest v" + c.latest + " on " + day(c.latestDate)],
+      ].concat(c.latest ? [["Downloads", n(c.downloads) + " · latest v" + c.latest + " on " + day(c.latestDate)]] : []).concat([
         ["Platinum looted", n(Math.floor((c.copper || 0) / 1000)) + " pp all time", "#e3b341"],
         ["Raid bosses", n(c.raids) + " killed all time · " + n(c.raidsWeek) + " last week"],
-        ["Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " items · " + n(c.h) + " leveling hours" + (c.t ? " · " + n(c.t) + " tasks" : "")]]);
+        ["Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " items · " + n(c.h) + " leveling hours" + (c.t ? " · " + n(c.t) + " tasks" : "")]]));
       if ((c.servers || []).length) rows("By server today", c.servers.map(function (s) { return [label(s.s), n(s.today)]; }));
       var g = c.growth || [];
       if (g.length > 1) {
