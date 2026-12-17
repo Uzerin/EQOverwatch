@@ -123,5 +123,9 @@ public class TaskRewardTests
         Assert.Equal((85, 2.0), (Assert.Single(TaskXpRanking.AaByLevel(rows, "A Simple Task")).Level, TaskXpRanking.AaByLevel(rows, "A Simple Task")[0].Aa));
 
         Assert.Equal(2, TaskXpRanking.XpByLevel(rows.Take(2), "A Simple Task").Count); // two levels seen: nothing estimated
+
+        rows.Add(new("vaniki", "A Simple Task", "Valdeholm", 90, "p3", 1, 0, 1)); // 14 levels past 76: too far to guess between or beyond
+        IReadOnlyList<int> levels = TaskXpRanking.XpByLevel(rows, "A Simple Task").Select(l => l.Level).ToList();
+        Assert.Equal(new[] { 90, 76, 75, 74, 73, 72, 71, 70, 69, 68 }, levels);
     }
 }

@@ -480,6 +480,9 @@ public static class TaskXpRanking
     /// <summary>How far past the lowest and highest seen level estimates go.</summary>
     public const int EstimateBeyond = 2;
 
+    /// <summary>The widest gap between two seen levels that is filled with estimates; a wider one is too far to guess.</summary>
+    public const int EstimateGap = 6;
+
     /// <summary>
     /// A task's experience reward per level, highest first: the levels seen, and once <see cref="EstimateFrom"/> levels are seen, the
     /// missing ones between them and up to <see cref="EstimateBeyond"/> past each end, estimated. A reward shrinks smoothly as a share
@@ -507,10 +510,18 @@ public static class TaskXpRanking
                 if (next <= 0)
                 {
                     (a, b) = next == 0 ? (seen[0], seen[1]) : (seen[^2], seen[^1]);
+                    if (b.Level - a.Level > EstimateGap)
+                    {
+                        continue; // the nearest two are too far apart to show a trend
+                    }
                 }
                 else
                 {
                     (a, b) = (seen[next - 1], seen[next]);
+                    if (b.Level - a.Level > EstimateGap)
+                    {
+                        continue;
+                    }
                 }
 
                 double t = (double)(level - a.Level) / (b.Level - a.Level);

@@ -3859,7 +3859,7 @@
                                         </DataGrid.Columns>
                                     </DataGrid>
                                     <TextBlock Grid.Row="3" Grid.ColumnSpan="4" Style="{StaticResource HintText}" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" Margin="0,8,0,0"
-                                               Text="Median percent of a level the task's reward gave at each level (legacy bonus taken out); ability points are in their own table. Once 3 levels are seen, levels nobody has done yet are estimated (in grey), between them and up to 2 levels beyond. From your logs and shared leveling on this server. Each player counts once per level."/>
+                                               Text="Median percent of a level the task's reward gave at each level (legacy bonus taken out); ability points are in their own table. Once 3 levels are seen, levels nobody has done yet are estimated (in grey), between seen levels up to 6 apart and up to 2 levels beyond. From your logs and shared leveling on this server. Each player counts once per level."/>
                                 </Grid>
                             </TabItem>
                         </TabControl>

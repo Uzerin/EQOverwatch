@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.25.3
+- Task estimates only fill gaps of up to 6 levels between seen levels
+
 ### 1.25.2
 - Tasks tab: AA rewards have their own table, and levels nobody has done yet show an estimated experience reward
 
