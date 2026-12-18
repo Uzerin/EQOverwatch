@@ -352,6 +352,7 @@ public sealed partial class MainViewModel
             {
                 _rankingSendNow = false; // one try; what is left goes at the next sync
                 EnsureSharingId();
+                _rankingPending.RemoveAll(p => !EQOverwatch.Core.Drops.DropServers.CanShare(p.Server));
                 foreach (IGrouping<string, (string Server, RankingKill Kill)> batch in _rankingPending.ToList().GroupBy(p => p.Server))
                 {
                     foreach (List<RankingKill> kills in batch.Select(p => p.Kill).Take(RankingKillsPerSync).Chunk(50).Select(c => c.ToList()))
@@ -373,7 +374,7 @@ public sealed partial class MainViewModel
                 _rankingPending.Clear();
             }
 
-            if (download && SelectedRankingServer is { } server)
+            if (download && SelectedRankingServer is { } server && (server == AllServers || EQOverwatch.Core.Drops.DropServers.CanShare(server)))
             {
                 _nextRankingDownload = nowUtc + RankingDownloadEvery;
                 int expansion = SelectedRankingExpansion?.Number ?? 0;

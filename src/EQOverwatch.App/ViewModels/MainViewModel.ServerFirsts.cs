@@ -245,7 +245,8 @@ public sealed partial class MainViewModel
     private void RefreshServerFirsts(DateTime nowUtc)
     {
         RefreshFirstsReshare();
-        List<string> servers = Logs.Select(l => l.ServerName).Where(s => !string.IsNullOrEmpty(s)).Select(s => s.ToLowerInvariant())
+        // Only live and TLP servers are on the service (Test, Beta and other games' servers would be refused).
+        List<string> servers = Logs.Select(l => l.ServerName).Where(EQOverwatch.Core.Drops.DropServers.CanShare).Select(s => s.ToLowerInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
         if (!servers.SequenceEqual(FirstsServers, StringComparer.OrdinalIgnoreCase))
         {
@@ -283,6 +284,7 @@ public sealed partial class MainViewModel
             if (_firstsPending.Count > 0 && ShareServerFirsts)
             {
                 EnsureSharingId();
+                _firstsPending.RemoveAll(p => !EQOverwatch.Core.Drops.DropServers.CanShare(p.Server));
                 foreach (IGrouping<string, (string Server, FirstFight Fight)> batch in _firstsPending.ToList().GroupBy(p => p.Server))
                 {
                     List<FirstFight> fights = batch.Select(p => p.Fight).Take(50).ToList();
@@ -302,7 +304,7 @@ public sealed partial class MainViewModel
                 _firstsPending.Clear();
             }
 
-            foreach (string server in due)
+            foreach (string server in due.Where(EQOverwatch.Core.Drops.DropServers.CanShare))
             {
                 _nextFirstsDownload[server] = nowUtc + FirstsDownloadEvery;
                 ServerFirsts firsts = await service.DownloadAsync(server, _levelingId.Length > 0 ? _levelingId : "none");

@@ -83,6 +83,11 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.26.4
+- A trigger that fires on several of your characters at once alerts once, and spoken alerts no longer pile up
+- The phone's Community tab matches the app, with the full By Server table
+- Server First and Class Ranking skip Test and other servers the service doesn't hold, instead of showing an error
+
 ### 1.26.3
 - Leveling Zones lists 10 zones, always includes zones you've played, and shows its summary across the top
 - The Community Growth chart shows kills per week on the left and players on the right

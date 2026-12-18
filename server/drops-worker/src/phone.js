@@ -470,11 +470,11 @@ a{color:#58a6ff}
       }
       rows(null, [
         ["Players", n(c.today) + " today · " + n(c.week) + " this week · " + n(c.ever) + " all time"],
-      ].concat(c.latest ? [["Downloads", n(c.downloads) + " · latest v" + c.latest + " on " + day(c.latestDate)]] : []).concat([
+        ["Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " items · " + n(c.h) + " leveling hours · " + n(c.t || 0) + " tasks"],
+        ["Downloads", c.latest ? n(c.downloads) + " · latest v" + c.latest + " on " + day(c.latestDate) : "—"],
+        ["Players since", c.since ? day(c.since) : "—"],
         ["Platinum looted", n(Math.floor((c.copper || 0) / 1000)) + " pp all time", "#e3b341"],
-        ["Raid bosses", n(c.raids) + " killed all time · " + n(c.raidsWeek) + " last week"],
-        ["Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " items · " + n(c.h) + " leveling hours" + (c.t ? " · " + n(c.t) + " tasks" : "")]]));
-      if ((c.servers || []).length) rows("By server today", c.servers.map(function (s) { return [label(s.s), n(s.today)]; }));
+        ["Raid bosses", n(c.raids) + " killed all time · " + n(c.raidsWeek) + " last week"]]);
       var g = c.growth || [];
       if (g.length > 1) {
         var nice = function (v) { if (v <= 1) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))); var st = [1, 2, 2.5, 5, 10]; for (var s = 0; s < st.length; s++) if (st[s] * p >= v - 1e-9) return st[s] * p; return 10 * p; };
@@ -503,16 +503,30 @@ a{color:#58a6ff}
         for (r = 0; r < 7; r++) grid.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         heat.forEach(function (k, i) { var t = ((i + off) % 168 + 168) % 168, d = Math.floor(t / 24); grid[(d + 6) % 7][t % 24] += k; });
         grid.forEach(function (row) { row.forEach(function (k) { most = Math.max(most, k); }); });
-        var hb = rows("Busiest times", []);
-        hb.appendChild(el("div", "g", "Kills by hour, your time"));
+        var hb = rows("Busiest Times", []);
+        var sub = el("span", "g", "  kills, your local time"); sub.style.fontWeight = "normal"; hb.firstChild.appendChild(sub);
         var cells = el("div"); cells.style.cssText = "display:grid;grid-template-columns:26px repeat(24,1fr);gap:2px;margin-top:6px";
         ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach(function (name, row) {
           var lab = el("div", "g", name); lab.style.cssText = "font-size:10px;line-height:11px"; cells.appendChild(lab);
-          for (h = 0; h < 24; h++) { var x = el("div"); x.title = name + " " + h + ":00 · " + n(grid[row][h]) + " kills"; x.style.cssText = "height:11px;border-radius:2px;background:#58a6ff;opacity:" + (0.08 + 0.92 * grid[row][h] / most).toFixed(2); cells.appendChild(x); }
+          for (h = 0; h < 24; h++) { var x = el("div"); x.title = name + " " + h + ":00 · " + n(grid[row][h]) + " kills"; x.style.cssText = "height:11px;border-radius:2px;background:#6c63ff;opacity:" + (0.08 + 0.92 * grid[row][h] / most).toFixed(2); cells.appendChild(x); }
         });
         hb.appendChild(cells);
         var hours = el("div", "g"); hours.style.cssText = "display:flex;justify-content:space-between;font-size:10px;margin:3px 0 0 28px";
-        ["12a", "6a", "12p", "6p", "11p"].forEach(function (t) { hours.appendChild(el("span", null, t)); }); hb.appendChild(hours);
+        ["12a", "3a", "6a", "9a", "12p", "3p", "6p", "9p"].forEach(function (t) { hours.appendChild(el("span", null, t)); }); hb.appendChild(hours);
+      }
+      // By Server: the app's whole table; swipe sideways for the columns that don't fit.
+      if ((c.servers || []).length) {
+        var sb = rows("By Server", []);
+        var wrap = el("div"); wrap.style.cssText = "overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px;max-width:calc(100vw - 48px)";
+        var tb = el("table"); tb.style.cssText = "border-collapse:collapse;white-space:nowrap;font-size:13px";
+        var heads = ["Server", "Players Today", "Players All Time", "Kills", "Drops", "Items", "Leveling Hours", "Tasks"];
+        var tr = el("tr"); heads.forEach(function (t, i) { var th = el("th", "g", t); th.style.cssText = "font-weight:normal;padding:3px " + (i ? "0 3px 10px" : "10px 3px 0") + ";text-align:" + (i ? "right" : "left"); tr.appendChild(th); }); tb.appendChild(tr);
+        c.servers.forEach(function (s) {
+          var r = el("tr"); r.style.borderTop = "1px solid #2c313a";
+          [label(s.s), n(s.today), n(s.ever), n(s.k), n(s.d), n(s.i), n(s.h), n(s.t || 0)].forEach(function (v, i) { var td = el("td", null, v); td.style.cssText = "padding:4px " + (i ? "0 4px 10px" : "10px 4px 0") + ";text-align:" + (i ? "right" : "left"); r.appendChild(td); });
+          tb.appendChild(r);
+        });
+        wrap.appendChild(tb); sb.appendChild(wrap);
       }
     }).catch(function () {
       if (ticket !== asked) return;

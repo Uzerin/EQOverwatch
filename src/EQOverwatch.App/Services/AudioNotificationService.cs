@@ -44,7 +44,33 @@ public sealed class AudioNotificationService : IAudioControl
     public bool IsEnabled
     {
         get => _isEnabled;
-        set => _isEnabled = value;
+        set
+        {
+            _isEnabled = value;
+            if (!value)
+            {
+                StopAll(); // muting also stops what is waiting or being spoken
+            }
+        }
+    }
+
+    /// <summary>Spoken alerts that waited longer than this are dropped instead of played late.</summary>
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(10);
+
+    /// <summary>Drops every alert still waiting and stops the one being spoken.</summary>
+    public void StopAll()
+    {
+        while (_queue.Reader.TryRead(out _))
+        {
+        }
+
+        try
+        {
+            _synthesizer?.SpeakAsyncCancelAll();
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+        }
     }
 
     /// <summary>Speech volume, 0..100.</summary>
@@ -85,6 +111,12 @@ public sealed class AudioNotificationService : IAudioControl
 
     private void Play(TriggerFiredEvent e)
     {
+        DateTime now = DateTime.UtcNow;
+        if (!_isEnabled || now - e.ReceivedUtc > StaleAfter || !_engine.MayStillAlert(e.TriggerId, e.GroupId, now))
+        {
+            return; // muted, too late to be useful, or its trigger was turned off meanwhile
+        }
+
         if (!string.IsNullOrWhiteSpace(e.AudioFilePath))
         {
             if (!File.Exists(e.AudioFilePath))
@@ -101,7 +133,20 @@ public sealed class AudioNotificationService : IAudioControl
             _synthesizer ??= new SpeechSynthesizer();
             _synthesizer.Volume = Math.Clamp(Volume, 0, 100);
             _synthesizer.Rate = Math.Clamp(Rate, -10, 10);
-            _synthesizer.SpeakAsync(e.AudioText); // the synthesizer queues prompts itself
+            // One at a time and waited for, so the backlog stays in this queue where old and turned-off alerts are dropped.
+            var done = new ManualResetEventSlim();
+            void Completed(object? sender, SpeakCompletedEventArgs args) => done.Set();
+            _synthesizer.SpeakCompleted += Completed;
+            try
+            {
+                _synthesizer.SpeakAsync(e.AudioText);
+                done.Wait(TimeSpan.FromSeconds(30), _cts.Token);
+            }
+            finally
+            {
+                _synthesizer.SpeakCompleted -= Completed;
+                done.Dispose();
+            }
         }
     }
 

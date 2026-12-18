@@ -58,6 +58,7 @@ Retire hides a character and turns its triggers off but keeps its data. Show ret
 ## Custom
 ### What a trigger does
 It watches your logs for a line and then shows flash text, speaks, plays a sound, starts a timer bar or copies text to the clipboard.
+When several of your characters see the same line at once (an AoE that hits them all), the alert shows and speaks once; each character still gets its own timer. Spoken alerts that waited more than 10 seconds are skipped, and turning a trigger off or muting audio stops what it still had to say.
 ### Make one
 Add trigger, then give it a name and the pattern to look for. Tick Use regular expression for patterns with wildcards; named groups such as (?<mob>.+) can be used later as ${mob}.
 ### Timers
@@ -352,6 +353,6 @@ A tab that normally includes everyone's shared data (Drop Table, Mob History, Se
 ### Server First and Server Class Ranking
 Not anonymous: these share character names (and guilds for Server First). Each is off until you turn it on.
 ### Phone
-Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi, including community stats and these Help pages; a refresh keeps the tab you were on.
+Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi, including community stats (the same as the Community tab) and these Help pages; a refresh keeps the tab you were on.
 ### Discord
 Sends fight pictures and loot lists to the Discord keys said in raid chat, automatically or with the Send to Discord buttons.

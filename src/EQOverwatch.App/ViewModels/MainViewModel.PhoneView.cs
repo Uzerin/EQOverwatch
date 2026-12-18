@@ -213,10 +213,15 @@ public sealed partial class MainViewModel
         ready = CommunityGrowth is not null || CommunityServers.Count > 0,
         players = CommunityPlayersText,
         downloads = CommunityDownloadsText,
+        since = CommunitySinceText,
         platinum = CommunityPlatinumText,
         raids = CommunityRaidText,
         data = CommunityDataText,
-        servers = CommunityServers.Select(s => new { name = s.Server, today = s.PlayersToday, tasks = s.Tasks }).ToList(),
+        servers = CommunityServers.Select(s => new
+        {
+            name = s.Server, today = s.PlayersToday, ever = s.PlayersEver, kills = s.Kills, drops = s.Drops, items = s.Items,
+            hours = s.LevelingHours, tasks = s.Tasks,
+        }).ToList(),
         growth = (CommunityGrowth ?? Array.Empty<CommunityWeek>()).Select(w => new { start = CommunityStats.Day(w.Start), kills = w.Kills, players = w.Players }).ToList(),
         heat = CommunityHeat.Select(h => new { s = Math.Round(h.Strength, 2), t = h.Tip }).ToList(),
         status = CommunityStatus,

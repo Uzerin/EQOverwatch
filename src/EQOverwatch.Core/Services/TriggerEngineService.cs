@@ -240,8 +240,37 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         ArgumentNullException.ThrowIfNull(triggers);
 
         CompiledTrigger[] compiled = Compile(triggers, out List<TriggerCompileError> errors);
+        CompiledTrigger[] before = Volatile.Read(ref _compiled);
+        lock (_gate)
+        {
+            var now = new HashSet<Guid>(compiled.Select(t => t.Definition.Id));
+            foreach (CompiledTrigger t in before)
+            {
+                if (!now.Contains(t.Definition.Id))
+                {
+                    _turnedOff.Add(t.Definition.Id);
+                }
+            }
+
+            _turnedOff.ExceptWith(now);
+        }
+
         Volatile.Write(ref _compiled, compiled);
         return errors;
+    }
+
+    private readonly HashSet<Guid> _turnedOff = new();
+
+    /// <summary>
+    /// False when an alert from <paramref name="triggerId"/> should no longer be spoken: the trigger was turned off or removed, or its
+    /// rule (<paramref name="groupId"/>) is snoozed. Alerts that don't come from a trigger always play.
+    /// </summary>
+    public bool MayStillAlert(Guid triggerId, Guid groupId, DateTime nowUtc)
+    {
+        lock (_gate)
+        {
+            return !_turnedOff.Contains(triggerId) && (groupId == Guid.Empty || !IsSnoozedLocked(groupId, nowUtc));
+        }
     }
 
     /// <summary>
@@ -791,7 +820,32 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         {
             // A line several characters' logs saw (a boss emote, a raid shout) alerts once, under the log that saw it first. Lines about
             // yourself ("Your protective skin fades.") are each character's own and alert for each of them.
-            if (!IsAboutYou(line!))
+            if (IsAboutYou(line!))
+            {
+                // A line about you (an AoE that hit every character you play) shows and speaks once when several of your characters'
+                // logs fire the same trigger with the same words; each character still gets its own timer.
+                for (int i = 0; i < fired.Count; i++)
+                {
+                    TriggerFiredEvent e = fired[i];
+                    TriggerActions drop = TriggerActions.None;
+                    if ((e.Actions & TriggerActions.TextOverlay) != 0 && _yourAlerts.IsRepeat(e.TriggerId + "|text|" + e.DisplayText, receivedUtc, characterName))
+                    {
+                        drop |= TriggerActions.TextOverlay;
+                    }
+
+                    if ((e.Actions & TriggerActions.Audio) != 0
+                        && _yourAlerts.IsRepeat(e.TriggerId + "|audio|" + e.AudioText + "|" + e.AudioFilePath, receivedUtc, characterName))
+                    {
+                        drop |= TriggerActions.Audio;
+                    }
+
+                    if (drop != TriggerActions.None)
+                    {
+                        fired[i] = e with { Actions = e.Actions & ~drop };
+                    }
+                }
+            }
+            else
             {
                 for (int i = fired.Count - 1; i >= 0; i--)
                 {
@@ -833,6 +887,7 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     }
 
     private readonly RepeatFilter _sharedLines = new();
+    private readonly RepeatFilter _yourAlerts = new();
 
     /// <summary>True when the line is about the log's own character: "You", "Your", "yourself" and so on as a word.</summary>
     public static bool IsAboutYou(string line) => AboutYouRegex().IsMatch(line);
