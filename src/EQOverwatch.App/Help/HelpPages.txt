@@ -291,7 +291,12 @@ Platinum looted is the coin everyone picked up, all time. Raid bosses counts the
 The same counts for each server. Servers with special loot rules have their own row; every other server is counted together as All others. Updated about once an hour.
 
 # Game Updates
-## Game Updates
+## News
+### The posts
+The opening post of each thread on the EverQuest forums' News and Announcements board from the last year, newest first; replies are left out. Open on forums shows the whole thread in your browser. The app checks for new posts with the patch notes and when you click Check now, and keeps them on this PC.
+### Finding things
+Search finds posts whose title or text has every word you type, and marks the matching lines in yellow.
+## Patch Notes
 ### The notes
 Every post from the EverQuest forums' Game Update Notes board: monthly game updates, hotfixes and the update FAQ, newest first. The app reads the forum itself: the first time it reads every note (a few minutes), after that only new ones, each time it checks for an app update (Settings, General) and when you click Check now. The notes are kept on this PC, so they show without a connection.
 ### Finding things
@@ -300,6 +305,11 @@ Search finds notes whose title or text has every word you type, and marks the ma
 A red dot on the tab means a note came out since you last looked; the new notes have a dot in the list until you leave the tab.
 ### Next game update
 Monthly updates usually come on the third Wednesday of the month, so the line at the top shows that day (next month's once this month's update is out). It is a guess; the forum announces the real date.
+## Server Status
+### The table
+Every EverQuest server from the official status page: Live, Test and Beta, whether it is up, locked or down, its population (low, medium or high) and how old that reading is. The servers your characters played on in the last two weeks have a star and are listed first. The app checks every 5 minutes, when you open the tab, and when you click Check now.
+### Pop-ups
+When one of those servers goes down or comes back up, a pop-up says so. Untick the box on the tab to turn this off.
 
 # Settings
 ## General
@@ -334,9 +344,9 @@ Windows notifications for tells, level-ups and personal bests while EverQuest is
 
 ## Sharing
 ### Anonymous sharing
-Sends your kills and drops, raid boss ticks, experience, mob stats and zone bonuses, and uses everyone's. No names leave your PC; each install shares under a random id. Delete everything I shared removes it. Shared data syncs when the app opens after you played, every hour while you play, and when you close it; the Drop Table's shared counts are worked out four times a day.
+Sends your kills and drops, raid boss ticks, experience, mob stats and zone bonuses, and uses everyone's. No names leave your PC; each install shares under a random id. Delete everything I shared removes it. Shared data syncs when the app opens after you played, every hour while you play, and when you close it (a small Closing window shows each step, so the app never looks frozen); the Drop Table's shared counts are worked out four times a day.
 ### Sharing light
-The Sharing light in the top bar is green when the last uploads and downloads worked and red when one failed; hover over it for the reason. A failed part tries again on its own every 15 minutes. Click the red light, or Retry now in Settings, Sharing, to try at once. Each failure is listed under Problems lately in Settings, General and kept in sharing.log in the app's data folder for 30 days. While sharing is on, failures are also reported to EQ Overwatch (what failed, the error and the app version, without character names or file paths) so they can be fixed; one that can't be sent waits until the service answers again.
+The Sharing light in the top bar is green when the last uploads and downloads worked and red when one failed; hover over it for the reason. A failed part tries again on its own every 15 minutes. Click the red light, or Retry now in Settings, Sharing, to try at once. Shared mob stats and Server First are downloaded for the servers you played in the last two weeks (all of them if none) and for the server the Server First tab shows. Each failure is listed under Problems lately in Settings, General and kept in sharing.log in the app's data folder for 30 days. While sharing is on, failures are also reported to EQ Overwatch (what failed, which request, the reply code, the server's own error and the app version, without character names, ids or file paths) so they can be fixed; one that can't be sent waits until the service answers again.
 ### Not from shared info
 A tab that normally includes everyone's shared data (Drop Table, Mob History, Server Class Ranking, Leveling, Plat Per Hour, Resource Hunter, TLP) shows this warning when that sharing is off, so you know it shows only what your own logs saw. Overlays never show it.
 ### Server First and Server Class Ranking

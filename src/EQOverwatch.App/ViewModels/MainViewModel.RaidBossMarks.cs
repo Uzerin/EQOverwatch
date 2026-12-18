@@ -123,7 +123,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or System.Text.Json.JsonException)
         {
-            ReportSharing("Raid boss list", ex.Message);
+            ReportSharing("Raid boss list", ex.Message, ex);
         }
         finally
         {
@@ -152,7 +152,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            ReportSharing("Raid boss list", ex.Message);
+            ReportSharing("Raid boss list", ex.Message, ex);
         }
     }
 }

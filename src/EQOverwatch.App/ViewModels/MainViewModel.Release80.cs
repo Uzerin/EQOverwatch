@@ -121,6 +121,7 @@ public sealed partial class MainViewModel
         _historySightingsRead = settings.HistorySightingsRead && settings.ClassHistoryUncapped; // read again once in 1.17.1
         _whatsNewSeenVersion = settings.WhatsNewSeenVersion ?? string.Empty;
         ShowWhatsNewAfterUpdates = settings.ShowWhatsNew;
+        ServerStatusAlerts = settings.ServerStatusAlerts;
     }
 
     // ───────────── shared mob stats ─────────────
@@ -136,7 +137,7 @@ public sealed partial class MainViewModel
         List<string> servers = Logs.Select(l => l.ServerName).Where(s => !string.IsNullOrEmpty(s)).Select(s => s.ToLowerInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         List<string> upload = ShareMyMobStats && SharedUploadsOpen ? servers.Where(s => nowUtc >= _nextMobStatsUpload.GetValueOrDefault(s)).ToList() : new();
-        List<string> download = UseSharedMobStats ? servers.Where(s => nowUtc >= _nextMobStatsDownload.GetValueOrDefault(s)).ToList() : new();
+        List<string> download = UseSharedMobStats ? DownloadServers(servers).Where(s => nowUtc >= _nextMobStatsDownload.GetValueOrDefault(s)).ToList() : new();
         if (upload.Count == 0 && download.Count == 0)
         {
             return;
@@ -178,7 +179,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or System.Text.Json.JsonException)
         {
-            ReportSharing("Mob stats", ex.Message);
+            ReportSharing("Mob stats", ex.Message, ex);
         }
         finally
         {
@@ -278,7 +279,7 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             MobStatsShareSummary = "Couldn't delete it yet: " + ex.Message;
-            ReportSharing("Mob stats", ex.Message);
+            ReportSharing("Mob stats", ex.Message, ex);
         }
     }
 

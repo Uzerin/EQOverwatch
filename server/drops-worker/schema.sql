@@ -402,9 +402,30 @@ CREATE TABLE IF NOT EXISTS error_reports (
   kind TEXT NOT NULL,
   status INTEGER NOT NULL,
   message TEXT NOT NULL,
+  request TEXT NOT NULL DEFAULT '', -- 1.26.0: "GET mobs/frostreaver" (no ids)
+  detail TEXT NOT NULL DEFAULT '',  -- 1.26.0: the server's own error text
   first INTEGER NOT NULL,
   last INTEGER NOT NULL,
   count INTEGER NOT NULL,
-  PRIMARY KEY (install, version, kind, status, message)
+  PRIMARY KEY (install, version, kind, status, message, request, detail)
 );
 CREATE INDEX IF NOT EXISTS error_reports_last ON error_reports (last);
+
+-- Added in 1.26.0: the worker's own unexpected errors (method, first part of the path, app version from the User-Agent, the error with
+-- ids and numbers taken out); the same error again adds to count. Kept 30 days.
+CREATE TABLE IF NOT EXISTS server_errors (
+  method TEXT NOT NULL,
+  path TEXT NOT NULL,
+  version TEXT NOT NULL,
+  message TEXT NOT NULL,
+  first INTEGER NOT NULL,
+  last INTEGER NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (method, path, version, message)
+);
+
+-- Added in 1.26.0: the per-install lookup in mob stats uploads read every kill without it.
+CREATE INDEX IF NOT EXISTS mob_kills_by_contributor ON mob_kills (contributor, mob);
+
+-- Added in 1.26.0: the merge looks for events without a zone; it read every event to find them.
+CREATE INDEX IF NOT EXISTS events_without_zone ON events (server, mob) WHERE zone = '';

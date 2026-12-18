@@ -311,7 +311,7 @@ public sealed partial class MainViewModel
                 : ex is HttpRequestException { StatusCode: not null }
                     ? $"The shared drops service turned this down: {ex.Message} It tries again in 15 minutes."
                     : $"Couldn't reach the shared drops service ({ex.Message}). It tries again in 15 minutes.";
-            ReportSharing("Drops", ex.Message);
+            ReportSharing("Drops", ex.Message, ex);
             _nextSharedDropsSyncUtc = DateTime.UtcNow + SharedDropsRetryEvery;
         }
         finally

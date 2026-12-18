@@ -153,16 +153,96 @@ function reasonFor(message) {
   return "unexpected error";
 }
 
+/** The server's own error text for the app's error report: no ids, keys, paths or numbers that could name anything. */
+function errorDetail(message) {
+  return message.replace(/[0-9a-f]{16,}/gi, "#").replace(/\b\d{5,}\b/g, "#").slice(0, 200);
+}
+
+/**
+ * Every unexpected server error: the request (method and the first part of the path), the error, the app version from the
+ * User-Agent, and how many times. When the database itself is failing it goes to KV instead. Kept 30 days.
+ */
+async function recordServerError(env, request, path, message) {
+  const now = Math.floor(Date.now() / 1000);
+  const agent = request.headers.get("User-Agent") || "";
+  const version = (agent.match(/\/v?(\d+\.\d+\.\d+)/) || [])[1] || (agent ? agent.slice(0, 30) : "?");
+  const detail = errorDetail(message);
+  try {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM server_errors WHERE last < ?").bind(now - 30 * 86400),
+      env.DB.prepare("INSERT INTO server_errors (method, path, version, message, first, last, count) VALUES (?, ?, ?, ?, ?, ?, 1) " +
+        "ON CONFLICT(method, path, version, message) DO UPDATE SET count = count + 1, last = excluded.last")
+        .bind(request.method, path, version, detail, now, now),
+    ]);
+  } catch (err) {
+    const why = String((err && err.message) || err).slice(0, 200);
+    await env.FILES.put(`server-errors/${now}-${Math.random().toString(36).slice(2, 8)}`,
+      JSON.stringify({ t: now, method: request.method, path, version, message: detail, saving: why }), { expirationTtl: 30 * 86400 }).catch(() => {});
+  }
+}
+
+const EVENT_COUNTS_KEY = "state/event-counts";
+const EVENT_COUNTS_SLICE = 400000; // rowids per step (rowids have gaps: about 170,000 rows, well under a second of database time)
+const EVENT_COUNTS_REBUILD = 24 * 3600; // counted again from the start once a day, so removed events drop out
+
+/** Every 10 minutes: the event counts get a slice, or else the mob stats files are worked out again when they are getting old. */
+async function backgroundStep(env) {
+  if (await eventCountsStep(env)) return;
+  const built = await env.FILES.get("mobs/_built").catch(() => null);
+  if (!built || Date.now() / 1000 - Number(built) > MOBS_CACHE_SECONDS - 3600) {
+    await buildAllMobs(env);
+  }
+}
+
+/**
+ * Kills (kind 0, drop servers, blocked installs left out) by hour of the week and by week, kept in KV. New events are added by rowid
+ * each run; once a day a fresh count is built a slice per run and replaces the kept one when it is through. True when it did a slice.
+ */
+async function eventCountsStep(env) {
+  const now = Math.floor(Date.now() / 1000);
+  const state = (await env.FILES.get(EVENT_COUNTS_KEY, "json").catch(() => null)) || { cells: null, weeks: {}, upto: 0, builtAt: 0, next: null };
+  const top = (await env.DB.prepare("SELECT MAX(rowid) AS m FROM events").first())?.m || 0;
+  if (!state.next && (!state.cells || now - state.builtAt > EVENT_COUNTS_REBUILD)) {
+    state.next = { cells: new Array(168).fill(0), weeks: {}, upto: 0, started: now };
+  }
+
+  const target = state.next || state;
+  const from = target.upto;
+  const to = state.next ? Math.min(top, from + EVENT_COUNTS_SLICE) : top;
+  if (to > from) {
+    const drop = [...DROP_SERVERS];
+    const rows = (await env.DB.prepare(
+      `SELECT ((t / 86400 + 4) % 7) * 24 + (t % 86400) / 3600 AS h, (t - 345600) / ${7 * 86400} AS w, COUNT(*) AS n FROM events ` +
+      `WHERE rowid > ? AND rowid <= ? AND kind = 0 AND server IN ${inList(drop)} AND contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ` +
+      `GROUP BY h, w`).bind(from, to, ...drop).all()).results || [];
+    target.cells = target.cells || new Array(168).fill(0);
+    for (const r of rows) {
+      if (r.h >= 0 && r.h < 168) target.cells[r.h] += r.n;
+      target.weeks[r.w] = (target.weeks[r.w] || 0) + r.n;
+    }
+    target.upto = to;
+  }
+
+  const slice = Boolean(state.next);
+  if (state.next && state.next.upto >= top) {
+    Object.assign(state, { cells: state.next.cells, weeks: state.next.weeks, upto: state.next.upto, builtAt: state.next.started, next: null });
+  }
+  await env.FILES.put(EVENT_COUNTS_KEY, JSON.stringify(state));
+  return slice;
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
       return await route(request, env);
     } catch (err) {
-      // Logged (path and error, never headers or keys) so the cause shows in the worker's logs; the app shows the reason.
+      // Logged (path and error, never headers or keys) so the cause shows in the worker's logs, and kept in server_errors with the
+      // app version so it can be looked up later; the app shows the reason and reports the request and detail.
       const path = new URL(request.url).pathname.split("/").slice(0, 3).join("/");
       const message = String((err && err.message) || err).slice(0, 300);
       console.error(JSON.stringify({ path, method: request.method, error: message }));
-      return json({ error: `Something went wrong on the server (${reasonFor(message)}).`, reason: reasonFor(message) }, 500);
+      if (ctx) ctx.waitUntil(recordServerError(env, request, path, message));
+      return json({ error: `Something went wrong on the server (${reasonFor(message)}).`, reason: reasonFor(message), detail: errorDetail(message) }, 500);
     }
   },
 
@@ -170,6 +250,8 @@ export default {
   // caught up (until a merge first gets all the way through), then they stop at once.
   async scheduled(event, env, ctx) {
     ctx.waitUntil(recordSiteBonuses(env));
+    // One small piece of the heavy shared work per run, so the database is never busy long enough for requests to fail.
+    ctx.waitUntil(backgroundStep(env).catch((err) => console.error("background step failed", String(err && err.stack || err))));
     if (new Date(event.scheduledTime).getUTCHours() % 6 !== 4) {
       const caught = await env.DB.prepare("SELECT value FROM meta WHERE key = 'caught_up'").first();
       if (caught) return;
@@ -239,7 +321,7 @@ async function route(request, env) {
     if (parts[1] === "mobsearch") return mobSearch(env, server, p.get("q") || "", p.get("z") || "");
     if (parts[1] === "mobdrops") return mobDrops(env, server, p.get("m") || "", p.get("z") || "");
     if (parts[1] === "zonedrops") return zoneDrops(env, server, p.get("z") || "");
-    if (parts[1] === "newitems") return cachedJson(`newitems/${server}`, 21600, () => newItems(env, server));
+    if (parts[1] === "newitems") return cachedJson(`newitems/${server}`, 21600, () => cachedValue(`newitems-${server}`, 21600, () => newItems(env, server), env));
     if (parts[1] === "benchmarks") return cachedJson(`benchmarks/${server}`, 300, () => phoneBenchmarks(env, server));
     return cachedJson(`raids/${server}`, 300, () => phoneRaids(env, server));
   }
@@ -430,7 +512,7 @@ async function route(request, env) {
   }
 
   if (parts[1] === "sharing" && parts.length === 2 && method === "GET") {
-    return cachedJson("sharing", 3600, () => sharingStats(env));
+    return cachedJson("sharing", 3600, () => cachedValue("sharing-v1", 3600, () => sharingStats(env), env));
   }
 
   if (parts[1] === "community" && parts.length === 2 && method === "GET") {
@@ -2073,10 +2155,9 @@ async function sizesDownload(env, server, wantedDay, wantedZone) {
   return response;
 }
 
-/** Forgets every server's worked-out mob stats, so the next download works them out again. */
+/** Removed mob stats: the 10-minute job works every server's files out again on its next run (they are kept until then). */
 async function clearMobsCache(env) {
-  const listed = await env.FILES.list({ prefix: "mobs/" });
-  await Promise.all(listed.keys.map((k) => env.FILES.delete(k.name)));
+  await env.FILES.delete("mobs/_built");
 }
 
 /**
@@ -2091,27 +2172,43 @@ async function mobsDownload(env, server) {
     return new Response(cached, { status: 200, headers: { "Content-Type": "application/json" } });
   }
 
+  // Every server's file comes from one read of the shared tables (it read every kill once per server before 1.26.0), and all of them
+  // are stored at once, so an app downloading for many servers in a row finds the rest ready.
+  const none = await env.FILES.get("mobs/_none");
+  if (none) {
+    return new Response(none, { status: 200, headers: { "Content-Type": "application/json" } });
+  }
+  if (!mobsBuilding) mobsBuilding = buildAllMobs(env).finally(() => { mobsBuilding = null; });
+  const all = await mobsBuilding;
+  const body = all.get(server) || all.get("");
+  return new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+let mobsBuilding = null;
+
+/** Every server's mob stats file (key "" is a server with no kills or purchases of its own), stored in the cache as well. */
+async function buildAllMobs(env) {
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const killRows = (await env.DB.prepare(
     `SELECT mob, t, seconds, damage, server, zone FROM mob_kills WHERE contributor NOT IN (${blocked}) ORDER BY mob, t DESC`).all()).results || [];
-  const byMob = new Map();
   const byZone = new Map();
+  const bestBy = new Map(); // server -> mob key -> { mob, f, dps }
   for (const k of killRows) {
     const key = k.mob.toLowerCase();
-    if (!byMob.has(key)) byMob.set(key, { mob: k.mob, best: null });
-    const m = byMob.get(key);
     const zkey = key + "|" + (k.zone || "").toLowerCase();
     if (!byZone.has(zkey)) byZone.set(zkey, { mob: k.mob, zone: k.zone || null, kills: [] });
     const z = byZone.get(zkey);
     if (z.kills.length < REGEN_KILLS) z.kills.push(k);
-    if (k.server === server && k.seconds > 0) {
+    if (k.seconds > 0) {
+      if (!bestBy.has(k.server)) bestBy.set(k.server, new Map());
+      const mobs = bestBy.get(k.server);
       const dps = k.damage / k.seconds;
-      m.best = m.best ? { f: Math.min(m.best.f, k.seconds), dps: Math.max(m.best.dps, dps) } : { f: k.seconds, dps };
+      const m = mobs.get(key);
+      if (m) { m.f = Math.min(m.f, k.seconds); m.dps = Math.max(m.dps, dps); } else mobs.set(key, { mob: k.mob, f: k.seconds, dps });
     }
   }
 
   const regen = [];
-  const best = [];
   for (const z of byZone.values()) {
     const r = estimateRegen(z.kills.map((k) => [k.seconds, k.damage]), true);
     if (r) {
@@ -2120,9 +2217,6 @@ async function mobsDownload(env, server) {
       if (!r.regenKnown) row.rk = false;
       regen.push(row);
     }
-  }
-  for (const m of byMob.values()) {
-    if (m.best) best.push({ m: m.mob, f: Math.round(m.best.f * 10) / 10, dps: Math.round(m.best.dps) });
   }
 
   const levels = ((await env.DB.prepare(
@@ -2153,14 +2247,27 @@ async function mobsDownload(env, server) {
     return out;
   };
   const vendors = pool(buyRows);
-  const here = pool(buyRows.filter((b) => b.server === server));
+  const buysBy = new Map();
+  for (const b of buyRows) {
+    if (!buysBy.has(b.server)) buysBy.set(b.server, []);
+    buysBy.get(b.server).push(b);
+  }
   // Each spell's earliest expansion per source over every TLP server (k: 0 drop, 1 merchant, 2 research).
   const eras = ((await env.DB.prepare(
     `SELECT item AS i, kind AS k, MIN(x) AS x FROM spell_eras WHERE contributor NOT IN (${blocked}) GROUP BY item COLLATE NOCASE, kind`).all()).results || []);
 
-  const body = JSON.stringify({ regen, levels, resists, best, vendors, here, eras, updated: Math.floor(Date.now() / 1000) });
-  await env.FILES.put(cacheKey, body, { expirationTtl: MOBS_CACHE_SECONDS });
-  return new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
+  const updated = Math.floor(Date.now() / 1000);
+  const fileFor = (s) => {
+    const best = [...(bestBy.get(s) || new Map()).values()].map((m) => ({ m: m.mob, f: Math.round(m.f * 10) / 10, dps: Math.round(m.dps) }));
+    return JSON.stringify({ regen, levels, resists, best, vendors, here: pool(buysBy.get(s) || []), eras, updated });
+  };
+  const files = new Map([["", fileFor("")]]);
+  for (const s of new Set([...bestBy.keys(), ...buysBy.keys()])) files.set(s, fileFor(s));
+  // Kept an hour past the next rebuild (backgroundStep works them out again after five hours), so a download rarely has to wait.
+  await Promise.all([...files.entries()]
+    .map(([s, body]) => env.FILES.put(`mobs/${s || "_none"}`, body, { expirationTtl: MOBS_CACHE_SECONDS + 3600 }).catch(() => {})));
+  await env.FILES.put("mobs/_built", String(updated)).catch(() => {});
+  return files;
 }
 
 /**
@@ -2957,8 +3064,8 @@ async function communityStats(env) {
       `UNION ALL SELECT id, server, 0 FROM uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked}) ` +
       `UNION ALL SELECT id, server, 0 FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
       .bind(...drop, ...drop, ...drop).all(),
-    cachedValue("community-totals-v4", 3600, () => communityTotals(env)),
-    cachedValue("community-history-v2", 6 * 3600, () => communityHistory(env)),
+    cachedValue("community-totals-v4", 3600, () => communityTotals(env), env),
+    cachedValue("community-history-v3", 3600, () => communityHistory(env), env),
     releasesOrLast(env), // a new release shows within minutes
     lastDayWithoutServer(env, now - 86400),
   ]);
@@ -3036,15 +3143,14 @@ async function communityHistory(env) {
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const WEEK = 7 * 86400;
   const fight = "server || '|' || mob || '|' || (t / 900)";
-  const [raids, raidsWeek, heat, weekly, firstSeen] = await Promise.all([
+  const [raids, raidsWeek, counts, firstSeen] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
       .bind(...drop).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND t >= ? AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
       .bind(now - WEEK, ...drop).first(),
-    env.DB.prepare(`SELECT ((t / 86400 + 4) % 7) * 24 + (t % 86400) / 3600 AS h, COUNT(*) AS n FROM events WHERE kind = 0 AND server IN ${inList(drop)} ` +
-      `AND contributor NOT IN (${blocked}) GROUP BY h`).bind(...drop).all(),
-    env.DB.prepare(`SELECT (t - 345600) / ${WEEK} AS w, COUNT(*) AS n FROM events WHERE kind = 0 AND server IN ${inList(drop)} ` +
-      `AND contributor NOT IN (${blocked}) GROUP BY w`).bind(...drop).all(),
+    // Kills by hour of the week and by week: counted a slice at a time by the 10-minute job (eventCountsStep). Counting all the events
+    // here took about 5 seconds and kept the database too busy for other requests.
+    env.FILES.get(EVENT_COUNTS_KEY, "json").catch(() => null),
     // The same players as "all time" (daily count, drops or leveling shared), each from when it was first seen.
     env.DB.prepare(`SELECT id, MIN(f) AS f FROM (SELECT id, created AS f FROM installs WHERE blocked = 0 ` +
       `UNION ALL SELECT id, CAST(strftime('%s', first_day) AS INTEGER) AS f FROM pings) ` +
@@ -3053,12 +3159,12 @@ async function communityHistory(env) {
   ]);
 
   const cells = new Array(168).fill(0);
-  for (const r of heat.results || []) if (r.h >= 0 && r.h < 168) cells[r.h] = r.n;
+  (counts?.cells || []).forEach((n, h) => { if (h < 168) cells[h] = n; });
 
   // Weeks start on Monday 00:00 UTC (the Unix epoch was a Thursday: 4 days back is a Monday).
   const week = t => Math.floor((t - 345600) / WEEK);
   const firsts = (firstSeen.results || []).map(r => r.f).filter(f => f > 0).sort((a, b) => a - b);
-  const kills = new Map((weekly.results || []).map(r => [r.w, r.n]));
+  const kills = new Map(Object.entries(counts?.weeks || {}).map(([w, n]) => [Number(w), n]));
   const growth = [];
   if (firsts.length > 0) {
     let seen = 0;
@@ -3073,13 +3179,26 @@ async function communityHistory(env) {
 }
 
 /** A value kept in the edge cache for <seconds>. Change the name when its shape changes, so a deploy starts fresh. */
-async function cachedValue(name, seconds, make) {
+async function cachedValue(name, seconds, make, env) {
   const cache = caches.default;
   const key = new Request(`https://cache.eqoverwatch/value/${name}`);
   const hit = await cache.match(key);
   if (hit) return hit.json();
-  const value = await make();
+  const value = env ? await sharedValue(env, name, seconds, make) : await make();
   await cache.put(key, json(value, 200, { "Cache-Control": `public, max-age=${seconds}` }));
+  return value;
+}
+
+/**
+ * A heavy value worked out once for every data center (the cache above is per data center, so each one worked it out on its own,
+ * and those reads kept the database busy enough for other requests to fail): kept in KV until it is the given age.
+ */
+async function sharedValue(env, name, seconds, make) {
+  const now = Math.floor(Date.now() / 1000);
+  const stored = await env.FILES.get(`value/${name}`, "json").catch(() => null);
+  if (stored && typeof stored.at === "number" && now - stored.at < seconds) return stored.value;
+  const value = await make();
+  await env.FILES.put(`value/${name}`, JSON.stringify({ at: now, value }), { expirationTtl: Math.max(60, seconds * 2) }).catch(() => {});
   return value;
 }
 
@@ -3603,15 +3722,15 @@ async function errorsReport(request, env) {
   const text = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
   const statements = [env.DB.prepare("DELETE FROM error_reports WHERE last < ?").bind(now - ERROR_KEEP_SECONDS)];
   for (const r of reports) {
-    const kind = text(r?.kind, 40), message = text(r?.msg, ERROR_TEXT);
+    const kind = text(r?.kind, 40), message = text(r?.msg, ERROR_TEXT), req = text(r?.req, 80), detail = text(r?.d, 200);
     if (!kind || !message) continue;
     const t = Number.isFinite(r?.t) ? Math.min(now, Math.max(now - ERROR_KEEP_SECONDS, Math.floor(r.t))) : now;
     const count = Number.isFinite(r?.n) ? Math.min(1000, Math.max(1, Math.floor(r.n))) : 1;
     statements.push(env.DB.prepare(
-      "INSERT INTO error_reports (install, version, edition, kind, status, message, first, last, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-      "ON CONFLICT(install, version, kind, status, message) DO UPDATE SET count = count + excluded.count, " +
+      "INSERT INTO error_reports (install, version, edition, kind, status, message, request, detail, first, last, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(install, version, kind, status, message, request, detail) DO UPDATE SET count = count + excluded.count, " +
       "first = MIN(first, excluded.first), last = MAX(last, excluded.last)")
-      .bind(install, text(r?.v, 20) || "?", text(r?.e, 40), kind, Number.isFinite(r?.status) ? Math.floor(r.status) : 0, message, t, t, count));
+      .bind(install, text(r?.v, 20) || "?", text(r?.e, 40), kind, Number.isFinite(r?.status) ? Math.floor(r.status) : 0, message, req, detail, t, t, count));
   }
 
   await env.DB.batch(statements);

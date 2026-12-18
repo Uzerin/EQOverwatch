@@ -83,23 +83,17 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.25.5
+### 1.26.0
+- Game Updates has a News tab with the forum's news and announcements (opening posts only)
+- Game Updates has a Server Status tab showing each server's status and population, with a pop-up when your server goes down or comes back up
+- A Closing window shows what the app is doing while it shuts down
+- Sharing is more reliable, and its error reports include the details needed to fix them
+
+### 1.25.x
+- Leveling has its own Tasks tab: every task and its median experience at each level, with AA rewards in their own table and estimates for levels nobody has done yet (gaps of up to 6 levels)
+- Leveling shows median mob HP per zone and each mob's HP
+- Community tab shows task completions shared; Phone View stays on its tab when refreshed
 - Sharing errors are reported so they can be fixed, and listed under Problems lately
-
-### 1.25.4
-- Leveling shows median mob HP per zone and each mob's HP; Community tab shows task completions shared; Phone View stays on its tab when refreshed
-
-### 1.25.3
-- Task estimates only fill gaps of up to 6 levels between seen levels
-
-### 1.25.2
-- Tasks tab: AA rewards have their own table, and levels nobody has done yet show an estimated experience reward
-
-### 1.25.1
-- Leveling has its own Tasks tab: every task, and its median experience at each level it was done; tasks finished by a kill are now counted
-
-### 1.25.0
-- Added task experience to the Leveling tab: how much XP each task gives at your level
 
 ### 1.24.x
 - Raid Link: raiders share their own numbers after every boss kill, so everyone's Encounter list has the whole raid's real parse

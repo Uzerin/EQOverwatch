@@ -14,6 +14,9 @@ public sealed class GameNoteService
     private readonly Func<string, CancellationToken, Task<string>> _get;
     private readonly string? _path;
     private readonly TimeSpan _pause;
+    private readonly string _forumUrl;
+    private readonly TimeSpan? _firstReadAge;
+    private readonly Func<DateTime> _clock;
     private readonly object _gate = new();
     private List<GameNote> _notes = new();
     private bool _complete;
@@ -22,11 +25,17 @@ public sealed class GameNoteService
     /// <param name="get">Downloads a page (the full address) and returns its HTML.</param>
     /// <param name="path">Where the notes are saved; null keeps them in memory only.</param>
     /// <param name="pause">The wait between page reads, to go easy on the forum.</param>
-    public GameNoteService(Func<string, CancellationToken, Task<string>> get, string? path, TimeSpan pause)
+    /// <param name="forumUrl">The board to read (the Game Update Notes board unless given).</param>
+    /// <param name="firstReadAge">When given, only threads started this recently are read (and the list read stops past them).</param>
+    public GameNoteService(Func<string, CancellationToken, Task<string>> get, string? path, TimeSpan pause, string forumUrl = GameNote.ForumUrl,
+        TimeSpan? firstReadAge = null, Func<DateTime>? clock = null)
     {
         _get = get ?? throw new ArgumentNullException(nameof(get));
         _path = path;
         _pause = pause;
+        _forumUrl = forumUrl;
+        _firstReadAge = firstReadAge;
+        _clock = clock ?? (() => DateTime.UtcNow);
         Load();
     }
 
@@ -81,6 +90,7 @@ public sealed class GameNoteService
             }
 
             // 1. Find the notes not kept yet.
+            DateTime? oldest = _firstReadAge is { } age ? _clock() - age : null; // old threads (pinned ones too) are left out every time
             var missing = new List<GameNoteListing>();
             int lastPage = 1;
             for (int page = 1; page <= lastPage && page <= 200; page++)
@@ -91,11 +101,11 @@ public sealed class GameNoteService
                 }
 
                 progress?.Report($"Reading the list of notes, page {page}{(lastPage > 1 ? " of " + lastPage : string.Empty)}…");
-                string html = await _get(GameNote.ForumUrl + (page > 1 ? $"page-{page}" : string.Empty), cancel).ConfigureAwait(false);
+                string html = await _get(_forumUrl + (page > 1 ? $"page-{page}" : string.Empty), cancel).ConfigureAwait(false);
                 IReadOnlyList<GameNoteListing> listed = GameNoteParser.ParseList(html);
                 if (page == 1)
                 {
-                    lastPage = GameNoteParser.LastPage(html);
+                    lastPage = GameNoteParser.LastPage(html, _forumUrl);
                     if (listed.Count == 0)
                     {
                         throw new InvalidDataException("The forum page did not list any notes.");
@@ -110,10 +120,16 @@ public sealed class GameNoteService
                         // The pinned FAQ is on every first page; only a known note further down means the rest are kept already.
                         sawKnown |= l.Id != listed[0].Id || listed.Count == 1;
                     }
-                    else if (missing.All(m => m.Id != l.Id))
+                    else if (missing.All(m => m.Id != l.Id) && (oldest is not { } from || l.PostedUtc == default || l.PostedUtc >= from))
                     {
                         missing.Add(l);
                     }
+                }
+
+                // The list is in last-reply order: once a whole page had its last reply before the cut-off, no later page has a newer thread.
+                if (oldest is { } cut && listed.Count > 0 && listed.All(l => l.LastPostUtc != default && l.LastPostUtc < cut))
+                {
+                    break;
                 }
 
                 if (complete && sawKnown)

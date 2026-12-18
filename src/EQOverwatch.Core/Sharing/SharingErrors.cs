@@ -18,7 +18,9 @@ public sealed record SharingError(
     [property: JsonPropertyName("v")] string Version,
     [property: JsonPropertyName("e")] string Edition,
     [property: JsonPropertyName("t")] long Time,
-    [property: JsonPropertyName("n")] int Count);
+    [property: JsonPropertyName("n")] int Count,
+    [property: JsonPropertyName("req")] string? Request = null,
+    [property: JsonPropertyName("d")] string? Detail = null);
 
 /// <summary>Sends sharing errors to the service.</summary>
 public interface ISharingErrorService
@@ -102,25 +104,36 @@ public sealed class SharingErrorStore
     }
 
     /// <summary>Notes an error (the message is cleaned first); returns the cleaned message.</summary>
-    public string Add(string kind, string message, IEnumerable<string> names, string version, string edition, DateTime utc)
+    public string Add(string kind, string message, IEnumerable<string> names, string version, string edition, DateTime utc,
+        int status = -1, string? request = null, string? detail = null)
     {
         string clean = Clean(message, names);
-        int status = StatusOf(message);
+        string? cleanDetail = string.IsNullOrWhiteSpace(detail) ? null : Clean(detail, names);
+        if (cleanDetail is { Length: > 200 })
+        {
+            cleanDetail = cleanDetail[..200];
+        }
+        if (status < 0)
+        {
+            status = StatusOf(message);
+        }
         long t = new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds();
         lock (_gate)
         {
-            int i = _pending.FindIndex(e => e.Kind == kind && e.Status == status && e.Message == clean && e.Version == version);
+            int i = _pending.FindIndex(e => e.Kind == kind && e.Status == status && e.Message == clean && e.Version == version
+                && e.Request == request && e.Detail == cleanDetail);
             if (i >= 0)
             {
                 _pending[i] = _pending[i] with { Count = Math.Min(1000, _pending[i].Count + 1) };
             }
             else if (_pending.Count < MaxPending)
             {
-                _pending.Add(new SharingError(kind, status, clean, version, edition, t, 1));
+                _pending.Add(new SharingError(kind, status, clean, version, edition, t, 1, request, cleanDetail));
             }
 
             Save();
-            AppendLog(utc, $"{kind}: {clean}" + (status > 0 ? $" ({status.ToString(CultureInfo.InvariantCulture)})" : string.Empty) + $" · v{version.TrimStart('v')}");
+            AppendLog(utc, $"{kind}: {clean}" + (status > 0 ? $" ({status.ToString(CultureInfo.InvariantCulture)})" : string.Empty)
+                + (request is null ? string.Empty : $" [{request}]") + (cleanDetail is null ? string.Empty : $" — {cleanDetail}") + $" · v{version.TrimStart('v')}");
         }
 
         return clean;
@@ -133,7 +146,8 @@ public sealed class SharingErrorStore
         {
             foreach (SharingError e in sent)
             {
-                int i = _pending.FindIndex(p => p.Kind == e.Kind && p.Status == e.Status && p.Message == e.Message && p.Version == e.Version);
+                int i = _pending.FindIndex(p => p.Kind == e.Kind && p.Status == e.Status && p.Message == e.Message && p.Version == e.Version
+                    && p.Request == e.Request && p.Detail == e.Detail);
                 if (i < 0)
                 {
                     continue;

@@ -393,6 +393,9 @@ public sealed partial class AppSettings
     /// <summary>Show the What's New window the first time a new version opens.</summary>
     public bool ShowWhatsNew { get; set; } = true;
 
+    /// <summary>A pop-up when a server you play goes down or comes back up (Game Updates, Server Status).</summary>
+    public bool ServerStatusAlerts { get; set; } = true;
+
     /// <summary>The Leveling tab ranks group zones (false: solo).</summary>
     public bool LevelingGroup { get; set; } = true;
 

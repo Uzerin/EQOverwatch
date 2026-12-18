@@ -297,9 +297,10 @@ public partial class CompanionApp : Application
 
         // The online shared drop table (both of its switches start off).
         // Shared data downloads are answered from the last copy on disk except while a sync is open (see MainViewModel.SharedSync).
-        _sharedDropsHttp = new HttpClient(new EQOverwatch.Core.Sharing.SharedDataCacheHandler(
-            _viewModel.SharedGate, Path.Combine(appData, "shared-cache"), new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(60) };
-        _sharedDropsHttp.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.SettingsFolderName);
+        // Server errors and failed connections carry the request and the server's own error text into the error reports.
+        _sharedDropsHttp = new HttpClient(new EQOverwatch.Core.Sharing.SharingFailureHandler(new EQOverwatch.Core.Sharing.SharedDataCacheHandler(
+            _viewModel.SharedGate, Path.Combine(appData, "shared-cache"), new HttpClientHandler()))) { Timeout = TimeSpan.FromSeconds(60) };
+        _sharedDropsHttp.DefaultRequestHeaders.UserAgent.ParseAdd($"{AppInfo.SettingsFolderName}/{AppInfo.Version.TrimStart('v')}");
         _viewModel.ConfigureSharedDrops(new EQOverwatch.Core.Drops.HttpSharedDropsService(_sharedDropsHttp));
         _viewModel.ConfigureDiscord(new EQOverwatch.Core.Discord.HttpDiscordRelay(_sharedDropsHttp));
         _viewModel.ConfigureServerFirsts(new EQOverwatch.Core.Firsts.HttpServerFirstService(_sharedDropsHttp));
@@ -322,6 +323,10 @@ public partial class CompanionApp : Application
         HttpClient notesHttp = _gameNotesHttp;
         _viewModel.ConfigureGameNotes(new EQOverwatch.Core.GameNotes.GameNoteService(
             (url, cancel) => notesHttp.GetStringAsync(url, cancel), Path.Combine(appData, "gamenotes.json"), TimeSpan.FromMilliseconds(400)));
+        _viewModel.ConfigureNews(new EQOverwatch.Core.GameNotes.GameNoteService(
+            (url, cancel) => notesHttp.GetStringAsync(url, cancel), Path.Combine(appData, "gamenews.json"), TimeSpan.FromMilliseconds(400),
+            EQOverwatch.Core.GameNotes.GameNote.NewsUrl, MainViewModel.NewsAge));
+        _viewModel.ConfigureServerStatus(cancel => notesHttp.GetStringAsync(EQOverwatch.Core.GameNotes.ServerStatus.FeedUrl, cancel));
         _viewModel.NoticeRequested += notice => _tellToasts?.Show(notice.Title, notice.Text);
         _viewModel.LiveNoticeRequested += (notice, onlyWhenAway) => Dispatcher.BeginInvoke(() =>
         {
@@ -626,6 +631,7 @@ public partial class CompanionApp : Application
             _settingsService?.Dispose();
         }
 
+        EQOverwatch.App.Services.ClosingSplash.CloseCurrent();
         base.OnExit(e);
     }
 }

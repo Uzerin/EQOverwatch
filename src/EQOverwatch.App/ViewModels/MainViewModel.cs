@@ -1949,6 +1949,7 @@ public sealed partial class MainViewModel : ObservableObject
         ClassHistoryUncapped = _historySightingsRead,
         WhatsNewSeenVersion = _whatsNewSeenVersion,
         ShowWhatsNew = ShowWhatsNewAfterUpdates,
+        ServerStatusAlerts = ServerStatusAlerts,
         ShareMyLeveling = ShareMyLeveling,
         LevelingId = _levelingId,
         LevelingKey = _levelingKey,
@@ -2055,7 +2056,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// Final save (while the overlay windows still exist), then stop live monitoring, close both overlays, dispose the
     /// audio service and the settings service. Safe to call more than once; call on the UI thread.
     /// </summary>
-    public void Shutdown()
+    /// <param name="stopping">Called before the logs stop being watched (the Closing window's last step).</param>
+    public void Shutdown(Action? stopping = null)
     {
         if (_isShutDown)
         {
@@ -2104,6 +2106,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         _overlays.CloseAll();
+        stopping?.Invoke();
 
         try
         {

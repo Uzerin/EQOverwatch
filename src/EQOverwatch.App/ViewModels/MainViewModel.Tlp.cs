@@ -189,6 +189,7 @@ public sealed partial class MainViewModel
     private void RefreshTlp(DateTime nowUtc)
     {
         DateOnly today = TlpServers.Today(nowUtc);
+        RefreshServerStatus(nowUtc);
         ApplyResets(nowUtc);
         if (CheckTlpCalendar(nowUtc))
         {

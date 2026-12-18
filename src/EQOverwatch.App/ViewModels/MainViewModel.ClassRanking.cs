@@ -386,7 +386,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or System.Text.Json.JsonException)
         {
-            ReportSharing("Class ranking", ex.Message);
+            ReportSharing("Class ranking", ex.Message, ex);
             RankingStatus = "Couldn't load the ranking: " + ex.Message;
         }
         finally
@@ -414,7 +414,7 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             RankingShareSummary = "Couldn't take your characters out yet: " + ex.Message;
-            ReportSharing("Class ranking", ex.Message);
+            ReportSharing("Class ranking", ex.Message, ex);
         }
     }
 

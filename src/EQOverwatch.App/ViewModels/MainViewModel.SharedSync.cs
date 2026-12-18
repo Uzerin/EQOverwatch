@@ -291,6 +291,9 @@ public sealed partial class MainViewModel
     /// <summary>Windows is shutting down or logging off: close at once (the next sync sends what is new).</summary>
     public void SkipCloseSync() => _closeSyncSkipped = true;
 
+    /// <summary>True when Windows is shutting down or logging off: the app closes at once, without the Closing window.</summary>
+    public bool IsClosingFast => _closeSyncSkipped;
+
     /// <summary>At shutdown: remembers when the app closed, whether a character played and each log's size, for the next open.</summary>
     private void NoteSharedClose()
     {

@@ -284,6 +284,7 @@ public sealed partial class MainViewModel
 
         _ = Maps.CheckPackUpdateAsync(); // a newer Overwatch map pack shows on the Maps tab's button
         _ = CheckGameNotesAsync(); // new patch and hotfix notes for the Game Updates tab
+        _ = CheckNewsAsync(); // and new posts for its News tab
 
         if (!background)
         {

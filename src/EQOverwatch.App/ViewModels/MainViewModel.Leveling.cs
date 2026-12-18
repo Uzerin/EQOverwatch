@@ -339,7 +339,7 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
             LevelingStatus = "Shared leveling: " + ex.Message;
-            ReportSharing("Leveling", ex.Message);
+            ReportSharing("Leveling", ex.Message, ex);
             _nextLevelingUpload.Clear(); // try again at the next scan rather than in a day
         }
         finally

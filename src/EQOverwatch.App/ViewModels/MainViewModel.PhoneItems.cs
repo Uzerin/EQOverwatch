@@ -150,7 +150,7 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
             PhoneItemsStatus = "Couldn't upload your items yet: " + ex.Message;
-            ReportSharing("Phone items", ex.Message);
+            ReportSharing("Phone items", ex.Message, ex);
         }
         finally
         {
@@ -176,7 +176,7 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             PhoneItemsStatus = "Couldn't delete your items yet: " + ex.Message;
-            ReportSharing("Phone items", ex.Message);
+            ReportSharing("Phone items", ex.Message, ex);
         }
     }
 

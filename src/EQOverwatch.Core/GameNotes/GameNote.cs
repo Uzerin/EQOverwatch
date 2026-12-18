@@ -21,6 +21,9 @@ public sealed record GameNote(long Id, string Slug, string Title, DateTime Poste
 {
     public const string ForumUrl = "https://forums.everquest.com/index.php?forums/game-update-notes-live.9/";
 
+    /// <summary>The News and Announcements board (the News tab).</summary>
+    public const string NewsUrl = "https://forums.everquest.com/index.php?forums/news-and-announcements.2/";
+
     public string Url => $"https://forums.everquest.com/index.php?threads/{Slug}.{Id.ToString(CultureInfo.InvariantCulture)}/";
 
     public GameNoteKind Kind => KindOf(Title);
@@ -33,7 +36,11 @@ public sealed record GameNote(long Id, string Slug, string Title, DateTime Poste
 }
 
 /// <summary>A thread as the forum's list pages show it, before its text is read.</summary>
-public sealed record GameNoteListing(long Id, string Slug, string Title, DateTime PostedUtc);
+public sealed record GameNoteListing(long Id, string Slug, string Title, DateTime PostedUtc)
+{
+    /// <summary>When the thread's last reply was posted (the list is in this order); default when the page didn't say.</summary>
+    public DateTime LastPostUtc { get; init; }
+}
 
 /// <summary>Reads the forum's (XenForo) list pages and thread pages.</summary>
 public static partial class GameNoteParser
@@ -47,8 +54,8 @@ public static partial class GameNoteParser
     [GeneratedRegex(@"structItem-startDate[\s\S]*?data-time=""(\d+)""")]
     private static partial Regex ItemTime();
 
-    [GeneratedRegex(@"forums/game-update-notes-live\.9/page-(\d+)""")]
-    private static partial Regex PageLink();
+    [GeneratedRegex(@"structItem-latestDate[^>]*data-time=""(\d+)""")]
+    private static partial Regex ItemLatest();
 
     /// <summary>The threads on one list page, in page order.</summary>
     public static IReadOnlyList<GameNoteListing> ParseList(string html)
@@ -71,20 +78,25 @@ public static partial class GameNoteParser
                 ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime
                 : default;
             string name = WebUtility.HtmlDecode(title.Groups[3].Value).Trim();
+            Match latest = ItemLatest().Match(block);
+            DateTime last = latest.Success && long.TryParse(latest.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long lastUnix)
+                ? DateTimeOffset.FromUnixTimeSeconds(lastUnix).UtcDateTime
+                : default;
             if (list.All(l => l.Id != id))
             {
-                list.Add(new GameNoteListing(id, title.Groups[1].Value, name, posted));
+                list.Add(new GameNoteListing(id, title.Groups[1].Value, name, posted) { LastPostUtc = last });
             }
         }
 
         return list;
     }
 
-    /// <summary>The highest page number a list page links to (1 when it has no page links).</summary>
-    public static int LastPage(string html)
+    /// <summary>The highest page number a list page of <paramref name="forumUrl"/>'s board links to (1 when it has no page links).</summary>
+    public static int LastPage(string html, string forumUrl = GameNote.ForumUrl)
     {
+        string board = forumUrl[(forumUrl.IndexOf("forums/", StringComparison.Ordinal) + "forums/".Length)..].TrimEnd('/');
         int last = 1;
-        foreach (Match m in PageLink().Matches(html))
+        foreach (Match m in Regex.Matches(html, "forums/" + Regex.Escape(board) + @"/page-(\d+)(?=\x22)"))
         {
             if (int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int page) && page > last && page < 1000)
             {

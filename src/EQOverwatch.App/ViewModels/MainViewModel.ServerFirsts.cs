@@ -264,7 +264,9 @@ public sealed partial class MainViewModel
             return;
         }
 
-        List<string> due = servers.Where(s => nowUtc >= _nextFirstsDownload.GetValueOrDefault(s)).ToList();
+        // Played lately, and the one the tab shows.
+        List<string> due = DownloadServers(servers).Union(SelectedFirstsServer is { } shown ? new[] { shown } : Array.Empty<string>(), StringComparer.OrdinalIgnoreCase)
+            .Where(s => nowUtc >= _nextFirstsDownload.GetValueOrDefault(s)).ToList();
         if (_firstsPending.Count == 0 && due.Count == 0)
         {
             return;
@@ -318,7 +320,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or System.Text.Json.JsonException)
         {
-            ReportSharing("Server First", ex.Message);
+            ReportSharing("Server First", ex.Message, ex);
         }
         finally
         {
@@ -510,7 +512,7 @@ public sealed partial class MainViewModel
     // ───────────── the Sharing section of Settings ─────────────
 
     /// <summary>Notes how the last call of a sharing kind went (null: it worked) and updates the light in the top bar.</summary>
-    private void ReportSharing(string kind, string? error)
+    private void ReportSharing(string kind, string? error, Exception? cause = null)
     {
         if (error is null)
         {
@@ -521,7 +523,7 @@ public sealed partial class MainViewModel
         {
             bool newProblem = !_sharingErrors.TryGetValue(kind, out string? had) || had != error;
             _sharingErrors[kind] = error;
-            NoteSharingError(kind, error, newProblem);
+            NoteSharingError(kind, error, newProblem, cause);
         }
 
         SharingLightColor = _sharingErrors.Count == 0 ? "#3FB950" : "#E5534B";
@@ -579,7 +581,7 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             LevelingShareSummary = "Couldn't delete it yet: " + ex.Message;
-            ReportSharing("Leveling", ex.Message);
+            ReportSharing("Leveling", ex.Message, ex);
         }
     }
 
@@ -608,7 +610,7 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             FirstsShareSummary = "Couldn't delete it yet: " + ex.Message;
-            ReportSharing("Server First", ex.Message);
+            ReportSharing("Server First", ex.Message, ex);
         }
     }
 

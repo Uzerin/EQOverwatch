@@ -31,9 +31,13 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>A sharing call failed: keeps it, lists it under Problems lately the first time it shows, and tries to report it.</summary>
-    private void NoteSharingError(string kind, string error, bool newProblem)
+    private void NoteSharingError(string kind, string error, bool newProblem, Exception? cause = null)
     {
-        string clean = _sharingErrorStore.Add(kind, error, MyNames(), AppInfo.Version, Edition.Name, DateTime.UtcNow);
+        // The request, reply code and the server's own error text go with the report, so it can be fixed from the report alone.
+        int status = cause is HttpRequestException { StatusCode: { } code } ? (int)code : -1;
+        string? request = (cause as SharingServerException)?.Request;
+        string? detail = cause is SharingServerException server ? server.Detail : cause is TaskCanceledException ? "timed out" : null;
+        string clean = _sharingErrorStore.Add(kind, error, MyNames(), AppInfo.Version, Edition.Name, DateTime.UtcNow, status, request, detail);
         if (newProblem)
         {
             AddProblem($"Sharing ({kind}): {clean}");

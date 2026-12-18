@@ -327,16 +327,26 @@ public partial class MainWindow : Window
             }
 
             _closeConfirmed = true;
-            if (_viewModel.NeedsCloseSync)
+            bool upload = _viewModel.NeedsCloseSync;
+            if (!_viewModel.IsClosingFast)
+            {
+                // The Closing window, so the app never looks frozen while it uploads and saves (not when Windows is shutting down).
+                Services.ClosingSplash splash = Services.ClosingSplash.Show(Core.AppInfo.Name, upload);
+                splash.Step(upload ? Services.ClosingSplash.UploadStep : Services.ClosingSplash.SaveStep);
+                Hide();
+            }
+
+            if (upload)
             {
                 e.Cancel = true; // the close's upload first (at most 10 seconds), then close again
                 _ = SyncThenCloseAsync();
                 return;
             }
 
+            Services.ClosingSplash.Current?.Step(Services.ClosingSplash.SaveStep);
             _refreshTimer.Stop();
             OnEditionClosing();
-            _viewModel.Shutdown();
+            _viewModel.Shutdown(() => Services.ClosingSplash.Current?.Step(Services.ClosingSplash.StopStep));
         };
         System.Windows.Application.Current.SessionEnding += (_, _) => _viewModel.SkipCloseSync();
     }
