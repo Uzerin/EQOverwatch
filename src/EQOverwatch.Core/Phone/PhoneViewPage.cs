@@ -3,12 +3,26 @@
 /// <summary>The phone view's one page: six sections on a bottom bar, refreshed every 2 seconds from the app.</summary>
 public static class PhoneViewPage
 {
+    /// <summary>The phone view, with the Community tab shared with the drops service's phone page (Phone/PhoneCommunity.js).</summary>
+    public static string Html { get; } = Template.Replace("/*COMMUNITY*/", ReadCommunity(), StringComparison.Ordinal);
+
+    /// <summary>The shared Community tab script, embedded from Phone/PhoneCommunity.js.</summary>
+    public static string CommunityScript { get; } = ReadCommunity();
+
+    private static string ReadCommunity()
+    {
+        using Stream stream = typeof(PhoneViewPage).Assembly.GetManifestResourceStream("EQOverwatch.Core.Phone.PhoneCommunity.js")
+            ?? throw new InvalidOperationException("PhoneCommunity.js is missing.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
     /// <summary>The add-to-home-screen description; it opens the page with the private key.</summary>
     public static string Manifest(string key) =>
         "{\"name\":\"EQ Overwatch\",\"short_name\":\"Overwatch\",\"display\":\"standalone\",\"background_color\":\"#14161b\"," +
         "\"theme_color\":\"#14161b\",\"start_url\":\"/?k=" + key + "\"}";
 
-    public const string Html = """
+    private const string Template = """
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -49,6 +63,7 @@ input{width:100%;padding:10px;border-radius:8px;border:1px solid #2a2d35;backgro
 <div id="bd"></div>
 <div class="nav" id="nav"></div>
 <script>
+/*COMMUNITY*/
 const key=new URLSearchParams(location.search).get('k')||'';
 (function(){const l=document.createElement('link');l.rel='manifest';l.href='/manifest.json?k='+encodeURIComponent(key);document.head.appendChild(l);})();
 const icons={live:'<path d="M12 3c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-7z"/>',
@@ -123,22 +138,7 @@ async chat(){let h=chips([['all','All'],['tells','Tells'],['group','Group'],['ra
  const d=await get('chat?ch='+st.chat+(st.who?'&who='+encodeURIComponent(st.who):''));h+=whoChips(d.characters);
  if(st.chat=='tells')return h+(d.rows.length?d.rows.map(t=>`<div class="m"><span class="t">${esc(t.when)} · ${esc(t.from)} to ${esc(t.to)}${t.answered?'':' · <span class="amber">unanswered</span>'}</span><br>${esc(t.text)}</div>`).join(''):empty('No tells.'));
  return h+(d.rows.length?d.rows.map(l=>`<div class="m"><span class="t">${esc(l.when)} · ${esc(l.channel)}${l.seen.includes(',')?' · seen by '+esc(l.seen):''}</span><br><span class="${l.you?'green':'blue'}">${esc(l.who)}</span> ${esc(l.text)}</div>`).join(''):empty('No chat here yet.'));},
-async community(){const d=await get('community');if(!d.ready)return empty('Community stats load after the app’s next sync.');
- const w=(a,b)=>`<div class="r"><span style="white-space:nowrap">${a}</span><span style="white-space:normal">${b}</span></div>`;
- let h='<div class="h">EQ Overwatch</div>'+w('Players',esc(d.players))+w('Shared data',esc(d.data))+w('Downloads',esc(d.downloads))+w('Players since',esc(d.since||'—'))+w('Platinum looted',`<span class="amber">${esc(d.platinum)}</span>`)+w('Raid bosses',esc(d.raids));
- if(d.growth.length>1){const g=d.growth,nice=v=>{if(v<=1)return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));for(const s of [1,2,2.5,5,10])if(s*p>=v-1e-9)return s*p;return 10*p;},cmp=v=>v>=1e6?+(v/1e6).toFixed(1)+'M':v>=1e3?+(v/1e3).toFixed(1)+'k':String(+v.toFixed(1));
-  const L=32,R=32,W=340,H=104,T=6,cw=W-L-R,ch=H-T-4,bw=cw/g.length,mk=nice(Math.max(...g.map(w=>w.kills))),mp=nice(Math.max(...g.map(w=>w.players)));
-  const ax=[0,.5,1].map(f=>{const y=T+ch-f*ch;return `<line x1="${L}" x2="${L+cw}" y1="${y}" y2="${y}" stroke="#fff" stroke-opacity="${f?0.1:0.25}"/><text x="${L-3}" y="${y+3}" text-anchor="end" font-size="9" fill="#a9a3ff">${cmp(mk*f)}</text><text x="${L+cw+3}" y="${y+3}" font-size="9" fill="#7fd17f">${cmp(mp*f)}</text>`;}).join('');
-  const bars=g.map((w,i)=>{const bh=Math.max(1,w.kills/mk*ch);return `<rect x="${L+i*bw+1}" y="${T+ch-bh}" width="${Math.max(1,bw-2)}" height="${bh}" rx="2" fill="#6c63ff" fill-opacity="0.6"><title>${esc(w.start)}: ${n0(w.kills)} kills, ${n0(w.players)} players</title></rect>`;}).join('');
-  const line=g.map((w,i)=>`${(L+i*bw+bw/2).toFixed(1)},${(T+ch-w.players/mp*ch).toFixed(1)}`).join(' ');
-  h+=`<div class="h">Growth</div><div class="t" style="margin:0 4px 4px"><span style="color:#a9a3ff">■</span> Kills per week (left) <span class="green">— Players all time (right)</span></div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${ax}${bars}<polyline points="${line}" fill="none" stroke="#7fd17f" stroke-width="2"/></svg><div class="t" style="display:flex;justify-content:space-between;margin:2px ${R}px 0 ${L}px"><span>${esc(g[0].start)}</span><span>${esc(g[g.length-1].start)}</span></div>`;}
- if(d.heat.length==168){const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];let c='';
-  for(let r=0;r<7;r++){c+=`<div class="t" style="font-size:10px;line-height:11px">${days[r]}</div>`;for(let i=0;i<24;i++){const x=d.heat[r*24+i];c+=`<div title="${esc(x.t)}" style="height:11px;border-radius:2px;background:#6c63ff;opacity:${x.s}"></div>`;}}
-  h+=`<div class="h">Busiest Times <span class="t" style="font-weight:normal">kills, your local time</span></div><div style="display:grid;grid-template-columns:26px repeat(24,1fr);gap:2px">${c}</div><div class="t" style="display:flex;justify-content:space-between;font-size:10px;margin:3px 0 0 28px"><span>12a</span><span>3a</span><span>6a</span><span>9a</span><span>12p</span><span>3p</span><span>6p</span><span>9p</span></div>`;}
- if(d.servers.length){const th=(t,i)=>`<th class="t" style="font-weight:normal;padding:3px ${i?'0 3px 10px':'10px 3px 0'};text-align:${i?'right':'left'}">${t}</th>`,td=(v,i)=>`<td style="padding:4px ${i?'0 4px 10px':'10px 4px 0'};text-align:${i?'right':'left'}">${esc(v)}</td>`;
-  h+='<div class="h">By Server</div><div style="overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%"><table style="border-collapse:collapse;white-space:nowrap;font-size:13px"><tr>'+['Server','Players Today','Players All Time','Kills','Drops','Items','Leveling Hours','Tasks'].map(th).join('')+'</tr>'
-   +d.servers.map(s=>'<tr style="border-top:1px solid #2c313a">'+[s.name,s.today,s.ever,s.kills,s.drops,s.items,s.hours,s.tasks].map(td).join('')+'</tr>').join('')+'</table></div>';}
- return h+`<div class="t" style="margin:14px 4px">${esc(d.status)}</div>`;},
+async community(){const d=await get('community');if(!d.ready||!d.c)return empty('Community stats load after the app’s next sync.');return eqoCommunity(d.c);},
 async help(){if(!st.help)st.help=await get('help');const tabs=st.help.tabs;if(!tabs.length)return empty('No help pages.');
  const tab=tabs.find(t=>t.name==st.helpTab)||tabs[0];const page=tab.pages.find(p=>p.name==st.helpPage)||tab.pages[0];
  let h=chips(tabs.map(t=>[esc(t.name),esc(t.name)]),esc(tab.name),'ht');if(tab.pages.length>1)h+=chips(tab.pages.map(p=>[esc(p.name),esc(p.name)]),esc(page.name),'hp');

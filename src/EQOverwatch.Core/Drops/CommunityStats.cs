@@ -29,6 +29,19 @@ public sealed record CommunityStats(
 
     public int RaidKillsWeek { get; init; }
 
+    /// <summary>This week (since Monday 00:00 UTC): kills, raid bosses and new players.</summary>
+    public long WeekKills { get; init; }
+
+    public int WeekRaids { get; init; }
+
+    public int WeekNewPlayers { get; init; }
+
+    /// <summary>Players first seen in the last 30 days.</summary>
+    public int NewPlayers30 { get; init; }
+
+    /// <summary>The service's answer as it came, for the phone view's Community tab (drawn by the shared Phone/PhoneCommunity.js).</summary>
+    public string Raw { get; init; } = "{}";
+
     /// <summary>Kills by hour of the week in UTC: 168 counts, Sunday 0:00 first (empty from an older service).</summary>
     public IReadOnlyList<long> HeatUtc { get; init; } = Array.Empty<long>();
 
@@ -99,6 +112,11 @@ public sealed record CommunityStats(
             Copper = Num(root, "copper"),
             RaidKills = (int)Num(root, "raids"),
             RaidKillsWeek = (int)Num(root, "raidsWeek"),
+            WeekKills = Num(root, "weekKills"),
+            WeekRaids = (int)Num(root, "weekRaids"),
+            WeekNewPlayers = (int)Num(root, "weekNew"),
+            NewPlayers30 = (int)Num(root, "new30"),
+            Raw = json,
             HeatUtc = heat.Count == 168 ? heat : Array.Empty<long>(),
             Growth = growth,
         };

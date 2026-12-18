@@ -10,7 +10,11 @@ public sealed record CommunityHeatCell(double Strength, string Tip);
 
 /// <summary>One row of the Community tab's server table.</summary>
 public sealed record CommunityServerView(string Server, string PlayersToday, string PlayersEver, string Kills, string Drops, string Items, string LevelingHours,
-    string Tasks = "0");
+    string Tasks = "0")
+{
+    /// <summary>"5 / 49": players in the last 24 hours / all time.</summary>
+    public string ActivePlayers => PlayersToday + " / " + PlayersEver;
+}
 
 // The Community tab: EQ Overwatch's community counts (no names), read with the player count about once an hour.
 public sealed partial class MainViewModel
@@ -38,6 +42,12 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string _communityRaidText = "—";
 
+    [ObservableProperty]
+    private string _communityWeekText = "—";
+
+    /// <summary>The service's last answer, for the phone view (drawn there by the shared Community script).</summary>
+    private string _communityRaw = string.Empty;
+
     /// <summary>The Busiest Times heat map in your local time: 7 rows of 24 hours, Monday first.</summary>
     public ObservableCollection<CommunityHeatCell> CommunityHeat { get; } = new();
 
@@ -49,13 +59,16 @@ public sealed partial class MainViewModel
     {
         CultureInfo c = CultureInfo.CurrentCulture;
         string N(long n) => n.ToString("N0", c);
-        CommunityPlayersText = $"{N(stats.PlayersToday)} today · {N(stats.PlayersWeek)} this week · {N(stats.PlayersEver)} all time";
-        CommunityDataText = $"{N(stats.Kills)} kills · {N(stats.Drops)} drops · {N(stats.Items)} items · {N(stats.LevelingHours)} leveling hours · {N(stats.Tasks)} tasks";
+        CommunityPlayersText = $"{N(stats.PlayersToday)} today · {N(stats.PlayersWeek)} this week · {N(stats.PlayersEver)} all time"
+            + (stats.NewPlayers30 > 0 ? $" · +{N(stats.NewPlayers30)} in the last 30 days" : string.Empty);
+        CommunityWeekText = $"{N(stats.WeekKills)} kills · {N(stats.WeekRaids)} raid bosses · {N(stats.WeekNewPlayers)} new players";
+        _communityRaw = stats.Raw;
+        CommunityDataText = $"{N(stats.Kills)} kills · {N(stats.Drops)} drops · {N(stats.Items)} unique items · {N(stats.LevelingHours)} leveling hours · {N(stats.Tasks)} tasks";
         CommunityDownloadsText = stats.Releases == 0 ? "—"
             : $"{N(stats.Downloads)} · latest v{stats.Latest} on {CommunityStats.Day(stats.LatestDate)} · {N(stats.Releases)} releases";
         CommunitySinceText = stats.Since.Length > 0 ? CommunityStats.Day(stats.Since) : "—";
         CommunityPlatinumText = $"{N(stats.Copper / 1000)} pp all time";
-        CommunityRaidText = $"{N(stats.RaidKills)} killed all time · {N(stats.RaidKillsWeek)} last week";
+        CommunityRaidText = $"{N(stats.RaidKills)} killed all time · {N(stats.RaidKillsWeek)} last 7 days";
         CommunityGrowth = stats.Growth;
         CommunityHeat.Clear();
         if (stats.HeatUtc.Count == 168)

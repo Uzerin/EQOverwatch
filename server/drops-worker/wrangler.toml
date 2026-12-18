@@ -3,6 +3,12 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+# The phone pages' shared Community tab (src/EQOverwatch.Core/Phone/PhoneCommunity.js), imported as text.
+[[rules]]
+type = "Text"
+globs = ["**/PhoneCommunity.js"]
+fallthrough = false
+
 [[d1_databases]]
 binding = "DB"
 database_name = "eqo-drops"

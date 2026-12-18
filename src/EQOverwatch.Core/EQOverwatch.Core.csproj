@@ -12,9 +12,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>EQOverwatch.Core</RootNamespace>
     <AnalysisLevel>latest</AnalysisLevel>
-    <Version>1.26.5</Version>
-    <AssemblyVersion>1.26.5.0</AssemblyVersion>
-    <FileVersion>1.26.5.0</FileVersion>
+    <Version>1.26.6</Version>
+    <AssemblyVersion>1.26.6.0</AssemblyVersion>
+    <FileVersion>1.26.6.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,6 +27,7 @@
     <EmbeddedResource Include="Spells\SpellListSeed.json" LogicalName="EQOverwatch.Core.Spells.SpellListSeed.json" />
     <EmbeddedResource Include="Maps\SpawnLocations.json.gz" LogicalName="EQOverwatch.Core.Maps.SpawnLocations.json.gz" />
     <EmbeddedResource Include="Epics\Epics.json" LogicalName="EQOverwatch.Core.Epics.Epics.json" />
+    <EmbeddedResource Include="Phone\PhoneCommunity.js" LogicalName="EQOverwatch.Core.Phone.PhoneCommunity.js" />
   </ItemGroup>
 
   <ItemGroup>

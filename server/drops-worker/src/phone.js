@@ -2,6 +2,8 @@
 // link from the app.
 // The link carries the server and the phone key after "#", so neither is sent to the worker with the page request; the key is kept
 // in this phone's browser and taken off the address bar.
+import COMMUNITY_JS from "../../../src/EQOverwatch.Core/Phone/PhoneCommunity.js";
+
 export const PHONE_PAGE = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -61,6 +63,7 @@ a{color:#58a6ff}
 <div id="list"></div>
 <div id="note" class="note"></div>
 <script>
+${COMMUNITY_JS}
 (function () {
   var store = window.localStorage;
   var hash = new URLSearchParams(location.hash.slice(1));
@@ -460,74 +463,8 @@ a{color:#58a6ff}
     }
     load().catch(function () { return new Promise(function (ok) { setTimeout(ok, 1500); }).then(load); }).then(function (c) {
       if (ticket !== asked) return;
-      say("Counts only, no names. Updated hourly; “All others” is every server with normal loot rules.");
-      function rows(title, pairs, cls) {
-        var box = el("div", "card");
-        if (title) box.appendChild(el("b", null, title));
-        pairs.forEach(function (p) { var r = el("div", "row"); r.appendChild(el("span", null, p[0])); var v = el("span", null, p[1]); if (p[2]) v.style.color = p[2]; v.style.whiteSpace = "normal"; v.style.textAlign = "right"; r.appendChild(v); box.appendChild(r); });
-        list.appendChild(box);
-        return box;
-      }
-      rows(null, [
-        ["Players", n(c.today) + " today · " + n(c.week) + " this week · " + n(c.ever) + " all time"],
-        ["Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " items · " + n(c.h) + " leveling hours · " + n(c.t || 0) + " tasks"],
-        ["Downloads", c.latest ? n(c.downloads) + " · latest v" + c.latest + " on " + day(c.latestDate) : "—"],
-        ["Players since", c.since ? day(c.since) : "—"],
-        ["Platinum looted", n(Math.floor((c.copper || 0) / 1000)) + " pp all time", "#e3b341"],
-        ["Raid bosses", n(c.raids) + " killed all time · " + n(c.raidsWeek) + " last week"]]);
-      var g = c.growth || [];
-      if (g.length > 1) {
-        var nice = function (v) { if (v <= 1) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))); var st = [1, 2, 2.5, 5, 10]; for (var s = 0; s < st.length; s++) if (st[s] * p >= v - 1e-9) return st[s] * p; return 10 * p; };
-        var cmp = function (v) { return v >= 1e6 ? +(v / 1e6).toFixed(1) + "M" : v >= 1e3 ? +(v / 1e3).toFixed(1) + "k" : String(+v.toFixed(1)); };
-        var L = 32, R = 32, W = 340, H = 104, T = 6, cw = W - L - R, ch = H - T - 4, bw = cw / g.length, mk = 0, mp = 0;
-        g.forEach(function (w) { mk = Math.max(mk, w.k); mp = Math.max(mp, w.p); });
-        mk = nice(mk); mp = nice(mp);
-        var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;margin-top:6px">';
-        [0, 0.5, 1].forEach(function (f) {
-          var y = T + ch - f * ch;
-          svg += '<line x1="' + L + '" x2="' + (L + cw) + '" y1="' + y + '" y2="' + y + '" stroke="#fff" stroke-opacity="' + (f ? 0.1 : 0.25) + '"></line>';
-          svg += '<text x="' + (L - 3) + '" y="' + (y + 3) + '" text-anchor="end" font-size="9" fill="#a9a3ff">' + cmp(mk * f) + '</text>';
-          svg += '<text x="' + (L + cw + 3) + '" y="' + (y + 3) + '" font-size="9" fill="#3fb950">' + cmp(mp * f) + '</text>';
-        });
-        g.forEach(function (w, i) { var bh = Math.max(1, w.k / mk * ch); svg += '<rect x="' + (L + i * bw + 1) + '" y="' + (T + ch - bh) + '" width="' + Math.max(1, bw - 2) + '" height="' + bh + '" rx="2" fill="#6c63ff" fill-opacity="0.6"></rect>'; });
-        svg += '<polyline fill="none" stroke="#3fb950" stroke-width="2" points="' + g.map(function (w, i) { return (L + i * bw + bw / 2).toFixed(1) + "," + (T + ch - w.p / mp * ch).toFixed(1); }).join(" ") + '"></polyline></svg>';
-        var box = rows("Growth", []);
-        box.appendChild(el("div", "g", "Kills per week (left, purple) · players all time (right, green)"));
-        var chart = el("div"); chart.innerHTML = svg; box.appendChild(chart);
-        var ends = el("div", "g"); ends.style.display = "flex"; ends.style.justifyContent = "space-between"; ends.style.margin = "0 " + Math.round(R / W * 100) + "% 0 " + Math.round(L / W * 100) + "%";
-        ends.appendChild(el("span", null, day(g[0].w))); ends.appendChild(el("span", null, day(g[g.length - 1].w))); box.appendChild(ends);
-      }
-      var heat = c.heat || [];
-      if (heat.length === 168) {
-        var off = Math.round(-new Date().getTimezoneOffset() / 60), grid = [], most = 1, r, h;
-        for (r = 0; r < 7; r++) grid.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        heat.forEach(function (k, i) { var t = ((i + off) % 168 + 168) % 168, d = Math.floor(t / 24); grid[(d + 6) % 7][t % 24] += k; });
-        grid.forEach(function (row) { row.forEach(function (k) { most = Math.max(most, k); }); });
-        var hb = rows("Busiest Times", []);
-        var sub = el("span", "g", "  kills, your local time"); sub.style.fontWeight = "normal"; hb.firstChild.appendChild(sub);
-        var cells = el("div"); cells.style.cssText = "display:grid;grid-template-columns:26px repeat(24,1fr);gap:2px;margin-top:6px";
-        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach(function (name, row) {
-          var lab = el("div", "g", name); lab.style.cssText = "font-size:10px;line-height:11px"; cells.appendChild(lab);
-          for (h = 0; h < 24; h++) { var x = el("div"); x.title = name + " " + h + ":00 · " + n(grid[row][h]) + " kills"; x.style.cssText = "height:11px;border-radius:2px;background:#6c63ff;opacity:" + (0.08 + 0.92 * grid[row][h] / most).toFixed(2); cells.appendChild(x); }
-        });
-        hb.appendChild(cells);
-        var hours = el("div", "g"); hours.style.cssText = "display:flex;justify-content:space-between;font-size:10px;margin:3px 0 0 28px";
-        ["12a", "3a", "6a", "9a", "12p", "3p", "6p", "9p"].forEach(function (t) { hours.appendChild(el("span", null, t)); }); hb.appendChild(hours);
-      }
-      // By Server: the app's whole table; swipe sideways for the columns that don't fit.
-      if ((c.servers || []).length) {
-        var sb = rows("By Server", []);
-        var wrap = el("div"); wrap.style.cssText = "overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px;max-width:calc(100vw - 48px)";
-        var tb = el("table"); tb.style.cssText = "border-collapse:collapse;white-space:nowrap;font-size:13px";
-        var heads = ["Server", "Players Today", "Players All Time", "Kills", "Drops", "Items", "Leveling Hours", "Tasks"];
-        var tr = el("tr"); heads.forEach(function (t, i) { var th = el("th", "g", t); th.style.cssText = "font-weight:normal;padding:3px " + (i ? "0 3px 10px" : "10px 3px 0") + ";text-align:" + (i ? "right" : "left"); tr.appendChild(th); }); tb.appendChild(tr);
-        c.servers.forEach(function (s) {
-          var r = el("tr"); r.style.borderTop = "1px solid #2c313a";
-          [label(s.s), n(s.today), n(s.ever), n(s.k), n(s.d), n(s.i), n(s.h), n(s.t || 0)].forEach(function (v, i) { var td = el("td", null, v); td.style.cssText = "padding:4px " + (i ? "0 4px 10px" : "10px 4px 0") + ";text-align:" + (i ? "right" : "left"); r.appendChild(td); });
-          tb.appendChild(r);
-        });
-        wrap.appendChild(tb); sb.appendChild(wrap);
-      }
+      say("");
+      var box = el("div"); box.style.margin = "0 12px"; box.innerHTML = eqoCommunity(c); list.textContent = ""; list.appendChild(box);
     }).catch(function () {
       if (ticket !== asked) return;
       say("Couldn't load community stats.", true);

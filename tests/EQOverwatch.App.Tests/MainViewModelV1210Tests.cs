@@ -25,17 +25,16 @@ public partial class MainViewModelTests
             {
                 Copper = 196858824, RaidKills = 104, RaidKillsWeek = 2, HeatUtc = Enumerable.Range(0, 168).Select(i => (long)i).ToArray(),
                 Growth = new[] { new CommunityWeek("2026-11-29", 4000, 12), new CommunityWeek("2026-12-06", 5000, 20) },
+                Raw = """{"today":9,"week":25,"ever":74,"copper":196858824,"servers":[{"s":"frostreaver","today":7,"ever":38},{"s":"others","today":1,"ever":5}]}""",
             });
 
+            // The phone gets the service's answer as it came and draws it with the shared Community script (Phone/PhoneCommunity.js).
             string json = JsonSerializer.Serialize(h.Vm.PhoneSection("community", none, now));
             Assert.Contains("\"ready\":true", json, StringComparison.Ordinal);
-            Assert.Contains("9 today · 25 this week · 74 all time", JsonSerializer.Deserialize<JsonElement>(json).GetProperty("players").GetString(), StringComparison.Ordinal);
-            JsonElement d = JsonSerializer.Deserialize<JsonElement>(json);
-            Assert.Equal("196,858 pp all time", d.GetProperty("platinum").GetString());
-            Assert.Equal(2, d.GetProperty("servers").GetArrayLength());
-            Assert.Equal("All others", d.GetProperty("servers")[1].GetProperty("name").GetString());
-            Assert.Equal(2, d.GetProperty("growth").GetArrayLength());
-            Assert.Equal(168, d.GetProperty("heat").GetArrayLength());
+            JsonElement c = JsonSerializer.Deserialize<JsonElement>(json).GetProperty("c");
+            Assert.Equal(74, c.GetProperty("ever").GetInt32());
+            Assert.Equal(196858824, c.GetProperty("copper").GetInt64());
+            Assert.Equal("others", c.GetProperty("servers")[1].GetProperty("s").GetString());
         }
         finally
         {

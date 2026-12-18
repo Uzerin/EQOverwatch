@@ -208,24 +208,23 @@ public sealed partial class MainViewModel
     };
 
     /// <summary>The Community tab's counts, as the app last read them (no extra request from the phone).</summary>
-    private object PhoneCommunity() => new
+    private object PhoneCommunity()
     {
-        ready = CommunityGrowth is not null || CommunityServers.Count > 0,
-        players = CommunityPlayersText,
-        downloads = CommunityDownloadsText,
-        since = CommunitySinceText,
-        platinum = CommunityPlatinumText,
-        raids = CommunityRaidText,
-        data = CommunityDataText,
-        servers = CommunityServers.Select(s => new
+        System.Text.Json.JsonElement? raw = null;
+        if (_communityRaw.Length > 0)
         {
-            name = s.Server, today = s.PlayersToday, ever = s.PlayersEver, kills = s.Kills, drops = s.Drops, items = s.Items,
-            hours = s.LevelingHours, tasks = s.Tasks,
-        }).ToList(),
-        growth = (CommunityGrowth ?? Array.Empty<CommunityWeek>()).Select(w => new { start = CommunityStats.Day(w.Start), kills = w.Kills, players = w.Players }).ToList(),
-        heat = CommunityHeat.Select(h => new { s = Math.Round(h.Strength, 2), t = h.Tip }).ToList(),
-        status = CommunityStatus,
-    };
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(_communityRaw);
+                raw = doc.RootElement.Clone();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+            }
+        }
+
+        return new { ready = raw is not null, c = raw };
+    }
 
     /// <summary>The Help pages, as the app's Help window shows them.</summary>
     private static object PhoneHelp() => new

@@ -3065,7 +3065,7 @@ async function communityStats(env) {
       `UNION ALL SELECT id, server, 0 FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
       .bind(...drop, ...drop, ...drop).all(),
     cachedValue("community-totals-v4", 3600, () => communityTotals(env), env),
-    cachedValue("community-history-v3", 3600, () => communityHistory(env), env),
+    cachedValue("community-history-v4", 3600, () => communityHistory(env), env),
     releasesOrLast(env), // a new release shows within minutes
     lastDayWithoutServer(env, now - 86400),
   ]);
@@ -3095,6 +3095,7 @@ async function communityStats(env) {
     downloads: github.downloads, releases: github.releases, latest: github.latest, latestDate: github.latestDate,
     copper: totals.copper || 0,
     raids: history.raids, raidsWeek: history.raidsWeek,
+    weekKills: history.weekKills || 0, weekRaids: history.weekRaids || 0, weekNew: history.weekNew || 0, new30: history.new30 || 0,
     heat: history.heat,
     growth: history.growth,
     servers,
@@ -3143,11 +3144,15 @@ async function communityHistory(env) {
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const WEEK = 7 * 86400;
   const fight = "server || '|' || mob || '|' || (t / 900)";
-  const [raids, raidsWeek, counts, firstSeen] = await Promise.all([
+  // "This week" starts on Monday 00:00 UTC, the same weeks as the Growth chart.
+  const monday = 345600 + Math.floor((now - 345600) / WEEK) * WEEK;
+  const [raids, raidsWeek, raidsThisWeek, counts, firstSeen] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
       .bind(...drop).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND t >= ? AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
       .bind(now - WEEK, ...drop).first(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND t >= ? AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
+      .bind(monday, ...drop).first(),
     // Kills by hour of the week and by week: counted a slice at a time by the 10-minute job (eventCountsStep). Counting all the events
     // here took about 5 seconds and kept the database too busy for other requests.
     env.FILES.get(EVENT_COUNTS_KEY, "json").catch(() => null),
@@ -3175,7 +3180,12 @@ async function communityHistory(env) {
     }
   }
 
-  return { raids: raids?.n || 0, raidsWeek: raidsWeek?.n || 0, heat: cells, growth };
+  return {
+    raids: raids?.n || 0, raidsWeek: raidsWeek?.n || 0, heat: cells, growth,
+    // This week (since Monday) and new players: counts that show the app is in use now, not only totals.
+    weekKills: kills.get(week(now)) || 0, weekRaids: raidsThisWeek?.n || 0,
+    weekNew: firsts.filter(f => f >= monday).length, new30: firsts.filter(f => f >= now - 30 * 86400).length,
+  };
 }
 
 /** A value kept in the edge cache for <seconds>. Change the name when its shape changes, so a deploy starts fresh. */
