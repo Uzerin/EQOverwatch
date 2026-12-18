@@ -64,7 +64,32 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Margin="2,0,0,3" Style="{StaticResource OverlayMutedTextStyle}" Text="{Binding CountText}"/>
+                <!-- Nothing waiting: no line while locked, "No unanswered tells" while unlocked (so the window can be found and placed). -->
+                <TextBlock Margin="2,0,0,3" Text="{Binding CountText}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource OverlayMutedTextStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasUnanswered}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Margin="2,0,0,3" Text="No unanswered tells">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource OverlayMutedTextStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasUnanswered}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsLocked, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <ItemsControl ItemsSource="{Binding Rows}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>

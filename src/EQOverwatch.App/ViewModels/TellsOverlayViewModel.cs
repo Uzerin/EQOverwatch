@@ -47,7 +47,11 @@ public sealed partial class TellsOverlayViewModel : ObservableObject
     private IReadOnlyList<DzOverlayRow> _zoneRows = Array.Empty<DzOverlayRow>();
 
     [ObservableProperty]
-    private string _countText = "No unanswered tells";
+    private string _countText = string.Empty; // empty with nothing waiting: the locked overlay shows no line
+
+    /// <summary>True while a tell is waiting for an answer.</summary>
+    [ObservableProperty]
+    private bool _hasUnanswered;
 
     /// <summary>Rebuilds when the inbox changed, and every 30 seconds so "2m" ages.</summary>
     public void Tick()
@@ -83,7 +87,8 @@ public sealed partial class TellsOverlayViewModel : ObservableObject
         _version = _inbox.Version;
         _lastBuild = now;
         List<TellEntry> waiting = _inbox.All().Where(t => t.IsUnanswered).ToList();
-        CountText = waiting.Count == 0 ? "No unanswered tells" : $"{waiting.Count} unanswered";
+        CountText = waiting.Count == 0 ? string.Empty : $"{waiting.Count} unanswered";
+        HasUnanswered = waiting.Count > 0;
         Rows = waiting.Take(MaxRows).Select(t => new TellOverlayRow(t.Character, t.From, t.Text, Ago(now - t.Utc))).ToList();
     }
 

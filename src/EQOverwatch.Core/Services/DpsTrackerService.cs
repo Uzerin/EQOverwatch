@@ -34,6 +34,9 @@ public static class PlayerNameHeuristic
     }
 }
 
+/// <summary>A /consider that showed a level: who conned, the mob, its level, and the zone and server of that character's log (null when unknown).</summary>
+public sealed record MobConsideration(string Character, string Mob, int Level, string? Zone, string? Server);
+
 public sealed record DpsTrackerOptions
 {
     /// <summary>An encounter ends when the log clock moves more than this past its last activity.</summary>
@@ -552,8 +555,11 @@ public partial class DpsTrackerService : IDpsEventSink
     /// </summary>
     public event Action<string, EQOverwatch.Core.Parsing.NoticeLine>? Notice;
 
-    /// <summary>A log's own character used /consider on a mob that showed its level: the character, the mob and its level. Live lines only.</summary>
-    public event Action<string, string, int>? MobConsidered;
+    /// <summary>
+    /// A log's own character used /consider on a mob that showed its level: the character, the mob, its level, and the zone and server of
+    /// that log (one character name can play on several servers). Live lines only.
+    /// </summary>
+    public event Action<MobConsideration>? MobConsidered;
 
     public void OnCombatEvent(in CombatEvent combatEvent)
     {
@@ -904,15 +910,17 @@ public partial class DpsTrackerService : IDpsEventSink
             && EQOverwatch.Core.Parsing.ConLineParser.TryParse(message, out string conMob, out int conLevel))
         {
             string? zone;
+            string conServer;
             lock (_gate)
             {
                 zone = _ownerZones.TryGetValue(_logOwner, out string? z) ? z : null;
+                conServer = _server;
             }
 
             levelSeen?.Invoke(conMob, conLevel, zone);
             if (LiveOwner() is { } consider)
             {
-                MobConsidered?.Invoke(consider, conMob, conLevel);
+                MobConsidered?.Invoke(new MobConsideration(consider, conMob, conLevel, zone, conServer.Length > 0 ? conServer : null));
             }
         }
 

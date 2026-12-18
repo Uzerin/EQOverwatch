@@ -42,9 +42,10 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public void Mob_card_hp_line_says_how_many_kills_it_is_from()
+    public void Mob_card_hp_line_puts_hp_before_regen()
     {
-        Assert.Equal("HP ~1.2M (from 3 kills)", MainViewModel.MobCardHpLine(1_234_567, 3));
-        Assert.Equal("HP ~450 (from 1 kill)", MainViewModel.MobCardHpLine(450, 1));
+        Assert.Equal("HP ~1.2M", MainViewModel.MobCardHpLine(1_234_567));
+        Assert.Equal("HP ~93.6k · Regen ~2.3/s", MainViewModel.MobCardHpLine(93_600, new EQOverwatch.Core.History.MobRegen(2.3, 93_600, 3)));
+        Assert.Equal("HP ~450", MainViewModel.MobCardHpLine(450, new EQOverwatch.Core.History.MobRegen(0, 450, 2, RegenKnown: false)));
     }
 }

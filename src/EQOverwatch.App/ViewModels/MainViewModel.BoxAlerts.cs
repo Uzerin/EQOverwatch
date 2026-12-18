@@ -271,56 +271,27 @@ public partial class MainViewModel
             BoxAlertSourceId, BoxAlertSourceName, character, unseen ? $"{character} can't see the target" : $"{character} out of range", now);
     }
 
-    private void OnMobConsidered(string character, string mob, int level)
+    private void OnMobConsidered(EQOverwatch.Core.Services.MobConsideration con)
     {
         if (!IsMobCardOverlayVisible || MobCardReady is null)
         {
             return;
         }
 
-        string? server = _ownCharacters.TryGetValue(character, out (string Server, bool Tank) own) ? own.Server : null;
-        string? zone = server is null ? null : _pipeline.Zones.Get(character, server)?.Zone;
-        if (BuildMobCard(mob, level, server, zone) is { } card)
+        // The zone and server of the log the con came from: one character name can play on several servers.
+        if (BuildMobCard(con.Mob, con.Level, con.Server, con.Zone) is { } card)
         {
             MobCardReady(card);
         }
     }
 
-    /// <summary>"HP ~1.2M (from 3 kills)".</summary>
-    public static string MobCardHpLine(double damage, int kills) =>
-        $"HP ~{MobRegen.Compact((long)Math.Round(damage))} (from {kills.ToString(CultureInfo.CurrentCulture)} kill{(kills == 1 ? string.Empty : "s")})";
-
-    /// <summary>"Lure of Ice 25% of 8 · Tashania 10% of 10": your spells cast at least <see cref="MobCardMinCasts"/> times on the mob this week.</summary>
-    internal string YourSpellResists(string mob)
-    {
-        CultureInfo culture = CultureInfo.CurrentCulture;
-        return string.Join(" · ", _weekResists
-            .Where(r => r.Mob.Equals(mob, StringComparison.OrdinalIgnoreCase) && r.Landed + r.Resisted >= MobCardMinCasts)
-            .OrderByDescending(r => r.Landed + r.Resisted)
-            .Take(4)
-            .Select(r => $"{r.Spell} {r.ResistPercent.ToString("0", culture)}% of {(r.Landed + r.Resisted).ToString(culture)}"));
-    }
-
-    /// <summary>"Last killed Nov 24 21:05 · 12 kills" (the count only when <paramref name="withCount"/>): the kills of <paramref name="mob"/> in the fight list. Null when there are none.</summary>
-    internal string? LastKilledLine(string mob, CultureInfo culture, bool withCount = true)
-    {
-        EncounterSnapshot[] kills = _pipeline.LiveDps.Snapshot.Completed
-            .Concat(_pipeline.HistoricalDps.Snapshot.Completed)
-            .Where(e => e.Killed && e.TargetName.Equals(mob, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        if (kills.Length == 0)
-        {
-            return null;
-        }
-
-        DateTime last = kills.Max(k => k.EndTime);
-        string text = $"Last killed {last.ToString("MMM d HH:mm", culture)}";
-        return withCount ? text + $" · {kills.Length.ToString(culture)} kill{(kills.Length == 1 ? string.Empty : "s")}" : text;
-    }
+    /// <summary>"HP ~1.2M · Regen ~45/s", or "HP ~1.2M" when the regen is not known.</summary>
+    public static string MobCardHpLine(long hitPoints, MobRegen? regen = null) =>
+        $"HP ~{MobRegen.Compact(hitPoints)}" + (regen is { RegenKnown: true } ? $" · Regen {regen.RegenText}" : string.Empty);
 
     /// <summary>
-    /// The mob card for <paramref name="mob"/>: its fights on <paramref name="server"/> (kills, attempts, times, best DPS), when it was last killed, the raid's
-    /// resist rates and its drops. Null when the app has none of these for the mob. The level range seen is the one for
+    /// The mob card for <paramref name="mob"/>: your kills of it, its HP and regen, its biggest hit, the server first on <paramref name="server"/>,
+    /// the resist rates, its drops on <paramref name="server"/> and a raid boss's spells. Null when the app has none of these for the mob. The level range seen is the one for
     /// <paramref name="zone"/> (the zone the character is in), since one mob name can have other levels in other zones.
     /// </summary>
     public MobCardInfo? BuildMobCard(string mob, int level, string? server, string? zone = null)
@@ -328,43 +299,31 @@ public partial class MainViewModel
         CultureInfo culture = CultureInfo.CurrentCulture;
         var lines = new List<string>();
 
-        BossFight[] fights = BossHistoryStore.OnServer(_bossHistory.Fights(), server)
-            .Where(f => f.Boss.Equals(mob, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        if (fights.Length > 0)
+        // A mob is the same on every server, so kills, HP and regen count your kills of it everywhere (in this zone: one name can be
+        // different mobs in different zones). Drops follow the server's loot rules, and the server first is the server's own.
+        int kills = FightsInZone(mob, zone).Count(f => f.Killed);
+        if (kills > 0)
         {
-            BossFight[] kills = fights.Where(f => f.Killed).ToArray();
-            int attempts = fights.Length - kills.Length;
-            string where = string.IsNullOrEmpty(server) ? string.Empty : server + ": ";
-            string text = $"{where}{kills.Length} kill{(kills.Length == 1 ? string.Empty : "s")}, {attempts} attempt{(attempts == 1 ? string.Empty : "s")}";
-            if (kills.Length > 0)
-            {
-                text += $" · fastest {BossHistoryStore.FormatDuration(kills.Min(k => k.Seconds))}" +
-                        $" · avg {BossHistoryStore.FormatDuration(kills.Average(k => k.Seconds))}" +
-                        $" · best DPS {kills.Max(k => k.Dps).ToString("N0", culture)}";
-            }
+            lines.Add($"{kills.ToString("N0", culture)} kill{(kills == 1 ? string.Empty : "s")}");
+        }
 
-            lines.Add(text);
+        if (RegenFor(mob, zone) is { } regen)
+        {
+            lines.Add(MobCardHpLine(regen.HitPoints, regen));
+        }
+        else if (FightProgress.Usual(FightsInZone(mob, zone), mob, server: null) is { } usual)
+        {
+            lines.Add(MobCardHpLine((long)Math.Round(usual.Damage))); // the damage a usual kill takes, as on the DPS overlay
+        }
+
+        if (_pipeline.MobHits.MaxHit(mob) is > 0 and int maxHit)
+        {
+            lines.Add($"Max hit: {maxHit.ToString("N0", culture)}");
         }
 
         if (ServerFirstLine(mob, server) is { } first)
         {
             lines.Add(first);
-        }
-
-        if (RegenFor(mob, zone) is { } regen) // no kill-time estimate here: that is on the DPS overlay during the fight
-        {
-            lines.Add(regen.Describe());
-        }
-        else if (FightProgress.Usual(FightsInZone(mob, zone), mob, server: null) is { } usual)
-        {
-            // the same estimate the DPS overlay's HP % uses: the damage a usual kill takes
-            lines.Add(MobCardHpLine(usual.Damage, usual.Kills));
-        }
-
-        if (LastKilledLine(mob, culture, withCount: fights.Length == 0) is { } lastKilled) // the boss line already counts the kills
-        {
-            lines.Add(lastKilled);
         }
 
         MobResistReport report = _pipeline.ResistStore.Report(mob, raid: true);
@@ -379,16 +338,6 @@ public partial class MainViewModel
         else if (SharedResistLine(mob) is { } everyone)
         {
             lines.Add(everyone);
-        }
-
-        if (YourSpellResists(mob) is { Length: > 0 } yours)
-        {
-            lines.Add("Your spells: " + yours);
-        }
-
-        if (_pipeline.MobHits.MaxHit(mob) is > 0 and int maxHit)
-        {
-            lines.Add($"Max hit: {maxHit.ToString("N0", culture)}");
         }
 
         if (!string.IsNullOrEmpty(server)

@@ -83,6 +83,11 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.26.2
+- The mob card is shorter and shows kills, HP and regen from every server
+- With several mobs at once, the DPS overlay shows the mob with the lowest estimated HP and its HP bar
+- The Tells overlay no longer says "No unanswered tells" when nothing is waiting
+
 ### 1.26.1
 - Leveling no longer tries to share from servers that don't support shared data
 

@@ -212,17 +212,44 @@ public sealed partial class DpsOverlayViewModel : ObservableObject
             return;
         }
 
-        EQOverwatch.Core.History.FightEstimate? estimate = encounter.IsActive && encounter.Id > 0 ? Progress?.Invoke(encounter) : null;
+        // Several mobs at once: the HP bar, regen and title follow the mob with the lowest estimated HP (mobs with too few recorded
+        // kills have no estimate), else the one taking the most damage.
+        EncounterSnapshot focus = encounter;
+        string title = encounter.TargetName;
+        EQOverwatch.Core.History.FightEstimate? estimate = null;
+        if (encounter.Parts is { Count: > 1 } parts)
+        {
+            focus = parts[0].ToSnapshot(encounter.Server);
+            if (encounter.IsActive && Progress is not null)
+            {
+                foreach (CombinedPart part in parts.Where(p => p.IsActive && p.Id > 0))
+                {
+                    EncounterSnapshot one = part.ToSnapshot(encounter.Server);
+                    if (Progress(one) is { } guess && (estimate is null || guess.Fraction > estimate.Fraction))
+                    {
+                        estimate = guess;
+                        focus = one;
+                    }
+                }
+            }
+
+            title = $"{focus.TargetName} +{parts.Count - 1}";
+        }
+        else if (encounter.IsActive && encounter.Id > 0)
+        {
+            estimate = Progress?.Invoke(encounter);
+        }
+
         ProgressText = estimate?.Describe() ?? string.Empty;
         ProgressFraction = estimate?.Fraction ?? 0;
         SetHp(estimate);
-        EQOverwatch.Core.History.MobRegen? regen = Regen?.Invoke(encounter);
+        EQOverwatch.Core.History.MobRegen? regen = Regen?.Invoke(focus);
         RegenText = regen?.Describe() ?? string.Empty;
-        RegenWarning = regen is { RegenPerSecond: > 0 } r && encounter.IsActive && encounter.DurationSeconds >= 10
-                       && encounter.TotalDamage / Math.Max(1.0, encounter.DurationSeconds) < 2 * r.RegenPerSecond;
+        RegenWarning = regen is { RegenPerSecond: > 0 } r && encounter.IsActive && focus.DurationSeconds >= 10
+                       && focus.TotalDamage / Math.Max(1.0, focus.DurationSeconds) < 2 * r.RegenPerSecond;
         IsFirstPossible = encounter.IsActive && FirstPossible?.Invoke(encounter) == true;
 
-        TargetName = encounter.TargetName;
+        TargetName = title;
         DurationText = OverlayFormat.Duration(encounter.DurationSeconds);
         GroupDpsText = OverlayFormat.Compact((long)Math.Round(encounter.TotalDamage / Math.Max(1.0, encounter.DurationSeconds)));
         IsLive = encounter.IsActive;

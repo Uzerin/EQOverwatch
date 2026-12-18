@@ -186,6 +186,14 @@ public sealed record HealingSnapshot(
 /// </summary>
 public sealed record LostControlSnapshot(string Character, DateTime Start, DateTime? End, string Spell, string Caster);
 
+/// <summary>One mob's own fight inside several fought at once: enough to estimate its HP.</summary>
+public sealed record CombinedPart(int Id, string TargetName, string Zone, DateTime StartTime, DateTime EndTime, double DurationSeconds, long TotalDamage, bool IsActive)
+{
+    /// <summary>This mob's fight on its own (no rows), for the HP and regen estimates.</summary>
+    public EncounterSnapshot ToSnapshot(string server) =>
+        new(Id, TargetName, StartTime, EndTime, DurationSeconds, TotalDamage, IsActive, Array.Empty<ParticipantSnapshot>()) { Server = server, Zone = Zone };
+}
+
 public sealed record EncounterSnapshot(
     int Id,
     string TargetName,
@@ -250,6 +258,13 @@ public sealed record EncounterSnapshot(
 
     /// <summary>The zone the fight was in (empty when unknown).</summary>
     public string Zone { get; init; } = string.Empty;
+
+    /// <summary>
+    /// For several mobs fought at once (<see cref="Combine"/>): each mob's own fight, most damage first; null for a single mob. The DPS
+    /// overlay shows the HP of the one closest to dying.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ValueList<CombinedPart>? Parts { get; init; }
 
     /// <summary>"Regen ~5.7/s · HP ~10.3k" for the Discord picture (empty when there is no estimate), set just before drawing.</summary>
     public string RegenText { get; init; } = string.Empty;
@@ -454,6 +469,8 @@ public sealed record EncounterSnapshot(
         {
             Server = ordered[0].Server,
             Zone = ordered[0].Zone,
+            Parts = new ValueList<CombinedPart>(ordered
+                .Select(p => new CombinedPart(p.Id, p.TargetName, p.Zone, p.StartTime, p.EndTime, p.DurationSeconds, p.TotalDamage, p.IsActive)).ToArray()),
             TankSpans = ordered[0].TankSpans,
             LostControl = new ValueList<LostControlSnapshot>(parts.SelectMany(p => p.LostControl).Distinct().OrderBy(l => l.Start).ToArray()),
             Slows = new ValueList<CasterSlow>(parts.SelectMany(p => p.Slows).GroupBy(s => s.Name, StringComparer.Ordinal)

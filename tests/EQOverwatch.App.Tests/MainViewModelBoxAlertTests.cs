@@ -135,7 +135,9 @@ public partial class MainViewModelTests
 
             MobCardInfo card = Assert.Single(cards);
             Assert.Equal("Emperor Ssraeshza · level 70", card.Heading);
-            Assert.Contains(card.Lines, l => l.StartsWith("Frostreaver: 1 kill, 1 attempt · fastest 6:12", StringComparison.Ordinal));
+            Assert.Equal("1 kill", card.Lines[0]);
+            Assert.DoesNotContain(card.Lines, l => l.Contains("attempt", StringComparison.Ordinal) || l.Contains("fastest", StringComparison.Ordinal)
+                || l.Contains("Last killed", StringComparison.Ordinal) || l.Contains("best DPS", StringComparison.Ordinal));
 
             h.Vm.IsMobCardOverlayVisible = false;
             h.Pipeline.LiveDps.OnNonCombatMessage("Emperor Ssraeshza scowls at you, ready to attack -- looks like he would wipe the floor with you! (Lvl: 70)");
@@ -162,11 +164,37 @@ public partial class MainViewModelTests
             h.Pipeline.LiveDps.OnNonCombatMessage("Xi Vius scowls at you, ready to attack -- looks kind of dangerous. (Lvl: 60)");
 
             MobCardInfo card = Assert.Single(cards);
-            string regen = Assert.Single(card.Lines, l => l.StartsWith("Regen", StringComparison.Ordinal));
-            Assert.Contains("HP ~", regen, StringComparison.Ordinal);
+            string regen = Assert.Single(card.Lines, l => l.StartsWith("HP ~", StringComparison.Ordinal));
+            Assert.Contains(" · Regen ~", regen, StringComparison.Ordinal);
             Assert.DoesNotContain("kills", regen, StringComparison.Ordinal);
-            Assert.Single(card.Lines, l => l.Contains("3 kills", StringComparison.Ordinal)); // only the boss line counts the kills
+            Assert.Single(card.Lines, l => l.Contains("3 kills", StringComparison.Ordinal)); // only the kills line counts the kills
             Assert.DoesNotContain(card.Lines, l => l.Contains("to kill", StringComparison.Ordinal) || l.Contains("out-heals", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void The_mob_card_counts_kills_and_hp_from_every_server_and_uses_the_server_of_the_log_that_conned()
+    {
+        (Harness h, _) = BoxHarness();
+        using (h)
+        {
+            // Killed on another server than the watched Stackprime log's: a mob is the same everywhere.
+            h.BossHistory.Record(new[]
+            {
+                Fight("a master at arms", FightStart.AddDays(-3), 20, 93_600, killed: true) with { Server = "Vaniki" },
+                Fight("a master at arms", FightStart.AddDays(-2), 30, 93_650, killed: true) with { Server = "Vaniki" },
+                Fight("a master at arms", FightStart.AddDays(-1), 25, 93_620, killed: true),
+            });
+            var cards = new List<MobCardInfo>();
+            h.Vm.MobCardReady += cards.Add;
+
+            h.Pipeline.LiveDps.OnLogServer("Vaniki");
+            h.Pipeline.LiveDps.OnLogOwner("Stackprime");
+            h.Pipeline.LiveDps.OnNonCombatMessage("A master at arms scowls at you, ready to attack -- looks like it would wipe the floor with you! (Lvl: 77)");
+
+            MobCardInfo card = Assert.Single(cards);
+            Assert.Equal("3 kills", card.Lines[0]);
+            Assert.StartsWith("HP ~93.", card.Lines[1], StringComparison.Ordinal);
         }
     }
 

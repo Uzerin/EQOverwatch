@@ -326,7 +326,7 @@ Back up saves your data in one zip file; Restore puts it back. The app checks fo
 ### Overlay windows
 Tick the overlays to show. Unlock them to move and resize, then lock them so the mouse reaches EverQuest. Test overlays shows sample alerts and bars.
 ### Mob card
-When you /con a mob, it shows what the app knows about it: your kills, its estimated HP (from its regen, or the damage your usual kill of it takes, like the DPS overlay's HP %), resists, its biggest hit and its drops.
+When you /con a mob, it shows what the app knows about it: your kills of it on every server, its estimated HP and regen (from its regen, or the damage your usual kill of it takes, like the DPS overlay's HP %), its biggest hit, the server first for bosses, resists, its top 3 drops on the server you conned from, and a raid boss's spells. With several mobs at once, the DPS overlay's title and HP bar follow the one with the lowest estimated HP.
 ### Your overlays
 Make your own timer and text overlays and pick them in a trigger.
 ### Floating combat text

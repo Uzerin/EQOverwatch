@@ -87,11 +87,12 @@ public class BoxAlertTests
     {
         var tracker = new LiveDpsTracker();
         var cons = new List<string>();
-        tracker.MobConsidered += (who, mob, level) => cons.Add($"{who}:{mob}:{level}");
+        tracker.MobConsidered += c => cons.Add($"{c.Character}:{c.Mob}:{c.Level}:{c.Server}");
 
+        tracker.OnLogServer("Vaniki");
         Feed(tracker, "Stackprime", T0, "Yasiz the Devourer scowls at you, ready to attack -- looks like she would wipe the floor with you! (Lvl: 62)");
 
-        Assert.Equal(new[] { "Stackprime:Yasiz the Devourer:62" }, cons);
+        Assert.Equal(new[] { "Stackprime:Yasiz the Devourer:62:Vaniki" }, cons); // the server of the log, since one name can play on several
     }
 
     // ───────────────────────────── fight progress ─────────────────────────────
