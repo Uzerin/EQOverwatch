@@ -23,7 +23,6 @@ public partial class MainViewModelTests
         h.Vm.PlatRates.ReadLines("Plattank", "frostreaver", lines);
         h.Vm.SetSharedPlat("frostreaver", new Dictionary<string, double> { ["Crystal Caverns"] = 200, ["Kael Drakkel"] = 90 });
         h.Vm.SelectedToolsServer = "frostreaver";
-        h.Vm.PlatPeriodIndex = 2;
 
         Assert.Equal(2, h.Vm.PlatZoneRows.Count);
         Assert.Equal("Crystal Caverns", h.Vm.PlatZoneRows[0].Zone);

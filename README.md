@@ -83,6 +83,13 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.26.3
+- Leveling Zones lists 10 zones, always includes zones you've played, and shows its summary across the top
+- The Community Growth chart shows kills per week on the left and players on the right
+- Plat Per Hour always covers all time, and Resource Hunter shows its tables 4 to a row
+- Session's Plat by zone credits merchant sales to the zone the items were looted in
+- The TLP tab shows the real unlock day of every past expansion, and adds new unlocks from News posts and the in-game calendar
+
 ### 1.26.2
 - The mob card is shorter and shows kills, HP and regen from every server
 - With several mobs at once, the DPS overlay shows the mob with the lowest estimated HP and its HP bar

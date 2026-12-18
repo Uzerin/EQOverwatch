@@ -71,6 +71,8 @@ public partial class MainViewModelTests
         Assert.Equal("Karnor's Castle|3 players", h.Vm.ResourceGroups[0].Rows.Select(r => $"{r.Zone}|{r.Source}").Single());
         Assert.Equal(new[] { "—|AA (1)", "Loot (3)|—", "—|Unknown (1)" },
             h.Vm.ResourcePairs.Select(p => $"{p.Left?.Title ?? "—"}|{p.Right?.Title ?? "—"}")); // rows of two: XP|AA, …, No bonus|Unknown
+        Assert.Equal("AA (1)|Loot (3)|Unknown (1)|—",
+            string.Join("|", h.Vm.ResourceRows.Select(r => new[] { r.First, r.Second, r.Third, r.Fourth }).Single().Select(g => g?.Title ?? "—"))); // four to a row on the tab
 
         // Past days are read from the website once and kept; a zone's breakdown covers every day.
         service.Calls.Clear();

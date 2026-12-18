@@ -477,15 +477,24 @@ a{color:#58a6ff}
       if ((c.servers || []).length) rows("By server today", c.servers.map(function (s) { return [label(s.s), n(s.today)]; }));
       var g = c.growth || [];
       if (g.length > 1) {
-        var W = 340, H = 90, bw = W / g.length, mk = 1, mp = 1;
+        var nice = function (v) { if (v <= 1) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))); var st = [1, 2, 2.5, 5, 10]; for (var s = 0; s < st.length; s++) if (st[s] * p >= v - 1e-9) return st[s] * p; return 10 * p; };
+        var cmp = function (v) { return v >= 1e6 ? +(v / 1e6).toFixed(1) + "M" : v >= 1e3 ? +(v / 1e3).toFixed(1) + "k" : String(+v.toFixed(1)); };
+        var L = 32, R = 32, W = 340, H = 104, T = 6, cw = W - L - R, ch = H - T - 4, bw = cw / g.length, mk = 0, mp = 0;
         g.forEach(function (w) { mk = Math.max(mk, w.k); mp = Math.max(mp, w.p); });
+        mk = nice(mk); mp = nice(mp);
         var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;margin-top:6px">';
-        g.forEach(function (w, i) { var bh = Math.max(1, w.k / mk * (H - 6)); svg += '<rect x="' + (i * bw + 1) + '" y="' + (H - bh) + '" width="' + Math.max(1, bw - 2) + '" height="' + bh + '" rx="2" fill="#2f6fb8"></rect>'; });
-        svg += '<polyline fill="none" stroke="#3fb950" stroke-width="2" points="' + g.map(function (w, i) { return (i * bw + bw / 2).toFixed(1) + "," + (H - w.p / mp * (H - 6)).toFixed(1); }).join(" ") + '"></polyline></svg>';
+        [0, 0.5, 1].forEach(function (f) {
+          var y = T + ch - f * ch;
+          svg += '<line x1="' + L + '" x2="' + (L + cw) + '" y1="' + y + '" y2="' + y + '" stroke="#fff" stroke-opacity="' + (f ? 0.1 : 0.25) + '"></line>';
+          svg += '<text x="' + (L - 3) + '" y="' + (y + 3) + '" text-anchor="end" font-size="9" fill="#a9a3ff">' + cmp(mk * f) + '</text>';
+          svg += '<text x="' + (L + cw + 3) + '" y="' + (y + 3) + '" font-size="9" fill="#3fb950">' + cmp(mp * f) + '</text>';
+        });
+        g.forEach(function (w, i) { var bh = Math.max(1, w.k / mk * ch); svg += '<rect x="' + (L + i * bw + 1) + '" y="' + (T + ch - bh) + '" width="' + Math.max(1, bw - 2) + '" height="' + bh + '" rx="2" fill="#6c63ff" fill-opacity="0.6"></rect>'; });
+        svg += '<polyline fill="none" stroke="#3fb950" stroke-width="2" points="' + g.map(function (w, i) { return (L + i * bw + bw / 2).toFixed(1) + "," + (T + ch - w.p / mp * ch).toFixed(1); }).join(" ") + '"></polyline></svg>';
         var box = rows("Growth", []);
-        box.appendChild(el("div", "g", "Kills per week, players (green)"));
+        box.appendChild(el("div", "g", "Kills per week (left, purple) · players all time (right, green)"));
         var chart = el("div"); chart.innerHTML = svg; box.appendChild(chart);
-        var ends = el("div", "g"); ends.style.display = "flex"; ends.style.justifyContent = "space-between";
+        var ends = el("div", "g"); ends.style.display = "flex"; ends.style.justifyContent = "space-between"; ends.style.margin = "0 " + Math.round(R / W * 100) + "% 0 " + Math.round(L / W * 100) + "%";
         ends.appendChild(el("span", null, day(g[0].w))); ends.appendChild(el("span", null, day(g[g.length - 1].w))); box.appendChild(ends);
       }
       var heat = c.heat || [];

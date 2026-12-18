@@ -31,6 +31,9 @@ public sealed record TlpServerView(string Key, string Name, IReadOnlyList<string
 /// <summary>A row of the Resource Hunter tables: two bonuses side by side (either may be missing that day).</summary>
 public sealed record ResourcePairView(ResourceGroupView? Left, ResourceGroupView? Right);
 
+/// <summary>A row of up to four Resource Hunter tables on the tab.</summary>
+public sealed record ResourceRowView(ResourceGroupView? First, ResourceGroupView? Second, ResourceGroupView? Third, ResourceGroupView? Fourth);
+
 // The TLP tab (each server's ruleset), the ruleset line on Leveling and Resource Hunter, Resource Hunter bonus sizes, the Legacy
 // bonus column and challenge tags on fights.
 public sealed partial class MainViewModel
@@ -63,6 +66,9 @@ public sealed partial class MainViewModel
 
     /// <summary>The Resource Hunter tables in rows of two: Experience and AA, Skill and Faction, … No bonus and Unknown last.</summary>
     public ObservableCollection<ResourcePairView> ResourcePairs { get; } = new();
+
+    /// <summary>The day's tables four to a row (the copied picture keeps rows of two).</summary>
+    public ObservableCollection<ResourceRowView> ResourceRows { get; } = new();
 
     private DateOnly _tlpBuiltFor;
     private string _tlpServersSeen = string.Empty;
@@ -191,7 +197,7 @@ public sealed partial class MainViewModel
         DateOnly today = TlpServers.Today(nowUtc);
         RefreshServerStatus(nowUtc);
         ApplyResets(nowUtc);
-        if (CheckTlpCalendar(nowUtc))
+        if (CheckTlpCalendar(nowUtc) | CheckTlpPosts())
         {
             _tlpBuiltFor = default; // the schedules changed: build the tabs and the ruleset lines again
             _rulesetDay = default;
@@ -372,6 +378,15 @@ public sealed partial class MainViewModel
             {
                 ResourcePairs.Add(new ResourcePairView(l, r));
             }
+        }
+
+        // XP, AA, Skill, Faction / Loot, Coin, Rare spawn, Respawn / No bonus, Unknown: the same order, four wide.
+        ResourceRows.Clear();
+        var shown = ResourcePairOrder.SelectMany(p => new[] { Group(p.Left), Group(p.Right) }).OfType<ResourceGroupView>().ToList();
+        for (int i = 0; i < shown.Count; i += 4)
+        {
+            ResourceGroupView? At(int k) => i + k < shown.Count ? shown[i + k] : null;
+            ResourceRows.Add(new ResourceRowView(At(0), At(1), At(2), At(3)));
         }
     }
 

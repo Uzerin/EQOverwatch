@@ -41,16 +41,10 @@ public partial class MainViewModel
     [ObservableProperty]
     private string _selectedPlatCharacter = AllPlatCharacters;
 
-    /// <summary>0: last 30 days, 1: last 90 days, 2: all time.</summary>
-    [ObservableProperty]
-    private int _platPeriodIndex;
-
     [ObservableProperty]
     private string _platStatus = string.Empty;
 
     partial void OnSelectedPlatCharacterChanged(string value) => ShowPlat(force: true);
-
-    partial void OnPlatPeriodIndexChanged(int value) => ShowPlat(force: true);
 
     private void InitializePlat()
     {
@@ -164,13 +158,6 @@ public partial class MainViewModel
         ShowPlat(force: true);
     }
 
-    private DateOnly? PlatFrom() => PlatPeriodIndex switch
-    {
-        0 => DateOnly.FromDateTime(DateTime.Now.AddDays(-30)),
-        1 => DateOnly.FromDateTime(DateTime.Now.AddDays(-90)),
-        _ => null,
-    };
-
     /// <summary>The rows for a character (or all) on a server (or all), and the best shared rate per zone.</summary>
     public (IReadOnlyList<PlatZoneRate> Mine, IReadOnlyDictionary<string, double> Potential) PlatData(string? character, string? server, DateOnly? from)
     {
@@ -192,18 +179,12 @@ public partial class MainViewModel
         return (mine, potential);
     }
 
-    /// <summary>The phone view's Plat per hour list: who ("" for all) and days ("30", "90" or "all").</summary>
+    /// <summary>The phone view's Plat per hour list (all time): who ("" for all).</summary>
     private object PhonePlat(IReadOnlyDictionary<string, string> query)
     {
         string? server = ToolsServerFilter;
         string? who = query.GetValueOrDefault("who") is { Length: > 0 } w ? w : null;
-        DateOnly? from = query.GetValueOrDefault("days") switch
-        {
-            "all" => null,
-            "90" => DateOnly.FromDateTime(DateTime.Now.AddDays(-90)),
-            _ => DateOnly.FromDateTime(DateTime.Now.AddDays(-30)),
-        };
-        (IReadOnlyList<PlatZoneRate> mine, IReadOnlyDictionary<string, double> potential) = PlatData(who, server, from);
+        (IReadOnlyList<PlatZoneRate> mine, IReadOnlyDictionary<string, double> potential) = PlatData(who, server, null); // all time, as in the app
         CultureInfo culture = CultureInfo.CurrentCulture;
         var zones = mine.Select(r => new
         {
@@ -229,7 +210,7 @@ public partial class MainViewModel
     private void ShowPlat(bool force)
     {
         string? server = ToolsServerFilter;
-        string key = string.Join('|', _plat.Version, server, SelectedPlatCharacter, PlatPeriodIndex, _sharedPlat.Count, Logs.Count);
+        string key = string.Join('|', _plat.Version, server, SelectedPlatCharacter, _sharedPlat.Count, Logs.Count);
         if (!force && key == _platShownKey)
         {
             return;
@@ -245,7 +226,7 @@ public partial class MainViewModel
         }
 
         string? character = SelectedPlatCharacter == AllPlatCharacters ? null : SelectedPlatCharacter;
-        (IReadOnlyList<PlatZoneRate> mine, IReadOnlyDictionary<string, double> potential) = PlatData(character, server, PlatFrom());
+        (IReadOnlyList<PlatZoneRate> mine, IReadOnlyDictionary<string, double> potential) = PlatData(character, server, null);
         CultureInfo culture = CultureInfo.CurrentCulture;
         var rows = mine.Select(r => new PlatZoneRow(r.Zone, PlatText(r.PlatPerHour), r.Hours.ToString("0.0", culture),
             potential.TryGetValue(r.Zone, out double p) ? PlatText(p) : string.Empty)).ToList();

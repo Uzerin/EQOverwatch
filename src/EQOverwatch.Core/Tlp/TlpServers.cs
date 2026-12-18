@@ -208,49 +208,103 @@ public static class TlpServers
     private static IEnumerable<int[]> Classic() =>
         new[] { new[] { 1 }, new[] { 2 }, new[] { 3 }, new[] { 4 }, new[] { 5, 6 }, new[] { 7 }, new[] { 8 } }.Concat(FromOmens);
 
-    private static readonly IReadOnlyList<TlpServer> BuiltIn = Build();
+    /// <summary>The schedules as written below, before any post or calendar day.</summary>
+    private static readonly IReadOnlyList<TlpServer> Defined = Build();
 
-    /// <summary>Every server's ruleset, with the unlock days from the game's /calendar exports applied (<see cref="ApplyCalendar"/>).</summary>
+    /// <summary>The written schedules with the unlock days of the News forum's "[Server] Welcome to …" posts kept in the app.</summary>
+    private static readonly IReadOnlyList<TlpServer> BuiltIn = WithEvents(Defined, TlpUnlockPosts.Known(), calendar: false).Servers;
+
+    private static IReadOnlyList<TlpCalendarEvent> _posts = Array.Empty<TlpCalendarEvent>();
+    private static IReadOnlyList<TlpCalendarEvent> _calendar = Array.Empty<TlpCalendarEvent>();
+
+    /// <summary>
+    /// Every server's ruleset with the unlock days of newer News posts (<see cref="ApplyPosts"/>) and the game's /calendar exports
+    /// (<see cref="ApplyCalendar"/>) applied; the calendar wins.
+    /// </summary>
     public static IReadOnlyList<TlpServer> All { get; private set; } = BuiltIn;
 
     /// <summary>The ruleset of a server ("frostreaver", any case), or null for servers without one.</summary>
     public static TlpServer? Find(string? server) =>
         server is null ? null : All.FirstOrDefault(s => s.Key.Equals(server.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The built-in ruleset of a server, without calendar days.</summary>
+    /// <summary>The built-in ruleset of a server, without calendar days or downloaded posts.</summary>
     public static TlpServer? FindBuiltIn(string? server) =>
-        server is null ? null : BuiltIn.FirstOrDefault(s => s.Key.Equals(server.Trim(), StringComparison.OrdinalIgnoreCase));
+        server is null ? null : (BuiltIn ?? Defined).FirstOrDefault(s => s.Key.Equals(server.Trim(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// Puts the calendar's days on the built-in schedules (replacing any earlier calendar): each event's unlock takes its day and level
-    /// cap, and the worked-out ("?") days after it move by as many days. Returns how many events matched an unlock.
+    /// Puts the calendar's days on the schedules (replacing any earlier calendar): each event's unlock takes its day and level cap, and
+    /// the worked-out ("?") days after it move by as many days. Returns how many events matched an unlock.
     /// </summary>
     public static int ApplyCalendar(IReadOnlyList<TlpCalendarEvent> events)
     {
+        _calendar = events;
         (IReadOnlyList<TlpServer> servers, int applied) = WithCalendar(events);
         All = servers;
         return applied;
     }
 
-    /// <summary>The built-in schedules with the calendar's days on them, and how many events matched (see <see cref="ApplyCalendar"/>).</summary>
-    public static (IReadOnlyList<TlpServer> Servers, int Applied) WithCalendar(IReadOnlyList<TlpCalendarEvent> events)
+    /// <summary>Puts the days of downloaded News posts on the schedules (under the calendar's). Returns how many posts matched.</summary>
+    public static int ApplyPosts(IReadOnlyList<TlpCalendarEvent> events)
+    {
+        _posts = events;
+        (IReadOnlyList<TlpServer> withPosts, int applied) = WithEvents(BuiltIn, events, calendar: false);
+        All = WithEvents(withPosts, _calendar, calendar: true).Servers;
+        return applied;
+    }
+
+    /// <summary>The schedules with the downloaded posts' and these calendar days on them, and how many calendar events matched.</summary>
+    public static (IReadOnlyList<TlpServer> Servers, int Applied) WithCalendar(IReadOnlyList<TlpCalendarEvent> events) =>
+        WithEvents(WithEvents(BuiltIn, _posts, calendar: false).Servers, events, calendar: true);
+
+    /// <summary>
+    /// Puts unlock days on schedules. A calendar day replaces any day; a post's day only fills one that is unknown or worked out (posts
+    /// can go up a day late). An expansion a schedule lacks gets its own row; one sharing an undated row with expansions the source
+    /// doesn't name moves to a row of its own. Worked-out days after a changed day move with it.
+    /// </summary>
+    internal static (IReadOnlyList<TlpServer> Servers, int Applied) WithEvents(IReadOnlyList<TlpServer> from, IReadOnlyList<TlpCalendarEvent> events, bool calendar)
     {
         int applied = 0;
-        var servers = new List<TlpServer>(BuiltIn.Count);
-        foreach (TlpServer server in BuiltIn)
+        var servers = new List<TlpServer>(from.Count);
+        foreach (TlpServer server in from)
         {
             var unlocks = server.Unlocks.ToList();
-            foreach (TlpCalendarEvent e in events.Where(e => e.Server.Equals(server.Key, StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Date))
+            var mine = events.Where(e => e.Server.Equals(server.Key, StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Date).ThenBy(e => e.Expansion).ToList();
+            foreach (TlpCalendarEvent e in mine)
             {
                 int i = unlocks.FindIndex(u => u.Expansions.Contains(e.Expansion));
                 if (i < 0)
                 {
+                    int at = unlocks.FindIndex(u => u.Expansions.Count > 0 && u.Expansions.Min() > e.Expansion);
+                    at = at < 0 ? unlocks.Count : at;
+                    int? cap = e.LevelCap ?? (at > 0 ? unlocks[at - 1].LevelCap : OriginalCap(e.Expansion));
+                    unlocks.Insert(at, new TlpUnlock(new[] { e.Expansion }, e.Date, cap, FromCalendar: calendar));
+                    applied++;
                     continue;
                 }
 
                 TlpUnlock old = unlocks[i];
-                unlocks[i] = old with { Date = e.Date, Estimated = false, OpenUndated = false, FromCalendar = true, LevelCap = e.LevelCap ?? old.LevelCap };
+                if (!calendar && old.Date is not null && !old.Estimated)
+                {
+                    continue; // a written or calendar day stands
+                }
+
+                var named = mine.Where(n => n.Date == e.Date && old.Expansions.Contains(n.Expansion)).Select(n => n.Expansion).Distinct().Order().ToList();
+                var rest = old.Expansions.Except(named).ToList();
+                TlpUnlock dated = old with
+                {
+                    Date = e.Date, Estimated = false, OpenUndated = false, FromCalendar = calendar || old.FromCalendar, LevelCap = e.LevelCap ?? old.LevelCap,
+                };
                 applied++;
+                if (old.Date is null && rest.Count > 0)
+                {
+                    dated = dated with { Expansions = named };
+                    TlpUnlock others = old with { Expansions = rest };
+                    unlocks[i] = named.Min() < rest.Min() ? dated : others;
+                    unlocks.Insert(i + 1, named.Min() < rest.Min() ? others : dated);
+                    continue;
+                }
+
+                unlocks[i] = dated;
                 if (old.Date is { } was)
                 {
                     int shift = e.Date.DayNumber - was.DayNumber;
@@ -427,9 +481,10 @@ public static class TlpServers
             U(new[] { 16, 17 }, D(2023, 3, 16), cap: 75), U(new[] { 18 }, D(2023, 6, 8), cap: 80), U(new[] { 19 }, D(2023, 8, 3), cap: 85),
             U(new[] { 20, 21 }, D(2023, 9, 28), cap: 90), U(new[] { 22, 23, 24 }, D(2023, 12, 21), cap: 95), U(new[] { 25, 26 }, D(2024, 3, 14), cap: 100),
             U(new[] { 27, 28 }, D(2024, 6, 6), cap: 105), U(new[] { 29 }, D(2024, 8, 29), cap: 110),
-            U(Array.Empty<int>(), D(2024, 11, 21), cap: 115, note: "Level 115"), U(Array.Empty<int>(), D(2025, 2, 13), cap: 120, note: "Level 120"),
-            // The server list shows Shattering of Ro open; no post gives the days or a cap change.
-            new TlpUnlock(new[] { 30, 31, 32, 33 }, null, null, OpenUndated: true),
+            U(new[] { 31 }, D(2024, 11, 21), cap: 115), U(Array.Empty<int>(), D(2025, 2, 13), cap: 120, note: "Level 120"),
+            // The server list shows these open; no post gives their days (the calendar gives Shattering of Ro's).
+            new TlpUnlock(new[] { 30, 32, 33 }, null, null, OpenUndated: true),
+            U(new[] { 34 }, D(2026, 12, 1), cap: 120),
         };
         servers.Add(new TlpServer(
             "vaniki", "Vaniki",

@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
 {
     private static readonly TimeSpan LevelingScanEvery = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan LevelingDownloadEvery = TimeSpan.FromHours(1);
-    private const int TopZones = 5;
+    private const int TopZones = 10;
 
     private readonly LevelingStore _leveling = new();
     private readonly Dictionary<string, SharedLeveling> _sharedLeveling = new(StringComparer.OrdinalIgnoreCase);
@@ -529,6 +529,11 @@ public sealed partial class MainViewModel
             {
                 shown.AddRange(rest.Where(r => !r.Enough).Take(TopZones - rest.Count(r => r.Enough)));
             }
+
+            // Zones you played in this band and mode are always listed, under the others when they are not ranked yet.
+            bool InMode(LevelingStretch st) => mode == LevelingMode.Aa ? st.Xp <= 0 && st.Aa > 0 : st.Xp > 0 && st.Group == (mode == LevelingMode.Group);
+            var playedZones = mine.Where(st => LevelingRanking.BandOf(st.Level) == band && InMode(st)).Select(st => st.Zone).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            shown.AddRange(ranked.Where(r => playedZones.Contains(r.Zone) && !shown.Contains(r)));
 
             int rank = 0;
             int bandLow = LevelingRanking.BandOf(LevelingLevel);

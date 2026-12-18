@@ -27,7 +27,7 @@ public sealed class PoolingAndReverseShieldTests
         var today = new DateOnly(2026, 11, 23);
         Assert.Contains(33, vaniki.OpenExpansions(today));
         Assert.Equal(120, vaniki.LevelCap(today));
-        Assert.Null(vaniki.Next(today));
+        Assert.Contains(34, vaniki.Next(today)!.Expansions); // Favors of Fortune opened Dec 1, 2026
     }
 
     [Fact]

@@ -100,9 +100,8 @@ async raid(){const d=await get('raid');let h='';
  if(d.totals.length)h+='<div class="h">Attendance</div>'+d.totals.map(t=>row(`${esc(t.name)} <span class="t">${esc(t.cls)}</span>`,`${t.percent.toFixed(0)}% <span class="t">${t.present}/${t.raids}</span>`)).join('');
  return h||empty('No raid yet. In the game, open the Raid window and click Dump.');},
 async loot(){let h=chips([['log','Loot Log'],['posted','Posted Loot'],['plat','Plat per hour']],st.loot,'loot');
- if(st.loot=='plat'){const p=await get('plat?days='+st.platDays+(st.platWho?'&who='+encodeURIComponent(st.platWho):''));
+ if(st.loot=='plat'){const p=await get('plat?days=all'+(st.platWho?'&who='+encodeURIComponent(st.platWho):''));
   if(p.characters.length>1)h+=chips([['','All characters']].concat(p.characters.map(n=>[n,n])),st.platWho,'pw');
-  h+=chips([['30','Last 30 days'],['90','90 days'],['all','All time']],st.platDays,'pd');
   h+=p.zones.length?p.zones.map(z=>row(`${esc(z.zone)}<br><span class="t">${z.hours?esc(z.hours)+' hrs':'Not hunted by you'}${z.potential?' · Potential '+esc(z.potential)+'/hr':''}</span>`,z.rate?`<b>${esc(z.rate)}/hr</b>`:'')).join(''):empty('No hunting outside raids yet (each zone needs 30 minutes).');
   return h+`<div class="t" style="margin:10px 4px">${esc(p.note)}</div>`;}
  const d=await get('loot');
@@ -128,10 +127,12 @@ async community(){const d=await get('community');if(!d.ready)return empty('Commu
  const w=(a,b)=>`<div class="r"><span style="white-space:nowrap">${a}</span><span style="white-space:normal">${b}</span></div>`;
  let h='<div class="h">Community</div>'+w('Players',esc(d.players))+w('Downloads',esc(d.downloads))+w('Platinum looted',`<span class="amber">${esc(d.platinum)}</span>`)+w('Raid bosses',esc(d.raids))+w('Shared data',`<span class="t">${esc(d.data)}</span>`);
  if(d.servers.length)h+='<div class="h">By server today</div>'+d.servers.map(s=>row(esc(s.name),esc(s.today)+(s.tasks&&s.tasks!='0'?` <span class="t">· ${esc(s.tasks)} tasks</span>`:''))).join('');
- if(d.growth.length>1){const g=d.growth,W=340,H=90,bw=W/g.length,mk=Math.max(1,...g.map(w=>w.kills)),mp=Math.max(1,...g.map(w=>w.players));
-  const bars=g.map((w,i)=>{const bh=Math.max(1,w.kills/mk*(H-6));return `<rect x="${i*bw+1}" y="${H-bh}" width="${Math.max(1,bw-2)}" height="${bh}" rx="2" fill="#3a6ea5"><title>${esc(w.start)}: ${n0(w.kills)} kills, ${n0(w.players)} players</title></rect>`;}).join('');
-  const line=g.map((w,i)=>`${(i*bw+bw/2).toFixed(1)},${(H-w.players/mp*(H-6)).toFixed(1)}`).join(' ');
-  h+=`<div class="h">Growth</div><div class="t" style="margin:0 4px 4px">Kills per week, <span class="green">players</span></div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${bars}<polyline points="${line}" fill="none" stroke="#7fd17f" stroke-width="2"/></svg><div class="t" style="display:flex;justify-content:space-between;margin:2px 2px 0"><span>${esc(g[0].start)}</span><span>${esc(g[g.length-1].start)}</span></div>`;}
+ if(d.growth.length>1){const g=d.growth,nice=v=>{if(v<=1)return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));for(const s of [1,2,2.5,5,10])if(s*p>=v-1e-9)return s*p;return 10*p;},cmp=v=>v>=1e6?+(v/1e6).toFixed(1)+'M':v>=1e3?+(v/1e3).toFixed(1)+'k':String(+v.toFixed(1));
+  const L=32,R=32,W=340,H=104,T=6,cw=W-L-R,ch=H-T-4,bw=cw/g.length,mk=nice(Math.max(...g.map(w=>w.kills))),mp=nice(Math.max(...g.map(w=>w.players)));
+  const ax=[0,.5,1].map(f=>{const y=T+ch-f*ch;return `<line x1="${L}" x2="${L+cw}" y1="${y}" y2="${y}" stroke="#fff" stroke-opacity="${f?0.1:0.25}"/><text x="${L-3}" y="${y+3}" text-anchor="end" font-size="9" fill="#a9a3ff">${cmp(mk*f)}</text><text x="${L+cw+3}" y="${y+3}" font-size="9" fill="#7fd17f">${cmp(mp*f)}</text>`;}).join('');
+  const bars=g.map((w,i)=>{const bh=Math.max(1,w.kills/mk*ch);return `<rect x="${L+i*bw+1}" y="${T+ch-bh}" width="${Math.max(1,bw-2)}" height="${bh}" rx="2" fill="#6c63ff" fill-opacity="0.6"><title>${esc(w.start)}: ${n0(w.kills)} kills, ${n0(w.players)} players</title></rect>`;}).join('');
+  const line=g.map((w,i)=>`${(L+i*bw+bw/2).toFixed(1)},${(T+ch-w.players/mp*ch).toFixed(1)}`).join(' ');
+  h+=`<div class="h">Growth</div><div class="t" style="margin:0 4px 4px"><span style="color:#a9a3ff">■</span> Kills per week (left) <span class="green">— Players all time (right)</span></div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${ax}${bars}<polyline points="${line}" fill="none" stroke="#7fd17f" stroke-width="2"/></svg><div class="t" style="display:flex;justify-content:space-between;margin:2px ${R}px 0 ${L}px"><span>${esc(g[0].start)}</span><span>${esc(g[g.length-1].start)}</span></div>`;}
  if(d.heat.length==168){const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];let c='';
   for(let r=0;r<7;r++){c+=`<div class="t" style="font-size:10px;line-height:11px">${days[r]}</div>`;for(let i=0;i<24;i++){const x=d.heat[r*24+i];c+=`<div title="${esc(x.t)}" style="height:11px;border-radius:2px;background:#5fb3ff;opacity:${x.s}"></div>`;}}
   h+=`<div class="h">Busiest times</div><div class="t" style="margin:0 4px 6px">Kills by hour, your time</div><div style="display:grid;grid-template-columns:26px repeat(24,1fr);gap:2px">${c}</div><div class="t" style="display:flex;justify-content:space-between;font-size:10px;margin:3px 0 0 28px"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div>`;}

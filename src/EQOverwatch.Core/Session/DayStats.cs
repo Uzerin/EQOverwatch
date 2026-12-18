@@ -56,6 +56,15 @@ public sealed partial class DayAccumulator
     [GeneratedRegex(@"(?<n>\d+) (?<coin>platinum|gold|silver|copper)", RegexOptions.CultureInvariant)]
     private static partial Regex CoinRegex();
 
+    [GeneratedRegex(@"^.+? told you, 'I'll give you (?<amount>.+?) (?<per>for the|per) (?<item>.+?)\.?'$", RegexOptions.CultureInvariant)]
+    private static partial Regex QuoteRegex();
+
+    [GeneratedRegex(@"^You receive .+? from .+? for the (?<item>.+?)\(s\)\.$", RegexOptions.CultureInvariant)]
+    private static partial Regex SaleRegex();
+
+    [GeneratedRegex(@"^--You have looted (?:\(via [^)]*\) )?(?:(?<n>\d+)|an?|the) (?<item>.+?) from .+?'s corpse\.--$", RegexOptions.CultureInvariant)]
+    private static partial Regex LootRegex();
+
     [GeneratedRegex(@"^Your (?<spell>.+?) spell (?<what>fizzles!|is interrupted\.)$", RegexOptions.CultureInvariant)]
     private static partial Regex FailRegex();
 
@@ -86,10 +95,15 @@ public sealed partial class DayAccumulator
     private SpellInfo? _pending;
     private DateTime _pendingUntil;
 
-    public DayAccumulator(string character, Func<string, SpellInfo?>? findSpell = null)
+    private readonly LootLedger _ledger;
+
+    /// <param name="ledger">The character's loot still held and zone, carried from day to day (a new one when not given).</param>
+    public DayAccumulator(string character, Func<string, SpellInfo?>? findSpell = null, LootLedger? ledger = null)
     {
         Character = character;
         _findSpell = findSpell ?? (_ => null);
+        _ledger = ledger ?? new LootLedger();
+        _zone = _ledger.Zone;
     }
 
     public string Character { get; }
@@ -119,6 +133,7 @@ public sealed partial class DayAccumulator
             string zone = message["You have entered ".Length..^1];
             CloseStretch(time);
             _zone = zone;
+            _ledger.Zone = zone;
             _stretchStart = time;
             return;
         }
@@ -151,11 +166,45 @@ public sealed partial class DayAccumulator
             return;
         }
 
+        if (message.Contains(" told you, 'I'll give you ", StringComparison.Ordinal) && QuoteRegex().Match(message) is { Success: true } quote)
+        {
+            // A merchant's price for an item in the bag you picked: a bag sale right after is split by these.
+            _ledger.Quoted(quote.Groups["item"].Value.Trim(), CopperIn(quote.Groups["amount"].Value), quote.Groups["per"].Value == "per", time);
+            return;
+        }
+
+        if (message.StartsWith("--You have looted ", StringComparison.Ordinal) && LootRegex().Match(message) is { Success: true } loot)
+        {
+            int n = loot.Groups["n"].Success && int.TryParse(loot.Groups["n"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int count) ? count : 1;
+            _ledger.Looted(loot.Groups["item"].Value, _zone, n);
+            return;
+        }
+
         if (IsMoneyLine(message))
         {
             long copper = CopperIn(message);
             Copper += copper;
-            _zoneCopper[_zone] = _zoneCopper.GetValueOrDefault(_zone) + copper;
+            if (SaleRegex().Match(message) is { Success: true } sale)
+            {
+                // A sale counts for the zones the item was looted in, not the town it was sold in; loot from elsewhere counts nowhere.
+                foreach ((string zone, long share) in _ledger.Sold(sale.Groups["item"].Value.Trim(), copper))
+                {
+                    _zoneCopper[zone] = _zoneCopper.GetValueOrDefault(zone) + share;
+                }
+            }
+            else if (message.Contains(" for the contents of ", StringComparison.Ordinal))
+            {
+                // A whole bag sold: split by the merchant's prices for its items, or else by the zones of what you looted since your last sale.
+                foreach ((string zone, long share) in _ledger.BagSold(copper, time))
+                {
+                    _zoneCopper[zone] = _zoneCopper.GetValueOrDefault(zone) + share;
+                }
+            }
+            else
+            {
+                _zoneCopper[_zone] = _zoneCopper.GetValueOrDefault(_zone) + copper;
+            }
+
             return;
         }
 
@@ -331,6 +380,150 @@ public sealed partial class DayAccumulator
 /// Reads the last <see cref="WeekDays"/> days of each log (from local midnight six days ago) into one <see cref="DayAccumulator"/> per
 /// day, then only the new lines on each <see cref="Update"/>. A new day drops the oldest.
 /// </summary>
+/// <summary>One character's loot not sold yet, by the zone it was looted in, and the zone the log was last in.</summary>
+public sealed class LootLedger
+{
+    /// <summary>Bag sales this close together are one trip to the merchant: they share the loot gathered before it.</summary>
+    public static readonly TimeSpan SaleTrip = TimeSpan.FromMinutes(10);
+
+    private readonly Dictionary<string, Dictionary<string, int>> _held = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _sinceSale = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, int> _trip = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _lastBagSale = DateTime.MinValue;
+    private readonly List<(string Item, long Each, bool PerUnit, DateTime At)> _quotes = new();
+
+    /// <summary>A merchant's price counts for a bag sale this soon after it.</summary>
+    public static readonly TimeSpan QuoteFresh = TimeSpan.FromMinutes(2);
+
+    public string Zone { get; set; } = string.Empty;
+
+    /// <summary>A merchant's price for an item ("per" one of a stack, or "for the" one item).</summary>
+    public void Quoted(string item, long each, bool perUnit, DateTime time)
+    {
+        _quotes.RemoveAll(q => time - q.At > QuoteFresh || time < q.At || (perUnit && q.Item.Equals(item, StringComparison.OrdinalIgnoreCase)));
+        _quotes.Add((item, each, perUnit, time));
+    }
+
+    /// <summary>
+    /// Splits a whole bag's sale over zones. With the merchant's prices for the bag's items just before it, each item's value (the price
+    /// times how many you hold) goes to the zones it was looted in, scaled to what the bag sold for; items with no loot zone count nowhere.
+    /// Without prices, it goes by the zones of the items looted since the last trip to a merchant (by count).
+    /// </summary>
+    public IReadOnlyList<(string Zone, long Copper)> BagSold(long copper, DateTime time)
+    {
+        var quotes = _quotes.Where(q => time - q.At <= QuoteFresh && q.At <= time).ToList();
+        _quotes.Clear();
+        if (quotes.Count > 0 && ByPrice(quotes, copper) is { } priced)
+        {
+            _lastBagSale = time;
+            return priced;
+        }
+
+        if (time - _lastBagSale > SaleTrip || time < _lastBagSale)
+        {
+            if (_sinceSale.Count > 0)
+            {
+                _trip = new Dictionary<string, int>(_sinceSale, StringComparer.OrdinalIgnoreCase);
+                _sinceSale.Clear();
+            }
+            else
+            {
+                _trip.Clear();
+            }
+        }
+
+        _lastBagSale = time;
+        return Split(_trip, copper);
+    }
+
+    private IReadOnlyList<(string Zone, long Copper)>? ByPrice(List<(string Item, long Each, bool PerUnit, DateTime At)> quotes, long copper)
+    {
+        var values = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        double total = 0;
+        foreach ((string item, long each, bool perUnit, _) in quotes)
+        {
+            _held.TryGetValue(item, out Dictionary<string, int>? zones);
+            int held = zones?.Values.Sum() ?? 0;
+            if (!perUnit)
+            {
+                // One item: it came from the zone most of them did.
+                total += each;
+                if (held > 0 && zones!.MaxBy(z => z.Value) is { } from)
+                {
+                    values[from.Key] = values.GetValueOrDefault(from.Key) + each;
+                    if ((zones[from.Key] = from.Value - 1) <= 0)
+                    {
+                        zones.Remove(from.Key);
+                    }
+                }
+
+                continue;
+            }
+
+            double value = (double)each * Math.Max(1, held);
+            total += value;
+            if (held > 0)
+            {
+                foreach ((string zone, int n) in zones!)
+                {
+                    values[zone] = values.GetValueOrDefault(zone) + (value * n / held);
+                }
+
+                _held.Remove(item); // a stack is sold whole
+            }
+        }
+
+        if (total <= 0)
+        {
+            return null;
+        }
+
+        var shares = values.Where(v => v.Value > 0).OrderByDescending(v => v.Value).Select(v => (v.Key, (long)Math.Round(copper * v.Value / total))).ToList();
+        return shares;
+    }
+
+    private static IReadOnlyList<(string Zone, long Copper)> Split(Dictionary<string, int> zones, long copper)
+    {
+        int total = zones.Values.Sum();
+        if (total <= 0 || copper <= 0)
+        {
+            return Array.Empty<(string, long)>();
+        }
+
+        var shares = zones.OrderByDescending(z => z.Value).Select(z => (z.Key, copper * z.Value / total)).ToList();
+        shares[0] = (shares[0].Key, shares[0].Item2 + copper - shares.Sum(x => x.Item2));
+        return shares;
+    }
+
+    public void Looted(string item, string zone, int count)
+    {
+        if (zone.Length == 0 || count <= 0)
+        {
+            return;
+        }
+
+        if (!_held.TryGetValue(item, out Dictionary<string, int>? zones))
+        {
+            _held[item] = zones = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        zones[zone] = zones.GetValueOrDefault(zone) + count;
+        _sinceSale[zone] = _sinceSale.GetValueOrDefault(zone) + count;
+    }
+
+    /// <summary>Splits a sale's coin over the zones the item was looted in (by count) and forgets them: a stack is sold whole.</summary>
+    public IReadOnlyList<(string Zone, long Copper)> Sold(string item, long copper)
+    {
+        _quotes.RemoveAll(q => q.Item.Equals(item, StringComparison.OrdinalIgnoreCase));
+        if (!_held.Remove(item, out Dictionary<string, int>? zones) || zones.Count == 0)
+        {
+            return Array.Empty<(string, long)>();
+        }
+
+        return Split(zones, copper);
+    }
+}
+
 public sealed class DayScanner
 {
     public const int WeekDays = 7;
@@ -341,6 +534,7 @@ public sealed class DayScanner
         public DateTime Start;
         public long Offset;
         public Dictionary<DateTime, DayAccumulator> Days = new();
+        public LootLedger Ledger = new();
     }
 
     private readonly Dictionary<string, LogState> _logs = new(StringComparer.OrdinalIgnoreCase);
@@ -436,7 +630,7 @@ public sealed class DayScanner
                     accDay = stamp.Date;
                     if (!state.Days.TryGetValue(accDay, out acc))
                     {
-                        state.Days[accDay] = acc = new DayAccumulator(state.Character, _findSpell);
+                        state.Days[accDay] = acc = new DayAccumulator(state.Character, _findSpell, state.Ledger);
                     }
                 }
 

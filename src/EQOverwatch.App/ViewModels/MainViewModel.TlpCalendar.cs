@@ -12,6 +12,23 @@ public sealed partial class MainViewModel
     /// <summary>How often the EverQuest folder is looked at for new or changed calendar exports.</summary>
     private static readonly TimeSpan CalendarCheckEvery = TimeSpan.FromMinutes(1);
 
+    private string _postsSeen = string.Empty;
+
+    /// <summary>Puts the unlock days of downloaded News posts on the schedules when new posts came in; returns true when that ran.</summary>
+    internal bool CheckTlpPosts()
+    {
+        IReadOnlyList<Core.GameNotes.GameNote> posts = _news?.Notes ?? Array.Empty<Core.GameNotes.GameNote>();
+        string seen = posts.Count.ToString(CultureInfo.InvariantCulture) + "|" + (posts.Count > 0 ? posts.Max(p => p.Id).ToString(CultureInfo.InvariantCulture) : "0");
+        if (seen == _postsSeen)
+        {
+            return false;
+        }
+
+        _postsSeen = seen;
+        TlpServers.ApplyPosts(TlpUnlockPosts.FromPosts(posts.Select(p => (p.Title, p.PostedUtc))));
+        return true;
+    }
+
     /// <summary>"Unlock dates from your in-game /calendar exports: 6 events (December 2026)." or empty.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTlpCalendar))]
