@@ -573,8 +573,8 @@ async function installFor(request, env, id) {
   }
 
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now),
-    env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
+    env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING").bind(id, hash, now),
+    env.DB.prepare("INSERT INTO daily (day, new_installs) SELECT ?, 1 WHERE changes() > 0 ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
   ]);
   return { ok: true };
 }
@@ -931,8 +931,8 @@ async function upload(request, env, server, id) {
 
   if (!install) {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now),
-      env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
+      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING").bind(id, hash, now),
+      env.DB.prepare("INSERT INTO daily (day, new_installs) SELECT ?, 1 WHERE changes() > 0 ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
     ]);
   }
 
@@ -1433,8 +1433,8 @@ async function levelingUpload(request, env, server, id) {
 
   if (!install) {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now),
-      env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
+      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING").bind(id, hash, now),
+      env.DB.prepare("INSERT INTO daily (day, new_installs) SELECT ?, 1 WHERE changes() > 0 ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
     ]);
   }
 
@@ -1683,8 +1683,8 @@ async function mobsUpload(request, env, server, id) {
 
   if (!install) {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now),
-      env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
+      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING").bind(id, hash, now),
+      env.DB.prepare("INSERT INTO daily (day, new_installs) SELECT ?, 1 WHERE changes() > 0 ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
     ]);
   }
 
@@ -1773,8 +1773,8 @@ async function bonusesUpload(request, env, server, id) {
 
   if (!install) {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now),
-      env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
+      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING").bind(id, hash, now),
+      env.DB.prepare("INSERT INTO daily (day, new_installs) SELECT ?, 1 WHERE changes() > 0 ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
     ]);
   }
 
@@ -2363,8 +2363,8 @@ async function firstsUpload(request, env, server, id) {
 
   if (!install) {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now),
-      env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
+      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING").bind(id, hash, now),
+      env.DB.prepare("INSERT INTO daily (day, new_installs) SELECT ?, 1 WHERE changes() > 0 ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
     ]);
   }
 
@@ -2508,8 +2508,8 @@ async function rankingUpload(request, env, server, id) {
 
   if (!install) {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now),
-      env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
+      env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING").bind(id, hash, now),
+      env.DB.prepare("INSERT INTO daily (day, new_installs) SELECT ?, 1 WHERE changes() > 0 ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)),
     ]);
   }
 
@@ -2572,8 +2572,8 @@ async function marksUpload(request, env, id) {
 
   const statements = [];
   if (!install) {
-    statements.push(env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?)").bind(id, hash, now));
-    statements.push(env.DB.prepare("INSERT INTO daily (day, new_installs) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)));
+    statements.push(env.DB.prepare("INSERT INTO installs (id, key_hash, created) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING").bind(id, hash, now));
+    statements.push(env.DB.prepare("INSERT INTO daily (day, new_installs) SELECT ?, 1 WHERE changes() > 0 ON CONFLICT(day) DO UPDATE SET new_installs = new_installs + 1").bind(day(now)));
   }
 
   statements.push(env.DB.prepare("DELETE FROM boss_marks WHERE contributor = ?").bind(id));

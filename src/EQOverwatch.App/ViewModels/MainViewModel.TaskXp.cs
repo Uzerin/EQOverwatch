@@ -91,9 +91,9 @@ public sealed partial class MainViewModel
         {
             foreach (string server in servers)
             {
-                if (nowUtc < _nextTaskUpload.GetValueOrDefault(server))
+                if (!Core.Drops.DropServers.CanShare(server) || nowUtc < _nextTaskUpload.GetValueOrDefault(server))
                 {
-                    continue;
+                    continue; // a server the service doesn't take shared data from is kept on this PC
                 }
 
                 _nextTaskUpload[server] = nowUtc + SharedDropsUploadEvery;

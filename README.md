@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.26.1
+- Leveling no longer tries to share from servers that don't support shared data
+
 ### 1.26.0
 - Game Updates has a News tab with the forum's news and announcements (opening posts only)
 - Game Updates has a Server Status tab showing each server's status and population, with a pop-up when your server goes down or comes back up

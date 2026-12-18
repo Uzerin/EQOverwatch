@@ -365,7 +365,8 @@ public sealed partial class MainViewModel
 
     private async Task ShareLevelingAsync(ILevelingService service, string server, DateTime nowUtc)
     {
-        if (!ShareMyLeveling || !SharedUploadsOpen || nowUtc < _nextLevelingUpload.GetValueOrDefault(server))
+        // Servers the service doesn't take shared data from (the answer was "isn't supported") are kept on this PC only.
+        if (!ShareMyLeveling || !SharedUploadsOpen || !Core.Drops.DropServers.CanShare(server) || nowUtc < _nextLevelingUpload.GetValueOrDefault(server))
         {
             return;
         }
