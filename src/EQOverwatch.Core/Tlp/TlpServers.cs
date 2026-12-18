@@ -12,6 +12,9 @@ public sealed record TlpUnlock(IReadOnlyList<int> Expansions, DateOnly? Date, in
 {
     /// <summary>"Planes of Power + The Legacy of Ykesha", or the note alone ("Level 55") when no expansion opens.</summary>
     public string Title => Expansions.Count == 0 ? Note : string.Join(" + ", Expansions.Select(Maps.ZoneDirectory.ExpansionName));
+
+    /// <summary>A worked-out day that has passed with no post or calendar day giving the real one: the unlock isn't announced yet.</summary>
+    public bool IsUnannounced(DateOnly today) => Estimated && Date is { } d && d < today;
 }
 
 /// <summary>A challenge achievement: beat the goal at or under the level (per character) for the reward.</summary>
@@ -86,7 +89,7 @@ public sealed record TlpServer(
         {
             TlpUnlock u = Unlocks[i];
             bool later = Unlocks.Skip(i + 1).Any(n => n.Date is { } d && !n.Estimated && d <= today);
-            if ((u.Date is { } date && date <= today) || (u.Date is null && (later || u.OpenUndated)))
+            if ((u.Date is { } date && date <= today && !u.IsUnannounced(today)) || (u.Date is null && (later || u.OpenUndated)))
             {
                 yield return u;
             }
@@ -138,8 +141,45 @@ public static class TlpServers
     private static readonly int?[] Caps =
     {
         null, 50, 60, 60, 60, 65, 65, 65, 65, 70, 70, 70, 70, 75, 75, 80, 85, 85, 90, 95, 100, 100, 105, 105, 105, 110, 110, 115, 115, 120, 120,
-        125, 125, null,
+        125, 125, 130, 130,
     };
+
+    /// <summary>The day an expansion launched on live: no progression server can open it earlier.</summary>
+    private static readonly Dictionary<int, DateOnly> LiveLaunch = new()
+    {
+        [33] = new DateOnly(2025, 12, 2), // Shattering of Ro
+        [34] = new DateOnly(2026, 12, 1), // Favors of Fortune
+    };
+
+    /// <summary>
+    /// Moves worked-out days that fall before an expansion's live launch to that day; the worked-out days after it move with it.
+    /// </summary>
+    internal static List<TlpUnlock> NotBeforeLive(List<TlpUnlock> unlocks)
+    {
+        int shift = 0;
+        for (int i = 0; i < unlocks.Count; i++)
+        {
+            if (unlocks[i] is not { Estimated: true, Date: { } d } u)
+            {
+                shift = 0;
+                continue;
+            }
+
+            DateOnly day = d.AddDays(shift);
+            foreach (int e in u.Expansions)
+            {
+                if (LiveLaunch.TryGetValue(e, out DateOnly live) && day < live)
+                {
+                    shift += live.DayNumber - day.DayNumber;
+                    day = live;
+                }
+            }
+
+            unlocks[i] = u with { Date = day };
+        }
+
+        return unlocks;
+    }
 
     /// <summary>The level cap an expansion launched with, or null.</summary>
     public static int? OriginalCap(int expansion) => expansion >= 1 && expansion < Caps.Length ? Caps[expansion] : null;
@@ -195,7 +235,7 @@ public static class TlpServers
 
         // Worked-out days before the last day the posts give are not shown: those unlocks are simply open.
         DateOnly lastAnchor = anchors.Values.Max();
-        return list.Select(u => u.Estimated && u.Date < lastAnchor ? u with { Date = null, Estimated = false } : u).ToList();
+        return NotBeforeLive(list.Select(u => u.Estimated && u.Date < lastAnchor ? u with { Date = null, Estimated = false } : u).ToList());
     }
 
     private static readonly int[][] FromOmens =
@@ -315,7 +355,7 @@ public static class TlpServers
                 }
             }
 
-            servers.Add(server with { Unlocks = unlocks });
+            servers.Add(server with { Unlocks = NotBeforeLive(unlocks) });
         }
 
         return (servers, applied);

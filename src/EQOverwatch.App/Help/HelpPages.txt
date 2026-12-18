@@ -256,7 +256,7 @@ Today's bonus zones on servers with Resource Hunter in their rules, four tables 
 
 ## TLP
 ### TLP
-Your server's unlock schedule and level caps, and the challenge achievements. Past unlock days come from the News forum's server posts; new ones come from News posts the app downloads and from your in-game /calendar export, which wins when they differ. An unlock the schedule didn't list is added.
+Your server's unlock schedule and level caps, and the challenge achievements. Past unlock days come from the News forum's server posts; new ones come from News posts the app downloads and from your in-game /calendar export, which wins when they differ. An unlock the schedule didn't list is added. Days marked "?" are worked out from the server's usual pace and are never before the expansion came out on live; once such a day passes with no post or calendar entry, the unlock shows "Not announced".
 
 ## Spell Stats
 ### Spell Stats

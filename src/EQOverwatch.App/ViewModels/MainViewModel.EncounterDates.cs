@@ -30,9 +30,12 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void ResetEncounterDates()
     {
+        // The fields directly, so the list is filtered once instead of three times; the notices follow.
+#pragma warning disable MVVMTK0034
         _encounterFrom = null;
         _encounterTo = null;
         _encounterNameFilter = string.Empty;
+#pragma warning restore MVVMTK0034
         OnPropertyChanged(nameof(EncounterFrom));
         OnPropertyChanged(nameof(EncounterTo));
         OnPropertyChanged(nameof(EncounterNameFilter));

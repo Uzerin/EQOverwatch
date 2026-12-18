@@ -1629,7 +1629,11 @@ public sealed partial class MainViewModel : ObservableObject
             RebuildSortedCharacters();
             SyncChainPositions();
 
+            // The field directly: the triggers aren't loaded yet, so regrouping now would be wasted (ApplyTriggerGrouping runs below).
+#pragma warning disable MVVMTK0034
             _groupTriggersByFolder = string.Equals(settings.TriggerGrouping, "Folders", StringComparison.OrdinalIgnoreCase);
+#pragma warning restore MVVMTK0034
+            OnPropertyChanged(nameof(GroupTriggersByFolder));
             foreach (TriggerRule rule in settings.Triggers)
             {
                 Rules.Add(CreateRule(rule));

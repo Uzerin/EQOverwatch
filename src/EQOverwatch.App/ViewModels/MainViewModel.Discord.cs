@@ -89,9 +89,9 @@ public sealed partial class MainViewModel
         }
 
         _discordHooked = true;
-        _discordKillsKey = RaidKey.New(HookKind.Kills);
-        _discordLootKey = RaidKey.New(HookKind.Loot);
-        _discordUnlootedKey = RaidKey.New(HookKind.Unlooted);
+        DiscordKillsKey = RaidKey.New(HookKind.Kills);
+        DiscordLootKey = RaidKey.New(HookKind.Loot);
+        DiscordUnlootedKey = RaidKey.New(HookKind.Unlooted);
         _pipeline.LiveDps.EncounterKilled += fight =>
         {
             if (IsRaidBoss(fight.TargetName))

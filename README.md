@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.26.5
+- The TLP tab shows level caps for the newest expansions and no longer guesses a past date for an unlock that hasn't been announced
+
 ### 1.26.4
 - A trigger that fires on several of your characters at once alerts once, and spoken alerts no longer pile up
 - The phone's Community tab matches the app, with the full By Server table

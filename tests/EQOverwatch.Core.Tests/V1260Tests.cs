@@ -21,7 +21,7 @@ public class V1260Tests
         + @"<a href=""/index.php?forums/game-update-notes-live.9/page-99"">elsewhere</a></body></html>";
 
     [Fact]
-    public void News_reads_only_the_last_year_stops_past_it_and_keeps_only_opening_posts()
+    public async Task News_reads_only_the_last_year_stops_past_it_and_keeps_only_opening_posts()
     {
         DateTime now = new(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
         var pages = new Dictionary<string, string>
@@ -42,7 +42,7 @@ public class V1260Tests
                 : $@"<article class=""message""><div class=""bbWrapper""><p>Opening post {url}</p></div><div class=""js-selectToQuoteEnd""></div></article>");
         }, null, TimeSpan.Zero, GameNote.NewsUrl, TimeSpan.FromDays(365), () => now);
 
-        Assert.Equal(2, service.CheckAsync(null, CancellationToken.None).Result);
+        Assert.Equal(2, await service.CheckAsync(null, CancellationToken.None));
         Assert.Equal(new[] { "News about Augments", "Spring event" }, service.Notes.Select(n => n.Title));
         Assert.DoesNotContain(asked, u => u.EndsWith("page-4", StringComparison.Ordinal)); // page 3 was all older than a year
         Assert.StartsWith("Opening post", service.Notes[0].Body);

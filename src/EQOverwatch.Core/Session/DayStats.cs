@@ -448,7 +448,7 @@ public sealed class LootLedger
             {
                 // One item: it came from the zone most of them did.
                 total += each;
-                if (held > 0 && zones!.MaxBy(z => z.Value) is { } from)
+                if (zones is { Count: > 0 } && zones.MaxBy(z => z.Value) is { } from)
                 {
                     values[from.Key] = values.GetValueOrDefault(from.Key) + each;
                     if ((zones[from.Key] = from.Value - 1) <= 0)

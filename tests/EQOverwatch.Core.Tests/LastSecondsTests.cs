@@ -21,7 +21,7 @@ public class LastSecondsTests
             }
             else
             {
-                tracker.OnNonCombatMessage(line[(line.IndexOf(']') + 2)..]);
+                tracker.OnNonCombatMessage(line.AsSpan(line.IndexOf(']') + 2));
             }
         }
     }

@@ -236,10 +236,10 @@ public sealed partial class MainViewModel
             var open = server.Open(today).ToHashSet();
             var rows = server.Unlocks.Select(u => new TlpUnlockView(
                 u.Title,
-                u.Date is { } d ? d.ToString("MMM d, yyyy", culture) + (u.Estimated ? " ?" : string.Empty) : "—",
+                u.IsUnannounced(today) ? "—" : u.Date is { } d ? d.ToString("MMM d, yyyy", culture) + (u.Estimated ? " ?" : string.Empty) : "—",
                 u.LevelCap?.ToString(culture) ?? "—",
                 u.Bonus,
-                open.Contains(u) ? "Open" : ReferenceEquals(u, next) ? NextStatus(u, today) : string.Empty,
+                open.Contains(u) ? "Open" : u.IsUnannounced(today) ? "Not announced" : ReferenceEquals(u, next) ? NextStatus(u, today) : string.Empty,
                 ReferenceEquals(u, next), u.FromCalendar)).ToList();
             (string nextLine, string nowLine) = RulesetLines(server, today);
             TlpTabs.Add(new TlpServerView(server.Key, server.Name, server.Rules, "Source: " + server.Source, nowLine, nextLine, rows, server.HasBonuses,
@@ -252,7 +252,7 @@ public sealed partial class MainViewModel
     }
 
     private static string NextStatus(TlpUnlock unlock, DateOnly today) =>
-        unlock.Date is { } d ? $"Next · {(d.DayNumber - today.DayNumber).ToString(CultureInfo.CurrentCulture)} days" : "Next";
+        unlock.Date is { } d && !unlock.IsUnannounced(today) ? $"Next · {(d.DayNumber - today.DayNumber).ToString(CultureInfo.CurrentCulture)} days" : "Next";
 
     /// <summary>The "Next: …" and "Now: …" lines for a server (empty for servers without a known ruleset).</summary>
     public static (string Next, string Now) RulesetLines(TlpServer? server, DateOnly today)
@@ -271,7 +271,8 @@ public sealed partial class MainViewModel
         }
         else
         {
-            string when = unlock.Date is { } d
+            string when = unlock.IsUnannounced(today) ? " (not announced yet)"
+                : unlock.Date is { } d
                 ? $" on {d.ToString("MMM d, yyyy", culture)}{(unlock.Estimated ? " (worked out from the server's cadence)" : string.Empty)} ({(d.DayNumber - today.DayNumber).ToString(culture)} days)"
                 : " (date not published)";
             string capText = unlock.LevelCap is { } c && c > (cap ?? 0) ? $" · level cap {c.ToString(culture)}" : string.Empty;
