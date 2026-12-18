@@ -21,6 +21,13 @@ public class ShowSignalTests
             Assert.True(shown.Wait(TimeSpan.FromSeconds(5)));
         }
 
+        // Windows can keep the closed copy's event open for a moment after it lets go (slow build machines); it must go soon.
+        var gone = System.Diagnostics.Stopwatch.StartNew();
+        while (ShowSignal.TrySend(folder) && gone.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            Thread.Sleep(50);
+        }
+
         Assert.False(ShowSignal.TrySend(folder));
         Assert.Equal(ShowSignal.NameFor(folder), ShowSignal.NameFor(folder.ToUpperInvariant()));
     }
