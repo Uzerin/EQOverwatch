@@ -94,6 +94,6 @@ public sealed partial class MainViewModel
             CommunityServers.Add(new CommunityServerView(name, N(s.PlayersToday), N(s.PlayersEver), N(s.Kills), N(s.Drops), N(s.Items), N(s.LevelingHours), N(s.Tasks)));
         }
 
-        CommunityStatus = "Counts only, no names. Updated hourly; \"All others\" is every server with normal loot rules.";
+        CommunityStatus = "Updated hourly; \"All others\" is every server with normal loot rules.";
     }
 }

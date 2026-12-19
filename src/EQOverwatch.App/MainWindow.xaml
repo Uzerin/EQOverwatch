@@ -469,7 +469,7 @@
                             <DataGridTextColumn Header="Server Rate" Binding="{Binding ServerGateText, Mode=OneWay}" Width="Auto">
                                 <DataGridTextColumn.HeaderStyle>
                                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-                                        <Setter Property="ToolTip" Value="Everyone's Gate collapse rate on this server (shared with mob stats; counts only, no names)."/>
+                                        <Setter Property="ToolTip" Value="Everyone's Gate collapse rate on this server (shared with mob stats)."/>
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
@@ -5023,7 +5023,7 @@
                                   IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,8">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Server" Binding="{Binding Server, Mode=OneWay}" Width="Auto"/>
-                                <DataGridTextColumn Header="Today's Active Players" Binding="{Binding ActivePlayers, Mode=OneWay}" Width="Auto">
+                                <DataGridTextColumn Header="Active Players" Binding="{Binding ActivePlayers, Mode=OneWay}" Width="Auto">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right"/></Style>
                                     </DataGridTextColumn.ElementStyle>

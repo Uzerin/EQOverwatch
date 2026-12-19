@@ -252,9 +252,16 @@ export default {
     ctx.waitUntil(recordSiteBonuses(env));
     // One small piece of the heavy shared work per run, so the database is never busy long enough for requests to fail.
     ctx.waitUntil(backgroundStep(env).catch((err) => console.error("background step failed", String(err && err.stack || err))));
+    ctx.waitUntil(weeklyPost(env, event.scheduledTime).catch((err) => console.error("weekly post failed", String(err && err.stack || err))));
     if (new Date(event.scheduledTime).getUTCHours() % 6 !== 4) {
       const caught = await env.DB.prepare("SELECT value FROM meta WHERE key = 'caught_up'").first();
-      if (caught) return;
+      if (caught) {
+        // Between merges, new uploads are still counted every 10 minutes (search, Mobs and Zones read these counts), so nothing
+        // waits hours in a backlog; the app's merged files are still written at the merge hours. One small read when nothing waits.
+        const waiting = await env.DB.prepare("SELECT 1 AS x FROM dirty LIMIT 1").first();
+        if (waiting) ctx.waitUntil(recount(env, Date.now() + 25_000));
+        return;
+      }
     }
 
     ctx.waitUntil(merge(env, Date.now() + 25_000));
@@ -2835,17 +2842,37 @@ async function merge(env, deadline) {
 
   if (timeLeft()) await placeUnzonedEvents(env);
 
+  if (!(await recount(env, deadline))) return; // not through: the next run goes on, and nothing is marked caught up yet
+
+  // Write the merged file of every server whose recount is through.
+  const { results: servers } = await env.DB.prepare(
+    "SELECT server FROM merged WHERE pending = 1 AND server NOT IN (SELECT DISTINCT server FROM dirty)").all();
+  for (const s of servers) {
+    if (!timeLeft()) return;
+    await writeMerged(env, s.server);
+  }
+
+  // Through: the apps check again after the next one; the runs outside the merge hours stop.
+  await env.DB.prepare("INSERT INTO meta (key, value) VALUES ('caught_up', 1) ON CONFLICT(key) DO NOTHING").run();
+  await env.DB.prepare(
+    "INSERT INTO meta (key, value) VALUES ('last_merge', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .bind(Math.floor(Date.now() / 1000)).run();
+}
+
+/** Recounts the mobs and items that changed until <deadline>; true once nothing is left waiting. */
+async function recount(env, deadline) {
   // Recount each mob and item that changed, a batch of keys at a time: one read of the batch's events, one batched write.
-  while (timeLeft()) {
+  while (Date.now() < deadline) {
     const { results: keys } = await env.DB.prepare(
       "SELECT server, kind, zone, mob, item FROM dirty ORDER BY server, kind, zone, mob, item LIMIT ?").bind(RECOUNT_BATCH).all();
-    if (keys.length === 0) break;
+    if (keys.length === 0) return true;
     const first = keys[0];
     const last = keys[keys.length - 1];
 
     // Every event of the dirty keys from the first to the last of the batch (a key made dirty meanwhile is read but left dirty).
+    // CROSS JOIN keeps dirty as the outer table: otherwise SQLite may scan all of a server's events (700k rows a batch).
     const { results: rows } = await env.DB.prepare(
-      "SELECT e.server, e.kind, e.zone, e.mob, e.item, e.contributor, e.t FROM dirty d " +
+      "SELECT e.server, e.kind, e.zone, e.mob, e.item, e.contributor, e.t FROM dirty d CROSS " +
       "JOIN events e ON e.server = d.server AND e.kind = d.kind AND e.zone = d.zone AND e.mob = d.mob AND e.item = d.item " +
       "WHERE (d.server, d.kind, d.zone, d.mob, d.item) >= (?, ?, ?, ?, ?) AND (d.server, d.kind, d.zone, d.mob, d.item) <= (?, ?, ?, ?, ?) " +
       "ORDER BY e.server, e.kind, e.zone, e.mob, e.item, e.t")
@@ -2874,19 +2901,7 @@ async function merge(env, deadline) {
     await env.DB.batch(writes);
   }
 
-  // Write the merged file of every server whose recount is through.
-  const { results: servers } = await env.DB.prepare(
-    "SELECT server FROM merged WHERE pending = 1 AND server NOT IN (SELECT DISTINCT server FROM dirty)").all();
-  for (const s of servers) {
-    if (!timeLeft()) return;
-    await writeMerged(env, s.server);
-  }
-
-  // Through: the apps check again after the next one; the runs outside the merge hours stop.
-  await env.DB.prepare("INSERT INTO meta (key, value) VALUES ('caught_up', 1) ON CONFLICT(key) DO NOTHING").run();
-  await env.DB.prepare(
-    "INSERT INTO meta (key, value) VALUES ('last_merge', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-    .bind(Math.floor(Date.now() / 1000)).run();
+  return false;
 }
 
 const RECOUNT_BATCH = 100;
@@ -3027,6 +3042,78 @@ let lastCommunity = null;
 let lastCommunitySaved = 0;
 
 /** The Community counts, or the last good ones when working them out fails (an error used to show as all zeros). */
+/**
+ * The weekly Community post to Discord (the COMMUNITY_WEBHOOK secret): Mondays at 17:00 UTC (9 AM Pacific), last week's numbers
+ * (Monday to Sunday, UTC), once a week. Without the secret nothing is posted. The first run after the secret is saved posts once
+ * as a test (the last full week), so the channel shows what it looks like.
+ */
+async function weeklyPost(env, scheduledTime) {
+  if (!env.COMMUNITY_WEBHOOK || !WEBHOOK.test(env.COMMUNITY_WEBHOOK)) return;
+  const at = new Date(scheduledTime);
+  const now = Math.floor(scheduledTime / 1000);
+  const WEEK = 7 * 86400;
+  const monday = 345600 + Math.floor((now - 345600) / WEEK) * WEEK;
+  const start = monday - WEEK;
+  const key = "weekly_post_" + day(start);
+  const tested = await env.DB.prepare("SELECT value FROM meta WHERE key = 'weekly_post_test'").first();
+  const due = at.getUTCDay() === 1 && at.getUTCHours() === 17;
+  if (!due && tested) return;
+  if (due && (await env.DB.prepare("SELECT value FROM meta WHERE key = ?").bind(key).first())) return;
+  // Marked first, so a slow or failed post is never sent twice.
+  await env.DB.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .bind(due ? key : "weekly_post_test", String(now)).run();
+
+  const drop = [...DROP_SERVERS];
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const fight = "server || '|' || mob || '|' || (t / 900)";
+  const [c, active, raids] = await Promise.all([
+    communityStatsOrLast(env),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM pings WHERE last_seen >= ?").bind(start).first(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND t >= ? AND t < ? AND server IN ${inList(drop)} ` +
+      `AND contributor NOT IN (${blocked})`).bind(start, monday, ...drop).first(),
+  ]);
+  const g = c.growth || [];
+  const at0 = g.findIndex((w) => w.w === day(start));
+  const wk = at0 >= 0 ? g[at0] : { k: 0, p: c.ever || 0 };
+  const prev = at0 > 0 ? g[at0 - 1] : null;
+  const prev2 = at0 > 1 ? g[at0 - 2] : null;
+  const newNow = Math.max(0, wk.p - (prev ? prev.p : 0));
+  const newBefore = prev ? Math.max(0, prev.p - (prev2 ? prev2.p : 0)) : null;
+  // Each week's active count is kept, so next week's post can show the change.
+  const activeNow = active?.n || 0;
+  const activeBefore = await env.DB.prepare("SELECT value FROM meta WHERE key = ?").bind("weekly_active_" + day(start - WEEK)).first();
+  if (due) { // not from a test post, which runs mid-week and counts more than the week
+    await env.DB.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .bind("weekly_active_" + day(start), String(activeNow)).run();
+  }
+
+  const n = (v) => Number(v || 0).toLocaleString("en-US");
+  const b = (v) => "**" + n(v) + "**";
+  // ▲/▼ against the week before: a count's difference, or a percentage for kills; nothing when there is no week before.
+  const diff = (now, before) => before == null || now === before ? "" : (now > before ? " ▲ " : " ▼ ") + n(Math.abs(now - before));
+  const pct = (now, before) => !before || now === before ? "" : (now > before ? " ▲ " : " ▼ ") + Math.round(Math.abs(now - before) / before * 100) + "%";
+  const md = (t) => new Date(t * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const year = new Date((monday - 86400) * 1000).getUTCFullYear();
+  const body = {
+    username: "EQ Overwatch",
+    embeds: [{
+      title: `Community Engagement: ${md(start)} to ${md(monday - 86400)}, ${year}`,
+      color: 0x6c63ff,
+      description: [
+        `👥 ${b(activeNow)} Active Players${diff(activeNow, activeBefore ? Number(activeBefore.value) : null)} · ${b(c.ever)} All Time`,
+        `🆕 ${b(newNow)} New Players${diff(newNow, newBefore)} · **+${n(c.new30)}** In 30 Days`,
+        `⚔️ ${b(wk.k)} Kills${pct(wk.k, prev ? prev.k : null)}`,
+        `🐉 ${b(raids?.n)} Raid Bosses · ${b(c.raids)} All Time`,
+        `📦 ${b(c.d)} Total Drops · ${b(c.i)} Total Unique Items`,
+        `⬇️ Latest Version **${c.latest ? "v" + c.latest : "—"}**`,
+      ].join("\n"),
+      footer: { text: "▲▼ Compared With The Week Before · Full Stats: Community Tab In EQ Overwatch" },
+    }],
+  };
+  const res = await fetch(env.COMMUNITY_WEBHOOK + "?wait=true", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`Discord answered ${res.status}`);
+}
+
 async function communityStatsOrLast(env) {
   try {
     const stats = await communityStats(env);

@@ -402,7 +402,7 @@ ${COMMUNITY_JS}
     var back = el("span", "back", "\u2039 Raids");
     back.onclick = function () { raidMob = null; search(); };
     list.appendChild(back);
-    var c = card(m, ["Best shared DPS per class (no names)"]);
+    var c = card(m, ["Best shared DPS per class"]);
     rows.sort(function (a, b) { return b.b - a.b; }).forEach(function (r) {
       var row = el("div", "row");
       row.appendChild(el("span", null, CLASSES[r.c] || r.c));
@@ -447,7 +447,7 @@ ${COMMUNITY_JS}
         list.appendChild(c);
       });
       if (open.length) list.appendChild(card("Still open", [open.map(function (r) { return r.m + (r.s ? " (" + title(r.s) + ")" : ""); }).join(", ")]));
-      say(all.length ? "Raid kills players shared for Server First (guilds only, no names)." : "No raid fights shared on this server yet.");
+      say(all.length ? "Raid kills players shared for Server First." : "No raid fights shared on this server yet.");
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }
 

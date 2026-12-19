@@ -12,8 +12,9 @@ function eqoCommunity(c) {
   var h = '<style>.eqc{font-size:14px}.eqc-h{font-size:16px;font-weight:600;margin:16px 4px 6px}.eqc-h small{font-size:12px;font-weight:400;color:#8b949e}' +
     ".eqc-r{display:flex;justify-content:space-between;gap:12px;padding:6px 4px;border-top:1px solid #2c313a}.eqc-r:first-of-type{border-top:0}" +
     ".eqc-k{color:#8b949e;white-space:nowrap}.eqc-v{text-align:right}.eqc-t{color:#8b949e;font-size:12px}" +
-    ".eqc table{border-collapse:collapse;white-space:nowrap;font-size:13px}.eqc th{font-weight:400;color:#8b949e;padding:3px 0 3px 12px;text-align:right}" +
-    ".eqc td{padding:5px 0 5px 12px;text-align:right;border-top:1px solid #2c313a}.eqc th:first-child,.eqc td:first-child{text-align:left;padding-left:0}</style>";
+    ".eqc table{border-collapse:collapse;width:100%;font-size:13px}.eqc th{font-weight:400;color:#8b949e;font-size:11px;line-height:1.15;padding:3px 0 3px 4px;text-align:right;vertical-align:bottom}" +
+    ".eqc td{padding:6px 0 6px 4px;text-align:right;border-top:1px solid #2c313a;white-space:nowrap}.eqc th:first-child,.eqc td:first-child{text-align:left;padding-left:0}" +
+    ".eqc tr.eqc-s{cursor:pointer}.eqc tr.eqc-x td{border-top:0;padding-top:0;text-align:left;white-space:normal;color:#8b949e;font-size:12px}</style>";
   h += '<div class="eqc"><div class="eqc-h">EQ Overwatch</div>';
   h += row("Players", n(c.today) + " today · " + n(c.week) + " this week · " + n(c.ever) + " all time" + (c.new30 ? " · +" + n(c.new30) + " in the last 30 days" : ""));
   h += row("This week", n(c.weekKills) + " kills · " + n(c.weekRaids) + " raid bosses · " + n(c.weekNew) + " new players");
@@ -65,11 +66,19 @@ function eqoCommunity(c) {
 
   var sv = c.servers || [];
   if (sv.length) {
-    h += '<div class="eqc-h">By Server <small>swipe sideways for more</small></div><div style="overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%"><table><tr>' +
-      ["Server", "Today's Active Players", "Kills", "Drops", "Unique Items", "Leveling Hours", "Tasks"].map(function (t) { return "<th>" + t + "</th>"; }).join("") + "</tr>" +
-      sv.map(function (s) { return "<tr>" + [label(s.s), n(s.today) + " / " + n(s.ever), n(s.k), n(s.d), n(s.i), n(s.h), n(s.t)].map(function (v) { return "<td>" + esc(v) + "</td>"; }).join("") + "</tr>"; }).join("") +
-      "</table></div>";
+    // Fits a phone without scrolling: big numbers shortened (104k), and tapping a server shows its exact numbers under it.
+    var k = function (v) {
+      v = Number(v || 0);
+      return v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? Math.round(v / 1e3) + "k" : v >= 1e3 ? (v / 1e3).toFixed(1) + "k" : String(v);
+    };
+    h += '<div class="eqc-h">By Server <small>tap a server for exact numbers</small></div><table><tr>' +
+      ["Server", "Active<br>Players", "Kills", "Drops", "Unique<br>Items", "Lvl<br>Hours", "Tasks"].map(function (t) { return "<th>" + t + "</th>"; }).join("") + "</tr>" +
+      sv.map(function (s) {
+        return '<tr class="eqc-s" onclick="var x=this.nextElementSibling;x.hidden=!x.hidden">' +
+          [label(s.s), n(s.today) + " / " + n(s.ever), k(s.k), k(s.d), k(s.i), k(s.h), n(s.t)].map(function (v) { return "<td>" + esc(v) + "</td>"; }).join("") + "</tr>" +
+          '<tr class="eqc-x" hidden><td colspan="7">' + n(s.k) + " kills · " + n(s.d) + " drops · " + n(s.i) + " unique items · " + n(s.h) + " leveling hours · " + n(s.t) + " tasks</td></tr>";
+      }).join("") + "</table>";
   }
 
-  return h + '<div class="eqc-t" style="margin:14px 4px">Counts only, no names. Updated hourly; “All others” is every server with normal loot rules. Today is the last 24 hours.</div></div>';
+  return h + '<div class="eqc-t" style="margin:14px 4px">Updated hourly; “All others” is every server with normal loot rules. Today is the last 24 hours.</div></div>';
 }
