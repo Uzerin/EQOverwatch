@@ -287,6 +287,9 @@ public sealed record EncounterSnapshot(
     /// </summary>
     public bool IsSummary { get; init; }
 
+    /// <summary>A summary whose full detail is kept on disk (fight-details): opening it reads that file, not the logs.</summary>
+    public bool DetailsSaved { get; init; }
+
     /// <summary>Like <see cref="WithClasses(Func{string, string})"/>, with each class looked up on the fight's <see cref="Server"/>.</summary>
     public EncounterSnapshot WithClassesOnServer(Func<string, string, string> classOnServer)
     {

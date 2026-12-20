@@ -78,6 +78,7 @@ internal sealed class TailWorker : IDisposable
         }
 
         _lastGrowthMs = nowMs; // it grew: looked at twenty times a second again
+        LogTailService.NoteGrowth();
 
         // Nothing is listening to this log right now: skip the bytes without decoding them.
         if (GetRoutes() == LogRoute.None)

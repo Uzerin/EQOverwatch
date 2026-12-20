@@ -19,6 +19,7 @@ public sealed partial class MainViewModel
     private DateTime _nextVendorScan = DateTime.MinValue;
     private int _vendorsRunning;
     private long _vendorsShown;
+    private long _vendorGrowth = long.MinValue;
 
     /// <summary>The purchases read from the logs (for tests).</summary>
     public VendorPriceStore Vendors => _vendors;
@@ -39,7 +40,8 @@ public sealed partial class MainViewModel
 
     private void TickVendors(DateTime nowUtc)
     {
-        if (nowUtc >= _nextVendorScan && Logs.Count > 0 && Interlocked.CompareExchange(ref _vendorsRunning, 1, 0) == 0)
+        if (nowUtc >= _nextVendorScan && Logs.Count > 0 && LogsGrew(ref _vendorGrowth, Logs.Count)
+            && Interlocked.CompareExchange(ref _vendorsRunning, 1, 0) == 0)
         {
             _nextVendorScan = nowUtc + VendorScanEvery;
             List<(string Path, string Server)> logs = Logs.Where(l => !string.IsNullOrWhiteSpace(l.FilePath) && l.ServerName.Length > 0)

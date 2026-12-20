@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.27.1
+- Further memory improvements
+
 ### 1.27.0
 - Uses much less memory and CPU, and starts faster
 

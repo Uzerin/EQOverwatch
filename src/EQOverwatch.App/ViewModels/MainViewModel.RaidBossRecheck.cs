@@ -64,8 +64,8 @@ public sealed partial class MainViewModel
 
         // Each summary is put back in the list that holds it (the live and the history list number their fights separately).
         var summaries = new List<(EncounterSnapshot Fight, bool Live)>();
-        summaries.AddRange(history.Where(f => f.IsSummary && bosses.Contains(f.TargetName.Trim())).Select(f => (f, false)));
-        summaries.AddRange(live.Where(f => f.IsSummary && bosses.Contains(f.TargetName.Trim())).Select(f => (f, true)));
+        summaries.AddRange(history.Where(f => f.IsSummary && !f.DetailsSaved && bosses.Contains(f.TargetName.Trim())).Select(f => (f, false)));
+        summaries.AddRange(live.Where(f => f.IsSummary && !f.DetailsSaved && bosses.Contains(f.TargetName.Trim())).Select(f => (f, true)));
         if (summaries.Count > 0)
         {
             BossRecheckTask = RestoreBossFightsAsync(summaries.OrderByDescending(s => s.Fight.StartTime).ToList(),

@@ -456,7 +456,7 @@ public sealed partial class MainViewModel
     /// <summary>Every tick: hourly, fights older than <see cref="FightCache.FullDetailDays"/> days become summaries (raid boss fights stay in full).</summary>
     private void PruneOldFights(DateTime nowUtc)
     {
-        if (nowUtc < _nextFightPrune)
+        if (nowUtc < _nextFightPrune || !_fightCacheLoaded || !_startupLoadDone)
         {
             return;
         }
@@ -474,5 +474,54 @@ public sealed partial class MainViewModel
             && !(_opened.TryGetValue(OpenedKey(fight), out DateTime at) && at > openedUntil); // one opened in the last hour stays full
         _pipeline.HistoricalDps.Summarize(Old);
         _pipeline.LiveDps.Summarize(Old);
+        OffloadOldBossFights(cutoff, openedUntil);
+    }
+
+    private int _offloading;
+
+    /// <summary>
+    /// Older raid boss fights keep their full detail in fight-details on disk and only a summary in memory (they were most of the
+    /// fight list's memory). Files are written in the background; opening such a fight reads its file.
+    /// </summary>
+    private void OffloadOldBossFights(DateTime cutoff, DateTime openedUntil)
+    {
+        if (_dataDirectory is null || !_fightCacheLoaded || Interlocked.Exchange(ref _offloading, 1) == 1)
+        {
+            return;
+        }
+
+        bool Due(EncounterSnapshot fight) =>
+            !fight.IsSummary && !fight.IsActive && fight.StartTime < cutoff && IsRaidBoss(fight.TargetName)
+            && !(_opened.TryGetValue(OpenedKey(fight), out DateTime at) && at > openedUntil);
+        List<EncounterSnapshot> due = _pipeline.HistoricalDps.CompletedNow().Concat(_pipeline.LiveDps.CompletedNow()).Where(Due).ToList();
+        if (due.Count == 0)
+        {
+            Volatile.Write(ref _offloading, 0);
+            return;
+        }
+
+        var store = new FightDetailStore(_dataDirectory);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var saved = new HashSet<EncounterSnapshot>(ReferenceEqualityComparer.Instance);
+                foreach (EncounterSnapshot fight in due)
+                {
+                    if (store.Offload(fight) is not null)
+                    {
+                        saved.Add(fight);
+                    }
+                }
+
+                EncounterSnapshot Saved(EncounterSnapshot full) => FightCache.Summarize(full) with { DetailsSaved = true };
+                _pipeline.HistoricalDps.Summarize(saved.Contains, Saved);
+                _pipeline.LiveDps.Summarize(saved.Contains, Saved);
+            }
+            finally
+            {
+                Volatile.Write(ref _offloading, 0);
+            }
+        });
     }
 }

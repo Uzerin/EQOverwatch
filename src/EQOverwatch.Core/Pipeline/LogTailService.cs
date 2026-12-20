@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Collections.Specialized;
 using System.Threading.Channels;
 using EQOverwatch.Core.Models;
@@ -13,6 +13,13 @@ namespace EQOverwatch.Core.Pipeline;
 public sealed class LogTailService : IAsyncDisposable
 {
     public static readonly TimeSpan DefaultPollInterval = TimeSpan.FromMilliseconds(50);
+
+    private static long s_growth;
+
+    /// <summary>Goes up each time a watched log is seen to grow, so the periodic log scans can skip a run when nothing was written.</summary>
+    public static long Growth => Interlocked.Read(ref s_growth);
+
+    internal static void NoteGrowth() => Interlocked.Increment(ref s_growth);
 
     private readonly ChannelWriter<LogEvent> _writer;
     private readonly TimeSpan _pollInterval;

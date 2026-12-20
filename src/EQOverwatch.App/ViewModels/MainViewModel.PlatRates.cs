@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.Core.PlatRates;
@@ -54,13 +54,18 @@ public partial class MainViewModel
         }
     }
 
+    private long _platGrowth = long.MinValue;
+
     private void TickPlat(DateTime nowUtc)
     {
         if (!_platBusy && nowUtc >= _nextPlatScan)
         {
             _nextPlatScan = nowUtc + PlatScanEvery;
-            var logs = Logs.Where(l => !string.IsNullOrEmpty(l.FilePath)).Select(l => (l.FilePath, l.CharacterName, l.ServerName)).ToList();
-            PlatTask = ScanPlatAsync(logs);
+            if (LogsGrew(ref _platGrowth, Logs.Count))
+            {
+                var logs = Logs.Where(l => !string.IsNullOrEmpty(l.FilePath)).Select(l => (l.FilePath, l.CharacterName, l.ServerName)).ToList();
+                PlatTask = ScanPlatAsync(logs);
+            }
         }
 
         if (_resourceService is not null && !_platBusy && _plat.Version > 0)

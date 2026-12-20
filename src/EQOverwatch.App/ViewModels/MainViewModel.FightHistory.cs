@@ -4,6 +4,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EQOverwatch.Core.History;
+using EQOverwatch.Core.Pipeline;
 using EQOverwatch.Core.Models;
 
 namespace EQOverwatch.App.ViewModels;
@@ -111,6 +112,27 @@ public sealed partial class MainViewModel
     }
 
     private long _trimMemoryAt;
+
+    /// <summary>
+    /// True when a periodic log scan has something to read: a watched log grew, or the list of logs changed, since its last run
+    /// (<paramref name="seen"/> keeps what it saw). Always true until live monitoring runs.
+    /// </summary>
+    private bool LogsGrew(ref long seen, int logCount)
+    {
+        if (!_pipeline.IsLiveRunning)
+        {
+            return true;
+        }
+
+        long now = unchecked(LogTailService.Growth * 4099 + logCount);
+        if (now == seen)
+        {
+            return false;
+        }
+
+        seen = now;
+        return true;
+    }
 
     /// <summary>Saves the fight list in the background (once at a time).</summary>
     private void SaveFightCacheSoon()
@@ -243,11 +265,11 @@ public sealed partial class MainViewModel
         string key = OpenedKey(fight);
         if (!_opening.Add(key))
         {
-            FightDetailNote = "Reading this fight's details from your logs…";
+            FightDetailNote = fight.DetailsSaved ? "Reading this fight's details…" : "Reading this fight's details from your logs…";
             return;
         }
 
-        FightDetailNote = "Reading this fight's details from your logs…";
+        FightDetailNote = fight.DetailsSaved ? "Reading this fight's details…" : "Reading this fight's details from your logs…";
         _ = OpenSummaryAsync(fight, row.IsImported, key);
     }
 
@@ -306,6 +328,12 @@ public sealed partial class MainViewModel
     /// <summary>Reads a summarized fight's few minutes from the logs again: the full fight, or why there is none (nothing is replaced).</summary>
     private async Task<(FightRestore Result, EncounterSnapshot? Full)> FindFullFightAsync(EncounterSnapshot fight, IReadOnlyList<LogFileState>? spans)
     {
+        if (fight.DetailsSaved && _dataDirectory is { } data
+            && await Task.Run(() => new FightDetailStore(data).Load(fight)) is { } saved)
+        {
+            return (FightRestore.Restored, saved); // its detail was kept on disk: no need to read the logs
+        }
+
         DateTime from = fight.StartTime.AddMinutes(-2);
         DateTime to = fight.EndTime.AddMinutes(1);
         spans ??= await Task.Run(() => TrackedLogPaths().Select(p => LogRecheck.Read(p, WhoOf(p))).ToList());

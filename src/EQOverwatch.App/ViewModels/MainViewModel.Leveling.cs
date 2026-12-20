@@ -297,16 +297,21 @@ public sealed partial class MainViewModel
         LevelingTask = RunLevelingAsync(logs, nowUtc);
     }
 
+    private long _levelingGrowth = long.MinValue;
+
     private async Task RunLevelingAsync(List<(string Path, string Server)> logs, DateTime nowUtc)
     {
         _levelingBusy = true;
         try
         {
-            await Task.Run(() =>
+            if (LogsGrew(ref _levelingGrowth, logs.Count))
             {
-                _leveling.Scan(logs, nowUtc);
-                ScanTaskRewards(logs);
-            });
+                await Task.Run(() =>
+                {
+                    _leveling.Scan(logs, nowUtc);
+                    ScanTaskRewards(logs);
+                }); // sharing and downloads below go on either way
+            }
             IEnumerable<string> servers = _leveling.Servers().Concat(_taskRewards.Servers()).Concat(logs.Select(l => l.Server.ToLowerInvariant())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (_levelingService is { } remover && _leveling.ReadAgain)
             {

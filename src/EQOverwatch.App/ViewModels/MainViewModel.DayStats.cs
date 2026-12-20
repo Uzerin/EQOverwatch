@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using EQOverwatch.Core.History;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -39,6 +39,8 @@ public sealed partial class MainViewModel
     private DayScanner? _dayScanner;
     private DateTime _lastDayScan;
     private int _dayScanRunning;
+    private long _dayGrowth = long.MinValue;
+    private DateTime _lastFullDayScan;
     private readonly QuietLogWatch _quietLogs = new();
 
     // ─────────────────────────── alert switches ───────────────────────────
@@ -214,6 +216,14 @@ public sealed partial class MainViewModel
         }
 
         _lastDayScan = nowUtc;
+        // Nothing written since: read again only every 10 minutes (today's and this week's totals still move on with the clock).
+        if (!LogsGrew(ref _dayGrowth, Logs.Count) && nowUtc - _lastFullDayScan < TimeSpan.FromMinutes(10))
+        {
+            Interlocked.Exchange(ref _dayScanRunning, 0);
+            return;
+        }
+
+        _lastFullDayScan = nowUtc;
         _dayScanner ??= new DayScanner(name => _pipeline.Spells.Database.FindByName(name));
         DayScanner scanner = _dayScanner;
         var logs = Logs.Select(l => (l.FilePath, l.CharacterName)).ToList();

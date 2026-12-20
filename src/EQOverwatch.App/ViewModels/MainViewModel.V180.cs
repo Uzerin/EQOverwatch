@@ -86,6 +86,8 @@ public partial class MainViewModel
         _tallies.SetPersonaResolver((character, server, utc) => _pipeline.Progress.PersonaAt(character, server, utc));
     }
 
+    private long _tallyGrowth = long.MinValue;
+
     private void TickV180(DateTime nowUtc)
     {
         if (!_talliesBusy && nowUtc >= _nextTallyScan)
@@ -94,7 +96,10 @@ public partial class MainViewModel
             // Only logs whose persona history is read, so each line is counted under the persona that was on.
             var logs = Logs.Where(l => !string.IsNullOrEmpty(l.FilePath) && _pipeline.Progress.IsScanned(l.CharacterName, l.ServerName))
                 .Select(l => (l.FilePath, l.CharacterName, l.ServerName)).ToList();
-            TallyTask = ScanTalliesAsync(logs);
+            if (LogsGrew(ref _tallyGrowth, logs.Count))
+            {
+                TallyTask = ScanTalliesAsync(logs);
+            }
         }
 
         if (_tallies.Version != _talliesShown)

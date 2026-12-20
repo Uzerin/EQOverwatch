@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -235,6 +235,8 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Reads the logs, shares today's new findings and fetches today's bonuses where due (also called by tests).</summary>
+    private long _resourceGrowth = long.MinValue;
+
     public async Task RunResourceHunterAsync(IReadOnlyList<(string Path, string Server)> logs, DateTime nowUtc)
     {
         _resourceBusy = true;
@@ -242,7 +244,11 @@ public sealed partial class MainViewModel
         try
         {
             ResourceHunterStore store = _pipeline.ResourceHunter;
-            await Task.Run(() => store.Scan(logs, nowUtc));
+            if (LogsGrew(ref _resourceGrowth, logs.Count))
+            {
+                await Task.Run(() => store.Scan(logs, nowUtc)); // sharing and downloads below go on either way
+            }
+
             if (_resourceService is not { } service)
             {
                 return;

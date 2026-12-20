@@ -125,9 +125,13 @@ public partial class DpsTrackerService : IDpsEventSink
     }
 
     /// <summary>Turns finished fights <paramref name="summarize"/> picks into summaries (<see cref="History.FightCache.Summarize"/>). Returns how many.</summary>
-    public int Summarize(Func<EncounterSnapshot, bool> summarize)
+    public int Summarize(Func<EncounterSnapshot, bool> summarize) => Summarize(summarize, History.FightCache.Summarize);
+
+    /// <summary>Like <see cref="Summarize(Func{EncounterSnapshot, bool})"/>, with the summary made by <paramref name="toSummary"/>.</summary>
+    public int Summarize(Func<EncounterSnapshot, bool> summarize, Func<EncounterSnapshot, EncounterSnapshot> toSummary)
     {
         ArgumentNullException.ThrowIfNull(summarize);
+        ArgumentNullException.ThrowIfNull(toSummary);
         int changed = 0;
         lock (_gate)
         {
@@ -135,7 +139,7 @@ public partial class DpsTrackerService : IDpsEventSink
             {
                 if (!_completed[i].IsSummary && summarize(_completed[i]))
                 {
-                    _completed[i] = History.FightCache.Summarize(_completed[i]);
+                    _completed[i] = toSummary(_completed[i]);
                     changed++;
                 }
             }
