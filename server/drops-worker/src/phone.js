@@ -74,6 +74,7 @@ ${COMMUNITY_JS}
   var key = store.getItem("eqoPhoneKey") || "";
   var server = store.getItem("eqoServer") || "";
   var SPECIAL = ["fangbreaker", "frostreaver", "lethar", "mischief", "oakwynd", "teek", "vaniki"];
+  var RESOURCE_HUNTER = ["fangbreaker", "frostreaver"]; // the only servers with zone bonuses
   if (server && server !== "others" && SPECIAL.indexOf(server) < 0) server = "others"; // pooled with every normal-loot server
   var pooled = [];
   var tab = "drops", mine = null, mineError = "", timer = 0, asked = 0, mob = null, zonesFor = "", servers = null;
@@ -141,7 +142,11 @@ ${COMMUNITY_JS}
         .concat(all.filter(function (s) { return SPECIAL.indexOf(s) >= 0; }));
       fill();
     }).catch(function () {});
-    pick.onchange = function () { server = pick.value; store.setItem("eqoServer", server); mob = null; zonesFor = ""; serverInfo(); search(); };
+    pick.onchange = function () {
+      server = pick.value; store.setItem("eqoServer", server); mob = null; zonesFor = "";
+      if (tab === "bonus" && RESOURCE_HUNTER.indexOf(server) < 0) return show("drops"); // no bonuses here: back to Drops
+      serverInfo(); search();
+    };
     sub.appendChild(pick);
   }
 
@@ -161,7 +166,7 @@ ${COMMUNITY_JS}
       if (server === "others" && pooled.length) stats.title = "Pooled: " + pooled.map(title).join(", ");
       if (s.u) stats.appendChild(el("i", null, "Updated " + when(s.u)));
     }).catch(function () {});
-    if (server === "others") { bonus.hidden = true; return; } // zone bonuses are per server (Resource Hunter servers only)
+    if (RESOURCE_HUNTER.indexOf(server) < 0) { bonus.hidden = true; return; } // zone bonuses are on Resource Hunter servers only
     get("/v1/bonuses/" + encodeURIComponent(server) + "?top=1").then(function (b) {
       if (asked !== server || tab === "mine") return;
       var zones = (b.zones || []).map(function (z) { return z.z + " (" + (BONUS[z.b] || z.b) + ")"; });
@@ -300,7 +305,7 @@ ${COMMUNITY_JS}
   // Today's zone bonuses on this server; tap one for its last 30 days.
   var KIND = { experience: "#3fb950", aa: "#a371f7", loot: "#e3b341", rare: "#f0883e", coin: "#d29922", respawn: "#58a6ff", skill: "#8b949e", faction: "#db61a2" };
   function showBonuses() {
-    if (!server || server === "others") return say("Zone bonuses are only on servers with Resource Hunter rules.");
+    if (RESOURCE_HUNTER.indexOf(server) < 0) return say("Zone bonuses are only on servers with Resource Hunter rules.");
     var ticket = ++asked;
     say("Loading…");
     get("/v1/bonuses/" + encodeURIComponent(server) + "?all=1").then(function (data) {
