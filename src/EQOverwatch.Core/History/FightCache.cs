@@ -105,8 +105,31 @@ public static class FightCache
             data.Pending is { Count: > 0 } pending ? new Dictionary<string, DateTime?>(pending, StringComparer.OrdinalIgnoreCase) : null);
         using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
         using (var gzip = new GZipStream(file, CompressionLevel.Fastest))
+        using (var writer = new Utf8JsonWriter(gzip))
         {
-            JsonSerializer.Serialize(gzip, envelope, Options);
+            // A fight at a time, flushed as it goes: serializing the whole list at once held all of it (hundreds of MB) in one buffer.
+            writer.WriteStartObject();
+            writer.WriteNumber(nameof(Envelope.Version), envelope.Version);
+            writer.WriteStartArray(nameof(Envelope.Fights));
+            foreach (EncounterSnapshot fight in envelope.Fights)
+            {
+                JsonSerializer.Serialize(writer, fight, Options);
+                if (writer.BytesPending > 256 * 1024)
+                {
+                    writer.Flush();
+                }
+            }
+
+            writer.WriteEndArray();
+            writer.WritePropertyName(nameof(Envelope.Marks));
+            JsonSerializer.Serialize(writer, envelope.Marks, Options);
+            if (envelope.Pending is { } pendingMarks)
+            {
+                writer.WritePropertyName(nameof(Envelope.Pending));
+                JsonSerializer.Serialize(writer, pendingMarks, Options);
+            }
+
+            writer.WriteEndObject();
         }
 
         File.Move(temp, path, overwrite: true);
@@ -124,13 +147,16 @@ public static class FightCache
 
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var gzip = new GZipStream(file, CompressionMode.Decompress);
-            Envelope? envelope = JsonSerializer.Deserialize<Envelope>(gzip, Options);
+            // One copy of each repeated name (players, mobs, zones, spells), not one per fight: about half the fight list's memory.
+            var options = new JsonSerializerOptions(Options);
+            options.Converters.Insert(0, new SharedStringConverter());
+            Envelope? envelope = JsonSerializer.Deserialize<Envelope>(gzip, options);
             if (envelope is null || envelope.Version != FormatVersion)
             {
                 return null;
             }
 
-            List<EncounterSnapshot> fights = (envelope.Fights ?? new List<EncounterSnapshot>()).Select(WithValueLists).ToList();
+            List<EncounterSnapshot> fights = (envelope.Fights ?? new List<EncounterSnapshot>()).Select(f => WithSharedEmpties(WithValueLists(f))).ToList();
             return new FightCacheData(fights,
                 new Dictionary<string, LogMark>(envelope.Marks ?? new Dictionary<string, LogMark>(), StringComparer.OrdinalIgnoreCase),
                 new Dictionary<string, DateTime?>(envelope.Pending ?? new Dictionary<string, DateTime?>(), StringComparer.OrdinalIgnoreCase));
@@ -153,6 +179,52 @@ public static class FightCache
                     .Select(p => p.Attacks is null or AttackSliceList ? p : p with { Attacks = new AttackSliceList(p.Attacks.ToList()) }).ToArray()),
             }
             : fight;
+
+    /// <summary>The fight with its empty lists replaced by shared empty ones (a read fight otherwise holds a new empty list for each).</summary>
+    public static EncounterSnapshot WithSharedEmpties(EncounterSnapshot fight) =>
+        fight.LastSeconds is { Count: 0 } and not LastSecondsSnapshot[] || fight.TankSpans is { Count: 0 } and not TankSpanSnapshot[]
+        || fight.LostControl.Count == 0 || fight.Slows.Count == 0
+            ? fight with
+            {
+                LastSeconds = fight.LastSeconds.Count == 0 ? Array.Empty<LastSecondsSnapshot>() : fight.LastSeconds,
+                TankSpans = fight.TankSpans.Count == 0 ? Array.Empty<TankSpanSnapshot>() : fight.TankSpans,
+                LostControl = fight.LostControl.Count == 0 ? NoLostControl : fight.LostControl,
+                Slows = fight.Slows.Count == 0 ? NoSlows : fight.Slows,
+            }
+            : fight;
+
+    private static readonly ValueList<LostControlSnapshot> NoLostControl = new(Array.Empty<LostControlSnapshot>());
+    private static readonly ValueList<CasterSlow> NoSlows = new(Array.Empty<CasterSlow>());
+
+    /// <summary>Reads each string once per file: a repeated name comes back as the same string object.</summary>
+    private sealed class SharedStringConverter : JsonConverter<string>
+    {
+        private readonly Dictionary<string, string> _seen = new(StringComparer.Ordinal);
+
+        public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            string? value = reader.GetString();
+            if (value is null || value.Length == 0)
+            {
+                return value is null ? null : string.Empty;
+            }
+
+            if (value.Length > 64)
+            {
+                return value; // long text (recaps) is rarely repeated
+            }
+
+            if (_seen.TryGetValue(value, out string? shared))
+            {
+                return shared;
+            }
+
+            _seen[value] = value;
+            return value;
+        }
+
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(value);
+    }
 
     private sealed class ValueListConverterFactory : JsonConverterFactory
     {

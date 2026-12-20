@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using EQOverwatch.Core.Discovery;
 using EQOverwatch.Core.Models;
@@ -90,7 +90,8 @@ public sealed class AppSettingsService : IDisposable
         {
             using FileStream stream = File.OpenRead(FilePath);
             AppSettings? loaded = JsonSerializer.Deserialize<AppSettings>(stream, JsonOptions);
-            return Normalize(loaded ?? new AppSettings());
+            stream.Dispose();
+            return Normalize(WithRoster(loaded ?? new AppSettings(), FilePath));
         }
         catch (JsonException ex)
         {
@@ -112,7 +113,7 @@ public sealed class AppSettingsService : IDisposable
                     if (JsonSerializer.Deserialize<AppSettings>(backup, JsonOptions) is { } restored)
                     {
                         LastLoadError = $"settings.json was unreadable, so the last good copy (saved {File.GetLastWriteTime(BackupPath):MMM d HH:mm}) was restored.";
-                        return Normalize(restored);
+                        return Normalize(WithRoster(restored, BackupPath));
                     }
                 }
             }
@@ -149,7 +150,8 @@ public sealed class AppSettingsService : IDisposable
         {
             using FileStream stream = File.OpenRead(LegacyFilePath);
             AppSettings? loaded = JsonSerializer.Deserialize<AppSettings>(stream, JsonOptions);
-            migrated = Normalize(loaded ?? new AppSettings());
+            stream.Dispose();
+            migrated = Normalize(WithRoster(loaded ?? new AppSettings(), LegacyFilePath));
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -175,28 +177,97 @@ public sealed class AppSettingsService : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
 
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(settings, JsonOptions);
+        byte[] roster = JsonSerializer.SerializeToUtf8Bytes(settings.Roster, JsonOptions);
         string directory = Path.GetDirectoryName(Path.GetFullPath(FilePath))!;
-        string temp = FilePath + ".tmp";
 
         lock (_ioGate)
         {
             Directory.CreateDirectory(directory);
-
-            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            // The roster first, so settings.json (which no longer holds it) is never newer than the roster it goes with.
+            if (_savedRoster is null || !roster.AsSpan().SequenceEqual(_savedRoster) || !File.Exists(RosterPath))
             {
-                stream.Write(json, 0, json.Length);
-                stream.Flush(flushToDisk: true);
+                WriteReplacing(RosterPath, roster);
+                _savedRoster = roster;
             }
 
-            if (File.Exists(FilePath))
+            WriteReplacing(FilePath, json); // the previous file becomes settings.json.bak
+        }
+    }
+
+    /// <summary>roster.json next to settings.json: the players and pets, written only when they change (the list can be large).</summary>
+    public string RosterPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(FilePath))!, "roster.json");
+
+    private byte[]? _savedRoster;
+
+    private static void WriteReplacing(string path, byte[] bytes)
+    {
+        string temp = path + ".tmp";
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(bytes, 0, bytes.Length);
+            stream.Flush(flushToDisk: true);
+        }
+
+        if (File.Exists(path))
+        {
+            File.Replace(temp, path, path + ".bak");
+        }
+        else
+        {
+            File.Move(temp, path);
+        }
+    }
+
+    /// <summary>
+    /// The settings with their roster: from roster.json (or its .bak), else from the "Roster" an older settings file still holds.
+    /// </summary>
+    private AppSettings WithRoster(AppSettings settings, string? settingsPath)
+    {
+        foreach (string path in new[] { RosterPath, RosterPath + ".bak" })
+        {
+            try
             {
-                File.Replace(temp, FilePath, BackupPath); // the previous file becomes settings.json.bak
+                if (File.Exists(path))
+                {
+                    byte[] bytes = File.ReadAllBytes(path);
+                    if (JsonSerializer.Deserialize<RosterSettings>(bytes, JsonOptions) is { } roster)
+                    {
+                        settings.Roster = roster;
+                        _savedRoster = path == RosterPath ? bytes : null;
+                        return settings;
+                    }
+                }
             }
-            else
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
-                File.Move(temp, FilePath);
+                // try the next copy
             }
         }
+
+        // Settings from before 1.27.0 kept the roster inside settings.json.
+        try
+        {
+            if (settingsPath is not null && File.Exists(settingsPath))
+            {
+                using FileStream stream = File.OpenRead(settingsPath);
+                using JsonDocument document = JsonDocument.Parse(stream);
+                foreach (JsonProperty property in document.RootElement.EnumerateObject())
+                {
+                    if (property.Name.Equals(nameof(AppSettings.Roster), StringComparison.OrdinalIgnoreCase)
+                        && property.Value.Deserialize<RosterSettings>(JsonOptions) is { } old)
+                    {
+                        settings.Roster = old;
+                        break;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // no roster: it is learned again from /who
+        }
+
+        return settings;
     }
 
     /// <summary>Schedules a save after the debounce delay. A newer call replaces the pending snapshot.</summary>

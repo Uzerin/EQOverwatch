@@ -83,40 +83,16 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.26.7
-- Minor UI updates
+### 1.27.0
+- Uses much less memory and CPU, and starts faster
 
-### 1.26.6
-- The Community tab shows this week's activity and new players, combines today's and all-time players per server, and Items is now Unique Items
-
-### 1.26.5
-- The TLP tab shows level caps for the newest expansions and no longer guesses a past date for an unlock that hasn't been announced
-
-### 1.26.4
-- A trigger that fires on several of your characters at once alerts once, and spoken alerts no longer pile up
-- The phone's Community tab matches the app, with the full By Server table
-- Server First and Class Ranking skip Test and other servers the service doesn't hold, instead of showing an error
-
-### 1.26.3
-- Leveling Zones lists 10 zones, always includes zones you've played, and shows its summary across the top
-- The Community Growth chart shows kills per week on the left and players on the right
-- Plat Per Hour always covers all time, and Resource Hunter shows its tables 4 to a row
-- Session's Plat by zone credits merchant sales to the zone the items were looted in
-- The TLP tab shows the real unlock day of every past expansion, and adds new unlocks from News posts and the in-game calendar
-
-### 1.26.2
-- The mob card is shorter and shows kills, HP and regen from every server
-- With several mobs at once, the DPS overlay shows the mob with the lowest estimated HP and its HP bar
-- The Tells overlay no longer says "No unanswered tells" when nothing is waiting
-
-### 1.26.1
-- Leveling no longer tries to share from servers that don't support shared data
-
-### 1.26.0
-- Game Updates has a News tab with the forum's news and announcements (opening posts only)
-- Game Updates has a Server Status tab showing each server's status and population, with a pop-up when your server goes down or comes back up
-- A Closing window shows what the app is doing while it shuts down
-- Sharing is more reliable, and its error reports include the details needed to fix them
+### 1.26.x
+- Game Updates has News and Server Status tabs, and a Closing window shows what the app does while it shuts down
+- The Community tab shows this week's activity, new players, Active Players per server and Unique Items; the phone matches it
+- The TLP tab shows real unlock days and the newest expansions' level caps
+- Leveling Zones, Plat Per Hour, Resource Hunter, the mob card and the DPS overlay are clearer
+- One alert when a trigger fires on several characters at once, and spoken alerts no longer pile up
+- Sharing is more reliable
 
 ### 1.25.x
 - Leveling has its own Tasks tab: every task and its median experience at each level, with AA rewards in their own table and estimates for levels nobody has done yet (gaps of up to 6 levels)

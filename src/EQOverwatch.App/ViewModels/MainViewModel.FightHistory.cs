@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -78,6 +78,7 @@ public sealed partial class MainViewModel
 
         _fightCacheLoaded = true;
         _nextFightCacheSave = DateTime.UtcNow + FightCacheSaveEvery;
+        Volatile.Write(ref _trimMemoryAt, (DateTime.UtcNow + TimeSpan.FromMinutes(5)).Ticks); // once the start-up reads are through
     }
 
     /// <summary>Every tick: fights the live list let go join the history list; every 30 minutes the fight list is saved.</summary>
@@ -99,7 +100,17 @@ public sealed partial class MainViewModel
             _nextFightCacheSave = nowUtc + FightCacheSaveEvery;
             SaveFightCacheSoon();
         }
+
+        // Memory the big reads and saves used is handed back to Windows, never during a fight (it pauses the app for a moment).
+        long trimAt = Volatile.Read(ref _trimMemoryAt);
+        if (trimAt != 0 && nowUtc.Ticks >= trimAt && !IsInCombat)
+        {
+            Volatile.Write(ref _trimMemoryAt, 0);
+            _ = Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true));
+        }
     }
+
+    private long _trimMemoryAt;
 
     /// <summary>Saves the fight list in the background (once at a time).</summary>
     private void SaveFightCacheSoon()
@@ -111,11 +122,14 @@ public sealed partial class MainViewModel
 
         FightCacheData? data = FightCacheNow();
         string? path = FightCachePath;
-        if (data is null || path is null)
+        string? signature = data is null ? null : FightCacheSignature(data);
+        if (data is null || path is null || signature == _savedFightCache)
         {
-            Volatile.Write(ref _fightCacheSaving, 0);
+            Volatile.Write(ref _fightCacheSaving, 0); // nothing new since the last save: the big file is not written again
             return;
         }
+
+        _savedFightCache = signature;
 
         _ = Task.Run(() =>
         {
@@ -130,8 +144,25 @@ public sealed partial class MainViewModel
             finally
             {
                 Volatile.Write(ref _fightCacheSaving, 0);
+                Volatile.Write(ref _trimMemoryAt, (DateTime.UtcNow + TimeSpan.FromSeconds(30)).Ticks);
             }
         });
+    }
+
+    private string? _savedFightCache;
+
+    /// <summary>What the saved fight list holds, in short: the fights (count and last end) and how far each log was read.</summary>
+    internal static string FightCacheSignature(FightCacheData data)
+    {
+        long marks = 0;
+        foreach ((string log, LogMark mark) in data.Marks)
+        {
+            marks = unchecked(marks * 31 + StringComparer.OrdinalIgnoreCase.GetHashCode(log) + mark.Size * 7 + mark.Until.Ticks);
+        }
+
+        DateTime last = data.Fights.Count == 0 ? DateTime.MinValue : data.Fights.Max(f => f.EndTime);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{data.Fights.Count}|{last.Ticks}|{data.Marks.Count}|{marks}|{data.Pending?.Count ?? 0}");
     }
 
     /// <summary>The final save when the app closes.</summary>

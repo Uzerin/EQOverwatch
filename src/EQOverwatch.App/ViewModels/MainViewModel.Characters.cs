@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.26.7", read from this assembly's version.</summary>
+    /// <summary>"v1.27.0", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.26.7": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.27.0": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -658,6 +658,9 @@ public sealed partial class MainViewModel
                     ? "Live monitoring started, but no log files are being watched yet."
                     : $"Live monitoring {Logs.Count} log file(s).";
             }
+
+            // Reading the saved fights and catching up leaves the memory they used reserved: hand it back to Windows once.
+            _ = Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true));
 
         }
         catch (Exception ex)

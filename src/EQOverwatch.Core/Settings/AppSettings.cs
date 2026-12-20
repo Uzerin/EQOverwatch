@@ -656,7 +656,8 @@ public sealed partial class AppSettings
     /// </summary>
     public List<TrackedSpellSetting> TrackedSpells { get; set; } = new();
 
-    /// <summary>Verified players (with classes) and pets, learned from /who and /pet leader lines.</summary>
+    /// <summary>Verified players (with classes) and pets, learned from /who and /pet leader lines. Kept in roster.json, not settings.json.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public RosterSettings Roster { get; set; } = new();
 
     /// <summary>The AAs and disciplines on the "AAs &amp; Discs" tab.</summary>

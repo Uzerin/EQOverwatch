@@ -220,16 +220,30 @@ public partial class CompanionApp : Application
         // Floating combat text: the numbers collected on the tailing thread are shown about twenty times a second.
         MainViewModel fctVm = _viewModel;
         var fctTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(50) };
+        DateTime fctBusyUntil = DateTime.MinValue;
         fctTimer.Tick += (_, _) =>
         {
+            DateTime fctNow = DateTime.UtcNow;
             if (windows.TryGetValue(OverlayKind.FctDamage, out OverlayWindowBase? bannerWindow) && bannerWindow is FloatingTextOverlayWindow banners)
             {
-                DateTime bannerNow = DateTime.UtcNow;
-                banners.SetBanners(fctVm.FloatingBanners(bannerNow), bannerNow, fctVm.FctFontFamily);
+                IReadOnlyList<(string Text, DateTime Started)> shown = fctVm.FloatingBanners(fctNow);
+                banners.SetBanners(shown, fctNow, fctVm.FctFontFamily);
+                if (shown.Count > 0)
+                {
+                    fctBusyUntil = fctNow.AddSeconds(5);
+                }
+            }
+
+            // Twenty times a second while numbers fly (and five seconds after, while they fade); five times a second when quiet.
+            TimeSpan fctWant = fctNow < fctBusyUntil ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromMilliseconds(200);
+            if (fctTimer.Interval != fctWant)
+            {
+                fctTimer.Interval = fctWant;
             }
 
             foreach (EQOverwatch.Core.Services.FloatingNumber number in _pipeline.FloatingCombat.TakeAll())
             {
+                fctBusyUntil = fctNow.AddSeconds(5);
                 (OverlayKind kind, string hex, double size, bool shown) = fctVm.FloatingLook(number);
                 if (shown && windows.TryGetValue(kind, out OverlayWindowBase? window) && window is FloatingTextOverlayWindow fct
                     && EQOverwatch.Core.Theming.ThemeColors.TryParse(hex, out EQOverwatch.Core.Theming.Rgba c))

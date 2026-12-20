@@ -1,4 +1,4 @@
-using System.Windows.Threading;
+﻿using System.Windows.Threading;
 using EQOverwatch.App.Services;
 using EQOverwatch.App.ViewModels;
 using EQOverwatch.Core;
@@ -9,6 +9,9 @@ namespace EQOverwatch.App.Overlays;
 public partial class TimerOverlayWindow : OverlayWindowBase
 {
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>How often an overlay with no alerts or bars looks for new ones.</summary>
+    public static readonly TimeSpan IdleInterval = TimeSpan.FromMilliseconds(200);
 
     private readonly TimerOverlayViewModel _viewModel;
     private readonly DispatcherTimer _timer;
@@ -34,6 +37,12 @@ public partial class TimerOverlayWindow : OverlayWindowBase
         {
             _viewModel.Tick();
             PeekWhileCtrl();
+            // Nothing to show: look five times a second instead of twenty, so an empty overlay costs next to nothing.
+            TimeSpan want = _viewModel.Alerts.Count + _viewModel.Bars.Count > 0 ? RefreshInterval : IdleInterval;
+            if (_timer.Interval != want)
+            {
+                _timer.Interval = want;
+            }
         };
 
         Loaded += (_, _) =>

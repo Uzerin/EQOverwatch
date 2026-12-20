@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Threading.Channels;
 using EQOverwatch.Core.Models;
 
@@ -13,12 +13,20 @@ internal sealed class TailWorker : IDisposable
     private const int InitialBufferSize = 64 * 1024;
     private const long ReopenIntervalMs = 1000;
 
+    /// <summary>A log that has not grown for this long is looked at less often (most watched logs are characters not being played).</summary>
+    public const long QuietAfterMs = 10 * 60 * 1000;
+
+    /// <summary>How often a quiet log is looked at: its first new line shows up at most this late, the ones after it at once.</summary>
+    public const long QuietPollMs = 2000;
+
     private readonly WatchedLogConfig _config;
 
     private FileStream? _stream;
     private bool _seekToEndOnOpen;
     private long _lastPosition;
     private long _nextOpenAttemptTicks;
+    private long _lastGrowthMs = Environment.TickCount64;
+    private long _nextQuietPollMs;
 
     // Byte buffer holding [_consumed, _filled) = bytes read but not yet turned into complete lines.
     private byte[] _buffer = new byte[InitialBufferSize];
@@ -44,6 +52,17 @@ internal sealed class TailWorker : IDisposable
             return;
         }
 
+        long nowMs = Environment.TickCount64;
+        if (nowMs - _lastGrowthMs >= QuietAfterMs)
+        {
+            if (nowMs < _nextQuietPollMs)
+            {
+                return;
+            }
+
+            _nextQuietPollMs = nowMs + QuietPollMs;
+        }
+
         FileStream stream = _stream!;
 
         // Log truncated or replaced (e.g. /log reset): start over from the top.
@@ -57,6 +76,8 @@ internal sealed class TailWorker : IDisposable
         {
             return;
         }
+
+        _lastGrowthMs = nowMs; // it grew: looked at twenty times a second again
 
         // Nothing is listening to this log right now: skip the bytes without decoding them.
         if (GetRoutes() == LogRoute.None)
