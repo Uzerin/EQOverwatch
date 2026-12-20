@@ -253,6 +253,11 @@ export default {
     // One small piece of the heavy shared work per run, so the database is never busy long enough for requests to fail.
     ctx.waitUntil(backgroundStep(env).catch((err) => console.error("background step failed", String(err && err.stack || err))));
     ctx.waitUntil(weeklyPost(env, event.scheduledTime).catch((err) => console.error("weekly post failed", String(err && err.stack || err))));
+    // Mondays at 17:00 UTC (one run): fresh table statistics, so the database keeps picking the cheap way to run each query.
+    const at = new Date(event.scheduledTime);
+    if (at.getUTCDay() === 1 && at.getUTCHours() === 17 && at.getUTCMinutes() < 10) {
+      ctx.waitUntil(env.DB.prepare("PRAGMA optimize").run().catch((err) => console.error("optimize failed", String(err && err.stack || err))));
+    }
     if (new Date(event.scheduledTime).getUTCHours() % 6 !== 4) {
       const caught = await env.DB.prepare("SELECT value FROM meta WHERE key = 'caught_up'").first();
       if (caught) {
