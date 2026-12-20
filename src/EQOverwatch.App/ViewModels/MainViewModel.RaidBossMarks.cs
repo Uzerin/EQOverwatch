@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using EQOverwatch.Core.Firsts;
@@ -44,6 +44,11 @@ public sealed partial class MainViewModel
             return true;
         }
 
+        if (_bossBlocks.Everywhere(mob))
+        {
+            return false;
+        }
+
         lock (_raidBosses)
         {
             if (_raidBossesUnticked.Contains(mob.Trim()))
@@ -82,6 +87,8 @@ public sealed partial class MainViewModel
         {
             return;
         }
+
+        RefreshBossBlocks(service, nowUtc);
 
         bool upload = SendsBossMarks && _bossMarksChanged && SharedUploadsOpen;
         bool download = ReadsBossMarks && nowUtc >= _nextBossMarks;

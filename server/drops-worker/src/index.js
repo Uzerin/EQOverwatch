@@ -66,6 +66,10 @@
 //   GET    /v1/admin/stats               the same with the versions in use        (Authorization: Bearer ADMIN_KEY)
 //   DELETE /v1/admin/{server}/{id}       take an install's drops down and block it (Authorization: Bearer ADMIN_KEY)
 //   POST   /v1/admin/unblock/{id}        unblock an install                        (Authorization: Bearer ADMIN_KEY)
+//   GET    /v1/marks/blocked             mobs that aren't raid bosses: { blocked: [{ m, z }] } (apps read it once a day)
+//   GET    /v1/admin/marks               every marked mob with installs, ranking zones and blocks (Authorization: Bearer ADMIN_KEY)
+//   POST   /v1/admin/blocked             { m, z, note }: block a mob (z empty: every zone)  (Authorization: Bearer ADMIN_KEY)
+//   DELETE /v1/admin/blocked             { m, z }: unblock it                               (Authorization: Bearer ADMIN_KEY)
 
 import { PHONE_PAGE } from "./phone.js";
 import { ICON_PNG_BASE64 } from "./icon.js";
@@ -431,6 +435,10 @@ async function route(request, env) {
     if (parts.length === 4 && method === "DELETE" && ID.test(parts[3])) return removeMine(request, env, server, parts[3], "firsts");
   }
 
+  if (parts[1] === "marks" && parts.length === 3 && parts[2] === "blocked" && method === "GET") {
+    return cachedJson("raid-boss-blocked", 3600, () => blockedDownload(env));
+  }
+
   if (parts[1] === "marks" && parts.length === 2 && method === "GET") {
     return json(await marksDownload(env, url.searchParams.get("me") || ""), 200, { "Cache-Control": "private, max-age=300" });
   }
@@ -550,6 +558,14 @@ async function route(request, env) {
       await takeDown(env, server, id);
       await env.DB.prepare("UPDATE installs SET blocked = 1 WHERE id = ?").bind(id).run();
       return json({ ok: true, removed: id, blocked: true });
+    }
+
+    if (parts.length === 3 && parts[2] === "marks" && method === "GET") {
+      return json(await adminMarks(env));
+    }
+
+    if (parts.length === 3 && parts[2] === "blocked" && (method === "POST" || method === "DELETE")) {
+      return adminBlock(request, env, method === "POST");
     }
 
     if (parts.length === 4 && parts[2] === "unblock" && method === "POST") {
@@ -2367,7 +2383,7 @@ async function firstsUpload(request, env, server, id) {
     return json({ error: "Too many fights shared today." }, 429);
   }
 
-  const fights = file.fights.filter((f) =>
+  let fights = file.fights.filter((f) =>
     f && typeof f.m === "string" && f.m.length > 0 && f.m.length <= 64 && Number.isInteger(f.s) && f.s > now - 5 * 365 * 86400 && f.s <= now + 86400
     && typeof f.l === "number" && f.l > 0 && f.l <= 36000 && typeof f.k === "boolean" && Array.isArray(f.p) && f.p.length >= 1 && f.p.length <= 120
     && f.p.every((p) => p && NAME.test(p.n) && typeof p.g === "string" && p.g.length <= 64 && typeof p.c === "string" && p.c.length <= 24
@@ -2380,6 +2396,8 @@ async function firstsUpload(request, env, server, id) {
     ]);
   }
 
+  const everywhere = (await blockedMobs(env)).everywhere;
+  fights = fights.filter((f) => !everywhere.has(f.m.trim().toLowerCase()));
   const insert = env.DB.prepare(
     "INSERT OR IGNORE INTO firsts (server, contributor, mob, t, seconds, killed, players, received, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   if (fights.length > 0) {
@@ -2396,8 +2414,10 @@ async function firstsDownload(env, server, me) {
     "SELECT contributor, mob, t, killed, players, received, data FROM firsts WHERE server = ? " +
     "AND contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ORDER BY mob, t").bind(server).all();
   const byMob = new Map();
+  const everywhere = (await blockedMobs(env)).everywhere;
   for (const r of result.results || []) {
     const key = r.mob.toLowerCase();
+    if (everywhere.has(key)) continue; // not a raid boss
     if (!byMob.has(key)) byMob.set(key, []);
     byMob.get(key).push(r);
   }
@@ -2512,11 +2532,13 @@ async function rankingUpload(request, env, server, id) {
     return json({ error: "Too many kills shared today." }, 429);
   }
 
+  const block = await blockedMobs(env);
   const kills = file.kills.filter((k) =>
     k && NAME.test(k.n) && typeof k.c === "string" && k.c.length >= 1 && k.c.length <= 24
     && typeof k.m === "string" && k.m.length > 0 && k.m.length <= 64 && typeof k.z === "string" && k.z.length <= 64
     && Number.isInteger(k.x) && k.x >= 1 && k.x <= 60 && Number.isInteger(k.s) && k.s > now - 5 * 365 * 86400 && k.s <= now + 86400
-    && typeof k.l === "number" && k.l > 0 && k.l <= 36000 && [k.d, k.w].every((v) => Number.isInteger(v) && v >= 0 && v < 1e12) && k.d <= k.w);
+    && typeof k.l === "number" && k.l > 0 && k.l <= 36000 && [k.d, k.w].every((v) => Number.isInteger(v) && v >= 0 && v < 1e12) && k.d <= k.w
+    && !block.has(k.m, k.z));
 
   if (!install) {
     await env.DB.batch([
@@ -2603,7 +2625,8 @@ async function marksDownload(env, me) {
     ID.test(me) ? env.DB.prepare("SELECT mob FROM boss_marks WHERE contributor = ?").bind(me).all() : Promise.resolve({ results: [] }),
   ]);
   const own = new Set((mine.results || []).map((r) => r.mob.toLowerCase()));
-  return { mobs: (all.results || []).map((r) => ({ m: r.m, n: r.n, me: own.has(r.m.toLowerCase()) ? 1 : 0 })) };
+  const everywhere = (await blockedMobs(env)).everywhere;
+  return { mobs: (all.results || []).filter((r) => !everywhere.has(r.m.toLowerCase())).map((r) => ({ m: r.m, n: r.n, me: own.has(r.m.toLowerCase()) ? 1 : 0 })) };
 }
 
 /** The servers that have ranking data: { servers: [...] }. */
@@ -2628,8 +2651,10 @@ async function rankingDownload(env, server, wanted, me) {
   const empty = { x, expansions, classes: [], updated: Math.floor(Date.now() / 1000) };
   if (!x) return empty;
 
-  const { results: rows } = await bindServer(env.DB.prepare(
+  const block = await blockedMobs(env);
+  const { results: allRows } = await bindServer(env.DB.prepare(
     `SELECT server, contributor, name, class, mob, zone, t, seconds, damage, seen FROM ranking WHERE ${where}expansion = ? AND contributor NOT IN (${blocked})`), x).all();
+  const rows = (allRows || []).filter((r) => !block.has(r.mob, r.zone)); // mobs that aren't raid bosses are left out
   const mobs = [...new Set((rows || []).map((r) => r.mob.toLowerCase()))];
 
   // Each boss's hit points from everyone's shared kills (every server), as on the Mobs page.
@@ -3744,6 +3769,80 @@ async function stats(env, withVersions) {
 }
 
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+// ───────────────────────── mobs that aren't raid bosses ─────────────────────────
+// The admin blocks a mob wrongly marked as a raid boss (everywhere, or in one zone). Apps download the list once a day; the service leaves
+// blocked mobs out of the shared marks, the ranking and Server First (only all-zone blocks there: Server First has no zones).
+
+/** The blocked mobs: everywhere (a set of lower-case names) and has(mob, zone) for a kill in a zone. */
+async function blockedMobs(env) {
+  const { results } = await env.DB.prepare("SELECT mob, zone FROM raid_boss_blocked").all();
+  const everywhere = new Set();
+  const inZone = new Set();
+  for (const r of results || []) {
+    if (!r.zone) everywhere.add(r.mob.toLowerCase());
+    else inZone.add(r.mob.toLowerCase() + "|" + r.zone.toLowerCase());
+  }
+
+  const has = (mob, zone) => {
+    const m = String(mob || "").trim().toLowerCase();
+    return everywhere.has(m) || (zone ? inZone.has(m + "|" + String(zone).trim().toLowerCase()) : false);
+  };
+  return { everywhere, has };
+}
+
+/** The public list: { blocked: [{ m, z }] } (z empty: every zone). */
+async function blockedDownload(env) {
+  const { results } = await env.DB.prepare("SELECT mob, zone FROM raid_boss_blocked ORDER BY mob, zone").all();
+  return { blocked: (results || []).map((r) => ({ m: r.mob, z: r.zone })) };
+}
+
+/** Admin review: every mob marked by an install, with its installs, the zones and kills in the ranking, and its blocks. */
+async function adminMarks(env) {
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const [marks, zones, blocks] = await env.DB.batch([
+    env.DB.prepare(`SELECT MIN(mob) AS m, COUNT(DISTINCT contributor) AS n FROM boss_marks WHERE contributor NOT IN (${blocked}) GROUP BY mob`),
+    env.DB.prepare(`SELECT mob, zone, COUNT(DISTINCT t) AS k FROM ranking WHERE contributor NOT IN (${blocked}) GROUP BY mob, zone`),
+    env.DB.prepare("SELECT mob, zone, note, added FROM raid_boss_blocked"),
+  ]);
+  const byMob = new Map();
+  const entry = (name) => {
+    const key = name.toLowerCase();
+    if (!byMob.has(key)) byMob.set(key, { m: name, n: 0, zones: [], blocks: [] });
+    return byMob.get(key);
+  };
+  for (const r of marks.results || []) entry(r.m).n = r.n;
+  for (const r of blocks.results || []) entry(r.mob).blocks.push({ z: r.zone, note: r.note, added: r.added });
+  for (const r of zones.results || []) if (byMob.has(r.mob.toLowerCase())) entry(r.mob).zones.push({ z: r.zone, k: r.k });
+  return { mobs: [...byMob.values()].sort((a, b) => a.m.localeCompare(b.m)) };
+}
+
+/** Admin: blocks ({ m, z, note }) or unblocks ({ m, z }) a mob; z empty means every zone. */
+async function adminBlock(request, env, block) {
+  let body;
+  try {
+    body = JSON.parse(await request.text());
+  } catch {
+    body = null;
+  }
+
+  const mob = body && typeof body.m === "string" ? body.m.trim() : "";
+  const zone = body && typeof body.z === "string" ? body.z.trim() : "";
+  if (mob.length === 0 || mob.length > 64 || zone.length > 64) {
+    return json({ error: "Give a mob (and a zone, or none for every zone)." }, 400);
+  }
+
+  if (block) {
+    const note = typeof body.note === "string" ? body.note.slice(0, 200) : "";
+    await env.DB.prepare("INSERT INTO raid_boss_blocked (mob, zone, note, added) VALUES (?, ?, ?, ?) ON CONFLICT(mob, zone) DO UPDATE SET note = excluded.note")
+      .bind(mob, zone, note, Math.floor(Date.now() / 1000)).run();
+  } else {
+    await env.DB.prepare("DELETE FROM raid_boss_blocked WHERE mob = ? AND zone = ?").bind(mob, zone).run();
+  }
+
+  await caches.default.delete(new Request("https://cache.eqoverwatch/phone/raid-boss-blocked")).catch(() => {});
+  return json({ ok: true, mob, zone, blocked: block });
+}
 
 async function isAdmin(request, env) {
   const header = request.headers.get("Authorization") || "";

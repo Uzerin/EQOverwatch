@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -38,6 +38,9 @@ public interface IRaidBossMarksService
 
     /// <summary>Takes this install's ticks off the service.</summary>
     Task DeleteAsync(string id, string key, CancellationToken cancellation = default);
+
+    /// <summary>The mobs that are not raid bosses.</summary>
+    Task<RaidBossBlockList> DownloadBlockedAsync(CancellationToken cancellation = default) => Task.FromResult(RaidBossBlockList.Empty);
 }
 
 public sealed class HttpRaidBossMarksService : IRaidBossMarksService
@@ -85,6 +88,13 @@ public sealed class HttpRaidBossMarksService : IRaidBossMarksService
         {
             ThrowIfFailed(response);
         }
+    }
+
+    public async Task<RaidBossBlockList> DownloadBlockedAsync(CancellationToken cancellation = default)
+    {
+        using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, "v1/marks/blocked"), cancellation).ConfigureAwait(false);
+        ThrowIfFailed(response);
+        return RaidBossBlockList.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
     }
 
     /// <summary>Reads { mobs: [{ m, n, me }] } into a lookup by mob name (any case).</summary>

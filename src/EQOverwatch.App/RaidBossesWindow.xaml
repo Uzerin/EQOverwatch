@@ -1,4 +1,4 @@
-<Window x:Class="EQOverwatch.App.RaidBossesWindow"
+﻿<Window x:Class="EQOverwatch.App.RaidBossesWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Raid Bosses"
@@ -19,6 +19,7 @@
             <TextBlock Text="Search" VerticalAlignment="Center" Margin="14,0,6,0"/>
             <TextBox Width="180" Text="{Binding RaidBossSearch, UpdateSourceTrigger=PropertyChanged}"
                      ToolTip="Part of a boss or zone name."/>
+            <StackPanel x:Name="EditionButtons" Orientation="Horizontal" Margin="14,0,0,0"/>
         </StackPanel>
 
         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,8,0,0">
@@ -41,6 +42,17 @@
         <DataGrid x:Name="BossGrid" ItemsSource="{Binding RaidBossListRows}" HorizontalAlignment="Left"
                   AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True"
                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single">
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Blocked}" Value="True">
+                            <Setter Property="Opacity" Value="0.55"/>
+                            <Setter Property="FontStyle" Value="Italic"/>
+                            <Setter Property="ToolTip" Value="Not a raid boss: it can't be ticked or added, and its kills don't count as raid boss kills."/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Boss" Binding="{Binding Name}" Width="Auto"/>
                 <DataGridTextColumn Header="Zone" Binding="{Binding Zone}" Width="Auto"/>

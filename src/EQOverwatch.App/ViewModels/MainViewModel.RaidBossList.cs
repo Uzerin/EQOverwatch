@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,7 +11,7 @@ using EQOverwatch.Core.Tlp;
 namespace EQOverwatch.App.ViewModels;
 
 /// <summary>One row of the Raid Bosses window.</summary>
-public sealed record RaidBossListRow(string Name, string Zone, string Expansion, string AddedBy, int Kills, bool CanRemove);
+public sealed record RaidBossListRow(string Name, string Zone, string Expansion, string AddedBy, int Kills, bool CanRemove, bool Blocked = false);
 
 /// <summary>An expansion in the Raid Bosses window's picker (0: all; -1: unknown).</summary>
 public sealed record RaidBossExpansionChoice(int Expansion, string Text)
@@ -84,6 +84,13 @@ public sealed partial class MainViewModel
             return;
         }
 
+        if (_bossBlocks.IsBlocked(name, zone))
+        {
+            RaidBossAddName = string.Empty;
+            RaidBossListStatus = $"{name} is not a raid boss.";
+            return;
+        }
+
         if (ConquerorBosses.Contains(name))
         {
             RaidBossAddName = string.Empty;
@@ -132,7 +139,8 @@ public sealed partial class MainViewModel
         }
 
         _raidBossCatalog = RaidBossCatalog.Build(ticked, _raidBossesAdded, unticked, ReadsBossMarks ? marks : new Dictionary<string, int>(),
-            RaidBossMarks.SharedAt, zones, kills, LevelingZones(), killsByZone);
+            RaidBossMarks.SharedAt, zones, kills, LevelingZones(), killsByZone)
+            .Where(e => !_bossBlocks.IsBlocked(e.Name, e.Zone)).ToList();
 
         int? keep = SelectedRaidBossExpansion?.Expansion;
         _raidBossListFilling = true;
@@ -218,7 +226,18 @@ public sealed partial class MainViewModel
             }
         }
 
-        RaidBossListStatus = RaidBossListRows.Count == 1 ? "1 raid boss." : $"{RaidBossListRows.Count} raid bosses.";
+        int bosses = RaidBossListRows.Count;
+        if (expansion == 0)
+        {
+            // Mobs the service says aren't raid bosses, greyed at the end: they can't be ticked or added.
+            foreach (RaidBossBlock b in _bossBlocks.Blocks.Where(b => search.Length == 0 || b.Mob.Contains(search, StringComparison.OrdinalIgnoreCase)
+                                                                      || b.Zone.Contains(search, StringComparison.OrdinalIgnoreCase)))
+            {
+                RaidBossListRows.Add(new RaidBossListRow(b.Mob, b.Zone.Length > 0 ? b.Zone : "All zones", string.Empty, "Not a raid boss", 0, false, true));
+            }
+        }
+
+        RaidBossListStatus = bosses == 1 ? "1 raid boss." : $"{bosses} raid bosses.";
     }
 
     /// <summary>The zones to add a boss in: the picked expansion's zones (every zone for All), A to Z.</summary>

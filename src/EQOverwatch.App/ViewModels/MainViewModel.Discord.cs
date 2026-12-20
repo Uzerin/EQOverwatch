@@ -1,4 +1,5 @@
-﻿using System.Collections.Concurrent;
+﻿using EQOverwatch.Core.Firsts;
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -107,6 +108,11 @@ public sealed partial class MainViewModel
     /// <summary>True when <paramref name="mob"/> is ticked as a raid boss or is a Conqueror achievement mob (always a raid boss).</summary>
     public bool IsRaidBoss(string mob)
     {
+        if (_bossBlocks.Everywhere(mob))
+        {
+            return false; // the service says it isn't one
+        }
+
         if (Core.Discord.ConquerorBosses.Contains(mob))
         {
             return true;
@@ -122,6 +128,13 @@ public sealed partial class MainViewModel
     public void SetRaidBoss(string mob, bool raidBoss)
     {
         mob = mob.Trim();
+        if (raidBoss && _bossBlocks.Everywhere(mob))
+        {
+            ShowRaidBossTicks(mob); // not a raid boss: it can't be ticked
+            RaidBossListStatus = $"{mob} is not a raid boss.";
+            return;
+        }
+
         if (!raidBoss && Core.Discord.ConquerorBosses.Contains(mob))
         {
             ShowRaidBossTicks(mob); // Conqueror achievement mobs can't be unticked
@@ -176,6 +189,8 @@ public sealed partial class MainViewModel
                 .Select(Core.Discord.RaidBossAnnouncementParser.CleanName).Where(m => m.Length > 0 && !Core.Discord.ConquerorBosses.Contains(m)));
         }
 
+        _bossBlocks = RaidBossBlockList.FromSaved(settings.RaidBossBlocked);
+        _bossBlocksUtc = settings.RaidBossBlockedUtc;
         RestoreBossZones(settings.BossZonesChecked ? settings.BossZones : null);
         RestoreRaidBossesAdded(settings.RaidBossesAdded);
         _announcedBossesCleaned = settings.RaidBossAnnouncementsCleaned;
@@ -202,6 +217,8 @@ public sealed partial class MainViewModel
             settings.RaidBossesUnticked = _raidBossesUnticked.OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
+        settings.RaidBossBlocked = _bossBlocks.ToSaved();
+        settings.RaidBossBlockedUtc = _bossBlocksUtc;
         settings.BossZones = SavedBossZones();
         settings.RaidBossesAdded = SavedRaidBossesAdded();
         settings.RaidBossAnnouncementsCleaned = _announcedBossesCleaned;

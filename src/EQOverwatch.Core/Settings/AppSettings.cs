@@ -472,6 +472,12 @@ public sealed partial class AppSettings
     /// <summary>Mobs the player unticked: they don't count for the shared raid boss list.</summary>
     public List<string>? RaidBossesUnticked { get; set; }
 
+    /// <summary>Mobs that are not raid bosses ("mob|zone", empty zone: everywhere), from the service's daily list.</summary>
+    public List<string>? RaidBossBlocked { get; set; }
+
+    /// <summary>When that list was last read.</summary>
+    public DateTime RaidBossBlockedUtc { get; set; }
+
     /// <summary>Raid bosses added by hand in the Raid Bosses window (boss to the zone picked for it).</summary>
     public Dictionary<string, string>? RaidBossesAdded { get; set; }
 

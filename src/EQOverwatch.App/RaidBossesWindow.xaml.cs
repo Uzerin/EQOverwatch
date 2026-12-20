@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using EQOverwatch.App.ViewModels;
 
 namespace EQOverwatch.App;
@@ -15,5 +15,9 @@ public partial class RaidBossesWindow : Window
             this,
             () => viewModel.GetWindowPlacement(Core.Settings.WindowPlacementSetting.RaidBosses),
             placement => viewModel.SetWindowPlacement(Core.Settings.WindowPlacementSetting.RaidBosses, placement));
+        OnEditionCreated(viewModel);
     }
+
+    /// <summary>Lets an edition add its own buttons to <see cref="EditionButtons"/>.</summary>
+    partial void OnEditionCreated(MainViewModel viewModel);
 }
