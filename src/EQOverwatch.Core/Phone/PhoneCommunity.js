@@ -6,7 +6,10 @@ function eqoCommunity(c) {
   var n = function (v) { return Number(v || 0).toLocaleString("en-US"); };
   var day = function (s) { var d = new Date(s + "T00:00:00Z"); return isNaN(d) ? esc(s) : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }); };
   var label = function (s) { return s === "others" ? "All others" : s.charAt(0).toUpperCase() + s.slice(1); };
+  // A number stays on the same line as the words after it ("4,701 leveling hours" never splits).
+  var keep = function (s) { return String(s).replace(/(\d) /g, "$1\u00a0").replace(/(\d\u00a0[a-z]+) (?=[a-z])/g, "$1\u00a0"); };
   var row = function (a, b, color) {
+    b = keep(b);
     return '<div class="eqc-r"><span class="eqc-k">' + a + '</span><span class="eqc-v"' + (color ? ' style="color:' + color + '"' : "") + ">" + b + "</span></div>";
   };
   var h = '<style>.eqc{font-size:14px}.eqc-h{font-size:16px;font-weight:600;margin:16px 4px 6px}.eqc-h small{font-size:12px;font-weight:400;color:#8b949e}' +
@@ -76,7 +79,7 @@ function eqoCommunity(c) {
       sv.map(function (s) {
         return '<tr class="eqc-s" onclick="var x=this.nextElementSibling;x.hidden=!x.hidden">' +
           [label(s.s), n(s.today) + " / " + n(s.ever), k(s.k), k(s.d), k(s.i), k(s.h), n(s.t)].map(function (v) { return "<td>" + esc(v) + "</td>"; }).join("") + "</tr>" +
-          '<tr class="eqc-x" hidden><td colspan="7">' + n(s.k) + " kills · " + n(s.d) + " drops · " + n(s.i) + " unique items · " + n(s.h) + " leveling hours · " + n(s.t) + " tasks</td></tr>";
+          '<tr class="eqc-x" hidden><td colspan="7">' + keep(n(s.k) + " kills · " + n(s.d) + " drops · " + n(s.i) + " unique items · " + n(s.h) + " leveling hours · " + n(s.t) + " tasks") + "</td></tr>";
       }).join("") + "</table>";
   }
 
