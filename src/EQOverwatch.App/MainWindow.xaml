@@ -3832,7 +3832,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding TaskServer}" Margin="0,0,16,0"/>
+                                        <ComboBox Width="140" ItemsSource="{Binding TaskServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding TaskServer}" Margin="0,0,16,0"/>
                                         <TextBlock Text="Find" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <TextBox Width="180" VerticalAlignment="Center" Text="{Binding TaskFind, UpdateSourceTrigger=PropertyChanged}" ToolTip="Task or zone"/>
                                     </StackPanel>
@@ -3845,6 +3845,7 @@
                                             <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                             <DataGridTextColumn Header="Completions" Binding="{Binding Completions, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                             <DataGridTextColumn Header="Players" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Servers" Binding="{Binding Servers, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
                                     <TextBlock Grid.Row="1" Grid.Column="1" FontWeight="SemiBold" Margin="28,0,0,6" Text="{Binding TaskLevelsTitle}"/>

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -7,7 +7,7 @@ using EQOverwatch.Core.Leveling;
 namespace EQOverwatch.App.ViewModels;
 
 /// <summary>A task in the Tasks list.</summary>
-public sealed record TaskListView(string Task, string Zone, string Levels, int Completions, int Players);
+public sealed record TaskListView(string Task, string Zone, string Levels, int Completions, int Players, int Servers = 1);
 
 /// <summary>One level of the picked task: experience (estimated levels show "~" and "estimated") or ability points.</summary>
 public sealed record TaskLevelView(int Level, string Reward, string Completions, string Players, bool Estimated);
@@ -19,8 +19,13 @@ public sealed partial class MainViewModel
     private IReadOnlyList<SharedTaskRow> _sharedTasks = Array.Empty<SharedTaskRow>();
     private DateTime _nextTaskDownload = DateTime.MinValue;
     private readonly Dictionary<string, DateTime> _nextTaskUpload = new(StringComparer.OrdinalIgnoreCase);
-    private bool _taskServerByHand;
     private bool _showingTasks;
+
+    /// <summary>The Tasks tab's first server choice: every server's rewards pooled.</summary>
+    public const string AllTaskServers = "All servers";
+
+    /// <summary>"All servers", then the Leveling servers.</summary>
+    public ObservableCollection<string> TaskServers { get; } = new() { AllTaskServers };
 
     public ObservableCollection<TaskListView> TaskRows { get; } = new();
     public ObservableCollection<TaskLevelView> TaskLevelRows { get; } = new();
@@ -30,9 +35,9 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private bool _hasTaskAa;
 
-    /// <summary>The Tasks tab's server: follows the Zones tab's until picked by hand.</summary>
+    /// <summary>The Tasks tab's server: all servers pooled until one is picked.</summary>
     [ObservableProperty]
-    private string? _taskServer;
+    private string? _taskServer = AllTaskServers;
 
     /// <summary>Filters the task list by task or zone.</summary>
     [ObservableProperty]
@@ -63,7 +68,6 @@ public sealed partial class MainViewModel
     {
         if (!_showingTasks && value is not null) // null: the server list is being rebuilt
         {
-            _taskServerByHand = true;
             ShowTasks();
         }
     }
@@ -118,16 +122,38 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Your rewards and everyone's shared ones on a server.</summary>
+    /// <summary>Your rewards and everyone's shared ones on a server, or on every server for "All servers".</summary>
     private List<SharedTaskRow> TaskRowsOn(string server)
     {
-        var rows = TaskXpRanking.Rows(server.ToLowerInvariant(), _taskRewards.Rewards(server)).ToList();
+        bool all = server == AllTaskServers;
+        var rows = (all ? _taskRewards.Servers() : new[] { server })
+            .SelectMany(s => TaskXpRanking.Rows(s.ToLowerInvariant(), _taskRewards.Rewards(s))).ToList();
         if (UseSharedLeveling)
         {
-            rows.AddRange(_sharedTasks.Where(r => r.Server.Equals(server, StringComparison.OrdinalIgnoreCase)));
+            rows.AddRange(all ? _sharedTasks : _sharedTasks.Where(r => r.Server.Equals(server, StringComparison.OrdinalIgnoreCase)));
         }
 
         return rows;
+    }
+
+    /// <summary>Keeps "All servers" first and the Leveling servers after it, leaving the pick alone.</summary>
+    private void SyncTaskServers()
+    {
+        var want = new List<string> { AllTaskServers };
+        want.AddRange(LevelingServers);
+        if (want.SequenceEqual(TaskServers, StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        string? keep = TaskServer;
+        TaskServers.Clear();
+        foreach (string s in want)
+        {
+            TaskServers.Add(s);
+        }
+
+        TaskServer = keep is not null && want.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep : AllTaskServers;
     }
 
     /// <summary>Refills the task list for the Tasks tab's server and search, keeping the picked task (UI thread).</summary>
@@ -141,10 +167,7 @@ public sealed partial class MainViewModel
         _showingTasks = true;
         try
         {
-            if (!_taskServerByHand && SelectedLevelingServer is { } follow)
-            {
-                TaskServer = follow;
-            }
+            SyncTaskServers();
 
             TaskListView? keep = SelectedTaskRow;
             TaskRows.Clear();
@@ -157,15 +180,18 @@ public sealed partial class MainViewModel
 
             CultureInfo culture = CultureInfo.CurrentCulture;
             string find = TaskFind.Trim();
-            IReadOnlyList<TaskSummary> all = TaskXpRanking.List(TaskRowsOn(server));
+            List<SharedTaskRow> source = TaskRowsOn(server);
+            Dictionary<string, int> servers = source.Where(r => r.Completions > 0).GroupBy(r => r.Task, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Select(r => r.Server).Distinct(StringComparer.OrdinalIgnoreCase).Count(), StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<TaskSummary> all = TaskXpRanking.List(source);
             foreach (TaskSummary t in all.Where(t => find.Length == 0 || t.Task.Contains(find, StringComparison.OrdinalIgnoreCase)
                                                      || t.Zone.Contains(find, StringComparison.OrdinalIgnoreCase)))
             {
                 string levels = t.MinLevel == t.MaxLevel ? t.MinLevel.ToString(culture) : $"{t.MinLevel.ToString(culture)}–{t.MaxLevel.ToString(culture)}";
-                TaskRows.Add(new TaskListView(t.Task, t.Zone, levels, t.Completions, t.Players));
+                TaskRows.Add(new TaskListView(t.Task, t.Zone, levels, t.Completions, t.Players, servers.GetValueOrDefault(t.Task, 1)));
             }
 
-            string name = EQOverwatch.Core.Tlp.ServerNames.Display(server);
+            string name = server == AllTaskServers ? "all servers" : EQOverwatch.Core.Tlp.ServerNames.Display(server);
             TasksTitle = all.Count == 0 ? $"No task rewards seen on {name} yet."
                 : TaskRows.Count == all.Count ? $"Tasks on {name} ({all.Count.ToString(culture)})"
                 : $"Tasks on {name} ({TaskRows.Count.ToString(culture)} of {all.Count.ToString(culture)})";

@@ -1,4 +1,4 @@
-using EQOverwatch.Core.Drops;
+﻿using EQOverwatch.Core.Drops;
 using EQOverwatch.Core.Leveling;
 using Xunit;
 
@@ -25,7 +25,9 @@ public partial class MainViewModelTests
             new SharedTaskRow("frostreaver", "Elsewhere", "Somewhere", 45, "p3", 50, 0, 1),
         });
 
-        Assert.Equal("vaniki", h.Vm.TaskServer);
+        Assert.Equal("All servers", h.Vm.TaskServer); // 1.27.2: every server pooled until one is picked
+        Assert.Equal("Tasks on all servers (3)", h.Vm.TasksTitle);
+        h.Vm.TaskServer = "vaniki";
         Assert.Equal("Tasks on Vaniki (2)", h.Vm.TasksTitle);
         Assert.Equal(new[] { "A Simple Task|73–85|4|1", "Roost, The Grove|45–51|3|1" },
             h.Vm.TaskRows.Select(r => $"{r.Task}|{r.Levels}|{r.Completions}|{r.Players}"));
@@ -44,7 +46,7 @@ public partial class MainViewModelTests
         Assert.Equal("Tasks on Vaniki (1 of 2)", h.Vm.TasksTitle);
         Assert.Equal("A Simple Task", Assert.Single(h.Vm.TaskRows).Task);
 
-        h.Vm.TaskServer = "frostreaver"; // picked by hand: stays when the Zones tab's server changes
+        h.Vm.TaskServer = "frostreaver"; // picked: stays when the Zones tab's server changes
         h.Vm.TaskFind = string.Empty;
         h.Vm.SelectedLevelingServer = "vaniki";
         Assert.Equal("frostreaver", h.Vm.TaskServer);
