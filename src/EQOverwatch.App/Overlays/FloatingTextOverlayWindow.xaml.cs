@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -131,15 +131,17 @@ public partial class FloatingTextOverlayWindow : OverlayWindowBase
     /// Shows the stun and lost-control banners (UI thread), centered; each is hidden for the last quarter of every second it shows, so
     /// it flashes. An empty list clears them.
     /// </summary>
-    public void SetBanners(IReadOnlyList<(string Text, DateTime Started)> banners, DateTime now, FontFamily font)
+    public void SetBanners(IReadOnlyList<ViewModels.FloatingBanner> banners, DateTime now, FontFamily font)
     {
-        string key = string.Join("|", banners.Select(b => b.Text)) + "|" + Math.Round(Lane.ActualWidth).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string key = string.Join("|", banners.Select(b => b.Text + b.Color)) + "|" + Math.Round(Lane.ActualWidth).ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (key != _bannerKey)
         {
             _bannerKey = key;
             Banners.Children.Clear();
-            foreach ((string text, _) in banners)
+            foreach (ViewModels.FloatingBanner banner in banners)
             {
+                string text = banner.Text;
+                Brush brush = banner.Color is { } color ? Freeze(new SolidColorBrush(color)) : BannerBrush;
                 // A long line ("OODLES LOST CONTROL! (Phoenix Charm)") shrinks to the overlay's width instead of being cut off.
                 Banners.Children.Add(new Viewbox
                 {
@@ -148,7 +150,7 @@ public partial class FloatingTextOverlayWindow : OverlayWindowBase
                     MaxWidth = Math.Max(40, Lane.ActualWidth - 8),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Margin = new Thickness(0, 2, 0, 2),
-                    Child = new OutlinedText(text, 20, true, BannerBrush, font, FontWeights.Bold),
+                    Child = new OutlinedText(text, 20, true, brush, font, FontWeights.Bold),
                 });
             }
         }

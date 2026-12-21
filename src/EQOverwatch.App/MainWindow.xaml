@@ -5690,6 +5690,29 @@
                             </StackPanel>
                         </GroupBox>
 
+                        <GroupBox Header="Interrupt alerts">
+                            <StackPanel Margin="4">
+                                <DockPanel Margin="0,0,0,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding GateAlert}">
+                                        <CheckBox Content="Text" Margin="8,0,0,0" IsChecked="{Binding GateAlertText}" ToolTip="A flashing line on the Floating Text (Damage) overlay (on Raid Triggers while that overlay is off)."/>
+                                        <CheckBox Content="Bar" Margin="8,0,0,0" IsChecked="{Binding GateAlertBar}" ToolTip="A cast bar on the Raid Triggers overlay."/>
+                                        <CheckBox Content="Speak" Margin="8,0,0,0" IsChecked="{Binding GateAlertSpeak}" ToolTip="Says it out loud."/>
+                                    </StackPanel>
+                                    <CheckBox Content="Mob casting Gate" VerticalAlignment="Center" IsChecked="{Binding GateAlert}"
+                                              ToolTip="Shows &quot;Qua Thall is GATING!&quot;, a 5-second cast bar and says &quot;Gating&quot; when a mob you're fighting starts casting Gate. Interrupting it or killing the mob ends the bar."/>
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding CompleteHealAlert}">
+                                        <CheckBox Content="Text" Margin="8,0,0,0" IsChecked="{Binding CompleteHealAlertText}" ToolTip="A flashing line on the Floating Text (Damage) overlay (on Raid Triggers while that overlay is off)."/>
+                                        <CheckBox Content="Bar" Margin="8,0,0,0" IsChecked="{Binding CompleteHealAlertBar}" ToolTip="A cast bar on the Raid Triggers overlay."/>
+                                        <CheckBox Content="Speak" Margin="8,0,0,0" IsChecked="{Binding CompleteHealAlertSpeak}" ToolTip="Says it out loud."/>
+                                    </StackPanel>
+                                    <CheckBox Content="Mob casting Complete Heal" VerticalAlignment="Center" IsChecked="{Binding CompleteHealAlert}"
+                                              ToolTip="Shows &quot;Qua Thall – Complete Heal!&quot;, a 10-second cast bar and says &quot;Complete heal&quot; when a mob you're fighting starts casting Complete Heal. Players and mercenaries never set it off."/>
+                                </DockPanel>
+                            </StackPanel>
+                        </GroupBox>
+
                         <GroupBox Header="Notifications">
                             <StackPanel Margin="4">
                                 <CheckBox Content="Tells" IsChecked="{Binding TellToast}" Margin="0,2,0,6"

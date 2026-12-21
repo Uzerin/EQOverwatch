@@ -103,6 +103,7 @@ public partial class MainViewModel
     private void InitializeNotices()
     {
         _pipeline.LiveDps.Notice += OnNotice;
+        InitializeInterruptAlerts();
         _pipeline.MobExperience.LiveKill += _bonusXp.Observe;
         _bonusXp.Changed += active =>
         {

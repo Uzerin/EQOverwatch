@@ -560,6 +560,14 @@ public partial class DpsTrackerService : IDpsEventSink
     public event Action<string, EQOverwatch.Core.Parsing.NoticeLine>? Notice;
 
     /// <summary>
+    /// A mob you are fighting starts casting Gate or Complete Heal, or such a cast is interrupted: the log's own character and the line.
+    /// Each cast once, however many logs show it (and the gate line and "begins casting Gate." of one cast count once). Live lines only.
+    /// </summary>
+    public event Action<string, EQOverwatch.Core.Parsing.MobCastLine>? MobCast;
+
+    private readonly List<(string Owner, string Caster, DateTime At, EQOverwatch.Core.Parsing.MobCastForm Form)> _gateLines = new();
+
+    /// <summary>
     /// A log's own character used /consider on a mob that showed its level: the character, the mob, its level, and the zone and server of
     /// that log (one character name can play on several servers). Live lines only.
     /// </summary>
@@ -944,6 +952,13 @@ public partial class DpsTrackerService : IDpsEventSink
             TargetOutOfReach(reacher, unseen);
         }
 
+        if (MobCast is not null && message.Length > 0 && message[0] != 'Y' && message[^1] is '.' or '>'
+            && EQOverwatch.Core.Parsing.MobCastLineParser.TryParse(message, out EQOverwatch.Core.Parsing.MobCastLine mobCast)
+            && ObserveMobCast(mobCast) is { } mobCastOwner)
+        {
+            MobCast?.Invoke(mobCastOwner, mobCast);
+        }
+
         EQOverwatch.Core.Parsing.NoticeLine notice = message.Length > 0 && (Notice is not null || message[0] == 'Y')
             ? EQOverwatch.Core.Parsing.NoticeLineParser.Parse(message)
             : default;
@@ -993,6 +1008,44 @@ public partial class DpsTrackerService : IDpsEventSink
                 || message.IndexOf(" begins to sing a song. <", StringComparison.Ordinal) > 0))
         {
             ObserveSinging(message.ToString());
+        }
+    }
+
+    /// <summary>The log owner to tell about a mob's Gate or Complete Heal line, or null when it isn't new or not from a fight.</summary>
+    private string? ObserveMobCast(EQOverwatch.Core.Parsing.MobCastLine line)
+    {
+        lock (_gate)
+        {
+            if (_batchDepth != 0 || _logOwner.Length == 0)
+            {
+                return null;
+            }
+
+            if (!line.Interrupted && line.Spell == EQOverwatch.Core.Parsing.InterruptSpell.Gate)
+            {
+                // One gate cast shows "begins to cast the gate spell." and "begins casting Gate." in the same second: the second line
+                // of the pair is the same cast.
+                _gateLines.RemoveAll(g => (_logClock - g.At).Duration() > TimeSpan.FromSeconds(3));
+                int pair = _gateLines.FindIndex(g => g.Form != line.Form && g.Owner.Equals(_logOwner, StringComparison.OrdinalIgnoreCase)
+                    && g.Caster.Equals(line.Caster, StringComparison.OrdinalIgnoreCase) && (_logClock - g.At).Duration() <= TimeSpan.FromSeconds(1));
+                if (pair >= 0)
+                {
+                    _gateLines.RemoveAt(pair);
+                    return null;
+                }
+
+                _gateLines.Add((_logOwner, line.Caster, _logClock, line.Form));
+            }
+
+            // Only mobs in a fight (players and mercenaries never are one); the gate line is a mob's, so any fight will do.
+            if (!line.Interrupted && FindActive(line.Caster) is null
+                && !(line.Form == EQOverwatch.Core.Parsing.MobCastForm.GateLine && _active.Count > 0))
+            {
+                return null;
+            }
+
+            string key = "mc|" + line.Caster.ToLowerInvariant() + "|" + (int)line.Spell + (line.Interrupted ? "|i" : "|s");
+            return _repeats.IsRepeat(key, _logClock, _logOwner) ? null : _logOwner;
         }
     }
 

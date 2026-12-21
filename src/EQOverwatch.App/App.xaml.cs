@@ -226,7 +226,7 @@ public partial class CompanionApp : Application
             DateTime fctNow = DateTime.UtcNow;
             if (windows.TryGetValue(OverlayKind.FctDamage, out OverlayWindowBase? bannerWindow) && bannerWindow is FloatingTextOverlayWindow banners)
             {
-                IReadOnlyList<(string Text, DateTime Started)> shown = fctVm.FloatingBanners(fctNow);
+                IReadOnlyList<FloatingBanner> shown = fctVm.FloatingBanners(fctNow);
                 banners.SetBanners(shown, fctNow, fctVm.FctFontFamily);
                 if (shown.Count > 0)
                 {

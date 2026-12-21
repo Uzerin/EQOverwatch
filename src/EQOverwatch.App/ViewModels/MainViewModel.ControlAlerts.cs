@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Parsing;
 using EQOverwatch.Core.Settings;
@@ -7,6 +7,9 @@ namespace EQOverwatch.App.ViewModels;
 
 /// <summary>A choice in an alert's "Show in" list: where it goes and its label.</summary>
 public sealed record AlertOverlayChoice(AlertOverlay Value, string Label);
+
+/// <summary>A flashing banner on the floating text overlay, with when it started and its color (null: the usual yellow).</summary>
+public sealed record FloatingBanner(string Text, DateTime Started, System.Windows.Media.Color? Color = null);
 
 // Stun and lost-control alerts (a flashing banner like CAST CH NOW!, in the overlay you pick) and the food and drink alert.
 public partial class MainViewModel
@@ -90,6 +93,8 @@ public partial class MainViewModel
         public required DateTime Started;
         public required DateTime Until;
         public required bool Stun;
+        public AlertOverlay? Where; // set for banners that always go to this overlay (the interrupt alerts)
+        public System.Windows.Media.Color? Color;
         public DateTime NextFlash;
         public string? ShownText;
         public TimerOverlayCategory? ShownCategory;
@@ -151,7 +156,8 @@ public partial class MainViewModel
         return false;
     }
 
-    private void StartControlBanner(string key, string character, string text, DateTime now, DateTime until, bool stun)
+    private void StartControlBanner(string key, string character, string text, DateTime now, DateTime until, bool stun,
+        AlertOverlay? where = null, System.Windows.Media.Color? color = null)
     {
         lock (_controlGate)
         {
@@ -160,7 +166,10 @@ public partial class MainViewModel
                 CancelShown(old);
             }
 
-            _controlBanners[key] = new ControlBanner { Character = character, Text = text, Started = now, Until = until, Stun = stun };
+            _controlBanners[key] = new ControlBanner
+            {
+                Character = character, Text = text, Started = now, Until = until, Stun = stun, Where = where, Color = color,
+            };
         }
 
         TickControlAlerts(now);
@@ -188,9 +197,9 @@ public partial class MainViewModel
     }
 
     /// <summary>The overlay category a banner goes to, or null for the floating text overlay (when it is switched on).</summary>
-    private TimerOverlayCategory? CategoryFor(bool stun)
+    private TimerOverlayCategory? CategoryFor(ControlBanner banner)
     {
-        AlertOverlay where = stun ? StunAlertOverlay : LostControlAlertOverlay;
+        AlertOverlay where = banner.Where ?? (banner.Stun ? StunAlertOverlay : LostControlAlertOverlay);
         return where switch
         {
             AlertOverlay.FloatingText when IsFctDamageOverlayVisible => null,
@@ -220,7 +229,7 @@ public partial class MainViewModel
                     continue;
                 }
 
-                TimerOverlayCategory? category = CategoryFor(banner.Stun);
+                TimerOverlayCategory? category = CategoryFor(banner);
                 if (category != banner.ShownCategory && banner.ShownText is not null)
                 {
                     CancelShown(banner);
@@ -242,14 +251,14 @@ public partial class MainViewModel
     }
 
     /// <summary>The banners for the floating text overlay now, with when each started (it flashes them).</summary>
-    public IReadOnlyList<(string Text, DateTime Started)> FloatingBanners(DateTime now)
+    public IReadOnlyList<FloatingBanner> FloatingBanners(DateTime now)
     {
         lock (_controlGate)
         {
             return _controlBanners.Values
-                .Where(b => now < b.Until && b.ShownCategory is null && CategoryFor(b.Stun) is null)
+                .Where(b => now < b.Until && b.ShownCategory is null && CategoryFor(b) is null)
                 .OrderBy(b => b.Started)
-                .Select(b => (b.Text, b.Started))
+                .Select(b => new FloatingBanner(b.Text, b.Started, b.Color))
                 .ToList();
         }
     }

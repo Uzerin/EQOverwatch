@@ -345,6 +345,7 @@ Pick a theme, or click a swatch to choose your own colors.
 ## Alerts
 ### Alerts
 Spoken and flashing warnings: aggro on a non-tank, out of range, stunned, lost control, low food and drink, stopped following, pet buffs fading, resist streaks, failed feign death, broken root or mez, unlooted items and a log going quiet.
+Interrupt alerts: when a mob you're fighting starts casting Gate or Complete Heal, a flashing line shows on the Floating Text overlay (red for Gate, orange for Complete Heal), a cast bar runs on Raid Triggers (5 and 10 seconds) and it says "Gating" or "Complete heal". Each cast gets its own bar, also for mobs with the same name; the bar ends when the cast is interrupted or the mob dies. Players and mercenaries in your group never set it off. Text, Bar and Speak can be turned off for each spell.
 ### Notifications
 Windows notifications for tells, level-ups and personal bests while EverQuest is not the active window. New spells on level up shows the spells a character can now scribe, and where to get them, on the Tells overlay for 30 seconds.
 

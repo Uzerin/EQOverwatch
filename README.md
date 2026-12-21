@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.29.1
+- Alerts with a cast bar when a mob you're fighting starts casting Complete Heal or Gate, so you can interrupt it
+
 ### 1.29.0
 - Recommended triggers include boss spell timings shared by other players, so new bosses get suggestions before you've fought them
 

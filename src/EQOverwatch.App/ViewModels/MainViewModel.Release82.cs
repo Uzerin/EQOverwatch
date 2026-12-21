@@ -180,6 +180,7 @@ public sealed partial class MainViewModel
         UseResourceWebsites = settings.UseResourceWebsites;
         ShareResourceBonuses = settings.ShareResourceBonuses;
         PersonalBestToast = settings.PersonalBestToast;
+        RestoreInterruptAlerts(settings);
         _unlockReminders = new Dictionary<string, string>(settings.UnlockReminders ?? new(), StringComparer.OrdinalIgnoreCase);
     }
 
@@ -189,6 +190,7 @@ public sealed partial class MainViewModel
         settings.UseResourceWebsites = UseResourceWebsites;
         settings.ShareResourceBonuses = ShareResourceBonuses;
         settings.PersonalBestToast = PersonalBestToast;
+        SaveInterruptAlerts(settings);
         settings.UnlockReminders = new Dictionary<string, string>(_unlockReminders, StringComparer.OrdinalIgnoreCase);
     }
 

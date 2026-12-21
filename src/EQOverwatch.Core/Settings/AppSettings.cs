@@ -457,6 +457,18 @@ public sealed partial class AppSettings
     /// <summary>Show and say "OODLES LOST CONTROL!" when one of your characters is charmed, feared or mind controlled.</summary>
     public bool LostControlAlert { get; set; } = true;
 
+    /// <summary>Interrupt alerts (1.29.1): a mob you're fighting starts casting Gate; show text, a cast bar and/or say it.</summary>
+    public bool GateAlert { get; set; } = true;
+    public bool GateAlertText { get; set; } = true;
+    public bool GateAlertBar { get; set; } = true;
+    public bool GateAlertSpeak { get; set; } = true;
+
+    /// <summary>Interrupt alerts (1.29.1): a mob you're fighting starts casting Complete Heal.</summary>
+    public bool CompleteHealAlert { get; set; } = true;
+    public bool CompleteHealAlertText { get; set; } = true;
+    public bool CompleteHealAlertBar { get; set; } = true;
+    public bool CompleteHealAlertSpeak { get; set; } = true;
+
     /// <summary>Where the stun banner shows.</summary>
     public AlertOverlay StunAlertOverlay { get; set; } = AlertOverlay.FloatingText;
 
