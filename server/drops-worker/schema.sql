@@ -330,6 +330,18 @@ CREATE TABLE IF NOT EXISTS boss_marks (
 );
 CREATE INDEX IF NOT EXISTS boss_marks_by_mob ON boss_marks (mob);
 
+-- Raid boss spell timers, added in 1.29.0: per install, boss and spell, the gaps in whole seconds between casts (comma list, at most 200).
+CREATE TABLE IF NOT EXISTS boss_timers (
+  contributor TEXT NOT NULL,
+  mob TEXT NOT NULL COLLATE NOCASE,
+  spell TEXT NOT NULL COLLATE NOCASE,
+  gaps TEXT NOT NULL,
+  casts INTEGER NOT NULL,
+  fights INTEGER NOT NULL,
+  received INTEGER NOT NULL,
+  PRIMARY KEY (contributor, mob, spell)
+);
+
 -- Mobs that are not raid bosses, added in 1.27.3 by the admin: left out of the shared marks, the ranking and Server First. An empty zone
 -- blocks the mob everywhere; a zone blocks it only there (Server First has no zones, so only an all-zone block reaches it).
 CREATE TABLE IF NOT EXISTS raid_boss_blocked (

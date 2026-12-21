@@ -64,7 +64,15 @@ public sealed partial class RecommendedTriggerViewModel : ObservableObject
     public RaidTriggerSuggestion Suggestion { get; }
     public string SpellName => Suggestion.SpellName;
     public string Description =>
-        $"{Suggestion.SpellName}: every {Suggestion.RecastSeconds}s · {Suggestion.Casts} casts in {Suggestion.Fights} fight{(Suggestion.Fights == 1 ? string.Empty : "s")}";
+        $"{Suggestion.SpellName}: every {Suggestion.RecastSeconds}s · {Suggestion.Casts:N0} casts in {Suggestion.Fights:N0} fight{(Suggestion.Fights == 1 ? string.Empty : "s")} · {Source}";
+
+    /// <summary>Where the suggestion comes from: your fights, other players' shared fights, or both.</summary>
+    public string Source => (Suggestion.Yours, Suggestion.SharedBy) switch
+    {
+        (true, 0) => "you",
+        (true, int n) => $"you + shared by {n}",
+        (false, int n) => $"shared by {n}",
+    };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ButtonText))]
@@ -370,16 +378,24 @@ public sealed partial class MainViewModel
 
         List<EncounterSnapshot> fights = _pipeline.LiveDps.Snapshot.All.Concat(_pipeline.HistoricalDps.Snapshot.All).ToList();
         int fightCount = fights.Count(f => f.TargetName.Equals(mob, StringComparison.OrdinalIgnoreCase));
-        IReadOnlyList<RaidTriggerSuggestion> found = RaidTriggerSuggester.Suggest(mob, fights);
+        IReadOnlyList<RaidTriggerSuggestion> found = RaidTriggerSuggester.Suggest(mob, fights, ReadsBossMarks ? _sharedBossTimers : Array.Empty<SharedBossTimer>());
         foreach (RaidTriggerSuggestion suggestion in found)
         {
             RecommendedTriggers.Add(new RecommendedTriggerViewModel(suggestion));
         }
 
+        int yours = found.Count(f => f.Yours);
+        int sharedBy = found.Select(f => f.SharedBy).DefaultIfEmpty(0).Max();
+        string where = (yours > 0, sharedBy > 0) switch
+        {
+            (true, true) => $"in your {fightCount} fight{(fightCount == 1 ? string.Empty : "s")} and fights shared by other players",
+            (false, true) => "in fights shared by other players",
+            _ => $"across {fightCount} fight{(fightCount == 1 ? string.Empty : "s")}",
+        };
         RecommendedStatus = found.Count > 0
-            ? $"{found.Count} spell{(found.Count == 1 ? string.Empty : "s")} of {mob} repeat at a steady interval across {fightCount} fight{(fightCount == 1 ? string.Empty : "s")}."
+            ? $"{found.Count} spell{(found.Count == 1 ? string.Empty : "s")} of {mob} repeat at a steady interval {where}."
             : fightCount == 0
-                ? $"No fights against {mob} are loaded. Raise Historical Days to Load in Settings, or fight it first."
+                ? $"No fights against {mob} are loaded, and nobody has shared its spells yet. Raise Historical Days to Load in Settings, or fight it first."
                 : $"No spell of {mob} repeats at a steady interval in the {fightCount} loaded fight{(fightCount == 1 ? string.Empty : "s")} yet (it needs at least {RaidTriggerSuggester.MinimumGaps + 1} casts at about the same spacing).";
     }
 

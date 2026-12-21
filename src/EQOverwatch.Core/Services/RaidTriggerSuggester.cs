@@ -1,4 +1,4 @@
-using EQOverwatch.Core.Models;
+﻿using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Settings;
 
 namespace EQOverwatch.Core.Services;
@@ -8,8 +8,17 @@ namespace EQOverwatch.Core.Services;
 /// <param name="Casts">Casts seen across all the fights.</param>
 /// <param name="Fights">Fights the spell was seen in.</param>
 /// <param name="Steadiness">Share of the gaps that were close to the usual one (0 to 1).</param>
+/// <param name="Yours">True when your own fights show the steady interval.</param>
+/// <param name="SharedBy">How many players' shared fights show it (0 when none).</param>
 public sealed record RaidTriggerSuggestion(
-    string MobName, string SpellName, string MatchText, int RecastSeconds, int Casts, int Fights, double Steadiness);
+    string MobName, string SpellName, string MatchText, int RecastSeconds, int Casts, int Fights, double Steadiness,
+    bool Yours = true, int SharedBy = 0);
+
+/// <summary>One boss spell's gaps between casts (seconds) across your fights, with its casts and fights.</summary>
+public sealed record SpellGaps(string Spell, IReadOnlyList<double> Gaps, int Casts, int Fights);
+
+/// <summary>A boss spell other players' fights show at a steady interval (from the shared boss timers).</summary>
+public sealed record SharedBossTimer(string Mob, string Spell, int RecastSeconds, int Casts, int Fights, int Players);
 
 /// <summary>
 /// Looks through the fights against one boss for spells that come back on a regular interval. A spell qualifies with at least
@@ -21,12 +30,51 @@ public static class RaidTriggerSuggester
     public const double MinimumSteadiness = 0.7;
     private const double MinimumGapSeconds = 3.0;
 
-    public static IReadOnlyList<RaidTriggerSuggestion> Suggest(string mobName, IEnumerable<EncounterSnapshot> encounters)
+    public static IReadOnlyList<RaidTriggerSuggestion> Suggest(string mobName, IEnumerable<EncounterSnapshot> encounters) =>
+        Suggest(mobName, encounters, Array.Empty<SharedBossTimer>());
+
+    /// <summary>
+    /// Your fights' steady spells and the shared ones for the same boss: your recast wins when both have the spell, and casts and fights
+    /// are added together.
+    /// </summary>
+    public static IReadOnlyList<RaidTriggerSuggestion> Suggest(string mobName, IEnumerable<EncounterSnapshot> encounters, IEnumerable<SharedBossTimer> shared)
     {
         ArgumentNullException.ThrowIfNull(encounters);
+        ArgumentNullException.ThrowIfNull(shared);
         if (string.IsNullOrWhiteSpace(mobName))
         {
             return Array.Empty<RaidTriggerSuggestion>();
+        }
+
+        string mob = mobName.Trim();
+        var bySpell = new Dictionary<string, RaidTriggerSuggestion>(StringComparer.OrdinalIgnoreCase);
+        foreach (SpellGaps gaps in Gather(mob, encounters).Values)
+        {
+            if (Evaluate(mob, gaps) is { } mine)
+            {
+                bySpell[mine.SpellName] = mine;
+            }
+        }
+
+        foreach (SharedBossTimer timer in shared.Where(t => t.Mob.Equals(mob, StringComparison.OrdinalIgnoreCase)))
+        {
+            bySpell[timer.Spell] = bySpell.TryGetValue(timer.Spell, out RaidTriggerSuggestion? mine)
+                ? mine with { Casts = mine.Casts + timer.Casts, Fights = mine.Fights + timer.Fights, SharedBy = timer.Players }
+                : new RaidTriggerSuggestion(mob, timer.Spell, RaidBossTimerRule.CastingText(timer.Spell), timer.RecastSeconds,
+                    timer.Casts, timer.Fights, 1.0, Yours: false, SharedBy: timer.Players);
+        }
+
+        return bySpell.Values.OrderByDescending(s => s.Casts).ThenBy(s => s.SpellName, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Each spell <paramref name="mobName"/> cast in your fights, with the gaps of at least 3 seconds between its casts.</summary>
+    public static IReadOnlyDictionary<string, SpellGaps> Gather(string mobName, IEnumerable<EncounterSnapshot> encounters)
+    {
+        ArgumentNullException.ThrowIfNull(encounters);
+        var result = new Dictionary<string, SpellGaps>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(mobName))
+        {
+            return result;
         }
 
         List<EncounterSnapshot> fights = encounters
@@ -61,31 +109,36 @@ public static class RaidTriggerSuggester
             }
         }
 
-        var suggestions = new List<RaidTriggerSuggestion>();
         foreach (KeyValuePair<string, List<double>> pair in gapsBySpell)
         {
-            if (pair.Value.Count < MinimumGaps)
-            {
-                continue;
-            }
-
-            double median = Median(pair.Value);
-            double tolerance = Math.Max(2.0, median * 0.15);
-            double steadiness = pair.Value.Count(g => Math.Abs(g - median) <= tolerance) / (double)pair.Value.Count;
-            if (steadiness < MinimumSteadiness)
-            {
-                continue;
-            }
-
-            suggestions.Add(new RaidTriggerSuggestion(
-                mobName.Trim(), pair.Key, RaidBossTimerRule.CastingText(pair.Key), (int)Math.Round(median),
-                castsBySpell[pair.Key], fightsBySpell[pair.Key], steadiness));
+            result[pair.Key] = new SpellGaps(pair.Key, pair.Value, castsBySpell[pair.Key], fightsBySpell[pair.Key]);
         }
 
-        return suggestions.OrderByDescending(s => s.Casts).ThenBy(s => s.SpellName, StringComparer.OrdinalIgnoreCase).ToList();
+        return result;
     }
 
-    private static double Median(List<double> values)
+    /// <summary>The suggestion for one spell's gaps, or null when it doesn't come back steadily.</summary>
+    public static RaidTriggerSuggestion? Evaluate(string mobName, SpellGaps spell)
+    {
+        ArgumentNullException.ThrowIfNull(spell);
+        if (spell.Gaps.Count < MinimumGaps)
+        {
+            return null;
+        }
+
+        double median = Median(spell.Gaps);
+        double tolerance = Math.Max(2.0, median * 0.15);
+        double steadiness = spell.Gaps.Count(g => Math.Abs(g - median) <= tolerance) / (double)spell.Gaps.Count;
+        if (steadiness < MinimumSteadiness)
+        {
+            return null;
+        }
+
+        return new RaidTriggerSuggestion(
+            mobName.Trim(), spell.Spell, RaidBossTimerRule.CastingText(spell.Spell), (int)Math.Round(median), spell.Casts, spell.Fights, steadiness);
+    }
+
+    private static double Median(IReadOnlyList<double> values)
     {
         double[] sorted = values.OrderBy(v => v).ToArray();
         int mid = sorted.Length / 2;

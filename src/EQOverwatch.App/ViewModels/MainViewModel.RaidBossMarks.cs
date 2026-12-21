@@ -17,6 +17,9 @@ public sealed partial class MainViewModel
     private DateTime _nextBossMarks;
     private bool _bossMarksChanged = true;
     private bool _bossMarksBusy;
+    private IReadOnlyList<Core.Services.SharedBossTimer> _sharedBossTimers = Array.Empty<Core.Services.SharedBossTimer>();
+    private DateTime _nextTimersUpload;
+    private DateTime _nextTimersDownload;
 
     /// <summary>The last raid boss list upload or download (for tests).</summary>
     public Task BossMarksTask { get; private set; } = Task.CompletedTask;
@@ -92,15 +95,44 @@ public sealed partial class MainViewModel
 
         bool upload = SendsBossMarks && _bossMarksChanged && SharedUploadsOpen;
         bool download = ReadsBossMarks && nowUtc >= _nextBossMarks;
-        if (!upload && !download)
+        bool timersUp = SendsBossMarks && SharedUploadsOpen && nowUtc >= _nextTimersUpload;
+        bool timersDown = ReadsBossMarks && nowUtc >= _nextTimersDownload;
+        if (!upload && !download && !timersUp && !timersDown)
         {
             return;
         }
 
-        BossMarksTask = SyncBossMarksAsync(service, upload, download, nowUtc);
+        BossMarksTask = SyncBossMarksAsync(service, upload, download, nowUtc, timersUp, timersDown);
     }
 
-    private async Task SyncBossMarksAsync(IRaidBossMarksService service, bool upload, bool download, DateTime nowUtc)
+    /// <summary>The gaps between casts of every raid boss spell in the loaded fights (whole seconds, no names).</summary>
+    private List<BossTimerGaps> BuildBossTimerUpload()
+    {
+        List<Core.Models.EncounterSnapshot> fights = _pipeline.LiveDps.Snapshot.All.Concat(_pipeline.HistoricalDps.Snapshot.All)
+            .Where(f => f.CastRows.Count > 1).ToList();
+        var timers = new List<BossTimerGaps>();
+        foreach (IGrouping<string, Core.Models.EncounterSnapshot> boss in fights.GroupBy(f => f.TargetName.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            if (boss.Key.Length == 0 || !IsRankedBoss(boss.Key))
+            {
+                continue;
+            }
+
+            foreach (Core.Services.SpellGaps spell in Core.Services.RaidTriggerSuggester.Gather(boss.Key, boss).Values)
+            {
+                List<int> gaps = spell.Gaps.Select(g => (int)Math.Round(g)).Where(g => g is >= 3 and <= 3600).Take(HttpRaidBossMarksService.MaxGaps).ToList();
+                if (gaps.Count > 0)
+                {
+                    timers.Add(new BossTimerGaps(boss.Key, spell.Spell, spell.Casts, spell.Fights, gaps));
+                }
+            }
+        }
+
+        return timers;
+    }
+
+    private async Task SyncBossMarksAsync(IRaidBossMarksService service, bool upload, bool download, DateTime nowUtc,
+        bool timersUp = false, bool timersDown = false)
     {
         _bossMarksBusy = true;
         try
@@ -124,6 +156,23 @@ public sealed partial class MainViewModel
                 _bossMarks = await service.DownloadAsync(_levelingId.Length > 0 ? _levelingId : "none");
                 ShowMarkedBy();
                 RaidBossesChanged(); // a mob two installs marked counts for the ranking now
+            }
+
+            if (timersUp)
+            {
+                _nextTimersUpload = Core.Settings.PacificDay.NextMidnightUtc(nowUtc); // once a Pacific day
+                List<BossTimerGaps> timers = await Task.Run(BuildBossTimerUpload);
+                if (timers.Count > 0)
+                {
+                    EnsureSharingId();
+                    await service.UploadTimersAsync(_levelingId, _levelingKey, timers);
+                }
+            }
+
+            if (timersDown)
+            {
+                _nextTimersDownload = nowUtc + TimeSpan.FromDays(1);
+                _sharedBossTimers = await service.DownloadTimersAsync();
             }
 
             ReportSharing("Raid boss list", null);
@@ -156,6 +205,7 @@ public sealed partial class MainViewModel
         try
         {
             await service.DeleteAsync(_levelingId, _levelingKey);
+            await service.DeleteTimersAsync(_levelingId, _levelingKey);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

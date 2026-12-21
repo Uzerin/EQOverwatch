@@ -32,6 +32,9 @@
 //   PUT    /v1/marks/{id}                the mobs an install ticked as raid bosses (names only, every server) (X-Install-Key)
 //   GET    /v1/marks[?me=id]             how many installs ticked each mob: { mobs: [{ m, n, me }] }
 //   DELETE /v1/marks/{id}                take your ticks off (X-Install-Key)
+//   PUT    /v1/timers/{id}               raid boss spell recast gaps seen by an install (no names) (X-Install-Key)
+//   GET    /v1/timers                    each raid boss spell that comes back at a steady interval: { timers: [{ m, s, r, c, f, n }] }
+//   DELETE /v1/timers/{id}               take your gaps off (X-Install-Key)
 //   PUT    /v1/bonuses/{server}/{id}     share Resource Hunter zone bonuses your logs showed: { bonuses: [{ d, z, b }] } (X-Install-Key)
 //   GET    /v1/bonuses/{server}?day=D    today's zone bonuses: { day, zones: [{ z, b, n }] } (n: installs that reported it)
 //   GET    /v1/bonuses/{server}?top=1    the phone page's XP/AA zones at the level cap (players' reports plus the tracking website)
@@ -441,6 +444,15 @@ async function route(request, env) {
 
   if (parts[1] === "marks" && parts.length === 2 && method === "GET") {
     return json(await marksDownload(env, url.searchParams.get("me") || ""), 200, { "Cache-Control": "private, max-age=300" });
+  }
+
+  if (parts[1] === "timers" && parts.length === 2 && method === "GET") {
+    return cachedJson("boss-timers", 21600, () => timersDownload(env));
+  }
+
+  if (parts[1] === "timers" && parts.length === 3 && ID.test(parts[2])) {
+    if (method === "PUT") return timersUpload(request, env, parts[2]);
+    if (method === "DELETE") return removeMine(request, env, "", parts[2], "timers");
   }
 
   if (parts[1] === "marks" && parts.length === 3 && ID.test(parts[2])) {
@@ -1390,6 +1402,7 @@ async function takeDown(env, server, id) {
     env.DB.prepare("DELETE FROM firsts WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM ranking WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM boss_marks WHERE contributor = ?").bind(id),
+    env.DB.prepare("DELETE FROM boss_timers WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM leveling_extra WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM mob_kills WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM vendor_buys WHERE server = ? AND contributor = ?").bind(server, id),
@@ -1557,6 +1570,8 @@ async function removeMine(request, env, server, id, kind) {
     await env.DB.prepare("DELETE FROM ranking WHERE server = ? AND contributor = ?").bind(server, id).run();
   } else if (kind === "marks") {
     await env.DB.prepare("DELETE FROM boss_marks WHERE contributor = ?").bind(id).run();
+  } else if (kind === "timers") {
+    await env.DB.prepare("DELETE FROM boss_timers WHERE contributor = ?").bind(id).run();
   } else {
     await env.DB.prepare("DELETE FROM firsts WHERE server = ? AND contributor = ?").bind(server, id).run();
   }
@@ -2207,14 +2222,17 @@ async function mobsDownload(env, server) {
     return new Response(none, { status: 200, headers: { "Content-Type": "application/json" } });
   }
   if (!mobsBuilding) mobsBuilding = buildAllMobs(env).finally(() => { mobsBuilding = null; });
-  const all = await mobsBuilding;
-  const body = all.get(server) || all.get("");
+  const built = await mobsBuilding;
+  const body = built.make(built.servers.has(server) ? server : "");
   return new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
 let mobsBuilding = null;
 
-/** Every server's mob stats file (key "" is a server with no kills or purchases of its own), stored in the cache as well. */
+/**
+ * Every server's mob stats file (key "" is a server with no kills or purchases of its own), saved in the cache. Returns what makes a
+ * server's file again, and the servers that have one of their own.
+ */
 async function buildAllMobs(env) {
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const killRows = (await env.DB.prepare(
@@ -2289,13 +2307,21 @@ async function buildAllMobs(env) {
     const best = [...(bestBy.get(s) || new Map()).values()].map((m) => ({ m: m.mob, f: Math.round(m.f * 10) / 10, dps: Math.round(m.dps) }));
     return JSON.stringify({ regen, levels, resists, best, vendors, here: pool(buysBy.get(s) || []), eras, updated });
   };
-  const files = new Map([["", fileFor("")]]);
-  for (const s of new Set([...bestBy.keys(), ...buysBy.keys()])) files.set(s, fileFor(s));
-  // Kept an hour past the next rebuild (backgroundStep works them out again after five hours), so a download rarely has to wait.
-  await Promise.all([...files.entries()]
-    .map(([s, body]) => env.FILES.put(`mobs/${s || "_none"}`, body, { expirationTtl: MOBS_CACHE_SECONDS + 3600 }).catch(() => {})));
-  await env.FILES.put("mobs/_built", String(updated)).catch(() => {});
-  return files;
+  // One file at a time: each is about 3 MB, and making and saving them all at once ran past the worker's memory limit, so none was
+  // saved and every download worked them all out again from the database. Kept an hour past the next rebuild (backgroundStep works
+  // them out again after five hours), so a download rarely has to wait.
+  let saved = 0;
+  const servers = new Set([...bestBy.keys(), ...buysBy.keys()]);
+  for (const s of ["", ...servers]) {
+    try {
+      await env.FILES.put(`mobs/${s || "_none"}`, fileFor(s), { expirationTtl: MOBS_CACHE_SECONDS + 3600 });
+      saved++;
+    } catch (err) {
+      console.error("mob stats file not saved", s, String(err && err.message || err));
+    }
+  }
+  if (saved > 0) await env.FILES.put("mobs/_built", String(updated)).catch(() => {});
+  return { make: fileFor, servers };
 }
 
 /**
@@ -2627,6 +2653,95 @@ async function marksDownload(env, me) {
   const own = new Set((mine.results || []).map((r) => r.mob.toLowerCase()));
   const everywhere = (await blockedMobs(env)).everywhere;
   return { mobs: (all.results || []).filter((r) => !everywhere.has(r.m.toLowerCase())).map((r) => ({ m: r.m, n: r.n, me: own.has(r.m.toLowerCase()) ? 1 : 0 })) };
+}
+
+// ───────────────────────── shared raid boss spell timers ─────────────────────────
+// Installs that share send, for each raid boss and spell, the gaps in seconds between the boss's casts (no names, every server). Everyone's
+// gaps are pooled, and a spell that comes back at a steady interval (the app's own rule) is offered in Recommended triggers.
+
+const TIMERS_FORMAT = "EQOverwatchTimers";
+const MAX_TIMER_ROWS = 3000;
+const MAX_TIMER_GAPS = 200;
+
+async function timersUpload(request, env, id) {
+  const key = request.headers.get("X-Install-Key") || "";
+  if (!KEY.test(key)) {
+    return json({ error: "Missing install key." }, 401);
+  }
+
+  const install = await env.DB.prepare("SELECT key_hash, blocked FROM installs WHERE id = ?").bind(id).first();
+  if (!install || !equal(install.key_hash, await sha256(key))) return json({ error: "Not allowed." }, 403);
+  if (install.blocked) return json({ error: "This install's uploads are turned off." }, 403);
+  if (Number(request.headers.get("Content-Length") || "0") > MAX_BYTES) {
+    return json({ error: "That file is too large." }, 413);
+  }
+
+  let file;
+  try {
+    file = JSON.parse(await request.text());
+  } catch {
+    file = null;
+  }
+
+  if (!file || file.format !== TIMERS_FORMAT || !Array.isArray(file.timers) || file.timers.length > MAX_TIMER_ROWS) {
+    return json({ error: "That isn't a list of boss timers." }, 400);
+  }
+
+  const name = (v) => typeof v === "string" && v.trim().length > 0 && v.length <= 64;
+  const count = (v) => Number.isInteger(v) && v > 0 && v < 1000000;
+  const seen = new Set();
+  const rows = [];
+  for (const t of file.timers) {
+    if (!t || !name(t.m) || !name(t.s) || !count(t.c) || !count(t.f) || !Array.isArray(t.g)) continue;
+    const k = t.m.trim().toLowerCase() + "|" + t.s.trim().toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const gaps = t.g.filter((g) => Number.isInteger(g) && g >= 3 && g <= 3600).slice(0, MAX_TIMER_GAPS);
+    if (gaps.length > 0) rows.push([t.m.trim(), t.s.trim(), gaps.join(","), t.c, t.f]);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  // An unchanged row isn't written again (D1 bills written rows).
+  const upsert = env.DB.prepare(
+    "INSERT INTO boss_timers (contributor, mob, spell, gaps, casts, fights, received) VALUES (?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(contributor, mob, spell) DO UPDATE SET gaps = excluded.gaps, casts = excluded.casts, fights = excluded.fights, " +
+    "received = excluded.received WHERE gaps <> excluded.gaps OR casts <> excluded.casts OR fights <> excluded.fights");
+  for (let i = 0; i < rows.length; i += 500) {
+    await env.DB.batch(rows.slice(i, i + 500).map((r) => upsert.bind(id, ...r, now)));
+  }
+
+  return json({ ok: true, timers: rows.length });
+}
+
+/** Pools every install's gaps per boss and spell and keeps the steady ones: { timers: [{ m, s, r, c, f, n }] }. */
+async function timersDownload(env) {
+  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const { results } = await env.DB.prepare(
+    `SELECT mob, spell, gaps, casts, fights FROM boss_timers WHERE contributor NOT IN (${blocked})`).all();
+  const everywhere = (await blockedMobs(env)).everywhere;
+  const pooled = new Map();
+  for (const r of results || []) {
+    if (everywhere.has(r.mob.toLowerCase())) continue;
+    const k = r.mob.toLowerCase() + "|" + r.spell.toLowerCase();
+    const p = pooled.get(k) || pooled.set(k, { m: r.mob, s: r.spell, g: [], c: 0, f: 0, n: 0 }).get(k);
+    for (const g of String(r.gaps).split(",")) if (g) p.g.push(Number(g));
+    p.c += r.casts;
+    p.f += r.fights;
+    p.n++;
+  }
+
+  const timers = [];
+  for (const p of pooled.values()) {
+    if (p.g.length < 3) continue;
+    const sorted = p.g.slice().sort((a, b) => a - b);
+    const mid = sorted.length >> 1;
+    const recast = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    const tolerance = Math.max(2, recast * 0.15);
+    const steady = p.g.filter((g) => Math.abs(g - recast) <= tolerance).length / p.g.length;
+    if (steady >= 0.7) timers.push({ m: p.m, s: p.s, r: Math.round(recast), c: p.c, f: p.f, n: p.n });
+  }
+
+  return { timers };
 }
 
 /** The servers that have ranking data: { servers: [...] }. */

@@ -83,7 +83,10 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.28.0
+### 1.29.0
+- Recommended triggers include boss spell timings shared by other players, so new bosses get suggestions before you've fought them
+
+### 1.28.x
 - Fights have a Procs tab showing everyone's weapon, item and buff procs, how often they fire and what they did
 
 ### 1.27.x

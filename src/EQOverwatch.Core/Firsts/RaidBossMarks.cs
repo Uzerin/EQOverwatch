@@ -41,7 +41,25 @@ public interface IRaidBossMarksService
 
     /// <summary>The mobs that are not raid bosses.</summary>
     Task<RaidBossBlockList> DownloadBlockedAsync(CancellationToken cancellation = default) => Task.FromResult(RaidBossBlockList.Empty);
+
+    /// <summary>Sends the gaps between raid boss casts seen here (rows not sent stay on the service).</summary>
+    Task UploadTimersAsync(string id, string key, IReadOnlyCollection<BossTimerGaps> timers, CancellationToken cancellation = default) => Task.CompletedTask;
+
+    /// <summary>Every raid boss spell that comes back at a steady interval in everyone's fights.</summary>
+    Task<IReadOnlyList<Services.SharedBossTimer>> DownloadTimersAsync(CancellationToken cancellation = default) =>
+        Task.FromResult<IReadOnlyList<Services.SharedBossTimer>>(Array.Empty<Services.SharedBossTimer>());
+
+    /// <summary>Takes this install's gaps off the service.</summary>
+    Task DeleteTimersAsync(string id, string key, CancellationToken cancellation = default) => Task.CompletedTask;
 }
+
+/// <summary>One raid boss spell's gaps in whole seconds between casts (at most 200), with its casts and fights, as sent.</summary>
+public sealed record BossTimerGaps(
+    [property: JsonPropertyName("m")] string Mob,
+    [property: JsonPropertyName("s")] string Spell,
+    [property: JsonPropertyName("c")] int Casts,
+    [property: JsonPropertyName("f")] int Fights,
+    [property: JsonPropertyName("g")] IReadOnlyList<int> Gaps);
 
 public sealed class HttpRaidBossMarksService : IRaidBossMarksService
 {
@@ -97,6 +115,58 @@ public sealed class HttpRaidBossMarksService : IRaidBossMarksService
         return RaidBossBlockList.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
     }
 
+    public const string TimersFormat = "EQOverwatchTimers";
+
+    /// <summary>The most boss spells one install sends, and the most gaps per spell.</summary>
+    public const int MaxTimers = 3000;
+    public const int MaxGaps = 200;
+
+    public static string PackTimers(IReadOnlyCollection<BossTimerGaps> timers) =>
+        JsonSerializer.Serialize(new
+        {
+            format = TimersFormat,
+            version = 1,
+            timers = timers.Where(t => t.Mob.Length is > 0 and <= 64 && t.Spell.Length is > 0 and <= 64 && t.Gaps.Count > 0)
+                .Take(MaxTimers).Select(t => t with { Gaps = t.Gaps.Take(MaxGaps).ToList() }),
+        });
+
+    public async Task UploadTimersAsync(string id, string key, IReadOnlyCollection<BossTimerGaps> timers, CancellationToken cancellation = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(_base, "v1/timers/" + Uri.EscapeDataString(id)));
+        request.Headers.Add("X-Install-Key", key);
+        request.Content = new StringContent(PackTimers(timers), Encoding.UTF8, "application/json");
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        ThrowIfFailed(response);
+    }
+
+    public async Task<IReadOnlyList<Services.SharedBossTimer>> DownloadTimersAsync(CancellationToken cancellation = default)
+    {
+        using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, "v1/timers"), cancellation).ConfigureAwait(false);
+        ThrowIfFailed(response);
+        return ParseTimers(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
+    }
+
+    public async Task DeleteTimersAsync(string id, string key, CancellationToken cancellation = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_base, "v1/timers/" + Uri.EscapeDataString(id)));
+        request.Headers.Add("X-Install-Key", key);
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        if (response.StatusCode != HttpStatusCode.NotFound)
+        {
+            ThrowIfFailed(response);
+        }
+    }
+
+    /// <summary>Reads { timers: [{ m, s, r, c, f, n }] }.</summary>
+    public static IReadOnlyList<Services.SharedBossTimer> ParseTimers(string json)
+    {
+        TimersAnswer? answer = JsonSerializer.Deserialize<TimersAnswer>(json, Json);
+        return (answer?.Timers ?? new List<TimerRow>())
+            .Where(t => !string.IsNullOrEmpty(t.M) && !string.IsNullOrEmpty(t.S) && t.R > 0)
+            .Select(t => new Services.SharedBossTimer(t.M!, t.S!, t.R, t.C, t.F, Math.Max(1, t.N)))
+            .ToList();
+    }
+
     /// <summary>Reads { mobs: [{ m, n, me }] } into a lookup by mob name (any case).</summary>
     public static IReadOnlyDictionary<string, RaidBossMark> Parse(string json)
     {
@@ -120,6 +190,12 @@ public sealed class HttpRaidBossMarksService : IRaidBossMarksService
             throw new HttpRequestException($"The raid boss list answered {(int)response.StatusCode}.", null, response.StatusCode);
         }
     }
+
+    private sealed record TimerRow(
+        [property: JsonPropertyName("m")] string? M, [property: JsonPropertyName("s")] string? S, [property: JsonPropertyName("r")] int R,
+        [property: JsonPropertyName("c")] int C, [property: JsonPropertyName("f")] int F, [property: JsonPropertyName("n")] int N);
+
+    private sealed record TimersAnswer([property: JsonPropertyName("timers")] List<TimerRow>? Timers);
 
     private sealed record Answer([property: JsonPropertyName("mobs")] List<RaidBossMark>? Mobs);
 }

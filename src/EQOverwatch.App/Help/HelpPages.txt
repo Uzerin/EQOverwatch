@@ -77,6 +77,7 @@ EverQuest writes its log once a second by default, so a trigger can fire up to a
 Timers for a boss's abilities: pick the boss, search the spell, set its recast time, and choose an overlay and spoken warnings.
 ### Recommended
 Recommended looks through your fights against the boss for spells it cast again and again at about the same interval, and offers them as timers.
+While sharing is on, it also offers boss spells other players' fights show at a steady interval, so a boss you haven't fought yet still gets suggestions. Each row says where it came from: you, shared by a number of players, or both; your own recast time wins when both have the spell. Only raid bosses are shared, and only the gaps between casts (no names).
 ### Learned boss timers
 After 2 logged kills, the app counts down to each boss ability on its own from the times in your past fights. Your own timers above win for the same spell.
 ### Packs
