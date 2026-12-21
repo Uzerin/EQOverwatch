@@ -481,6 +481,43 @@ public sealed class CombatEncounter : ObservableObject
 
     internal IReadOnlyCollection<HealStats> Healers => _healers.Values;
 
+    // Procs: (player, spell, heal?) -> count, total, biggest; and each player's first and last melee swing.
+    private Dictionary<(string Player, string Spell, bool IsHeal), (int Count, long Total, int Biggest)>? _procs;
+    private Dictionary<string, (DateTime First, DateTime Last)>? _melee;
+
+    /// <summary>True once a proc landed during the fight.</summary>
+    internal bool HasProcs => _procs is { Count: > 0 };
+
+    /// <summary>A spell landed for <paramref name="player"/> with no casting line for it: a weapon, item, AA or buff proc.</summary>
+    internal void AddProc(string player, string spell, bool isHeal, int amount)
+    {
+        _procs ??= new Dictionary<(string, string, bool), (int, long, int)>();
+        var key = (player, spell, isHeal);
+        (int count, long total, int biggest) = _procs.GetValueOrDefault(key);
+        _procs[key] = (count + 1, total + amount, Math.Max(biggest, amount));
+    }
+
+    /// <summary><paramref name="player"/> was seen casting <paramref name="spell"/>: it was never a proc for them.</summary>
+    internal void ForgetProc(string player, string spell)
+    {
+        _procs?.Remove((player, spell, false));
+        _procs?.Remove((player, spell, true));
+    }
+
+    /// <summary>A melee swing (hit or miss) by <paramref name="player"/>: how long each player was meleeing.</summary>
+    internal void NoteMelee(string player, DateTime timestamp)
+    {
+        _melee ??= new Dictionary<string, (DateTime, DateTime)>(StringComparer.Ordinal);
+        _melee[player] = _melee.TryGetValue(player, out var span)
+            ? (timestamp < span.First ? timestamp : span.First, timestamp > span.Last ? timestamp : span.Last)
+            : (timestamp, timestamp);
+    }
+
+    /// <summary>The fight's procs, each with its player's melee time. A lifetap's heal is the same proc as its damage, so only the damage shows.</summary>
+    internal IEnumerable<ProcSnapshot> ProcRows() =>
+        (_procs ?? new()).Where(p => !p.Key.IsHeal || !_procs!.ContainsKey((p.Key.Player, p.Key.Spell, false))).Select(p => new ProcSnapshot(p.Key.Player, p.Key.Spell, p.Key.IsHeal, p.Value.Count, p.Value.Total, p.Value.Biggest,
+            _melee is not null && _melee.TryGetValue(p.Key.Player, out var span) ? (span.Last - span.First).TotalSeconds : 0.0));
+
     /// <summary>Damage the target dealt to each player or pet, in first-seen order.</summary>
     internal IReadOnlyCollection<DamageTakenStats> TakenStats => _takenByName.Values;
 

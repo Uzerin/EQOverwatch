@@ -643,7 +643,9 @@ public partial class DpsTrackerService : IDpsEventSink
 
                     if (isAttack)
                     {
-                        GetOrStart(combatEvent.Target, combatEvent.Timestamp)
+                        CombatEncounter hitFight = GetOrStart(combatEvent.Target, combatEvent.Timestamp);
+                        NoteProcOrSwing(hitFight, combatEvent);
+                        hitFight
                             .AddDamage(combatEvent.Timestamp, Attacker(combatEvent.Source), combatEvent.Amount, isCritical,
                                 combatEvent.DamageKind != DamageKind.DamageShield && _roster is not null && _roster.IsPet(combatEvent.Source, _server)
                                     ? AttackType.Pet
@@ -692,8 +694,13 @@ public partial class DpsTrackerService : IDpsEventSink
                     }
 
 
-                    GetOrStart(combatEvent.Target, combatEvent.Timestamp)
-                        .AddMiss(combatEvent.Timestamp, Attacker(combatEvent.Source), MergedPet(combatEvent.Source));
+                    CombatEncounter missFight = GetOrStart(combatEvent.Target, combatEvent.Timestamp);
+                    if (Attacker(combatEvent.Source) == combatEvent.Source)
+                    {
+                        missFight.NoteMelee(combatEvent.Source, combatEvent.Timestamp);
+                    }
+
+                    missFight.AddMiss(combatEvent.Timestamp, Attacker(combatEvent.Source), MergedPet(combatEvent.Source));
                     changed = true;
                     break;
 
@@ -981,6 +988,12 @@ public partial class DpsTrackerService : IDpsEventSink
         {
             ObserveHeal(message.ToString());
         }
+        else if (message.IndexOf(" sing", StringComparison.Ordinal) >= 0
+            && (message.StartsWith("You begin singing ", StringComparison.Ordinal) || message.IndexOf(" begins singing ", StringComparison.Ordinal) > 0
+                || message.IndexOf(" begins to sing a song. <", StringComparison.Ordinal) > 0))
+        {
+            ObserveSinging(message.ToString());
+        }
     }
 
     private void ObserveTaunt(string taunter, string mob, EQOverwatch.Core.Parsing.TauntOutcome outcome)
@@ -1089,6 +1102,82 @@ public partial class DpsTrackerService : IDpsEventSink
     private static string FoeName(string name) =>
         name.EndsWith("'s corpse", StringComparison.Ordinal) ? name[..^"'s corpse".Length] : name;
 
+    // Every (caster, spell) seen being cast or sung since the app started reading: a spell landing that is not here is a proc.
+    private readonly HashSet<string> _castSeen = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxCastSeen = 200_000;
+
+    private static string CastKey(string caster, string spell) => caster + "|" + spell;
+
+    /// <summary>A player (or "You") began casting or singing <paramref name="spell"/>: it is not a proc for them, in fights in progress either.</summary>
+    private void NoteCastSeen(string caster, string spell)
+    {
+        lock (_gate)
+        {
+            string who = caster.Equals("You", StringComparison.OrdinalIgnoreCase) ? _logOwner : caster;
+            if (who.Length == 0 || spell.Length == 0)
+            {
+                return;
+            }
+
+            if (_castSeen.Count >= MaxCastSeen)
+            {
+                _castSeen.Clear();
+            }
+
+            if (_castSeen.Add(CastKey(who, spell)))
+            {
+                string row = Attacker(who);
+                foreach (CombatEncounter fight in _active.Values)
+                {
+                    fight.ForgetProc(row, spell);
+                }
+            }
+        }
+    }
+
+    /// <summary>"You begin singing X." / "Oodles begins singing X." / "Oodles begins to sing a song. &lt;X&gt;": songs are cast too.</summary>
+    private void ObserveSinging(string message)
+    {
+        const string own = "You begin singing ";
+        const string other = " begins singing ";
+        const string old = " begins to sing a song. <";
+        if (message.StartsWith(own, StringComparison.Ordinal) && message.EndsWith('.'))
+        {
+            NoteCastSeen("You", message[own.Length..^1]);
+            return;
+        }
+
+        int at = message.IndexOf(other, StringComparison.Ordinal);
+        if (at > 0 && message.EndsWith('.'))
+        {
+            NoteCastSeen(message[..at], message[(at + other.Length)..^1]);
+            return;
+        }
+
+        at = message.IndexOf(old, StringComparison.Ordinal);
+        if (at > 0 && message.EndsWith('>'))
+        {
+            NoteCastSeen(message[..at], message[(at + old.Length)..^1]);
+        }
+    }
+
+    /// <summary>A hit in a fight: a spell's damage with no casting line for its caster is a proc; a melee hit counts toward melee time.</summary>
+    private void NoteProcOrSwing(CombatEncounter fight, CombatEvent hit)
+    {
+        string row = Attacker(hit.Source);
+        if (hit.DamageKind == DamageKind.Melee)
+        {
+            if (row == hit.Source)
+            {
+                fight.NoteMelee(row, hit.Timestamp);
+            }
+        }
+        else if (hit.DamageKind == DamageKind.NonMelee && hit.Detail is { Length: > 0 } spell && !_castSeen.Contains(CastKey(hit.Source, spell)))
+        {
+            fight.AddProc(row, spell, false, hit.Amount);
+        }
+    }
+
     private void ObserveCast(string message)
     {
         string caster;
@@ -1122,6 +1211,7 @@ public partial class DpsTrackerService : IDpsEventSink
             return;
         }
 
+        NoteCastSeen(caster, spell);
         lock (_gate)
         {
             if (!caster.Equals("You", StringComparison.OrdinalIgnoreCase))
@@ -1290,9 +1380,14 @@ public partial class DpsTrackerService : IDpsEventSink
             }
 
             NoteRecent(target, new RecentEventSnapshot(_logClock, healer, match.Groups["spell"].Value, actual, true));
+            bool proc = !overTime && !_castSeen.Contains(CastKey(healer, match.Groups["spell"].Value));
             foreach (CombatEncounter encounter in _active.Values)
             {
                 encounter.AddHeal(healer, match.Groups["spell"].Value, actual, possible, isCritical, _logClock, target, overTime);
+                if (proc)
+                {
+                    encounter.AddProc(Attacker(healer), match.Groups["spell"].Value, true, actual);
+                }
             }
 
             Publish();

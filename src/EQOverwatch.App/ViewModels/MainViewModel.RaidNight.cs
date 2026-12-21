@@ -278,6 +278,7 @@ public sealed partial class MainViewModel
     private void UpdateEncounterDetails(EncounterSnapshot? encounter)
     {
         UpdateSpellCasts(encounter);
+        UpdateProcs(encounter);
         if (encounter is null)
         {
             BossAbilityRows = Array.Empty<BossAbilityDisplayRow>();

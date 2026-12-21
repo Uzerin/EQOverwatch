@@ -83,17 +83,13 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.27.3
-- Made adjustments to raid boss marking
+### 1.28.0
+- Fights have a Procs tab showing everyone's weapon, item and buff procs, how often they fire and what they did
 
-### 1.27.2
-- Leveling Tasks pools every server's rewards
-
-### 1.27.1
-- Further memory improvements
-
-### 1.27.0
+### 1.27.x
 - Uses much less memory and CPU, and starts faster
+- Leveling Tasks pools every server's rewards
+- Made adjustments to raid boss marking
 
 ### 1.26.x
 - Game Updates has News and Server Status tabs, and a Closing window shows what the app does while it shuts down

@@ -2145,6 +2145,41 @@
                                         </TabControl>
                                     </Grid>
                                 </TabItem>
+                                <TabItem Header="Procs">
+                                    <Grid Margin="0,6,0,0">
+                                        <TextBlock Text="No procs were seen in this fight." Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"
+                                                   Visibility="{Binding NoProcs, Converter={StaticResource BoolToVisibility}}"/>
+                                        <DataGrid HorizontalAlignment="Left" ItemsSource="{Binding ProcRows}"
+                                                  Visibility="{Binding HasProcs, Converter={StaticResource BoolToVisibility}}"
+                                                  AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" CanUserSortColumns="False"
+                                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Auto">
+                                            <DataGrid.RowStyle>
+                                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPlayer}" Value="True">
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsHeal}" Value="True">
+                                                            <Setter Property="Foreground" Value="#7FD17F"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </DataGrid.RowStyle>
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Player / proc" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
+                                                <DataGridTextColumn Header="Kind" Binding="{Binding Kind, Mode=OneWay}" Width="Auto"/>
+                                                <DataGridTextColumn Header="Procs" Binding="{Binding Count, StringFormat=N0, Mode=OneWay}" Width="Auto"
+                                                                    ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Per minute" Binding="{Binding PerMinute, Mode=OneWay}" Width="Auto"
+                                                                    ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Total" Binding="{Binding Total, Mode=OneWay}" Width="Auto"
+                                                                    ElementStyle="{StaticResource NumericCell}"/>
+                                                <DataGridTextColumn Header="Biggest" Binding="{Binding Biggest, Mode=OneWay}" Width="Auto"
+                                                                    ElementStyle="{StaticResource NumericCell}"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </Grid>
+                                </TabItem>
                             </TabControl>
                         </Grid>
                     </Grid>

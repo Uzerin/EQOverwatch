@@ -183,13 +183,14 @@ public static class FightCache
     /// <summary>The fight with its empty lists replaced by shared empty ones (a read fight otherwise holds a new empty list for each).</summary>
     public static EncounterSnapshot WithSharedEmpties(EncounterSnapshot fight) =>
         fight.LastSeconds is { Count: 0 } and not LastSecondsSnapshot[] || fight.TankSpans is { Count: 0 } and not TankSpanSnapshot[]
-        || fight.LostControl.Count == 0 || fight.Slows.Count == 0
+        || fight.LostControl.Count == 0 || fight.Slows.Count == 0 || fight.Procs.Count == 0
             ? fight with
             {
                 LastSeconds = fight.LastSeconds.Count == 0 ? Array.Empty<LastSecondsSnapshot>() : fight.LastSeconds,
                 TankSpans = fight.TankSpans.Count == 0 ? Array.Empty<TankSpanSnapshot>() : fight.TankSpans,
                 LostControl = fight.LostControl.Count == 0 ? NoLostControl : fight.LostControl,
                 Slows = fight.Slows.Count == 0 ? NoSlows : fight.Slows,
+                Procs = fight.Procs.Count == 0 ? EncounterSnapshot.NoProcs : fight.Procs,
             }
             : fight;
 

@@ -163,6 +163,49 @@ public sealed record LastSecondsSnapshot(string Name, DateTime End, bool Died, V
 
 public sealed record DeathSnapshot(DateTime Time, string Name, string KilledBy, string KillingBlow = "");
 
+/// <summary>
+/// One player's proc during a fight: a spell that landed (damage or a heal) with no casting line for that player, so a weapon, item, AA
+/// or buff proc. <paramref name="MeleeSeconds"/> is how long the player was meleeing in the fight (first swing to last), the same on
+/// each of the player's rows.
+/// </summary>
+public sealed record ProcSnapshot(string Player, string Spell, bool IsHeal, int Count, long Total, int Biggest, double MeleeSeconds)
+{
+    /// <summary>Damage procs land on one mob, so mobs fought at once add them up; a heal was filed under every mob, so the largest counts.</summary>
+    public static ValueList<ProcSnapshot> Simultaneous(IEnumerable<IReadOnlyList<ProcSnapshot>> parts)
+    {
+        List<IReadOnlyList<ProcSnapshot>> list = parts.ToList();
+        Dictionary<string, double> melee = list.SelectMany(p => p).GroupBy(r => r.Player, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Max(r => r.MeleeSeconds), StringComparer.Ordinal);
+        ProcSnapshot[] rows = list.SelectMany(p => p)
+            .GroupBy(r => (r.Player, r.Spell, r.IsHeal))
+            .Select(g => g.Key.IsHeal
+                ? g.MaxBy(r => r.Count)! with { MeleeSeconds = melee[g.Key.Player] }
+                : new ProcSnapshot(g.Key.Player, g.Key.Spell, false, g.Sum(r => r.Count), g.Sum(r => r.Total), g.Max(r => r.Biggest), melee[g.Key.Player]))
+            .ToArray();
+        return Sorted(rows);
+    }
+
+    /// <summary>Fights one after another: everything adds up, melee time too.</summary>
+    public static ValueList<ProcSnapshot> OneAfterAnother(IEnumerable<IReadOnlyList<ProcSnapshot>> parts)
+    {
+        List<IReadOnlyList<ProcSnapshot>> list = parts.ToList();
+        Dictionary<string, double> melee = list
+            .SelectMany(p => p.GroupBy(r => r.Player, StringComparer.Ordinal).Select(g => (g.Key, g.First().MeleeSeconds)))
+            .GroupBy(x => x.Key, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.MeleeSeconds), StringComparer.Ordinal);
+        ProcSnapshot[] rows = list.SelectMany(p => p)
+            .GroupBy(r => (r.Player, r.Spell, r.IsHeal))
+            .Select(g => new ProcSnapshot(g.Key.Player, g.Key.Spell, g.Key.IsHeal, g.Sum(r => r.Count), g.Sum(r => r.Total), g.Max(r => r.Biggest),
+                melee[g.Key.Player]))
+            .ToArray();
+        return Sorted(rows);
+    }
+
+    /// <summary>By player, then most procs first.</summary>
+    public static ValueList<ProcSnapshot> Sorted(IEnumerable<ProcSnapshot> rows) =>
+        new(rows.OrderBy(r => r.Player, StringComparer.Ordinal).ThenByDescending(r => r.Count).ThenBy(r => r.Spell, StringComparer.Ordinal).ToArray());
+}
+
 /// <summary>What one healer healed during a fight. Overheal is what the spells could have healed beyond what landed.</summary>
 public sealed record HealingSnapshot(
     string Name,
@@ -239,6 +282,12 @@ public sealed record EncounterSnapshot(
     public ValueList<CasterSlow> Slows { get; init; } = NoSlows;
 
     private static readonly ValueList<CasterSlow> NoSlows = new(Array.Empty<CasterSlow>());
+
+    /// <summary>Everyone's procs: spells that landed with no casting line for that player (the Procs tab).</summary>
+    public ValueList<ProcSnapshot> Procs { get; init; } = NoProcs;
+
+    /// <summary>The shared empty proc list.</summary>
+    public static readonly ValueList<ProcSnapshot> NoProcs = new(Array.Empty<ProcSnapshot>());
 
     /// <summary>Who the target hurt, most damage first (empty when nothing was recorded).</summary>
     public IReadOnlyList<DamageTakenSnapshot> TakenRows => DamageTaken ?? Array.Empty<DamageTakenSnapshot>();
@@ -364,6 +413,7 @@ public sealed record EncounterSnapshot(
             TankSpans = encounter.TankSpans.ToArray(),
             LostControl = new ValueList<LostControlSnapshot>(encounter.LostControl.ToArray()),
             Slows = new ValueList<CasterSlow>(encounter.SlowCasters.Select(c => new CasterSlow(c, encounter.SlowOf(c)!)).OrderBy(c => c.Name, StringComparer.Ordinal).ToArray()),
+            Procs = encounter.HasProcs ? ProcSnapshot.Sorted(encounter.ProcRows()) : NoProcs,
         };
     }
 
@@ -478,6 +528,7 @@ public sealed record EncounterSnapshot(
             LostControl = new ValueList<LostControlSnapshot>(parts.SelectMany(p => p.LostControl).Distinct().OrderBy(l => l.Start).ToArray()),
             Slows = new ValueList<CasterSlow>(parts.SelectMany(p => p.Slows).GroupBy(s => s.Name, StringComparer.Ordinal)
                 .Select(g => g.MaxBy(s => s.Slow.Seconds)!).OrderBy(s => s.Name, StringComparer.Ordinal).ToArray()),
+            Procs = parts.Any(p => p.Procs.Count > 0) ? ProcSnapshot.Simultaneous(parts.Select(p => p.Procs)) : NoProcs,
             LastSeconds = parts.SelectMany(p => p.LastSeconds).GroupBy(w => w.Name, StringComparer.Ordinal)
                 .Select(g => g.OrderByDescending(w => w.Died).ThenByDescending(w => w.End).First()).ToList(),
         };

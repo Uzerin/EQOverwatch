@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace EQOverwatch.Core.Models;
 
@@ -127,6 +127,9 @@ public static class CombinedFights
             Timeline = timeline,
             Killed = false,
             TankSpans = Array.Empty<TankSpanSnapshot>(),
+            Procs = fights.Any(f => f.Procs.Count > 0)
+                ? ProcSnapshot.OneAfterAnother(groups.Select(g => (IReadOnlyList<ProcSnapshot>)ProcSnapshot.Simultaneous(g.Select(f => f.Procs))))
+                : EncounterSnapshot.NoProcs,
             CombinedCount = fights.Count,
         };
     }
