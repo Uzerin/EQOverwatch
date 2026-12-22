@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using EQOverwatch.Core.Drops;
+using EQOverwatch.Core.Parsing;
 using EQOverwatch.Core.Pipeline;
 
 namespace EQOverwatch.App.ViewModels;
@@ -15,7 +16,7 @@ public sealed partial class MainViewModel
 
     private const string HousekeepingWarning =
         "Once a month, when EQ Overwatch opens while EverQuest is closed, each log's lines older than 30 days move into an Archive folder " +
-        "next to your logs, one file per month. Nothing is deleted, and the archived months are still read for drops and by Reload All Logs.\n\n" +
+        "next to your logs, one file per month. Nothing is deleted, and the archived months are still read.\n\n" +
         "This makes big logs much smaller, so EverQuest and the app read them faster.";
 
     private string _housekeepingMonth = string.Empty;
@@ -68,7 +69,7 @@ public sealed partial class MainViewModel
             string archive = Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, ArchiveLogs.FolderName);
             try
             {
-                moved += await Task.Run(() => LogHousekeeper.MoveOlderThan(path, keepFrom, archive));
+                moved += await Task.Run(() => LogHousekeeper.MoveOlderThan(path, keepFrom, archive, LogReaders(path)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -83,6 +84,26 @@ public sealed partial class MainViewModel
         StatusMessage = moved > 0
             ? $"Kept logs small: moved {(moved / 1048576.0).ToString("N0", CultureInfo.CurrentCulture)} MB of older lines to Archive."
             : "Logs are already small: nothing older than 30 days to move.";
+    }
+
+    /// <summary>Everything that remembers how far it read a log, and how it reads the rest of one.</summary>
+    private List<(ILogPositions, Action)> LogReaders(string path)
+    {
+        LoadPlaySessions();
+        var readers = new List<(ILogPositions, Action)> { (_playSessions, () => { }) };
+        if (LogFileName.TryParse(path, out string character, out string server))
+        {
+            var named = new[] { (path, character, server) };
+            var onServer = new[] { (path, server) };
+            readers.Add((_leveling, () => _leveling.Scan(onServer, DateTime.UtcNow)));
+            readers.Add((_taskRewards, () => _taskRewards.Scan(onServer)));
+            readers.Add((_plat, () => _plat.Scan(named)));
+            readers.Add((_tallies, () => _tallies.Scan(named)));
+            readers.Add((_vendors, () => _vendors.ScanLog(path, server)));
+            readers.Add((_pipeline.ResourceHunter, () => _pipeline.ResourceHunter.Scan(onServer, DateTime.UtcNow)));
+        }
+
+        return readers;
     }
 
     /// <summary>The month files under Archive (Archive\2026-10\eqlog_….txt) for months that reach into the window.</summary>

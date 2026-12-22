@@ -317,7 +317,7 @@ public sealed partial class MainViewModel
     /// <summary>Every tick: reads new log lines for leveling every few minutes, then shares and downloads when switched on.</summary>
     private void RefreshLeveling(DateTime nowUtc)
     {
-        if (_levelingBusy || nowUtc < _nextLevelingScan || Logs.Count == 0)
+        if (_levelingBusy || nowUtc < _nextLevelingScan || Logs.Count == 0 || (_dataDirectory is not null && _levelingService is null)) // not loaded yet
         {
             return;
         }

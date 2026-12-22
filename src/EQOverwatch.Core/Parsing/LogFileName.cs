@@ -26,6 +26,10 @@ public static partial class LogFileName
         return true;
     }
 
+    /// <summary>False for what a copied log leaves in place of a server ("oakwynd (1)"), which the sharing service refuses.</summary>
+    public static bool IsServerName(string? server) =>
+        server is { Length: >= 2 and <= 32 } && server.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+
     /// <summary>Character name from the file name, or the bare file name when it doesn't follow the EQ convention.</summary>
     public static string GetCharacterName(string pathOrFileName) =>
         TryParse(pathOrFileName, out string character, out _)

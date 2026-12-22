@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using EQOverwatch.App.Services;
 using EQOverwatch.App.ViewModels;
 using EQOverwatch.Core.Characters;
@@ -60,6 +60,16 @@ public partial class MainViewModelTests
         public string? EqFolder { get; set; }
 
         public string? PickEqFolder() => EqFolder;
+
+        public FolderMoveChoice MovedAnswer { get; set; } = FolderMoveChoice.Different;
+
+        public string? MovedQuestion { get; private set; }
+
+        public FolderMoveChoice AskFolderMoved(int found, int total, string from, string to)
+        {
+            MovedQuestion = $"{found} of {total} from {from} to {to}";
+            return MovedAnswer;
+        }
 
         public string? DropsExportPath { get; set; }
 
@@ -198,7 +208,7 @@ public partial class MainViewModelTests
 
         public DateTime Now { get; set; } = new DateTime(2026, 10, 26, 12, 0, 0);
 
-        public Harness(Action<AppSettings, string>? configure = null)
+        public Harness(Action<AppSettings, string>? configure = null, bool savesData = false)
         {
             Directory.CreateDirectory(_dir);
             var settings = new AppSettings();
@@ -206,7 +216,7 @@ public partial class MainViewModelTests
 
             Service = new AppSettingsService(SettingsPath, TimeSpan.FromMilliseconds(30));
             Pipeline = new CompanionPipeline(TimeSpan.FromSeconds(settings.EncounterTimeoutSeconds));
-            Vm = new MainViewModel(Pipeline, Service, settings, Overlays, Audio, Dialogs, Theme, Clipboard, () => Now, Updates, url => OpenedUrls.Add(url), CharacterPresenter, CharacterStore, bossHistory: BossHistory)
+            Vm = new MainViewModel(Pipeline, Service, settings, Overlays, Audio, Dialogs, Theme, Clipboard, () => Now, Updates, url => OpenedUrls.Add(url), CharacterPresenter, CharacterStore, bossHistory: BossHistory, dataDirectory: savesData ? _dir : null)
             {
                 ReloadOnStart = false, // tests start the background reload themselves, so it never races the test
             };

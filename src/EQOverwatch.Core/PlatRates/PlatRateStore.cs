@@ -1,10 +1,11 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using EQOverwatch.Core.Maps;
 using EQOverwatch.Core.Parsing;
 using EQOverwatch.Core.Services;
+using EQOverwatch.Core.Pipeline;
 
 namespace EQOverwatch.Core.PlatRates;
 
@@ -24,7 +25,7 @@ public sealed record PlatZoneRate(string Zone, double Hours, long CoinCopper, lo
 /// the …" or "… per …") when there is one, else the median of its sales, each divided by how many the character had looted since its last
 /// sale of it (a stack is sold whole). Loot never sold to a merchant adds nothing. Thread-safe.
 /// </summary>
-public sealed partial class PlatRateStore
+public sealed partial class PlatRateStore : ILogPositions
 {
     private const int ChunkSize = 4 << 20;
 
@@ -158,6 +159,7 @@ public sealed partial class PlatRateStore
                 continue;
             }
 
+            using IDisposable reading = LogCutGate.Read(path);
             LogState state;
             lock (_gate)
             {
@@ -188,6 +190,29 @@ public sealed partial class PlatRateStore
 
         lock (_gate)
         {
+            Save();
+        }
+    }
+
+    /// <inheritdoc/>
+    public long ReadUpTo(string path)
+    {
+        lock (_gate)
+        {
+            return _file.Logs.GetValueOrDefault(path)?.Offset ?? 0;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void CutFront(string path, long bytes)
+    {
+        lock (_gate)
+        {
+            if (_file.Logs.TryGetValue(path, out LogState? state))
+            {
+                state.Offset = Math.Max(0, state.Offset - bytes);
+            }
+
             Save();
         }
     }

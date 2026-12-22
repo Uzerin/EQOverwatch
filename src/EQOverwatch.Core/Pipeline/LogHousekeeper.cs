@@ -11,6 +11,46 @@ namespace EQOverwatch.Core.Pipeline;
 /// </summary>
 public static class LogHousekeeper
 {
+    /// <summary>How many bytes of the log are before <paramref name="keepFrom"/> (local log time).</summary>
+    public static long BytesOlderThan(string logPath, DateTime keepFrom)
+    {
+        using var source = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return ExactOffset(source, LogSeek.FindOffset(source, keepFrom), keepFrom);
+    }
+
+    /// <summary>
+    /// The same as <see cref="MoveOlderThan(string, DateTime, string)"/> for logs that <paramref name="readers"/> follow: whoever has not
+    /// read the older lines yet reads them first, and every reader's place moves with the log, so no line is missed or counted twice.
+    /// </summary>
+    public static long MoveOlderThan(string logPath, DateTime keepFrom, string archiveRoot, IReadOnlyList<(ILogPositions Positions, Action Read)> readers)
+    {
+        using IDisposable cutting = LogCutGate.Cut(logPath);
+        long older = BytesOlderThan(logPath, keepFrom);
+        if (older <= 0)
+        {
+            return 0;
+        }
+
+        foreach ((ILogPositions positions, Action read) in readers)
+        {
+            if (positions.ReadUpTo(logPath) < older)
+            {
+                read();
+            }
+        }
+
+        long moved = MoveOlderThan(logPath, keepFrom, archiveRoot);
+        if (moved > 0)
+        {
+            foreach ((ILogPositions positions, _) in readers)
+            {
+                positions.CutFront(logPath, moved);
+            }
+        }
+
+        return moved;
+    }
+
     /// <summary>Moves what <paramref name="logPath"/> has before <paramref name="keepFrom"/> (local log time). Returns the bytes moved.</summary>
     public static long MoveOlderThan(string logPath, DateTime keepFrom, string archiveRoot)
     {

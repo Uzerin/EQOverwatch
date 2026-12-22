@@ -83,6 +83,11 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.29.7
+- Moving your EverQuest folder no longer resets your characters and history
+- Fixed leveling history being counted again each time the app opened
+- Played, Experience and Progress now include archived logs
+
 ### 1.29.6
 - Loot Log: item names no longer include the stack size
 

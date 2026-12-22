@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.29.6", read from this assembly's version.</summary>
+    /// <summary>"v1.29.7", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.29.6": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.29.7": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -86,7 +86,13 @@ public sealed partial class MainViewModel
             return;
         }
 
+        if (OfferFolderMove(folder))
+        {
+            return;
+        }
+
         EqFolderPath = folder;
+        IsEqFolderMissing = false;
         int found = EqDirectoryScanner.Discover(folder).Count;
         int added = DiscoverCharacters();
         string characters = DescribeCharacterLogs(folder, found, added);
@@ -128,6 +134,7 @@ public sealed partial class MainViewModel
         if (!Directory.Exists(folder))
         {
             EqFolderStatus = $"The folder {folder} does not exist.";
+            IsEqFolderMissing = true;
             return;
         }
 

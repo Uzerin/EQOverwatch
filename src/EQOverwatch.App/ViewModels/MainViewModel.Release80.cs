@@ -10,6 +10,7 @@ using EQOverwatch.Core.Leveling;
 using EQOverwatch.Core.Models;
 using EQOverwatch.Core.Resists;
 using EQOverwatch.Core.Spells;
+using EQOverwatch.Core.Parsing;
 
 namespace EQOverwatch.App.ViewModels;
 
@@ -133,7 +134,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        List<string> servers = Logs.Select(l => l.ServerName).Where(s => !string.IsNullOrEmpty(s)).Select(s => s.ToLowerInvariant())
+        List<string> servers = Logs.Select(l => l.ServerName).Where(LogFileName.IsServerName).Select(s => s.ToLowerInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         List<string> upload = ShareMyMobStats && SharedUploadsOpen ? servers.Where(s => nowUtc >= _nextMobStatsUpload.GetValueOrDefault(s)).ToList() : new();
         List<string> download = UseSharedMobStats ? DownloadServers(servers).Where(s => nowUtc >= _nextMobStatsDownload.GetValueOrDefault(s)).ToList() : new();
@@ -265,7 +266,7 @@ public sealed partial class MainViewModel
 
         try
         {
-            foreach (string server in Logs.Select(l => l.ServerName).Where(s => !string.IsNullOrEmpty(s)).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (string server in Logs.Select(l => l.ServerName).Where(LogFileName.IsServerName).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 await _mobStatsService.DeleteAsync(server, _levelingId, _levelingKey);
             }

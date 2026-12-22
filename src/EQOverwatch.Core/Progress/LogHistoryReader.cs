@@ -15,11 +15,10 @@ public static class LogHistoryReader
         long last = 0;
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, bufferSize: 1 << 16);
+            using IDisposable reading = Pipeline.LogCutGate.Read(path);
             long count = 0;
             long throttleCount = 0;
-            while (reader.ReadLine() is { } line)
+            foreach (string line in Lines(path))
             {
                 if ((++throttleCount & 0xFFF) == 0)
                 {
@@ -51,6 +50,20 @@ public static class LogHistoryReader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             return null;
+        }
+    }
+
+    /// <summary>Every line of a log, its archived months first. Throws like opening the log does.</summary>
+    public static IEnumerable<string> Lines(string path)
+    {
+        foreach (string file in Drops.ArchiveLogs.WithMonths(path))
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, bufferSize: 1 << 16);
+            while (reader.ReadLine() is { } line)
+            {
+                yield return line;
+            }
         }
     }
 

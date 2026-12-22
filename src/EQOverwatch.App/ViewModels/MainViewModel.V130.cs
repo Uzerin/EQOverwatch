@@ -340,18 +340,25 @@ public sealed partial class MainViewModel
     private readonly PlaySessionStore _playSessions = new();
     private bool _playSessionsLoaded;
 
+    private void LoadPlaySessions()
+    {
+        lock (_playSessions)
+        {
+            if (!_playSessionsLoaded && _dataDirectory is not null)
+            {
+                _playSessionsLoaded = true;
+                _playSessions.SetStoragePath(Path.Combine(_dataDirectory, "play-sessions.json"));
+            }
+        }
+    }
+
     /// <summary>
     /// Reads the days a character played, newest first, from its log and the logs linked to it with Same As (the logs are picked now,
     /// on the UI thread; the reading can run anywhere).
     /// </summary>
     public Func<CancellationToken, IReadOnlyList<PlayedDay>> PlayedReaderFor(string character, string server)
     {
-        if (!_playSessionsLoaded && _dataDirectory is not null)
-        {
-            _playSessionsLoaded = true;
-            _playSessions.SetStoragePath(Path.Combine(_dataDirectory, "play-sessions.json"));
-        }
-
+        LoadPlaySessions();
         List<WatchedLogConfig> onServer = Logs.Where(l => l.ServerName.Equals(server, StringComparison.OrdinalIgnoreCase)).ToList();
         string Resolve(WatchedLogConfig log)
         {
@@ -371,6 +378,6 @@ public sealed partial class MainViewModel
             .Select(l => l.FilePath)
             .ToList();
         PlaySessionStore store = _playSessions;
-        return cancellation => PlaySessionStore.Days(paths.SelectMany(p => store.For(p, cancellation)).ToList());
+        return cancellation => PlaySessionStore.Days(paths.SelectMany(Core.Drops.ArchiveLogs.WithMonths).SelectMany(p => store.For(p, cancellation)).ToList());
     }
 }

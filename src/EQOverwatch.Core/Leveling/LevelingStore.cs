@@ -1,8 +1,9 @@
-﻿using System.IO.Compression;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using EQOverwatch.Core.Pipeline;
 
 namespace EQOverwatch.Core.Leveling;
 
@@ -13,7 +14,7 @@ public sealed record ServerStretch(string Server, LevelingStretch Stretch);
 /// Your own leveling stretches, read from your logs a little at a time (each log carries on from where the last scan stopped), kept in
 /// a JSON file with what has been shared so far. Thread-safe.
 /// </summary>
-public sealed class LevelingStore
+public sealed class LevelingStore : ILogPositions
 {
     /// <summary>Stretches older than this are dropped (zones and experience change over time).</summary>
     public static readonly TimeSpan KeepFor = TimeSpan.FromDays(730);
@@ -68,6 +69,7 @@ public sealed class LevelingStore
                             Stretches = (saved.Stretches ?? new()).Where(s => s?.Stretch?.Zone is not null && !string.IsNullOrEmpty(s.Server)).ToList(),
                             SharedThrough = new Dictionary<string, long>(saved.SharedThrough ?? new(), StringComparer.OrdinalIgnoreCase),
                         };
+                        RemoveRepeats(_file);
                     }
                 }
             }
@@ -76,6 +78,38 @@ public sealed class LevelingStore
                 _file = new SavedFile(); // a damaged file starts empty; the logs are read again
             }
         }
+    }
+
+    /// <summary>Boxed characters in one group can have the very same stretch, but no more of them than a group holds.</summary>
+    private const int MostAlike = 6;
+
+    /// <summary>
+    /// Up to 1.29.6 the first log could be added again at every start. A log's levels were repeated with its stretches, so they tell how
+    /// often; without levels, more copies of a stretch than a group has characters are repeats.
+    /// </summary>
+    private static void RemoveRepeats(SavedFile file)
+    {
+        int extra = 0;
+        foreach (string path in file.Levels.Keys.ToList())
+        {
+            List<LevelEvent> levels = file.Levels[path] ?? new();
+            List<IGrouping<LevelEvent, LevelEvent>> alike = levels.GroupBy(l => l).ToList();
+            if (alike.Count < levels.Count)
+            {
+                extra += alike.Min(g => g.Count()) - 1;
+                file.Levels[path] = alike.Select(g => g.Key).ToList();
+            }
+        }
+
+        var left = new Dictionary<ServerStretch, int>();
+        foreach (IGrouping<ServerStretch, ServerStretch> alike in file.Stretches.GroupBy(s => s))
+        {
+            int count = alike.Count();
+            count = extra > 0 && count > extra ? count - extra : count;
+            left[alike.Key] = count > MostAlike ? 1 : count;
+        }
+
+        file.Stretches.RemoveAll(s => left[s]-- <= 0);
     }
 
     /// <summary>Reads what is new in each log (<c>Path</c>, <c>Server</c>) and keeps the stretches found. Returns how many were found.</summary>
@@ -89,10 +123,13 @@ public sealed class LevelingStore
                 continue;
             }
 
+            using IDisposable reading = LogCutGate.Read(path);
             LevelingScanState? state;
+            SavedFile file;
             lock (_gate)
             {
-                state = _file.Logs.GetValueOrDefault(path);
+                file = _file;
+                state = file.Logs.GetValueOrDefault(path);
             }
 
             try
@@ -100,6 +137,11 @@ public sealed class LevelingStore
                 (IReadOnlyList<LevelingStretch> stretches, LevelingScanState next, IReadOnlyList<LevelEvent> levels) = LevelingScanner.ScanLogWithLevels(path, state);
                 lock (_gate)
                 {
+                    if (!ReferenceEquals(file, _file))
+                    {
+                        continue; // the saved file was loaded meanwhile: it may hold these already
+                    }
+
                     _file.Logs[path] = next;
                     if (levels.Count > 0)
                     {
@@ -128,6 +170,29 @@ public sealed class LevelingStore
 
         Changed?.Invoke();
         return found;
+    }
+
+    /// <inheritdoc/>
+    public long ReadUpTo(string path)
+    {
+        lock (_gate)
+        {
+            return _file.Logs.GetValueOrDefault(path)?.Offset ?? 0;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void CutFront(string path, long bytes)
+    {
+        lock (_gate)
+        {
+            if (_file.Logs.TryGetValue(path, out LevelingScanState? state))
+            {
+                _file.Logs[path] = state with { Offset = Math.Max(0, state.Offset - bytes) };
+            }
+
+            Save();
+        }
     }
 
     /// <summary>The levels a log's character reached, oldest first.</summary>

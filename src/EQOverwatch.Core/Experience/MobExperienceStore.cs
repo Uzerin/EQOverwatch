@@ -748,10 +748,9 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, bufferSize: 1 << 16);
+            using IDisposable reading = Pipeline.LogCutGate.Read(path);
             long count = 0;
-            while (reader.ReadLine() is { } line)
+            foreach (string line in Progress.LogHistoryReader.Lines(path))
             {
                 if ((++count & 0xFFF) == 0)
                 {

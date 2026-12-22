@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using EQOverwatch.Core.Parsing;
+using EQOverwatch.Core.Pipeline;
 
 namespace EQOverwatch.Core.Characters;
 
@@ -36,7 +37,7 @@ public sealed record FeignBracket(int From, int Fails, int SkillUps, string Pers
 /// collapses."), Feign Death failures ("Name has fallen to the ground.") by the skill at the time, and coin from trades, corpses and splits.
 /// The first read of a log reads all of it; later reads only what is new. Thread-safe.
 /// </summary>
-public sealed partial class LogTallyStore
+public sealed partial class LogTallyStore : ILogPositions
 {
     private const int ChunkSize = 4 << 20;
 
@@ -142,6 +143,29 @@ public sealed partial class LogTallyStore
     [GeneratedRegex(@"(?<n>\d+) (?<coin>platinum|gold|silver|copper)", RegexOptions.CultureInvariant)]
     private static partial Regex CoinRegex();
 
+    /// <inheritdoc/>
+    public long ReadUpTo(string path)
+    {
+        lock (_gate)
+        {
+            return _file.Logs.GetValueOrDefault(path);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void CutFront(string path, long bytes)
+    {
+        lock (_gate)
+        {
+            if (_file.Logs.TryGetValue(path, out long offset))
+            {
+                _file.Logs[path] = Math.Max(0, offset - bytes);
+            }
+
+            Save();
+        }
+    }
+
     /// <summary>Reads what is new in each log (its path, character and server).</summary>
     public void Scan(IEnumerable<(string Path, string Character, string Server)> logs)
     {
@@ -152,6 +176,7 @@ public sealed partial class LogTallyStore
                 continue;
             }
 
+            using IDisposable reading = LogCutGate.Read(path);
             long offset;
             lock (_gate)
             {

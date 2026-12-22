@@ -162,7 +162,7 @@ public sealed record ResourceFinding(string Zone, ResourceBonus Bonus, string Da
 /// server and Pacific day (never removed), plus today's bonuses other players and the tracking websites report. Live lines raise
 /// <see cref="Found"/> once per zone entry.
 /// </summary>
-public sealed partial class ResourceHunterStore : ITriggerLineSink
+public sealed partial class ResourceHunterStore : ITriggerLineSink, ILogPositions
 {
     private const int ChunkSize = 4 << 20;
 
@@ -291,6 +291,29 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink
         }
     }
 
+    /// <inheritdoc/>
+    public long ReadUpTo(string path)
+    {
+        lock (_gate)
+        {
+            return _file.Logs.GetValueOrDefault(path);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void CutFront(string path, long bytes)
+    {
+        lock (_gate)
+        {
+            if (_file.Logs.TryGetValue(path, out long offset))
+            {
+                _file.Logs[path] = Math.Max(0, offset - bytes);
+            }
+
+            Save();
+        }
+    }
+
     /// <summary>Reads what is new in each log (<c>Path</c>, <c>Server</c>) for bonus lines. The first read of a log reads all of it.</summary>
     public int Scan(IEnumerable<(string Path, string Server)> logs, DateTime nowUtc)
     {
@@ -302,6 +325,7 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink
                 continue;
             }
 
+            using IDisposable reading = LogCutGate.Read(path);
             long offset;
             string? lastZone;
             lock (_gate)

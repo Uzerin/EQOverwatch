@@ -146,6 +146,13 @@ public sealed class WpfDialogService : IDialogService
         }
     }
 
+    public FolderMoveChoice AskFolderMoved(int found, int total, string from, string to)
+    {
+        var window = new FolderMovedWindow(found, total, from, to) { Owner = Owner() };
+        window.ShowDialog();
+        return window.Choice;
+    }
+
     public UnsavedChoice AskUnsavedChanges(string title, string message)
     {
         string text = message + "\n\nYes saves them, No throws them away, Cancel stays where you are.";

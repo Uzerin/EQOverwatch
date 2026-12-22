@@ -17,7 +17,7 @@ public sealed record PlayedDay(DateTime Date, TimeSpan Played, IReadOnlyList<(do
 /// <summary>
 /// The play sessions of each log, read once and kept (in a file when a path is set): later reads only read what the log gained since.
 /// </summary>
-public sealed class PlaySessionStore
+public sealed class PlaySessionStore : ILogPositions
 {
     /// <summary>Sessions shorter than this (a quick log-in) are not listed.</summary>
     public static readonly TimeSpan MinSession = TimeSpan.FromMinutes(2);
@@ -55,9 +55,24 @@ public sealed class PlaySessionStore
         }
     }
 
+    /// <summary>Nothing has to be read before a cut: the archived months are read as logs of their own.</summary>
+    public long ReadUpTo(string path) => long.MaxValue;
+
+    /// <summary>What is left of a cut log is read again.</summary>
+    public void CutFront(string path, long bytes)
+    {
+        lock (_gate)
+        {
+            _logs.Remove(path);
+        }
+
+        Save();
+    }
+
     /// <summary>Every play session in the log, reading only what was added since the last time.</summary>
     public IReadOnlyList<PlaySession> For(string path, CancellationToken cancellation = default)
     {
+        using IDisposable reading = LogCutGate.Read(path);
         LogSessions known;
         lock (_gate)
         {

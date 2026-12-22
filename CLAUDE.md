@@ -60,7 +60,7 @@ Stop a running `EQOverwatch` process first. Core tests must be Linux-safe and us
 - In-app "Install update" (checksum-verified, not during combat); update re-check every N hours (setting, default 4).
 
 ## Real log data
-EQ logs are in `C:\EQ-Stack\Logs\eqlog_<Character>_frostreaver.txt` (hundreds of MB; search with grep, don't open whole). Lines:
+EQ logs are in `C:\Drive\EQ-Stack\Logs\eqlog_<Character>_frostreaver.txt` (hundreds of MB; search with grep, don't open whole). Lines:
 `[Day Mon dd hh:mm:ss yyyy] message`. Verified shapes: misses `X tries to hit YOU, but YOU dodge!` / `..., but misses! (Riposte)` /
 `... magical skin absorbs the blow! (Rampage)`; damage shields `A mob is burned by YOUR flames for 5 points of non-melee damage.`
 (`!` when it hurts you); heals `You healed X for 638 (16830) hit points by Complete Heal. (Critical)`.

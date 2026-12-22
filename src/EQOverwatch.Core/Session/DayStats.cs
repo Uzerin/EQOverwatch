@@ -591,7 +591,9 @@ public sealed class DayScanner
 
             if (stream.Length < state.Offset)
             {
-                state.Offset = 0; // the log was cut down or replaced
+                state.Offset = LogSeek.FindOffset(stream, state.Start); // the log was cut down or replaced: its days are read again
+                state.Days.Clear();
+                state.Ledger = new LootLedger();
             }
 
             stream.Position = state.Offset;

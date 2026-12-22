@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace EQOverwatch.Core.Drops;
@@ -20,6 +21,47 @@ public static partial class ArchiveLogs
         Match m = NamePart().Match(fileName);
         return m.Success ? (m.Groups["c"].Value, m.Groups["s"].Value.ToLowerInvariant()) : null;
     }
+
+    /// <summary>
+    /// The months of <paramref name="logPath"/> that "Keep logs small" moved to the Archive folder next to it (Archive/2026-10/eqlog_….txt),
+    /// oldest first.
+    /// </summary>
+    public static IReadOnlyList<string> MonthsOf(string logPath)
+    {
+        string archive = Path.Combine(Path.GetDirectoryName(logPath) ?? string.Empty, FolderName);
+        try
+        {
+            return !Directory.Exists(archive)
+                ? Array.Empty<string>()
+                : Directory.EnumerateDirectories(archive)
+                    .Where(d => IsMonth(Path.GetFileName(d)))
+                    .Order(StringComparer.Ordinal)
+                    .Select(d => Path.Combine(d, Path.GetFileName(logPath)))
+                    .Where(File.Exists)
+                    .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    /// <summary>Everything a character's log holds, oldest first: its archived months, then the log itself (when it is still there).</summary>
+    public static IReadOnlyList<string> WithMonths(string logPath)
+    {
+        IReadOnlyList<string> months = MonthsOf(logPath);
+        return months.Count == 0 ? new[] { logPath } : File.Exists(logPath) ? months.Append(logPath).ToList() : months;
+    }
+
+    /// <summary>True for a month file in an Archive folder.</summary>
+    public static bool IsMonthFile(string path)
+    {
+        string[] parts = path.Split('\\', '/');
+        return parts.Length > 2 && IsMonth(parts[^2]) && parts[^3].Equals(FolderName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsMonth(string folder) =>
+        DateTime.TryParseExact(folder, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
     /// <summary>
     /// Every non-empty archived log in the Archive folder of each of <paramref name="logFolders"/> whose drops may be shared (EverQuest

@@ -61,6 +61,12 @@ public static class LogRecheck
                     continue;
                 }
 
+                if (Drops.ArchiveLogs.IsMonthFile(file.Path) && file.Last <= readUntil[file.Who] && file.Last > mark.Until)
+                {
+                    quiet[file.Path] = new LogMark(file.Size, file.Last.Value); // more of the log moved here: it was read there
+                    continue;
+                }
+
                 if (file.Last == mark.Until && file.Size < mark.Size)
                 {
                     quiet[file.Path] = mark with { Size = file.Size }; // kept small: its oldest lines went to the archive

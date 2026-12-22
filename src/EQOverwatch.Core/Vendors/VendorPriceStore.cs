@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -7,6 +7,7 @@ using EQOverwatch.Core.Parsing;
 using EQOverwatch.Core.PlatRates;
 using EQOverwatch.Core.Services;
 using EQOverwatch.Core.Maps;
+using EQOverwatch.Core.Pipeline;
 
 namespace EQOverwatch.Core.Vendors;
 
@@ -21,7 +22,7 @@ public sealed record VendorPrice(string Vendor, string? Zone, long Copper, int P
 /// character was in. Each log is read from where the last read stopped, so the first read of every log is the one-time scan and later
 /// reads only take the new lines. Prices differ by faction and charisma, so they are kept per merchant. Thread-safe.
 /// </summary>
-public sealed partial class VendorPriceStore
+public sealed partial class VendorPriceStore : ILogPositions
 {
     private const int ChunkSize = 4 << 20;
     private const int MaxKept = 50_000;
@@ -177,6 +178,29 @@ public sealed partial class VendorPriceStore
         return item.Length > 0 && vendor.Length > 0 && copperEach > 0;
     }
 
+    /// <inheritdoc/>
+    public long ReadUpTo(string path)
+    {
+        lock (_gate)
+        {
+            return _file.Logs.GetValueOrDefault(path)?.Offset ?? 0;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void CutFront(string path, long bytes)
+    {
+        lock (_gate)
+        {
+            if (_file.Logs.TryGetValue(path, out LogState? state))
+            {
+                state.Offset = Math.Max(0, state.Offset - bytes);
+            }
+
+            Save();
+        }
+    }
+
     /// <summary>Reads what is new in one log; <paramref name="pause"/> is called now and then (to wait out a fight). Returns the purchases added.</summary>
     public int ScanLog(string path, string server, Action? pause = null)
     {
@@ -185,6 +209,7 @@ public sealed partial class VendorPriceStore
             return 0;
         }
 
+        using IDisposable reading = LogCutGate.Read(path);
         LogState state;
         lock (_gate)
         {

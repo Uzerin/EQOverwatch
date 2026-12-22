@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using EQOverwatch.Core.Maps;
 using EQOverwatch.Core.Parsing;
 using EQOverwatch.Core.Progress;
+using EQOverwatch.Core.Pipeline;
 
 namespace EQOverwatch.Core.Leveling;
 
@@ -280,7 +281,7 @@ public sealed partial class TaskRewardScanner
 }
 
 /// <summary>Your own task rewards, read from your logs a little at a time, kept in a JSON file with what has been shared. Thread-safe.</summary>
-public sealed class TaskRewardStore
+public sealed class TaskRewardStore : ILogPositions
 {
     /// <summary>2: tasks finished by a kill count (1.25.1); older files are read again from the logs.</summary>
     private const int FileVersion = 2;
@@ -332,10 +333,13 @@ public sealed class TaskRewardStore
                 continue;
             }
 
+            using IDisposable reading = LogCutGate.Read(path);
             TaskScanState? state;
+            SavedFile file;
             lock (_gate)
             {
-                state = _file.Logs.GetValueOrDefault(path);
+                file = _file;
+                state = file.Logs.GetValueOrDefault(path);
             }
 
             try
@@ -343,6 +347,11 @@ public sealed class TaskRewardStore
                 (IReadOnlyList<TaskReward> rewards, TaskScanState next) = TaskRewardScanner.ScanLog(path, state);
                 lock (_gate)
                 {
+                    if (!ReferenceEquals(file, _file))
+                    {
+                        continue; // the saved file was loaded meanwhile: it may hold these already
+                    }
+
                     _file.Logs[path] = next;
                     _file.Rewards.AddRange(rewards.Select(r => new ServerTaskReward(server.ToLowerInvariant(), r)));
                     found += rewards.Count;
@@ -356,6 +365,30 @@ public sealed class TaskRewardStore
 
         Save();
         return found;
+    }
+
+    /// <inheritdoc/>
+    public long ReadUpTo(string path)
+    {
+        lock (_gate)
+        {
+            return _file.Logs.GetValueOrDefault(path)?.Offset ?? 0;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void CutFront(string path, long bytes)
+    {
+        lock (_gate)
+        {
+            if (_file.Logs.TryGetValue(path, out TaskScanState? state))
+            {
+                _file.Logs[path] = state with { Offset = Math.Max(0, state.Offset - bytes) };
+            }
+
+        }
+
+        Save();
     }
 
     /// <summary>Your rewards on a server.</summary>

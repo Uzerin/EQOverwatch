@@ -322,9 +322,9 @@ When one of those servers goes down or comes back up, a pop-up says so. Untick t
 ### Look and layout
 Interface size, compact mode, minimizing to the tray, the start-up tab and saved layouts. Drag dividers, columns and tabs; right-click a table or tab to hide, show or pop it out.
 ### EverQuest folder
-Where the app finds your logs and game files.
+Where the app finds your logs and game files. If you move the folder, choose its new place here and answer Yes, I Moved It: your characters, triggers and history are kept.
 ### Fights and logs
-Encounter Timeout Seconds sets when a fight ends. Recheck All Logs reads new or changed logs. Keep logs small moves log lines older than 30 days into an Archive folder once a month.
+Encounter Timeout Seconds sets when a fight ends. Recheck All Logs reads new or changed logs. Keep logs small moves log lines older than 30 days into an Archive folder once a month; the app still reads them.
 ### Backup and updates
 Back up saves your data in one zip file; Restore puts it back. The app checks for new versions and can install them for you (never during combat).
 

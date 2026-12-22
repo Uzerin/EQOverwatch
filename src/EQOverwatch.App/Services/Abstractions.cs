@@ -83,6 +83,15 @@ public interface IAudioControl : IDisposable
     bool IsEnabled { get; set; }
 }
 
+/// <summary>The answer to "Did you move your EverQuest folder?".</summary>
+public enum FolderMoveChoice
+{
+    /// <summary>The question was closed: nothing changes.</summary>
+    Cancel,
+    Moved,
+    Different,
+}
+
 /// <summary>File pickers, so view-model logic can be tested without showing dialogs. Each returns null when cancelled.</summary>
 public interface IDialogService
 {
@@ -98,6 +107,9 @@ public interface IDialogService
 
     /// <summary>Picks the EverQuest game folder (or its Logs folder).</summary>
     string? PickEqFolder();
+
+    /// <summary>Asks whether the newly picked EverQuest folder is the old one, moved.</summary>
+    FolderMoveChoice AskFolderMoved(int found, int total, string from, string to) => FolderMoveChoice.Different;
 
     /// <summary>Asks where to save a backup zip; null when cancelled.</summary>
     string? PickBackupSavePath(string suggestedName) => null;

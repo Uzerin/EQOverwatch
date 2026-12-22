@@ -122,6 +122,9 @@ public partial class CompanionApp : Application
             Debug.WriteLine($"Restore could not be applied: {ex.Message}");
         }
 
+        // A moved EverQuest folder: the saved logs, triggers and reading places get its new path, also before anything is read.
+        EQOverwatch.Core.Backup.EqFolderMoveResult? folderMove = EQOverwatch.Core.Backup.EqFolderMove.Apply(dataFolder);
+
         _settingsService = new AppSettingsService();
         bool firstRun = !File.Exists(_settingsService.FilePath);
         AppSettings settings = _settingsService.Load();
@@ -395,6 +398,11 @@ public partial class CompanionApp : Application
         if (e.Args.Contains(UpdateFailedArgument, StringComparer.OrdinalIgnoreCase))
         {
             _viewModel.ReportFailedUpdate();
+        }
+
+        if (folderMove is not null)
+        {
+            _viewModel.ReportFolderMove(folderMove);
         }
 
         // Catch the DPS meter up from every log and start live monitoring, so opening the app mid-fight shows the fight. The very first
