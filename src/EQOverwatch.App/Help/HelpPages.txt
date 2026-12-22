@@ -155,7 +155,7 @@ Everyone's weapon, item, AA and buff procs in the fight: spells that landed, as 
 # Loot
 ## Loot Log
 ### Loot
-Every item looted by anyone your characters saw, with the looter, the mob and the roll. Search finds items, looters and mobs; put a phrase in quotes to keep it together.
+Every item looted by anyone your characters saw, with how many dropped as a stack (Count), the looter, the mob and the roll. Search finds items, looters and mobs; put a phrase in quotes to keep it together.
 ### More views
 Coin splits, trades and the best mobs for an item are here too. Copy copies the list for Discord.
 ### Prices

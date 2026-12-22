@@ -2255,6 +2255,7 @@
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Time" Binding="{Binding Time, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Item" Binding="{Binding Item, Mode=OneWay}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Count" Binding="{Binding Count, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                         <DataGridTextColumn Header="Looted by" Binding="{Binding Looter, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource PlayerNameCell}"/>
                                         <DataGridTextColumn Header="From" Binding="{Binding Mob, Mode=OneWay}" Width="Auto"/>
                                         <DataGridTextColumn Header="Roll won" Binding="{Binding Roll, Mode=OneWay}" Width="Auto"/>

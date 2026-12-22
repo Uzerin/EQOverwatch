@@ -11,7 +11,22 @@ namespace EQOverwatch.Core.Loot;
 /// <param name="RollType">"need", "greed" or empty.</param>
 /// <param name="Roll">The winning roll, or 0 when the item was not rolled for.</param>
 /// <param name="Server">The game server of the log it was read from; empty for entries saved before this was recorded.</param>
-public sealed record LootEntry(DateTime Time, string Looter, string Item, string Mob, string RollType = "", int Roll = 0, string Server = "");
+/// <param name="Quantity">How many dropped as one stack.</param>
+public sealed record LootEntry(DateTime Time, string Looter, string Item, string Mob, string RollType = "", int Roll = 0, string Server = "", int Quantity = 1)
+{
+    /// <summary>
+    /// The entry with a stack's size taken out of the item's name ("4 Phosphorous Powder" is 4 of Phosphorous Powder). The log writes it
+    /// that way, and so did versions before 1.29.6.
+    /// </summary>
+    public LootEntry WithoutStackInName()
+    {
+        int space = Item.IndexOf(' ');
+        return space is > 0 and <= 4 && space < Item.Length - 1
+               && int.TryParse(Item.AsSpan(0, space), NumberStyles.None, CultureInfo.InvariantCulture, out int size) && size > 0
+            ? this with { Item = Item[(space + 1)..], Quantity = size }
+            : this;
+    }
+}
 
 /// <summary>A money split one of your characters received for a kill, stored as copper (1 sp = 10, 1 gp = 100, 1 pp = 1000).</summary>
 public sealed record MoneyEntry(DateTime Time, string Character, long Copper, string Mob, string Server = "");
@@ -276,7 +291,7 @@ public sealed class LootTracker : ITriggerLineSink
                     if (saved is not null)
                     {
                         _entries.Clear();
-                        _entries.AddRange(saved);
+                        _entries.AddRange(saved.Select(e => e.WithoutStackInName()));
                     }
                 }
             }
@@ -467,7 +482,7 @@ public sealed class LootTracker : ITriggerLineSink
                 }
                 else if (LootLineParser.TryParseLoot(message, owner, out string looter, out string item, out string mob))
                 {
-                    LootEntry entry = new(time, looter, item, mob, Server: ownerServer);
+                    LootEntry entry = new LootEntry(time, looter, item, mob, Server: ownerServer).WithoutStackInName();
                     scanned.Add(Link(entry, wins));
                 }
             }
@@ -495,7 +510,7 @@ public sealed class LootTracker : ITriggerLineSink
         }
 
         var bunches = new List<(LootEntry[] Keep, DateTime Start, DateTime End)>();
-        foreach (var group in copies.GroupBy(c => (c.Entry.Looter.ToLowerInvariant(), c.Entry.Item.ToLowerInvariant(), c.Entry.Mob.ToLowerInvariant())))
+        foreach (var group in copies.GroupBy(c => (c.Entry.Looter.ToLowerInvariant(), c.Entry.Item.ToLowerInvariant(), c.Entry.Quantity, c.Entry.Mob.ToLowerInvariant())))
         {
             var bunch = new List<(LootEntry Entry, int Log)>();
             void Close()
@@ -540,6 +555,7 @@ public sealed class LootTracker : ITriggerLineSink
                     .Where(i => !remove.Contains(i)
                                 && _entries[i].Looter.Equals(first.Looter, StringComparison.OrdinalIgnoreCase)
                                 && _entries[i].Item.Equals(first.Item, StringComparison.OrdinalIgnoreCase)
+                                && _entries[i].Quantity == first.Quantity
                                 && _entries[i].Mob.Equals(first.Mob, StringComparison.OrdinalIgnoreCase)
                                 && _entries[i].Time >= start - SameEventWindow && _entries[i].Time <= end + SameEventWindow)
                     .OrderByDescending(i => _entries[i].Roll > 0).ThenBy(i => _entries[i].Time).ToList();
@@ -647,6 +663,7 @@ public sealed class LootTracker : ITriggerLineSink
                     if (!used.Contains(i)
                         && e.Looter.Equals(entry.Looter, StringComparison.OrdinalIgnoreCase)
                         && e.Item.Equals(entry.Item, StringComparison.OrdinalIgnoreCase)
+                        && e.Quantity == entry.Quantity
                         && e.Mob.Equals(entry.Mob, StringComparison.OrdinalIgnoreCase)
                         && (e.Time - entry.Time).Duration() <= SameEventWindow)
                     {
@@ -703,7 +720,7 @@ public sealed class LootTracker : ITriggerLineSink
         lock (_gate)
         {
             var used = new HashSet<int>();
-            foreach (LootEntry entry in loot ?? Enumerable.Empty<LootEntry>())
+            foreach (LootEntry entry in (loot ?? Enumerable.Empty<LootEntry>()).Select(e => e.WithoutStackInName()))
             {
                 int match = -1;
                 for (int i = 0; i < _entries.Count; i++)
@@ -712,6 +729,7 @@ public sealed class LootTracker : ITriggerLineSink
                     if (!used.Contains(i)
                         && e.Looter.Equals(entry.Looter, StringComparison.OrdinalIgnoreCase)
                         && e.Item.Equals(entry.Item, StringComparison.OrdinalIgnoreCase)
+                        && e.Quantity == entry.Quantity
                         && e.Mob.Equals(entry.Mob, StringComparison.OrdinalIgnoreCase)
                         && (e.Time - entry.Time).Duration() <= SameEventWindow)
                     {
@@ -899,7 +917,7 @@ public sealed class LootTracker : ITriggerLineSink
 
     private void AddLoot(DateTime local, string looter, string item, string mob, string server)
     {
-        _entries.Add(Link(new LootEntry(local, looter, item, mob, Server: server), _pendingWins));
+        _entries.Add(Link(new LootEntry(local, looter, item, mob, Server: server).WithoutStackInName(), _pendingWins));
         Trim();
     }
 

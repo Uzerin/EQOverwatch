@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.29.6
+- Loot Log: item names no longer include the stack size
+
 ### 1.29.5
 - Fixed text visibility on overlays
 - The Closing window no longer stays on top of the game

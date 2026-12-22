@@ -62,6 +62,47 @@ public sealed class LootServerTests : IDisposable
     }
 
     [Fact]
+    public void A_stacks_size_is_kept_apart_from_the_items_name()
+    {
+        // Saved by an older version, with the size in the name.
+        string path = Path.Combine(_dir, "loot.json");
+        File.WriteAllText(path, """[{"Time":"2026-11-20T21:00:00","Looter":"Mendwell","Item":"3 Bone Chips","Mob":"a skeleton","RollType":"","Roll":0,"Server":"frostreaver"}]""");
+        var loot = new LootTracker();
+        loot.SetStoragePath(path);
+        loot.OnLine("Mendwell", "frostreaver", "--You have looted 4 Phosphorous Powder from a zol ghoul knight's corpse.--", Now);
+        loot.OnLine("Porter", "frostreaver", "--Mendwell has looted 4 Phosphorous Powder from a zol ghoul knight's corpse.--", Now.AddSeconds(1));
+        loot.OnLine("Mendwell", "frostreaver", "--You have looted a Bat Wing from a bat's corpse.--", Now.AddSeconds(2));
+
+        string[] want = { "Bone Chips x3", "Phosphorous Powder x4", "Bat Wing x1" };
+        Assert.Equal(want, loot.Entries.Select(e => $"{e.Item} x{e.Quantity}"));
+
+        var again = new LootTracker();
+        again.SetStoragePath(path);
+        Assert.Equal(want, again.Entries.Select(e => $"{e.Item} x{e.Quantity}"));
+
+        // The same loot from a PC on an older version is not added twice; a stack of another size is its own loot.
+        LootEntry bones = again.Entries[0];
+        Assert.Equal(0, again.Merge(new[] { bones with { Item = "3 Bone Chips", Quantity = 1 } }, null));
+        Assert.Equal(1, again.Merge(new[] { bones, bones with { Quantity = 2 } }, null));
+    }
+
+    [Fact]
+    public void Reading_a_log_again_finds_the_stacks_it_already_has()
+    {
+        string log = Path.Combine(_dir, "eqlog_Mendwell_frostreaver.txt");
+        File.WriteAllLines(log, new[]
+        {
+            "[Fri Nov 20 21:29:51 2026] --You have looted 2 Giant Blood from a veteran's corpse.--",
+            "[Fri Nov 20 21:29:52 2026] --You have looted 3 Giant Blood from a veteran's corpse.--",
+        });
+        var loot = new LootTracker();
+        Assert.Equal(2, loot.ScanLog(log));
+        Assert.Equal(0, loot.ScanLog(log));
+        Assert.Equal(0, loot.Repair(new[] { log }, new DateTime(2026, 11, 14)));
+        Assert.Equal(new[] { "Giant Blood x2", "Giant Blood x3" }, loot.Entries.Select(e => $"{e.Item} x{e.Quantity}"));
+    }
+
+    [Fact]
     public void Stacks_items_left_on_the_corpse_and_loot_without_corpse_count_as_drops()
     {
         var store = new DropStore();

@@ -32,7 +32,7 @@ public sealed record HealingDisplayRow(int Rank, string Name, double Hps, long T
 public sealed record DeathDisplayRow(string When, string Name, string KilledBy, string KillingBlow = "");
 
 /// <param name="Rate">The item's drop rate from that mob in the shared drop table ("12.5%"), or empty.</param>
-public sealed record LootLineRow(string Time, string Item, string Looter, string Mob, string Roll, string Rate = "");
+public sealed record LootLineRow(string Time, string Item, string Looter, string Mob, string Roll, string Rate = "", int Count = 1);
 
 public sealed record LootMobRow(string Mob, string Item, int Count, string Looters);
 
@@ -533,7 +533,8 @@ public sealed partial class MainViewModel
             .Select(e => new LootLineRow(
                 e.Time.ToString("MMM d HH:mm:ss", CultureInfo.CurrentCulture), e.Item, e.Looter, e.Mob,
                 e.Roll > 0 ? $"{e.RollType} {e.Roll}" : string.Empty,
-                DropRate(e.Server.Length > 0 ? e.Server : LastPlayedLog()?.ServerName ?? string.Empty, e.Mob, e.Item)))
+                DropRate(e.Server.Length > 0 ? e.Server : LastPlayedLog()?.ServerName ?? string.Empty, e.Mob, e.Item),
+                e.Quantity))
             .ToList();
 
         LootMobRows = entries
@@ -542,13 +543,13 @@ public sealed partial class MainViewModel
             .SelectMany(mob => mob
                 .GroupBy(e => e.Item, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(item => new LootMobRow(mob.Key, item.Key, item.Count(), DescribeLooters(item))))
+                .Select(item => new LootMobRow(mob.Key, item.Key, item.Sum(e => e.Quantity), DescribeLooters(item))))
             .ToList();
 
         LootSummaryRows = entries
             .GroupBy(e => e.Item, StringComparer.OrdinalIgnoreCase)
             .Select(g => new LootSummaryRow(
-                g.Key, g.Count(), DescribeLooters(g),
+                g.Key, g.Sum(e => e.Quantity), DescribeLooters(g),
                 string.Join(", ", g.Select(e => e.Mob).Distinct(StringComparer.OrdinalIgnoreCase))))
             .OrderByDescending(r => r.Count)
             .ThenBy(r => r.Item, StringComparer.OrdinalIgnoreCase)
@@ -561,7 +562,7 @@ public sealed partial class MainViewModel
                 .GroupBy(e => e.Item, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(item => new LootCharacterRow(
-                    who.Key, item.Key, item.Count(),
+                    who.Key, item.Key, item.Sum(e => e.Quantity),
                     string.Join(", ", item.Select(e => e.Mob).Distinct(StringComparer.OrdinalIgnoreCase)))))
             .ToList();
 
@@ -610,7 +611,7 @@ public sealed partial class MainViewModel
         string.Join(", ", entries
             .GroupBy(e => e.Looter, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.Count() > 1 ? $"{g.Key} ({g.Count()})" : g.Key));
+            .Select(g => g.Sum(e => e.Quantity) is > 1 and int n ? $"{g.Key} ({n})" : g.Key));
 
     [RelayCommand]
     private async Task ScanLootLogAsync()
@@ -730,7 +731,7 @@ public sealed partial class MainViewModel
             default:
                 foreach (LootLineRow row in LootLineRows.Reverse())
                 {
-                    sb.AppendLine($"{row.Time}  {row.Looter} - {row.Item} ({row.Mob}){(row.Roll.Length > 0 ? ", " + row.Roll : string.Empty)}");
+                    sb.AppendLine($"{row.Time}  {row.Looter} - {(row.Count > 1 ? row.Count + "x " : string.Empty)}{row.Item} ({row.Mob}){(row.Roll.Length > 0 ? ", " + row.Roll : string.Empty)}");
                 }
 
                 break;
