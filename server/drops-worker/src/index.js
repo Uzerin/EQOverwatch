@@ -18,6 +18,8 @@
 //   DELETE /v1/leveling/{server}/{id}    take your leveling down          (X-Install-Key) (task rewards too)
 //   PUT    /v1/tasks/{server}/{id}       upload task rewards: task, zone, level, experience, AA (gzip JSON, X-Install-Key)  once an hour
 //   GET    /v1/tasks/all[?skip=id]       everyone's task rewards per server, player, task, zone and level (players numbered, not named)
+//   PUT    /v1/hotzones/{server}/{id}    share hot zones seen: { zones: [{ l, z, t, d }] } (level, zone, seen, done; no names; X-Install-Key)
+//   GET    /v1/hotzones/all              the hot zones seen lately on every live and TLP server: { zones: [{ v, l, z, t, d }] }
 //   PUT    /v1/firsts/{server}/{id}      share raid fights for Server First, WITH names and guilds (X-Install-Key)  up to 200 a day
 //   GET    /v1/firsts/{server}[?me=id]   each mob's first kill, open raid targets and class benchmarks
 //   PUT    /v1/mobs/{server}/{id}        share mob stats: kills, /con levels by zone, resist counts, vendor purchases, spell eras (no names)  once a day
@@ -416,6 +418,16 @@ async function route(request, env) {
       return json({ error: "That server isn't supported for shared data.", unsupported: true }, 403);
     }
     if (parts.length === 4 && method === "PUT" && ID.test(parts[3])) return tasksUpload(request, env, server, parts[3]);
+  }
+
+  if (parts[1] === "hotzones" && parts.length === 3 && parts[2] === "all" && method === "GET") {
+    return cachedJson("hot-zones", 600, () => hotZonesDownload(env));
+  }
+
+  if (parts[1] === "hotzones" && parts.length === 4 && method === "PUT" && ID.test(parts[3])) {
+    const server = parts[2].toLowerCase();
+    return DROP_SERVERS.has(server) ? hotZonesUpload(request, env, server, parts[3])
+      : json({ error: "That server isn't supported for shared data.", unsupported: true }, 403);
   }
 
   if (parts[1] === "mobs" && parts.length >= 3) {
@@ -1403,6 +1415,7 @@ async function takeDown(env, server, id) {
     env.DB.prepare("DELETE FROM leveling_uploads WHERE server = ? AND id = ?").bind(server, id),
     env.DB.prepare("DELETE FROM firsts WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM ranking WHERE server = ? AND contributor = ?").bind(server, id),
+    env.DB.prepare("DELETE FROM hot_zones WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM boss_marks WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM boss_timers WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM leveling_extra WHERE server = ? AND contributor = ?").bind(server, id),
@@ -1557,6 +1570,7 @@ async function removeMine(request, env, server, id, kind) {
       env.DB.prepare("DELETE FROM leveling_uploads WHERE server = ? AND id = ?").bind(server, id),
       env.DB.prepare("DELETE FROM task_rewards WHERE server = ? AND contributor = ?").bind(server, id),
       env.DB.prepare("DELETE FROM task_uploads WHERE server = ? AND id = ?").bind(server, id),
+      env.DB.prepare("DELETE FROM hot_zones WHERE server = ? AND contributor = ?").bind(server, id),
     ]);
   } else if (kind === "mobs") {
     await env.DB.batch([
@@ -1649,6 +1663,64 @@ async function tasksDownloadAll(env, skip) {
     return { v: r.server, n: r.task, z: r.zone, l: r.level, p: numbers.get(r.contributor), x: r.x, a: r.a, c: r.c };
   });
   return json({ rows, players: numbers.size }, 200, { "Cache-Control": "public, max-age=3600" });
+}
+
+// ───────────────────────── shared hot zones ─────────────────────────
+
+const HOT_ZONE_DAYS = 100;
+const MAX_HOT_ZONES = 200;
+
+/** Adds hot zones an install's logs showed (an existing install only). The same one sent again is not added twice. */
+async function hotZonesUpload(request, env, server, id) {
+  const key = request.headers.get("X-Install-Key") || "";
+  if (!KEY.test(key)) {
+    return json({ error: "Missing install key." }, 401);
+  }
+
+  const install = await env.DB.prepare("SELECT key_hash, blocked FROM installs WHERE id = ?").bind(id).first();
+  if (!install || !equal(install.key_hash, await sha256(key))) return json({ error: "Share leveling first." }, 403);
+  if (install.blocked) return json({ error: "This install's uploads are turned off." }, 403);
+
+  const text = await request.text();
+  let file;
+  try {
+    file = text.length <= 65536 ? JSON.parse(text) : null;
+  } catch {
+    file = null;
+  }
+
+  if (!file || !Array.isArray(file.zones) || file.zones.length > MAX_HOT_ZONES) {
+    return json({ error: "That isn't a hot zone list." }, 400);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const oldest = now - HOT_ZONE_DAYS * 86400;
+  const rows = file.zones.filter((r) =>
+    r && Number.isInteger(r.l) && r.l >= 20 && r.l <= 105 && r.l % 5 === 0 && typeof r.z === "string" && /^[A-Za-z' ]{3,40}$/.test(r.z)
+    && Number.isInteger(r.t) && r.t >= oldest && r.t <= now + 3600
+    && Number.isInteger(r.d) && (r.d === 0 || (r.d >= r.t && r.d <= now + 3600)));
+
+  const stored = await env.DB.prepare("SELECT COUNT(*) AS n FROM hot_zones WHERE server = ? AND contributor = ?").bind(server, id).first();
+  if ((stored?.n || 0) + rows.length > 2000) {
+    return json({ error: "Too many hot zones shared lately." }, 429);
+  }
+
+  const insert = env.DB.prepare("INSERT OR IGNORE INTO hot_zones (server, contributor, level, zone, seen, done) VALUES (?, ?, ?, ?, ?, ?)");
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM hot_zones WHERE server = ? AND contributor = ? AND seen < ?").bind(server, id, oldest),
+    ...rows.map((r) => insert.bind(server, id, r.l, r.z, r.t, r.d)),
+  ]);
+  return json({ ok: true, added: rows.length });
+}
+
+/** Per server, level, zone and hour it was seen: the latest time, and the latest a task from it was finished (0: named in chat). */
+async function hotZonesDownload(env) {
+  const set = [...DROP_SERVERS];
+  const result = await env.DB.prepare(
+    "SELECT server AS v, level AS l, zone AS z, MAX(seen) AS t, MAX(done) AS d FROM hot_zones " +
+    `WHERE server IN ${inList(set)} AND seen >= ? AND contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ` +
+    "GROUP BY server, level, zone, done > 0, seen / 3600").bind(...set, Math.floor(Date.now() / 1000) - HOT_ZONE_DAYS * 86400).all();
+  return { zones: result.results || [] };
 }
 
 function count(v) {

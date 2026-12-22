@@ -204,6 +204,8 @@ public sealed partial class MainViewModel
 
         ShowGameNote(SelectedGameNote);
 
+        ShowHotZones(); // a new game update makes older sightings out of date
+
         DateTime? latestPatch = notes.FirstOrDefault(n => n.Kind == GameNoteKind.Patch)?.PostedUtc.ToLocalTime();
         DateTime next = GameNoteParser.NextPatchDay(DateTime.Today, latestPatch);
         NextPatchText = $"Next game update: about {next.ToString("ddd, MMM d", c)} (usually the third Wednesday of the month)";

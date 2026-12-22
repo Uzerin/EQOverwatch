@@ -461,3 +461,15 @@ CREATE INDEX IF NOT EXISTS mob_kills_by_contributor ON mob_kills (contributor, m
 
 -- Added in 1.26.0: the merge looks for events without a zone; it read every event to find them.
 CREATE INDEX IF NOT EXISTS events_without_zone ON events (server, mob) WHERE zone = '';
+
+-- Added in 1.30.0: hot zones players' logs showed (no names): the level, the zone, when it was called out or its task picked up (seen)
+-- and when that task was finished (done; 0 when called out).
+CREATE TABLE IF NOT EXISTS hot_zones (
+  server TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  level INTEGER NOT NULL,
+  zone TEXT NOT NULL,
+  seen INTEGER NOT NULL,
+  done INTEGER NOT NULL,
+  PRIMARY KEY (server, contributor, level, zone, seen, done)
+);

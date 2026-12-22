@@ -34,7 +34,7 @@ public sealed class SharedSyncGate
 public sealed class SharedDataCacheHandler : DelegatingHandler
 {
     private static readonly string[] Exact = { "v1/stats", "v1/sharing", "v1/community", "v1/merged", "v1/ranking", "v1/marks" };
-    private static readonly string[] Prefixes = { "v1/leveling/", "v1/firsts/", "v1/mobs/", "v1/ranking/", "v1/gates/", "v1/plat/" };
+    private static readonly string[] Prefixes = { "v1/leveling/", "v1/firsts/", "v1/mobs/", "v1/ranking/", "v1/gates/", "v1/plat/", "v1/hotzones/" };
 
     private readonly SharedSyncGate _gate;
     private readonly string _folder;

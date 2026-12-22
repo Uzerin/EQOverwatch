@@ -569,11 +569,12 @@ public sealed partial class MainViewModel
 
         try
         {
-            foreach (string server in _leveling.Servers().Concat(_taskRewards.Servers()).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (string server in _leveling.Servers().Concat(_taskRewards.Servers()).Concat(_hotZones.Servers()).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 await _levelingService.DeleteAsync(server, _levelingId, _levelingKey); // task rewards go with it
                 _leveling.ForgetShared(server);
                 _taskRewards.ForgetShared(server);
+                _hotZones.ForgetShared(server);
             }
 
             ShareMyLeveling = false;

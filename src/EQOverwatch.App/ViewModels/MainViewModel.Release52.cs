@@ -154,6 +154,7 @@ public sealed partial class MainViewModel
             RefreshProgress(nowUtc);
             RefreshDayStats(nowUtc);
             RefreshLeveling(nowUtc);
+            RefreshHotZones(nowUtc);
             RefreshServerFirsts(nowUtc);
             RefreshClassRanking(nowUtc);
             RefreshBossMarks(nowUtc);

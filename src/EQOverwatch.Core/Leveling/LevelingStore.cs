@@ -305,6 +305,14 @@ public interface ILevelingService
     /// <summary>Everyone else's task rewards on every live and TLP server, per player, task, zone and level.</summary>
     Task<IReadOnlyList<SharedTaskRow>> DownloadAllTasksAsync(string id, CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<SharedTaskRow>>(Array.Empty<SharedTaskRow>());
+
+    /// <summary>Uploads hot zones your logs showed (no names). False when the service can't take them now.</summary>
+    Task<bool> UploadHotZonesAsync(string server, string id, string key, IReadOnlyList<HotZoneSighting> sightings, CancellationToken cancellation = default) =>
+        Task.FromResult(true);
+
+    /// <summary>The hot zones everyone shared, on every server.</summary>
+    Task<IReadOnlyList<HotZoneSighting>> DownloadHotZonesAsync(CancellationToken cancellation = default) =>
+        Task.FromResult<IReadOnlyList<HotZoneSighting>>(Array.Empty<HotZoneSighting>());
 }
 
 public sealed class HttpLevelingService : ILevelingService
@@ -378,6 +386,33 @@ public sealed class HttpLevelingService : ILevelingService
         using HttpResponseMessage response = await _http.GetAsync(address, cancellation).ConfigureAwait(false);
         await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
         return TaskXpRanking.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
+    }
+
+    public async Task<bool> UploadHotZonesAsync(string server, string id, string key, IReadOnlyList<HotZoneSighting> sightings, CancellationToken cancellation = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(_base, $"v1/hotzones/{Uri.EscapeDataString(server.ToLowerInvariant())}/{Uri.EscapeDataString(id)}"));
+        request.Headers.Add("X-Install-Key", key);
+        request.Content = new StringContent(HotZones.Pack(sightings), Encoding.UTF8, "application/json");
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.NotFound)
+        {
+            return false; // tried again at the next sync
+        }
+
+        await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<HotZoneSighting>> DownloadHotZonesAsync(CancellationToken cancellation = default)
+    {
+        using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, "v1/hotzones/all"), cancellation).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return Array.Empty<HotZoneSighting>();
+        }
+
+        await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
+        return HotZones.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
     }
 
     public async Task<SharedLeveling> DownloadAsync(string server, string id, CancellationToken cancellation = default)

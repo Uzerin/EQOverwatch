@@ -28,7 +28,7 @@ as many characters as you play, without touching the game.
 - Drop Table: pick a mob or an item on the left to see its drops or the mobs that drop it, with drop rates for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
 
 **Leveling and TLP servers**
-- Leveling: the best zones for your level, ranked from every server's shared data, with Resource Hunter bonus zones first.
+- Leveling: the best zones for your level, ranked from every server's shared data, with Resource Hunter bonus zones first, and which hot zone is up at each level.
 - Plat Per Hour: the zones that earn the most outside raids, counting group splits for the whole group and loot you sold, next to the best rate other players have seen.
 - Resource Hunter: every zone's bonus today, its history and how big the bonus is, shared between players.
 - TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock. Dates you export with /calendar in game are used too.
@@ -83,32 +83,16 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
-### 1.29.7
+### 1.30.0
+- Leveling has a Hot Zones tab showing which zone is hot at each level on your server
+
+### 1.29.x
 - Moving your EverQuest folder no longer resets your characters and history
-- Fixed leveling history being counted again each time the app opened
-- Played, Experience and Progress now include archived logs
-
-### 1.29.6
-- Loot Log: item names no longer include the stack size
-
-### 1.29.5
-- Fixed text visibility on overlays
-- The Closing window no longer stays on top of the game
-
-### 1.29.4
-- Selections no longer reset when you enter combat
-
-### 1.29.3
-- Adjusted defined raid boss list
-
-### 1.29.2
-- Logs are re-read to add procs to parse details
-
-### 1.29.1
 - Alerts with a cast bar when a mob you're fighting starts casting Complete Heal or Gate, so you can interrupt it
-
-### 1.29.0
 - Recommended triggers include boss spell timings shared by other players, so new bosses get suggestions before you've fought them
+- Logs are re-read to add procs to parse details; Played, Experience and Progress include archived logs
+- Adjusted defined raid boss list
+- Fixed text visibility on overlays, selections resetting in combat, stack sizes in Loot Log names, and leveling history being counted again each time the app opened
 
 ### 1.28.x
 - Fights have a Procs tab showing everyone's weapon, item and buff procs, how often they fire and what they did

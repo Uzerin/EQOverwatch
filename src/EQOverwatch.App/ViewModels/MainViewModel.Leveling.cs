@@ -106,6 +106,7 @@ public sealed partial class MainViewModel
         _levelingService = service;
         _leveling.SetStoragePath(storagePath);
         ConfigureTaskRewards(storagePath);
+        ConfigureHotZones(storagePath);
         _nextLevelingScan = DateTime.MinValue;
         ShowLeveling();
     }
@@ -352,7 +353,8 @@ public sealed partial class MainViewModel
                     foreach (string server in servers)
                     {
                         await remover.DeleteAsync(server, _levelingId, _levelingKey);
-                        _taskRewards.ForgetShared(server); // the task rewards went with it: shared again
+                        _taskRewards.ForgetShared(server); // the task rewards and hot zones went with it: shared again
+                        _hotZones.ForgetShared(server);
                     }
                 }
 
@@ -368,6 +370,7 @@ public sealed partial class MainViewModel
 
                 await DownloadAllLevelingAsync(service, nowUtc);
                 await SyncTaskRewardsAsync(service, servers, nowUtc);
+                await SyncHotZonesAsync(service, nowUtc);
 
                 ReportSharing("Leveling", null);
             }
@@ -623,6 +626,7 @@ public sealed partial class MainViewModel
         }
 
         ShowTasks();
+        ShowHotZones();
     }
 
     /// <summary>The server's expansions: the ones set by hand on this tab, or every expansion up to the newest zone seen there.</summary>

@@ -215,6 +215,7 @@ public sealed partial class MainViewModel
         _nextFirstsDownload.Clear();
         _nextRankingDownload = DateTime.MinValue;
         _nextLevelingScan = DateTime.MinValue;
+        _nextHotZoneDownload = DateTime.MinValue;
         _nextLevelingDownload.Clear();
         _nextLevelingUpload.Clear();
         _nextMobStatsUpload.Clear();

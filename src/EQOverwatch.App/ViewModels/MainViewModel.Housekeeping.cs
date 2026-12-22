@@ -97,6 +97,7 @@ public sealed partial class MainViewModel
             var onServer = new[] { (path, server) };
             readers.Add((_leveling, () => _leveling.Scan(onServer, DateTime.UtcNow)));
             readers.Add((_taskRewards, () => _taskRewards.Scan(onServer)));
+            readers.Add((_hotZones, () => _hotZones.Scan(named, _clock())));
             readers.Add((_plat, () => _plat.Scan(named)));
             readers.Add((_tallies, () => _tallies.Scan(named)));
             readers.Add((_vendors, () => _vendors.ScanLog(path, server)));
