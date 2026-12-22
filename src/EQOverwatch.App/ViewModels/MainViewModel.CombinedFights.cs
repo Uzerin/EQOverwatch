@@ -18,6 +18,7 @@ public sealed partial class MainViewModel
 
         _pickedEncounters = picked;
         RefreshParticipants();
+        ReadOlderProcsIfNeeded();
     }
 
     /// <summary>True while two or more fights are picked.</summary>

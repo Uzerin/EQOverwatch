@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.29.2
+- Logs are re-read to add procs to parse details
+
 ### 1.29.1
 - Alerts with a cast bar when a mob you're fighting starts casting Complete Heal or Gate, so you can interrupt it
 

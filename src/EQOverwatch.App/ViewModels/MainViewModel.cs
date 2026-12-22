@@ -568,6 +568,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         RefreshParticipants();
         OpenSummaryIfNeeded(value);
+        ReadOlderProcsIfNeeded();
     }
 
     partial void OnEncounterTimeoutSecondsChanged(double value)

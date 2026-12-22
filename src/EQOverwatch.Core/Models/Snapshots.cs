@@ -286,6 +286,12 @@ public sealed record EncounterSnapshot(
     /// <summary>Everyone's procs: spells that landed with no casting line for that player (the Procs tab).</summary>
     public ValueList<ProcSnapshot> Procs { get; init; } = NoProcs;
 
+    /// <summary>
+    /// True when procs were looked for in this fight, so an empty <see cref="Procs"/> means there were none. False for fights saved
+    /// before 1.28.0.
+    /// </summary>
+    public bool ProcsRead { get; init; }
+
     /// <summary>The shared empty proc list.</summary>
     public static readonly ValueList<ProcSnapshot> NoProcs = new(Array.Empty<ProcSnapshot>());
 
@@ -414,6 +420,7 @@ public sealed record EncounterSnapshot(
             LostControl = new ValueList<LostControlSnapshot>(encounter.LostControl.ToArray()),
             Slows = new ValueList<CasterSlow>(encounter.SlowCasters.Select(c => new CasterSlow(c, encounter.SlowOf(c)!)).OrderBy(c => c.Name, StringComparer.Ordinal).ToArray()),
             Procs = encounter.HasProcs ? ProcSnapshot.Sorted(encounter.ProcRows()) : NoProcs,
+            ProcsRead = true,
         };
     }
 
@@ -529,6 +536,7 @@ public sealed record EncounterSnapshot(
             Slows = new ValueList<CasterSlow>(parts.SelectMany(p => p.Slows).GroupBy(s => s.Name, StringComparer.Ordinal)
                 .Select(g => g.MaxBy(s => s.Slow.Seconds)!).OrderBy(s => s.Name, StringComparer.Ordinal).ToArray()),
             Procs = parts.Any(p => p.Procs.Count > 0) ? ProcSnapshot.Simultaneous(parts.Select(p => p.Procs)) : NoProcs,
+            ProcsRead = parts.All(p => p.ProcsRead),
             LastSeconds = parts.SelectMany(p => p.LastSeconds).GroupBy(w => w.Name, StringComparer.Ordinal)
                 .Select(g => g.OrderByDescending(w => w.Died).ThenByDescending(w => w.End).First()).ToList(),
         };

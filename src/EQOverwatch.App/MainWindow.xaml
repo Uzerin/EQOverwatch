@@ -2146,10 +2146,12 @@
                                     </Grid>
                                 </TabItem>
                                 <TabItem Header="Procs">
-                                    <Grid Margin="0,6,0,0">
-                                        <TextBlock Text="No procs were seen in this fight." Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"
+                                    <DockPanel Margin="0,6,0,0">
+                                        <TextBlock DockPanel.Dock="Top" Text="{Binding ProcsNote}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,6"
+                                                   Visibility="{Binding HasProcsNote, Converter={StaticResource BoolToVisibility}}"/>
+                                        <TextBlock DockPanel.Dock="Top" Text="No procs were seen in this fight." Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"
                                                    Visibility="{Binding NoProcs, Converter={StaticResource BoolToVisibility}}"/>
-                                        <DataGrid HorizontalAlignment="Left" ItemsSource="{Binding ProcRows}"
+                                        <DataGrid HorizontalAlignment="Left" VerticalAlignment="Top" ItemsSource="{Binding ProcRows}"
                                                   Visibility="{Binding HasProcs, Converter={StaticResource BoolToVisibility}}"
                                                   AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" CanUserSortColumns="False"
                                                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Auto">
@@ -2178,7 +2180,7 @@
                                                                     ElementStyle="{StaticResource NumericCell}"/>
                                             </DataGrid.Columns>
                                         </DataGrid>
-                                    </Grid>
+                                    </DockPanel>
                                 </TabItem>
                             </TabControl>
                         </Grid>

@@ -77,7 +77,21 @@ public sealed class FightDetailStore
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var gzip = new GZipStream(file, CompressionMode.Decompress);
             EncounterSnapshot? full = JsonSerializer.Deserialize<EncounterSnapshot>(gzip, FightCache.JsonOptions);
-            return full is null ? null : FightCache.WithValueLists(full) with { Id = summary.Id, IsSummary = false, DetailsSaved = false };
+            if (full is null)
+            {
+                return null;
+            }
+
+            // Procs read from the logs after the file was written are only in the summary.
+            bool newer = !full.ProcsRead && full.Procs.Count == 0;
+            return FightCache.WithValueLists(full) with
+            {
+                Id = summary.Id,
+                IsSummary = false,
+                DetailsSaved = false,
+                Procs = newer ? summary.Procs : full.Procs,
+                ProcsRead = newer ? summary.ProcsRead : full.ProcsRead,
+            };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or NotSupportedException)
         {

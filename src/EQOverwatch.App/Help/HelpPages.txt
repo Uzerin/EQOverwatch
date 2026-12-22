@@ -150,7 +150,7 @@ Every spell cast in the fight, by player, by spell, or on a timeline. The Spell 
 
 ## Procs
 ### Procs
-Everyone's weapon, item, AA and buff procs in the fight: spells that landed, as damage or a heal, for a player the app has never seen casting or singing them. Per minute is per minute of that player's melee (the whole fight when they didn't melee). Proc spells are named, not the weapon that fired them. If another player's spell messages are hidden in your EQ settings, their nukes can show here too.
+Everyone's weapon, item, AA and buff procs in the fight: spells that landed, as damage or a heal, for a player the app has never seen casting or singing them. Per minute is per minute of that player's melee (the whole fight when they didn't melee). Proc spells are named, not the weapon that fired them. If another player's spell messages are hidden in your EQ settings, their nukes can show here too. Fights from before version 1.28.0 have their procs read from your logs when you open them, so those logs must still be there.
 
 # Loot
 ## Loot Log

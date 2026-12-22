@@ -2627,7 +2627,8 @@ async function marksUpload(request, env, id) {
   }
 
   const seen = new Set();
-  const mobs = file.mobs.filter((m) => typeof m === "string" && m.trim().length > 0 && m.length <= 64 && !seen.has(m.trim().toLowerCase())
+  // Apps before 1.14.2 kept the "<SYSTEMWIDE_MESSAGE>:" of old kill announcements in the name: those were never ticked by anyone.
+  const mobs = file.mobs.filter((m) => typeof m === "string" && !/^\s*<SYSTEMWIDE_MESSAGE>/i.test(m) && m.trim().length > 0 && m.length <= 64 && !seen.has(m.trim().toLowerCase())
     && seen.add(m.trim().toLowerCase())).map((m) => m.trim());
 
   const statements = [];

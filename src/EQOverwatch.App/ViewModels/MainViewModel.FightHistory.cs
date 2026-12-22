@@ -173,7 +173,7 @@ public sealed partial class MainViewModel
 
     private string? _savedFightCache;
 
-    /// <summary>What the saved fight list holds, in short: the fights (count and last end) and how far each log was read.</summary>
+    /// <summary>What the saved fight list holds, in short: the fights (count, last end, procs looked for) and how far each log was read.</summary>
     internal static string FightCacheSignature(FightCacheData data)
     {
         long marks = 0;
@@ -184,7 +184,7 @@ public sealed partial class MainViewModel
 
         DateTime last = data.Fights.Count == 0 ? DateTime.MinValue : data.Fights.Max(f => f.EndTime);
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{data.Fights.Count}|{last.Ticks}|{data.Marks.Count}|{marks}|{data.Pending?.Count ?? 0}");
+            $"{data.Fights.Count}|{last.Ticks}|{data.Marks.Count}|{marks}|{data.Pending?.Count ?? 0}|{data.Fights.Count(f => f.ProcsRead)}");
     }
 
     /// <summary>The final save when the app closes.</summary>
@@ -275,9 +275,10 @@ public sealed partial class MainViewModel
 
     private async Task OpenSummaryAsync(EncounterSnapshot fight, bool imported, string key)
     {
+        long historyShown = -1;
         try
         {
-            switch (await RestoreFullFightAsync(fight, imported, spans: null))
+            switch (await RestoreFullFightAsync(fight, imported, spans: null, () => historyShown = HistoryVersionShown()))
             {
                 case FightRestore.LogMissing:
                     ShowDetailNote(fight, "This fight's log is no longer there: only its summary is kept.");
@@ -287,8 +288,7 @@ public sealed partial class MainViewModel
                     return;
                 case FightRestore.Restored:
                     ShowDetailNote(fight, string.Empty);
-                    _lastHistoricalVersion = -1;
-                    Refresh();
+                    ShowReplacedFights(historyShown);
                     RefreshParticipants();
                     return;
                 default:
@@ -303,6 +303,7 @@ public sealed partial class MainViewModel
         finally
         {
             _opening.Remove(key);
+            ReadOlderProcsIfNeeded(); // detail kept on disk from before procs were looked for, or a fight that stays a summary
         }
     }
 
@@ -312,7 +313,7 @@ public sealed partial class MainViewModel
     /// Reads a summarized fight's few minutes from the logs again and puts the full fight in its place. <paramref name="spans"/> (the
     /// first and last line times of the logs) can be worked out once for many fights; null reads them now.
     /// </summary>
-    private async Task<FightRestore> RestoreFullFightAsync(EncounterSnapshot fight, bool imported, IReadOnlyList<LogFileState>? spans)
+    private async Task<FightRestore> RestoreFullFightAsync(EncounterSnapshot fight, bool imported, IReadOnlyList<LogFileState>? spans, Action? replacing = null)
     {
         (FightRestore found, EncounterSnapshot? full) = await FindFullFightAsync(fight, spans);
         if (full is null)
@@ -320,6 +321,7 @@ public sealed partial class MainViewModel
             return found;
         }
 
+        replacing?.Invoke();
         bool replaced = (imported ? (Core.Services.DpsTrackerService)_pipeline.HistoricalDps : _pipeline.LiveDps).Replace(fight, full)
                         || _pipeline.HistoricalDps.Replace(fight, full);
         return replaced ? FightRestore.Restored : FightRestore.NotInList;
@@ -334,6 +336,19 @@ public sealed partial class MainViewModel
             return (FightRestore.Restored, saved); // its detail was kept on disk: no need to read the logs
         }
 
+        (FightRestore result, EncounterSnapshot? full) = await FindInLogsAsync(fight, spans);
+        if (full is not null)
+        {
+            _opened[OpenedKey(fight)] = DateTime.UtcNow;
+            _opened[OpenedKey(full)] = DateTime.UtcNow;
+        }
+
+        return (result, full);
+    }
+
+    /// <summary>Reads a fight's few minutes from the logs: the fight as they have it, or why there is none.</summary>
+    private async Task<(FightRestore Result, EncounterSnapshot? Full)> FindInLogsAsync(EncounterSnapshot fight, IReadOnlyList<LogFileState>? spans)
+    {
         DateTime from = fight.StartTime.AddMinutes(-2);
         DateTime to = fight.EndTime.AddMinutes(1);
         spans ??= await Task.Run(() => TrackedLogPaths().Select(p => LogRecheck.Read(p, WhoOf(p))).ToList());
@@ -357,9 +372,25 @@ public sealed partial class MainViewModel
             return (FightRestore.NotFound, null);
         }
 
-        _opened[OpenedKey(fight)] = DateTime.UtcNow;
-        _opened[OpenedKey(full)] = DateTime.UtcNow;
         return (FightRestore.Restored, full with { Server = fight.Server.Length > 0 ? fight.Server : full.Server });
+    }
+
+    /// <summary>The history list's version when the fight list shows it, or -1 when it changed since (read before fights are replaced).</summary>
+    private long HistoryVersionShown() =>
+        _pipeline.HistoricalDps.Snapshot.Version is var now && now == _lastHistoricalVersion ? now : -1;
+
+    /// <summary>
+    /// Shows fights that were swapped for fuller copies in their own rows: a rebuilt list would drop the fights picked for a combined
+    /// parse. When something else changed too (<paramref name="shown"/> is -1), the next refresh rebuilds the list as usual.
+    /// </summary>
+    private void ShowReplacedFights(long shown)
+    {
+        DpsSnapshot imported = _pipeline.HistoricalDps.Snapshot;
+        SyncEncounters(_pipeline.LiveDps.Snapshot, imported, rebuild: false);
+        if (shown >= 0)
+        {
+            _lastHistoricalVersion = imported.Version;
+        }
     }
 
     private void ShowDetailNote(EncounterSnapshot fight, string note)

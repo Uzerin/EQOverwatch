@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
     private bool _hasProcs;
 
     /// <summary>The Procs tab's "No procs were seen in this fight." line.</summary>
-    public bool NoProcs => !HasProcs;
+    public bool NoProcs => !HasProcs && !HasProcsNote;
 
     /// <summary>Melee shorter than this counts the whole fight instead, so a player's single swing doesn't make a huge rate.</summary>
     private const double MinMeleeSeconds = 6.0;
