@@ -3710,7 +3710,7 @@
                                                          IsChecked="{Binding LevelingSolo}"/>
                                             <RadioButton Content="Group" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind" IsChecked="{Binding LevelingGroupChoice}"/>
                                             <RadioButton Content="AA" VerticalAlignment="Center" GroupName="LevelingKind" IsChecked="{Binding LevelingAa}"
-                                                         ToolTip="Ranks zones by AA points per hour, solo and group together. Picked on its own at the server's highest level seen."/>
+                                                         ToolTip="Ranks zones by AA points per hour, solo and group together."/>
                                         </StackPanel>
                                         <TextBlock Margin="0,-4,0,8" Text="{Binding LevelingFollowText}">
                                             <TextBlock.Style>

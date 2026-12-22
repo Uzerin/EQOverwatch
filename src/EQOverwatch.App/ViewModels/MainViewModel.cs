@@ -919,7 +919,7 @@ public sealed partial class MainViewModel : ObservableObject
         bool importChanged = imported.Version != _lastHistoricalVersion;
         _lastLiveVersion = live.Version;
         _lastHistoricalVersion = imported.Version;
-        SyncEncounters(live, imported, importChanged);
+        SyncEncounters(live, imported, importChanged, historyOnly: true);
     }
 
     /// <summary>One fight of the merged list and where it came from.</summary>
@@ -976,7 +976,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// One list for every fight, newest first: the live ones (including the one in progress) and the imported ones. An imported fight
     /// that is also in the live list (same target, starting within a few seconds) is shown once, as the live one.
     /// </summary>
-    private void SyncEncounters(DpsSnapshot live, DpsSnapshot imported, bool rebuild)
+    private void SyncEncounters(DpsSnapshot live, DpsSnapshot imported, bool rebuild, bool historyOnly = false)
     {
         string? server = ToolsServerFilter;
         var liveEntries = new List<EncounterEntry>(live.Active.Count + live.Completed.Count);
@@ -1035,6 +1035,13 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         ShowEncounterCount(ordered.Count, all);
+        if (rebuild && historyOnly)
+        {
+            // The history gained or lost a few fights: the list is changed in place, which keeps every picked fight picked.
+            HashSet<long> shown = Encounters.Select(r => r.Key).ToHashSet();
+            rebuild = ordered.Count(e => !shown.Contains(e.Key)) > EncounterRebuildThreshold;
+        }
+
 
         if (rebuild || Math.Abs(ordered.Count - Encounters.Count) > EncounterRebuildThreshold)
         {
@@ -1129,6 +1136,32 @@ public sealed partial class MainViewModel : ObservableObject
             : "\nRampage: " + string.Join(", ", hit.Select(t => $"{t.Name} {t.Rampages:N0} ({t.RampageDamage:N0})"));
     }
 
+    /// <summary>
+    /// Puts the row that shows <paramref name="name"/> at <paramref name="index"/>, so a picked row stays with its player when the ranks
+    /// change. A new name takes over a row whose player is gone, or gets a new one.
+    /// </summary>
+    private static void PlaceRow<T>(ObservableCollection<T> rows, int index, string name, Func<T, string> nameOf, Func<string, bool> neededLater, Func<T> create)
+    {
+        if (index < rows.Count && nameOf(rows[index]) == name)
+        {
+            return;
+        }
+
+        for (int i = index + 1; i < rows.Count; i++)
+        {
+            if (nameOf(rows[i]) == name)
+            {
+                rows.Move(i, index);
+                return;
+            }
+        }
+
+        if (index >= rows.Count || neededLater(nameOf(rows[index])))
+        {
+            rows.Insert(index, create());
+        }
+    }
+
     private void RefreshParticipants()
     {
         EncounterSnapshot? encounter = CurrentEncounter();
@@ -1157,11 +1190,7 @@ public sealed partial class MainViewModel : ObservableObject
         long topDealt = ranked.Count > 0 ? ranked.Max(p => p.TotalDamage) : 0;
         for (int i = 0; i < ranked.Count; i++)
         {
-            if (i >= Participants.Count)
-            {
-                Participants.Add(new ParticipantRowViewModel());
-            }
-
+            PlaceRow(Participants, i, ranked[i].Name, r => r.Name, name => ranked.Skip(i + 1).Any(p => p.Name == name), () => new ParticipantRowViewModel());
             Participants[i].Update(i + 1, ranked[i], topDealt, encounter.DurationSeconds);
             Participants[i].Benchmark = combined ? string.Empty : BenchmarkBadge(encounter, ranked[i]);
         }
@@ -1170,11 +1199,7 @@ public sealed partial class MainViewModel : ObservableObject
         long topTaken = taken.Count > 0 ? taken.Max(t => t.TotalDamage) : 0;
         for (int i = 0; i < taken.Count; i++)
         {
-            if (i >= DamageTaken.Count)
-            {
-                DamageTaken.Add(new DamageTakenRowViewModel());
-            }
-
+            PlaceRow(DamageTaken, i, taken[i].Name, r => r.Name, name => taken.Skip(i + 1).Any(t => t.Name == name), () => new DamageTakenRowViewModel());
             DamageTaken[i].Update(i + 1, taken[i], topTaken);
         }
 
@@ -1960,6 +1985,7 @@ public sealed partial class MainViewModel : ObservableObject
         LevelingKey = _levelingKey,
         LevelingExpansions = new Dictionary<string, List<int>>(_levelingExpansions, StringComparer.OrdinalIgnoreCase),
         LevelingGroup = LevelingGroup,
+        LevelingAa = LevelingAa,
         SharedDropsId = _sharedDropsId,
         SharedDropsKey = _sharedDropsKey,
         SharingDefaultsVersion = Core.Settings.AppSettings.CurrentSharingDefaults, // so switching sharing off stays off

@@ -113,7 +113,7 @@ public sealed partial class MainViewModel
             RebuildLoot();
         }
 
-        string primaryServer = LastPlayedLog()?.ServerName ?? string.Empty;
+        string primaryServer = LastLoginServer() ?? string.Empty;
         if (!primaryServer.Equals(_lastPrimaryServer, StringComparison.Ordinal))
         {
             _lastPrimaryServer = primaryServer;
@@ -980,7 +980,7 @@ public sealed partial class MainViewModel
     private string? ToolsServerFilter =>
         string.IsNullOrEmpty(SelectedToolsServer) || SelectedToolsServer == AllServers ? null : SelectedToolsServer;
 
-    /// <summary>Keeps the server list current and, until you pick one yourself, follows the server of the character you played last.</summary>
+    /// <summary>Keeps the server list current and, until you pick one yourself, follows the server of the character that logged in last.</summary>
     private bool SyncToolsServers(IReadOnlyList<CharacterData> characters, IReadOnlyList<SharedBankData> banks)
     {
         bool selectionChanged = false;
@@ -1004,7 +1004,7 @@ public sealed partial class MainViewModel
                 ToolsServers = servers;
             }
 
-            string primaryServer = LastPlayedLog()?.ServerName ?? string.Empty;
+            string primaryServer = LastLoginServer() ?? string.Empty;
             string? wanted = SelectedToolsServer;
             if (!_toolsServerPickedByUser)
             {

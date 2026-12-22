@@ -9,6 +9,9 @@ public interface ILogActivityObserver
     /// <summary>Any line was written to <paramref name="character"/>'s log on <paramref name="server"/> (one name can be a character on several servers).</summary>
     void OnLogLine(string character, string server, DateTime receivedUtc) => OnLogLine(character, receivedUtc);
 
+    /// <summary>The same with the line's text, so logins and camps can be told apart from other lines.</summary>
+    void OnLogLine(string character, string server, ReadOnlySpan<char> message, DateTime receivedUtc) => OnLogLine(character, server, receivedUtc);
+
     /// <summary>A combat line (a hit, miss or death) was read from <paramref name="character"/>'s log.</summary>
     void OnCombatLine(string character, DateTime receivedUtc);
 }
@@ -35,7 +38,52 @@ public sealed class CharacterActivityService : ILogActivityObserver
     /// <summary>Last line per "name|server", so Ream on one server does not make Ream on another look logged in.</summary>
     private readonly Dictionary<string, DateTime> _onServer = new(StringComparer.OrdinalIgnoreCase);
 
-    public void OnLogLine(string character, string server, DateTime receivedUtc)
+    /// <summary>A character that was already in the game when the app started counts as logging in with its first line this soon after the first one.</summary>
+    private static readonly TimeSpan StartWindow = TimeSpan.FromSeconds(60);
+
+    private const string WelcomeLine = "Welcome to EverQuest!";
+    private const string CampLine = "It will take you about 30 seconds to prepare your camp.";
+    private const string AbandonCampLine = "You abandon your preparations to camp.";
+
+    /// <summary>When each "name|server" began to camp out and did not abandon it.</summary>
+    private readonly Dictionary<string, DateTime> _camping = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime? _firstLineUtc;
+    private (string Character, string Server)? _lastLogin;
+    private long _logins;
+
+    /// <summary>
+    /// The character (and server) that logged in last, and how many logins there were. A login is the game's welcome line; a character
+    /// already in the game when the app started counts once. Combat, idling and boxed characters taking turns never count.
+    /// </summary>
+    public (long Count, (string Character, string Server)? Last) Logins
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return (_logins, _lastLogin);
+            }
+        }
+    }
+
+    /// <summary>The characters in the game on <paramref name="server"/>: not camped out, and heard from in the last two hours.</summary>
+    public IReadOnlyList<string> InGameOn(string server, DateTime nowUtc)
+    {
+        lock (_gate)
+        {
+            return _onServer.Keys.Where(k => InGame(k, nowUtc) && k.EndsWith("|" + server, StringComparison.OrdinalIgnoreCase))
+                .Select(k => k[..k.IndexOf('|')]).ToList();
+        }
+    }
+
+    private bool InGame(string key, DateTime nowUtc) =>
+        _onServer.TryGetValue(key, out DateTime last) && nowUtc - last < Services.TimerPauseService.QuietLimit
+        && !(_camping.TryGetValue(key, out DateTime camp) && nowUtc - camp >= Services.TimerPauseService.CampTime);
+
+    public void OnLogLine(string character, string server, DateTime receivedUtc) =>
+        OnLogLine(character, server, ReadOnlySpan<char>.Empty, receivedUtc);
+
+    public void OnLogLine(string character, string server, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
         OnLogLine(character, receivedUtc);
         if (string.IsNullOrWhiteSpace(character) || string.IsNullOrWhiteSpace(server))
@@ -45,7 +93,30 @@ public sealed class CharacterActivityService : ILogActivityObserver
 
         lock (_gate)
         {
-            _onServer[character + "|" + server] = receivedUtc;
+            string key = character + "|" + server;
+            _firstLineUtc ??= receivedUtc;
+            bool login = message.StartsWith(WelcomeLine, StringComparison.Ordinal);
+            if (!login && !_onServer.ContainsKey(key))
+            {
+                login = receivedUtc - _firstLineUtc <= StartWindow || !_onServer.Keys.Any(k => InGame(k, receivedUtc));
+            }
+
+            if (message.SequenceEqual(CampLine))
+            {
+                _camping[key] = receivedUtc;
+            }
+            else if (login || message.SequenceEqual(AbandonCampLine)
+                     || (_camping.TryGetValue(key, out DateTime camp) && receivedUtc - camp >= Services.TimerPauseService.CampTime))
+            {
+                _camping.Remove(key); // a line well after the camp: it is in the game
+            }
+
+            _onServer[key] = receivedUtc;
+            if (login)
+            {
+                _logins++;
+                _lastLogin = (character, server);
+            }
         }
     }
 

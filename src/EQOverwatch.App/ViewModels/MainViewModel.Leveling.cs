@@ -116,6 +116,7 @@ public sealed partial class MainViewModel
         _levelingKey = settings.LevelingKey ?? string.Empty;
         _levelingExpansions = new Dictionary<string, List<int>>(settings.LevelingExpansions ?? new(), StringComparer.OrdinalIgnoreCase);
         LevelingGroup = settings.LevelingGroup;
+        LevelingAa = settings.LevelingAa;
         UseSharedLeveling = settings.UseSharedLeveling;
         ShareMyLeveling = settings.ShareMyLeveling;
         ShareServerFirsts = settings.ShareServerFirsts;
@@ -164,7 +165,6 @@ public sealed partial class MainViewModel
         {
             if (value)
             {
-                _levelingKindByHand = true;
                 LevelingAa = false;
                 LevelingGroup = false;
             }
@@ -179,7 +179,6 @@ public sealed partial class MainViewModel
         {
             if (value)
             {
-                _levelingKindByHand = true;
                 LevelingAa = false;
                 LevelingGroup = true;
             }
@@ -198,13 +197,41 @@ public sealed partial class MainViewModel
         ShowLeveling();
     }
 
-    partial void OnLevelingLevelChanged(int value) => ShowLeveling();
+    /// <summary>The level was typed by hand: it stays until the app closes.</summary>
+    private bool _levelingLevelByHand;
+    private bool _settingLevelingLevel;
 
-    /// <summary>The server the Solo/Group/AA choice belongs to, and whether it was picked by hand there (switching between your
-    /// characters on that server, as boxed characters do all through a fight, keeps a hand-picked choice).</summary>
-    private string? _levelingKindServer;
-    private bool _levelingKindByHand;
-    private bool _levelingKindAuto;
+    partial void OnLevelingLevelChanged(int value)
+    {
+        if (!_settingLevelingLevel)
+        {
+            _levelingLevelByHand = true;
+            LevelingFollowText = string.Empty;
+        }
+
+        ShowLeveling();
+    }
+
+    /// <summary>Sets the level for a server (<see cref="LevelOnServer"/>), unless one was typed by hand.</summary>
+    private void SetLevelFor(string server)
+    {
+        if (_levelingLevelByHand)
+        {
+            _levelingLevelServer = server;
+            return;
+        }
+
+        int level = LevelOnServer(server);
+        _settingLevelingLevel = true;
+        try
+        {
+            LevelingLevel = level;
+        }
+        finally
+        {
+            _settingLevelingLevel = false;
+        }
+    }
 
     partial void OnSelectedLevelingServerChanged(string? value)
     {
@@ -213,33 +240,28 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (!string.Equals(_levelingKindServer, value, StringComparison.OrdinalIgnoreCase))
-        {
-            _levelingKindServer = value;
-            _levelingKindByHand = false; // another server: Solo/Group/AA is picked for it again
-        }
-
+        bool another = !value.Equals(_levelingLevelServer, StringComparison.OrdinalIgnoreCase); // the same one again: its level stays
         if (_levelingShowing)
         {
-            LevelingLevel = LevelOnServer(value); // set while the tab is busy: its level still follows
+            if (another)
+            {
+                SetLevelFor(value); // set while the tab is busy: its level still follows
+            }
+
             return;
         }
 
-        _levelingShowing = true;
-        LevelingLevel = LevelOnServer(value);
-        if (!_levelingKindByHand)
+        if (another)
         {
-            int top = _leveling.Stretches(value).Select(s => s.Level).DefaultIfEmpty(0).Max();
-            _levelingKindAuto = true;
-            LevelingAa = top > 0 && LevelingLevel >= top && LevelingLevel >= 50; // at the server's highest level seen: AA points
-            _levelingKindAuto = false;
+            _levelingShowing = true;
+            SetLevelFor(value);
+            _levelingShowing = false;
         }
 
-        _levelingShowing = false;
         ShowLeveling(rebuildExpansions: true);
     }
 
-    /// <summary>"Level of StackPrime, the character you played last here", or empty when no character of yours is on the server.</summary>
+    /// <summary>"Level of StackPrime, the lowest of your characters logged in here.", or empty when it isn't a character's or was typed.</summary>
     [ObservableProperty]
     private string _levelingFollowText = string.Empty;
 
@@ -250,7 +272,7 @@ public sealed partial class MainViewModel
             .Select(l => l.CharacterName).FirstOrDefault();
 
     /// <summary>
-    /// The level the Leveling tab starts on for a server: your character played last there (its current level), else the highest level of
+    /// The level the Leveling tab gets for a server at a login: the lowest of your characters in the game there, else your character played last there (its current level), else the highest level of
     /// your newest leveling there (boxed characters share a start), else 1.
     /// </summary>
     private string? _levelingLevelServer;
@@ -258,6 +280,15 @@ public sealed partial class MainViewModel
     private int LevelOnServer(string server)
     {
         _levelingLevelServer = server;
+        (string Name, int Level) lowest = _pipeline.Activity.InGameOn(server, DateTime.UtcNow)
+            .Select(c => (Name: c, Level: _pipeline.Roster.GetLevel(c, server))).Where(c => c.Level > 0)
+            .OrderBy(c => c.Level).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        if (lowest.Level > 0)
+        {
+            LevelingFollowText = $"Level of {lowest.Name}, the lowest of your characters logged in here.";
+            return lowest.Level;
+        }
+
         string? character = LevelingCharacter(server);
         int level = character is null ? 0 : _pipeline.Roster.GetLevel(character, server);
         LevelingFollowText = character is not null && level > 0 ? $"Level of {character}, the character you played last here." : string.Empty;
@@ -355,14 +386,12 @@ public sealed partial class MainViewModel
         // The first scan of a log can finish after the tab was filled: pick up the level and the expansions it found.
         if (SelectedLevelingServer is { } current)
         {
-            if (LevelingLevel <= 1 && LevelOnServer(current) > 1)
+            if (LevelingLevel <= 1)
             {
-                OnSelectedLevelingServerChanged(current);
+                SetLevelFor(current);
             }
-            else
-            {
-                ShowLeveling(rebuildExpansions: !_levelingExpansions.ContainsKey(current));
-            }
+
+            ShowLeveling(rebuildExpansions: !_levelingExpansions.ContainsKey(current));
         }
 
         UpdateShareSummaries();
@@ -481,14 +510,14 @@ public sealed partial class MainViewModel
                 }
 
                 // Every live and TLP server can be picked; it starts on one you play (the one played last first).
-                string? played = Logs.Where(l => !string.IsNullOrEmpty(l.ServerName))
+                string? played = _pipeline.Activity.Logins.Last?.Server.ToLowerInvariant() ?? Logs.Where(l => !string.IsNullOrEmpty(l.ServerName))
                     .OrderByDescending(l => _pipeline.Activity.LastLineOn(l.CharacterName, l.ServerName))
                     .Select(l => l.ServerName.ToLowerInvariant()).FirstOrDefault() ?? _leveling.Servers().FirstOrDefault();
                 SelectedLevelingServer = keep is not null && servers.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep
                     : played is not null && servers.Contains(played, StringComparer.OrdinalIgnoreCase) ? played : servers.FirstOrDefault();
                 if (SelectedLevelingServer is { } first && keep is null)
                 {
-                    LevelingLevel = LevelOnServer(first);
+                    SetLevelFor(first);
                 }
 
                 rebuildExpansions = true;
@@ -497,7 +526,7 @@ public sealed partial class MainViewModel
             string? server = SelectedLevelingServer;
             if (server is not null && !server.Equals(_levelingLevelServer, StringComparison.OrdinalIgnoreCase))
             {
-                LevelingLevel = LevelOnServer(server); // the server changed while the tab was busy (e.g. following a login)
+                SetLevelFor(server); // the server changed while the tab was busy (e.g. following a login)
             }
 
             LevelingZoneRows.Clear();

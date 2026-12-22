@@ -338,7 +338,7 @@ public sealed partial class MainViewModel
             string? keep = SelectedDropServer is { } kept ? DropServerKey(kept) : null;
             ObservableSync.SyncValues(DropServers, servers);
             ObservableSync.SyncValues(DropExportServers, all);
-            string? primaryServer = LastPlayedLog()?.ServerName is { } played ? DropServerKey(played) : null;
+            string? primaryServer = LastLoginServer() is { } played ? DropServerKey(played) : null;
             string? server = keep is not null && servers.Contains(keep, StringComparer.OrdinalIgnoreCase) ? servers.First(s => s.Equals(keep, StringComparison.OrdinalIgnoreCase))
                 : servers.FirstOrDefault(s => string.Equals(s, primaryServer, StringComparison.OrdinalIgnoreCase)) ?? servers.FirstOrDefault();
             if (server != SelectedDropServer)

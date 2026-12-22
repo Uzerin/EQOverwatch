@@ -45,5 +45,16 @@ public sealed partial class MainViewModel
 
     private void InitializeMaps() => Maps.Initialize(LastPlayedLog());
 
-    private void RefreshMaps() => Maps.Refresh(LastPlayedLog());
+    private void RefreshMaps() => Maps.Refresh(MapCharacter());
+
+    /// <summary>
+    /// The character the map follows: the one that logged in last, while it is in the game, so boxed characters in different zones don't
+    /// take turns moving the map; else the one played last.
+    /// </summary>
+    public Core.Models.WatchedLogConfig? MapCharacter() =>
+        _pipeline.Activity.Logins.Last is { } login
+        && _pipeline.Activity.InGameOn(login.Server, DateTime.UtcNow).Contains(login.Character, StringComparer.OrdinalIgnoreCase)
+        && Logs.FirstOrDefault(l => login.Character.Equals(l.CharacterName, StringComparison.OrdinalIgnoreCase)
+                                    && login.Server.Equals(l.ServerName, StringComparison.OrdinalIgnoreCase)) is { } log
+            ? log : LastPlayedLog();
 }

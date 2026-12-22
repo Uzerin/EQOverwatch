@@ -491,7 +491,7 @@ public sealed partial class MapsViewModel : ObservableObject
 
     private WatchedLogConfig? _followed;
 
-    /// <summary>The character the map follows: the one you played last.</summary>
+    /// <summary>The character the map follows: the one that logged in last, else the one played last.</summary>
     private WatchedLogConfig? Primary() => _followed;
 
     /// <summary>Re-reads the map packs and the zone shown (after files were changed outside the app).</summary>

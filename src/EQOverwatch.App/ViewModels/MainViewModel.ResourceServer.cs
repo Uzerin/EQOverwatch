@@ -36,7 +36,7 @@ public partial class MainViewModel
         ShowResourceRows(DateTime.UtcNow);
     }
 
-    /// <summary>Follows the Resource Hunter server you played last (Frostreaver when none) until you pick one yourself.</summary>
+    /// <summary>Follows the Resource Hunter server in the top bar, else the one you logged in on last (Frostreaver when none) until you pick one yourself.</summary>
     private void SyncResourceServer()
     {
         if (_resourceServerPicked && SelectedResourceServer is not null)
@@ -45,7 +45,7 @@ public partial class MainViewModel
         }
 
         static string? RhKey(string? server) => TlpServers.Find(server) is { ResourceHunter: true } s ? s.Key : null;
-        string wanted = RhKey(LastPlayedLog()?.ServerName)
+        string wanted = RhKey(ToolsServerFilter) ?? RhKey(LastLoginServer())
                         ?? Logs.Select(l => RhKey(l.ServerName)).FirstOrDefault(k => k is not null)
                         ?? ResourceServers.FirstOrDefault() ?? "frostreaver";
         if (SelectedResourceServer != wanted)

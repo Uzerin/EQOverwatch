@@ -36,9 +36,8 @@ public partial class MainViewModelTests
             Assert.False(h.Vm.LevelingAa);
         }
 
-        Assert.Equal(60, h.Vm.LevelingLevel); // the level still follows the character played
         h.Vm.LevelingAa = true;
-        h.Vm.SelectedLevelingServer = "oakwynd"; // another server: picked again for it
-        Assert.False(h.Vm.LevelingAa);
+        h.Vm.SelectedLevelingServer = "oakwynd"; // another server: the choice stays
+        Assert.True(h.Vm.LevelingAa);
     }
 }

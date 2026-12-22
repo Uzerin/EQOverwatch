@@ -4,7 +4,8 @@ using EQOverwatch.Core.Tlp;
 namespace EQOverwatch.App.ViewModels;
 
 // The server boxes on the tabs (Drop Table, Drop export, Server Firsts, Server Class Ranking, Leveling, Resource Hunter) follow the Server
-// box in the top bar until one is picked by hand; that one keeps its server until the app closes (nothing is saved).
+// box in the top bar until one is picked by hand; that one keeps its server until the app closes, logins
+// included (nothing is saved).
 public sealed partial class MainViewModel
 {
     private readonly HashSet<string> _serverPickedByHand = new(StringComparer.OrdinalIgnoreCase);

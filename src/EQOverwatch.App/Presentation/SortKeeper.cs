@@ -7,7 +7,7 @@ namespace EQOverwatch.App.Presentation;
 /// <summary>
 /// Keeps the column a table was sorted by when its rows are replaced. Many tables get a new list when they refresh (a new fight, a
 /// new log line); a new list means a new view, which would drop the sort and jump back to the list's own order. Turned on for every
-/// DataGrid by the shared DataGrid style.
+/// DataGrid by the shared DataGrid style. The picked row is kept too (<see cref="RowKeeper"/>).
 /// </summary>
 public static class SortKeeper
 {
@@ -41,11 +41,13 @@ public static class SortKeeper
         if ((bool)e.NewValue)
         {
             grid.Sorting += OnSorting;
+            grid.SelectionChanged += RowKeeper.OnSelectionChanged;
             ItemsSourceDescriptor.AddValueChanged(grid, OnItemsSourceChanged);
         }
         else
         {
             grid.Sorting -= OnSorting;
+            grid.SelectionChanged -= RowKeeper.OnSelectionChanged;
             ItemsSourceDescriptor.RemoveValueChanged(grid, OnItemsSourceChanged);
         }
     }
@@ -65,12 +67,17 @@ public static class SortKeeper
 
     private static void OnItemsSourceChanged(object? sender, EventArgs e)
     {
-        if (sender is not DataGrid grid || grid.GetValue(SavedProperty) is not SortDescription[] { Length: > 0 } saved || grid.ItemsSource is null)
+        if (sender is not DataGrid grid || grid.ItemsSource is null)
         {
             return;
         }
 
-        Restore(grid, saved);
+        if (grid.GetValue(SavedProperty) is SortDescription[] { Length: > 0 } saved)
+        {
+            Restore(grid, saved);
+        }
+
+        RowKeeper.OnItemsSourceChanged(grid);
     }
 
     /// <summary>Puts the saved sort back on the grid's (new) view and its column headers.</summary>

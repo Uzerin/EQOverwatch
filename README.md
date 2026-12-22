@@ -83,6 +83,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.29.4
+- Selections no longer reset when you enter combat
+
 ### 1.29.3
 - Adjusted defined raid boss list
 

@@ -27,8 +27,7 @@ public sealed partial class MainViewModel
     private Dictionary<string, long> _mobStatsSharedThrough = new(StringComparer.OrdinalIgnoreCase);
     private IMobStatsService? _mobStatsService;
     private bool _mobStatsBusy;
-    private string _followedCharacter = string.Empty;
-    private int _followedLevel;
+    private long _loginsFollowed;
 
     public ObservableCollection<BestMobView> LevelingBestMobs { get; } = new();
 
@@ -66,13 +65,13 @@ public sealed partial class MainViewModel
 
     partial void OnLevelingAaChanged(bool value)
     {
-        if (value && !_levelingKindAuto)
-        {
-            _levelingKindByHand = true; // the AA button
-        }
-
         OnPropertyChanged(nameof(LevelingSolo));
         OnPropertyChanged(nameof(LevelingGroupChoice));
+        if (!_restoring)
+        {
+            RequestSave();
+        }
+
         ShowLeveling();
     }
 
@@ -520,51 +519,42 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// When the character you played most recently (and is still logged in) changes, the top bar's Server box switches to its server (the tabs'
-    /// server boxes follow it unless picked by hand). Picking a server by hand holds until the next change.
+    /// When a character logs in, the top bar's Server box switches to its server (the tabs' boxes follow it) and the Leveling tab takes the
+    /// lowest level among your characters in the game. Anything picked by hand stays, and nothing changes between logins: not in combat,
+    /// not when boxed characters take turns, not when one levels up.
     /// </summary>
-    private void FollowPlayedCharacter(DateTime nowUtc)
+    private void FollowLogins()
     {
-        if (_pipeline.Activity.MostRecentActive(nowUtc) is not { } played)
+        (long count, (string Character, string Server)? last) = _pipeline.Activity.Logins;
+        if (count == _loginsFollowed || last is not { } login)
         {
             return;
         }
 
-        string key = played.Character + "|" + played.Server;
-        if (string.IsNullOrEmpty(played.Server))
+        _loginsFollowed = count;
+        if (!_toolsServerPickedByUser
+            && ToolsServers.FirstOrDefault(s => s.Equals(login.Server, StringComparison.OrdinalIgnoreCase)) is { } tools && tools != SelectedToolsServer)
         {
-            return;
-        }
-
-        int level = _pipeline.Roster.GetLevel(played.Character, played.Server);
-        if (key.Equals(_followedCharacter, StringComparison.OrdinalIgnoreCase))
-        {
-            // The character you play leveled: the Leveling tab moves with it when it shows that server.
-            if (level > 0 && level != _followedLevel)
+            _settingToolsServer = true;
+            try
             {
-                _followedLevel = level;
-                if (string.Equals(SelectedLevelingServer, played.Server, StringComparison.OrdinalIgnoreCase))
-                {
-                    LevelingLevel = level;
-                }
+                SelectedToolsServer = tools;
+            }
+            finally
+            {
+                _settingToolsServer = false;
             }
 
-            return;
+            ApplyServerFilter();
         }
 
-        _followedCharacter = key;
-        _followedLevel = level;
-        _serverPickedByHand.Clear(); // a login: every tab's server box follows the server you play again
-        string server = played.Server.ToLowerInvariant();
-        if (string.Equals(SelectedLevelingServer, server, StringComparison.OrdinalIgnoreCase))
+        FollowTopServer();
+        if (SelectedLevelingServer is { } shown && shown.Equals(login.Server, StringComparison.OrdinalIgnoreCase))
         {
-            OnSelectedLevelingServerChanged(SelectedLevelingServer); // the same server, another character: its level
-        }
-
-        if (ToolsServers.FirstOrDefault(s => s.Equals(server, StringComparison.OrdinalIgnoreCase)) is { } tools)
-        {
-            _toolsServerPickedByUser = false;
-            SelectedToolsServer = tools;
+            SetLevelFor(shown);
         }
     }
+
+    /// <summary>The server of the character that logged in last; before any login, of the one played last.</summary>
+    private string? LastLoginServer() => _pipeline.Activity.Logins.Last?.Server ?? LastPlayedLog()?.ServerName;
 }

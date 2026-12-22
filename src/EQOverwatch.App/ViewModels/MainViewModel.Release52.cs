@@ -162,7 +162,7 @@ public sealed partial class MainViewModel
             TickVendors(nowUtc);
         }
 
-        FollowPlayedCharacter(nowUtc);
+        FollowLogins();
         FollowTopServer();
         if (nowUtc.Second < 2)
         {
