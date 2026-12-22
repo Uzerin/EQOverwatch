@@ -441,7 +441,7 @@ async function route(request, env) {
   }
 
   if (parts[1] === "marks" && parts.length === 3 && parts[2] === "blocked" && method === "GET") {
-    return cachedJson("raid-boss-blocked", 3600, () => blockedDownload(env));
+    return cachedJson("raid-boss-lists", 3600, () => blockedDownload(env));
   }
 
   if (parts[1] === "marks" && parts.length === 2 && method === "GET") {
@@ -3980,7 +3980,7 @@ async function adminBlock(request, env, list, add) {
     await env.DB.prepare(`DELETE FROM ${table} WHERE mob = ? AND zone = ?`).bind(mob, zone).run();
   }
 
-  await caches.default.delete(new Request("https://cache.eqoverwatch/phone/raid-boss-blocked")).catch(() => {});
+  await caches.default.delete(new Request("https://cache.eqoverwatch/phone/raid-boss-lists")).catch(() => {});
   return json({ ok: true, mob, zone, [list]: add });
 }
 
