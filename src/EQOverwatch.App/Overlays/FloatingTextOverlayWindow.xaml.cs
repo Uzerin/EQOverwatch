@@ -14,7 +14,7 @@ public readonly record struct FloatingLook(Color Color, double Size, FontFamily 
 /// Floating combat text in two lanes: what your character deals or casts on the left, what it takes or receives on the right. Each new
 /// number appears at the top of its lane with its character's name under it and pushes the older ones down, so they never overlap;
 /// each fades out over <see cref="Seconds"/> seconds, and one pushed past the bottom is removed. Crits are bold and larger; misses and
-/// resists are small gray words. At most <see cref="MaxShown"/> numbers are up in each lane.
+/// resists are small white words. At most <see cref="MaxShown"/> numbers are up in each lane.
 /// </summary>
 public partial class FloatingTextOverlayWindow : OverlayWindowBase
 {
@@ -29,7 +29,7 @@ public partial class FloatingTextOverlayWindow : OverlayWindowBase
     /// <summary>Hits this close together, from one character on one target, merge into one number when merging is on.</summary>
     public static readonly TimeSpan MergeWindow = TimeSpan.FromMilliseconds(300);
 
-    private static readonly Brush WordBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xB8, 0xB8, 0xB8)));
+    private static readonly Brush WordBrush = Brushes.White;
 
     private readonly Dictionary<string, Merged> _merged = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<StackPanel> _left = new();
@@ -98,7 +98,7 @@ public partial class FloatingTextOverlayWindow : OverlayWindowBase
         else
         {
             stack.Children.Add(Number(text, critical, look));
-            stack.Children.Add(new OutlinedText(character, Math.Max(9, look.Size * 0.55), false, Brushes.Gainsboro, look.Font, look.Weight) { HorizontalAlignment = HorizontalAlignment.Center });
+            stack.Children.Add(new OutlinedText(character, Math.Max(9, look.Size * 0.55), false, WordBrush, look.Font, look.Weight) { HorizontalAlignment = HorizontalAlignment.Center });
         }
 
         stack.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

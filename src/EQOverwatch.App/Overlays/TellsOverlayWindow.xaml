@@ -67,7 +67,7 @@
                 <!-- Nothing waiting: no line while locked, "No unanswered tells" while unlocked (so the window can be found and placed). -->
                 <TextBlock Margin="2,0,0,3" Text="{Binding CountText}">
                     <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource OverlayMutedTextStyle}">
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource OverlaySmallTextStyle}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding HasUnanswered}" Value="False">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -78,7 +78,7 @@
                 </TextBlock>
                 <TextBlock Margin="2,0,0,3" Text="No unanswered tells">
                     <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource OverlayMutedTextStyle}">
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource OverlaySmallTextStyle}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding HasUnanswered}" Value="True">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -95,7 +95,7 @@
                         <DataTemplate>
                             <Border Margin="0,0,0,2" Padding="6,2" CornerRadius="3" Background="{DynamicResource RowBackdropBrush}">
                                 <DockPanel LastChildFill="True">
-                                    <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource OverlayMutedTextStyle}" Text="{Binding Ago}"/>
+                                    <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource OverlaySmallTextStyle}" Text="{Binding Ago}"/>
                                     <TextBlock TextTrimming="CharacterEllipsis" Style="{StaticResource OverlayTextStyle}">
                                         <Run Text="{Binding To, Mode=OneWay}"/><Run Text=" ← "/><Run FontWeight="SemiBold" Text="{Binding From, Mode=OneWay}"/><Run Text=": "/><Run Text="{Binding Text, Mode=OneWay}"/>
                                     </TextBlock>

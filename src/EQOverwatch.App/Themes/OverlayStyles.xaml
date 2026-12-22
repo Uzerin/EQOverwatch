@@ -9,7 +9,6 @@
     <SolidColorBrush x:Key="TitleStripBrush" Color="#CC2A2A44"/>
     <SolidColorBrush x:Key="DashedBorderBrush" Color="#CCFFFFFF"/>
     <SolidColorBrush x:Key="OverlayTextBrush" Color="#FFFFFFFF"/>
-    <SolidColorBrush x:Key="OverlayMutedTextBrush" Color="#FFB8BCC8"/>
     <SolidColorBrush x:Key="AlertTextBrush" Color="#FFFFD54A"/>
     <SolidColorBrush x:Key="RegenTextBrush" Color="#FF6FDC8C"/>
     <SolidColorBrush x:Key="BarBackBrush" Color="#88000000"/>
@@ -94,10 +93,9 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
-    <Style x:Key="OverlayMutedTextStyle" TargetType="TextBlock" BasedOn="{StaticResource OverlayTextStyle}">
-        <Setter Property="Foreground" Value="{DynamicResource OverlayMutedTextBrush}"/>
-        <Setter Property="FontSize" Value="10"/>
-        <Setter Property="FontWeight" Value="Normal"/>
+    <!-- Captions and side notes: a little smaller, but as white as the rest (grey can't be read over the game). -->
+    <Style x:Key="OverlaySmallTextStyle" TargetType="TextBlock" BasedOn="{StaticResource OverlayTextStyle}">
+        <Setter Property="FontSize" Value="11"/>
     </Style>
 
     <!-- Small text button in an overlay's title strip (only reachable while the overlay is unlocked). -->

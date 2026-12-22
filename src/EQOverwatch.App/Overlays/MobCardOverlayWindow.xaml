@@ -57,8 +57,8 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-                    <TextBlock FontWeight="SemiBold" Opacity="0.75" Style="{StaticResource OverlayTextStyle}" Text="Spells"/>
-                    <Grid Opacity="0.75">
+                    <TextBlock FontWeight="SemiBold" Style="{StaticResource OverlayTextStyle}" Text="Spells"/>
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="CardSpell"/>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="CardResist"/>

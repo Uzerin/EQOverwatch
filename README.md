@@ -83,6 +83,10 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
 
 ## Changelog
 
+### 1.29.5
+- Fixed text visibility on overlays
+- The Closing window no longer stays on top of the game
+
 ### 1.29.4
 - Selections no longer reset when you enter combat
 

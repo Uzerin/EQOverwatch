@@ -12,7 +12,7 @@ public static class ThemeDerived
         "WindowBgBrush", "CardBgBrush", "AccentBrush", "AccentHoverBrush", "AccentPressedBrush",
         "TextPrimaryBrush", "TextMutedBrush", "BorderSoftBrush", "InputBgBrush", "HoverBgBrush", "SelectedBgBrush",
         "BuffsBarBrush", "DebuffsBarBrush", "SongsBarBrush", "RaidTriggersBarBrush", "ChChainBarBrush",
-        "UnlockedBackdropBrush", "TitleStripBrush", "DashedBorderBrush", "OverlayTextBrush", "OverlayMutedTextBrush",
+        "UnlockedBackdropBrush", "TitleStripBrush", "DashedBorderBrush", "OverlayTextBrush",
         "AlertTextBrush", "BarFillBrush", "DpsFillBrush",
     };
 
@@ -51,7 +51,6 @@ public static class ThemeDerived
             ["TitleStripBrush"] = ThemeColors.WithAlpha(ThemeColors.Blend(window, accent, 0.5), 0xCC),
             ["DashedBorderBrush"] = ThemeColors.WithAlpha(accent, 0xCC),
             ["OverlayTextBrush"] = text,
-            ["OverlayMutedTextBrush"] = muted,
             ["AlertTextBrush"] = Parse(p.RaidTriggersBar),
             ["BarFillBrush"] = accent,
             ["DpsFillBrush"] = ThemeColors.WithAlpha(accent, 0xCC),

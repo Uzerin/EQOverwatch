@@ -331,7 +331,7 @@ public partial class MainWindow : Window
             if (!_viewModel.IsClosingFast)
             {
                 // The Closing window, so the app never looks frozen while it uploads and saves (not when Windows is shutting down).
-                Services.ClosingSplash splash = Services.ClosingSplash.Show(Core.AppInfo.Name, upload);
+                Services.ClosingSplash splash = Services.ClosingSplash.Show(Core.AppInfo.Name, upload, this);
                 splash.Step(upload ? Services.ClosingSplash.UploadStep : Services.ClosingSplash.SaveStep);
                 Hide();
             }
