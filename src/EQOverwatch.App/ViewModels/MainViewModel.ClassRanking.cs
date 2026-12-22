@@ -247,7 +247,7 @@ public sealed partial class MainViewModel
             string key = fight.TargetName + "|" + fight.StartTime.Ticks.ToString(CultureInfo.InvariantCulture);
             // A fight is noted as seen only once its mob counts, so a mob that becomes a raid boss later still has its kills sent.
             if (fight.IsActive || !fight.Killed || string.IsNullOrEmpty(fight.Server) || !ParticipateClassRanking
-                || !IsRankedBoss(fight.TargetName) || _bossBlocks.IsBlocked(fight.TargetName, fight.Zone) || (resendFor is null && !_rankingSeen.Add(key)))
+                || !IsRankedBoss(fight.TargetName, fight.Zone) || _bossBlocks.IsBlocked(fight.TargetName, fight.Zone) || (resendFor is null && !_rankingSeen.Add(key)))
             {
                 continue;
             }
@@ -474,7 +474,7 @@ public sealed partial class MainViewModel
 
     private IEnumerable<EncounterSnapshot> RankedFightsOf(string name, string server) =>
         _pipeline.HistoricalDps.CompletedNow().Concat(_pipeline.LiveDps.CompletedNow())
-            .Where(f => f.Killed && !f.IsActive && IsRankedBoss(f.TargetName) && !_bossBlocks.IsBlocked(f.TargetName, f.Zone)
+            .Where(f => f.Killed && !f.IsActive && IsRankedBoss(f.TargetName, f.Zone) && !_bossBlocks.IsBlocked(f.TargetName, f.Zone)
                         && (server.Length == 0 || f.Server.Equals(server, StringComparison.OrdinalIgnoreCase))
                         && f.Participants.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)));
 

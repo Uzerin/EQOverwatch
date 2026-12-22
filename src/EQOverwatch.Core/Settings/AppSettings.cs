@@ -487,6 +487,9 @@ public sealed partial class AppSettings
     /// <summary>Mobs that are not raid bosses ("mob|zone", empty zone: everywhere), from the service's daily list.</summary>
     public List<string>? RaidBossBlocked { get; set; }
 
+    /// <summary>Mobs that always are raid bosses (same form), from the same list; null before 1.29.3.</summary>
+    public List<string>? RaidBossLocked { get; set; }
+
     /// <summary>When that list was last read.</summary>
     public DateTime RaidBossBlockedUtc { get; set; }
 

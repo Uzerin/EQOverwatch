@@ -32,11 +32,11 @@ public sealed partial class EncounterRowViewModel : ObservableObject
     internal int MarkedBests { get; set; } = -1;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsConquerorBoss))]
     private string _targetName = string.Empty;
 
-    /// <summary>True for a Conqueror achievement mob: always a raid boss, so its tick is locked.</summary>
-    public bool IsConquerorBoss => Core.Discord.ConquerorBosses.Contains(TargetName);
+    /// <summary>True for a mob that always is a raid boss (Conqueror achievements, the service's list, their Fabled versions): its tick is locked.</summary>
+    [ObservableProperty]
+    private bool _isAlwaysRaidBoss;
 
     [ObservableProperty]
     private string _startText = string.Empty;

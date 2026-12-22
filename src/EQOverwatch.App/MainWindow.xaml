@@ -1697,7 +1697,7 @@
                                                         <CheckBox.Style>
                                                             <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsConquerorBoss}" Value="True">
+                                                                    <DataTrigger Binding="{Binding IsAlwaysRaidBoss}" Value="True">
                                                                         <Setter Property="Visibility" Value="Collapsed"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
@@ -1705,8 +1705,8 @@
                                                         </CheckBox.Style>
                                                     </CheckBox>
                                                     <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="13" Opacity="0.75" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                               Background="Transparent" ToolTip="Conqueror achievement mob: always a raid boss."
-                                                               Visibility="{Binding IsConquerorBoss, Converter={StaticResource BoolToVisibility}}"/>
+                                                               Background="Transparent" ToolTip="Always a raid boss."
+                                                               Visibility="{Binding IsAlwaysRaidBoss, Converter={StaticResource BoolToVisibility}}"/>
                                                 </Grid>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>

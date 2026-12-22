@@ -93,7 +93,7 @@ public sealed partial class MainViewModel : ObservableObject
         _pipeline.Clock.Set += () => Interlocked.Exchange(ref _clockSetPending, 1); // saved on the next tick
         Presentation.PlayerTipConverter.Lookup = name => Core.Roster.PlayerTip.Text(_pipeline.Roster, _pipeline.Guilds, name);
         _pipeline.Buffs.SetDurationProvider(CasterDurationFor);
-        _pipeline.LiveDps.KeepAlways = IsRaidBoss; // raid boss fights stay in the list beyond the newest 500 others
+        _pipeline.LiveDps.KeepAlways = mob => IsRaidBoss(mob); // raid boss fights stay in the list beyond the newest 500 others
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _overlays = overlays ?? throw new ArgumentNullException(nameof(overlays));
         _audio = audio ?? throw new ArgumentNullException(nameof(audio));
@@ -1045,7 +1045,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 var row = new EncounterRowViewModel(entry.Snapshot.Id, entry.Imported);
                 row.Update(entry.Snapshot);
-                row.IsRaidBoss = IsRaidBoss(row.TargetName);
+                ShowRaidBossTick(row);
                 row.MarkedBy = MarkedByText(row.TargetName, row.IsRaidBoss);
                 rebuilt.Add(row);
             }
@@ -1075,7 +1075,7 @@ public sealed partial class MainViewModel : ObservableObject
                 update: (row, e) =>
                 {
                     row.Update(e.Snapshot);
-                    row.IsRaidBoss = IsRaidBoss(row.TargetName);
+                    ShowRaidBossTick(row);
                     row.MarkedBy = MarkedByText(row.TargetName, row.IsRaidBoss);
                 });
 

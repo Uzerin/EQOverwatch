@@ -47,7 +47,7 @@ public sealed partial class MainViewModel
     {
         _pipeline.HistoricalDps.AppendImports = true;
         _pipeline.HistoricalDps.SummarizeOnClose = fight =>
-            fight.StartTime < _clock().AddDays(-FightCache.FullDetailDays) && !IsRaidBoss(fight.TargetName);
+            fight.StartTime < _clock().AddDays(-FightCache.FullDetailDays) && !IsRaidBoss(fight.TargetName, fight.Zone);
         _pipeline.LiveDps.Evicted = _evicted.Enqueue; // fights past the live list's limit go to the history list
         _liveFrom = liveFrom;
         string? path = FightCachePath;
@@ -245,7 +245,7 @@ public sealed partial class MainViewModel
 
         DateTime cutoff = _clock().AddDays(-FightCache.FullDetailDays);
         List<EncounterSnapshot> fights = _pipeline.HistoricalDps.CompletedNow().Concat(_pipeline.LiveDps.CompletedNow())
-            .Select(f => f.StartTime < cutoff && !IsRaidBoss(f.TargetName) ? FightCache.Summarize(f) : f)
+            .Select(f => f.StartTime < cutoff && !IsRaidBoss(f.TargetName, f.Zone) ? FightCache.Summarize(f) : f)
             .ToList();
         return new FightCacheData(fights, marks, pending);
     }

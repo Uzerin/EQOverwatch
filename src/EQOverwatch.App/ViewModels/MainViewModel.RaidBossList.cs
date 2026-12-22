@@ -91,10 +91,10 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (ConquerorBosses.Contains(name))
+        if (AlwaysRaidBoss(name, zone))
         {
             RaidBossAddName = string.Empty;
-            RaidBossListStatus = $"{name} is already built in.";
+            RaidBossListStatus = ConquerorBosses.Contains(name) ? $"{name} is already built in." : $"{name} is always a raid boss.";
             return;
         }
 
@@ -139,7 +139,9 @@ public sealed partial class MainViewModel
         }
 
         _raidBossCatalog = RaidBossCatalog.Build(ticked, _raidBossesAdded, unticked, ReadsBossMarks ? marks : new Dictionary<string, int>(),
-            RaidBossMarks.SharedAt, zones, kills, LevelingZones(), killsByZone)
+            RaidBossMarks.SharedAt, zones, kills, LevelingZones(), killsByZone,
+            _bossBlocks.Locks.GroupBy(l => l.Mob, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Any(l => l.Zone.Length == 0) ? string.Empty : g.First().Zone, StringComparer.OrdinalIgnoreCase))
             .Where(e => !_bossBlocks.IsBlocked(e.Name, e.Zone)).ToList();
 
         int? keep = SelectedRaidBossExpansion?.Expansion;

@@ -4,6 +4,7 @@ using EQOverwatch.Core.Firsts;
 
 namespace EQOverwatch.App.ViewModels;
 
+// The service's list also names mobs that always are raid bosses (locked): they count without a tick and can't be unticked.
 // Mobs wrongly marked as raid bosses: the service keeps a list, read once a day and kept in the settings. A blocked mob can't be ticked or
 // added, its shared marks don't count, and its kills don't go to the ranking, Server First, Raid Link or the Discord kill posts.
 public sealed partial class MainViewModel
@@ -14,7 +15,7 @@ public sealed partial class MainViewModel
     private DateTime _bossBlocksUtc;
     private bool _bossBlocksBusy;
 
-    /// <summary>The mobs that are not raid bosses.</summary>
+    /// <summary>The mobs that are not raid bosses, and the ones that always are.</summary>
     public RaidBossBlockList RaidBossBlocks => _bossBlocks;
 
     /// <summary>The last block list download (for tests).</summary>
@@ -52,6 +53,8 @@ public sealed partial class MainViewModel
     /// <summary>Uses a new block list now: blocked mobs come off your ticks and added bosses.</summary>
     public void SetRaidBossBlocks(RaidBossBlockList list)
     {
+        bool newLocks = list.Locks.Except(_bossBlocks.Locks).Any();
+        bool changed = newLocks || !list.Locks.SequenceEqual(_bossBlocks.Locks) || !list.Blocks.SequenceEqual(_bossBlocks.Blocks);
         _bossBlocks = list;
         var removed = new List<string>();
         lock (_raidBosses)
@@ -70,9 +73,18 @@ public sealed partial class MainViewModel
             }
         }
 
-        foreach (string mob in removed.Distinct(StringComparer.OrdinalIgnoreCase))
+        if (changed)
         {
-            ShowRaidBossTicks(mob);
+            foreach (EncounterRowViewModel row in Encounters)
+            {
+                ShowRaidBossTick(row);
+                row.MarkedBy = MarkedByText(row.TargetName, row.IsRaidBoss);
+            }
+        }
+
+        if (newLocks)
+        {
+            RaidBossesChanged(); // past fights of a new raid boss are read again in full
         }
 
         if (removed.Count > 0)

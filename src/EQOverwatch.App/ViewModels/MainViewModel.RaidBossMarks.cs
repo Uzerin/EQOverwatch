@@ -40,9 +40,9 @@ public sealed partial class MainViewModel
     /// True when <paramref name="mob"/>'s kills go to the Server Class Ranking: you ticked it, or at least two installs did and you
     /// didn't untick it.
     /// </summary>
-    public bool IsRankedBoss(string mob)
+    public bool IsRankedBoss(string mob, string? zone = null)
     {
-        if (IsRaidBoss(mob))
+        if (IsRaidBoss(mob, zone))
         {
             return true;
         }
@@ -52,15 +52,16 @@ public sealed partial class MainViewModel
             return false;
         }
 
+        IReadOnlyList<string> names = RaidBossNames.Of(mob); // a Fabled mob follows its normal version
         lock (_raidBosses)
         {
-            if (_raidBossesUnticked.Contains(mob.Trim()))
+            if (names.Any(_raidBossesUnticked.Contains))
             {
                 return false;
             }
         }
 
-        return RaidBossMarks.Count(_bossMarks, mob.Trim(), tickedHere: false) >= RaidBossMarks.SharedAt;
+        return names.Any(n => RaidBossMarks.Count(_bossMarks, n, tickedHere: false) >= RaidBossMarks.SharedAt);
     }
 
     /// <summary>The Marked by column: how many installs ticked the mob, your tick as it is now included; blank when none or not sharing.</summary>

@@ -352,6 +352,15 @@ CREATE TABLE IF NOT EXISTS raid_boss_blocked (
   PRIMARY KEY (mob, zone)
 );
 
+-- Mobs that always are raid bosses, added in 1.29.3 (the admin locks them, in every zone or one).
+CREATE TABLE IF NOT EXISTS raid_boss_locked (
+  mob TEXT NOT NULL COLLATE NOCASE,
+  zone TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+  note TEXT NOT NULL DEFAULT '',
+  added INTEGER NOT NULL,
+  PRIMARY KEY (mob, zone)
+);
+
 -- Spell eras, added in 1.16.3: the earliest expansion (1 = Classic) each install saw a spell in on a TLP server, per source (0 drop,
 -- 1 merchant, 2 research). The app works the expansion out from the server's unlock days. Never Legends.
 CREATE TABLE IF NOT EXISTS spell_eras (

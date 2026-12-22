@@ -167,7 +167,7 @@ public sealed partial class MainViewModel
                             && (string.IsNullOrEmpty(f.Server) || f.Server.Equals(fight.Server, StringComparison.OrdinalIgnoreCase)))
                 .Select(f => f.Damage);
             EncounterSnapshot classed = fight.WithClassesAt(ClassLabelAt);
-            if (ServerFirstRules.Qualifies(classed, earlier, IsRaidBoss(fight.TargetName)))
+            if (ServerFirstRules.Qualifies(classed, earlier, IsRaidBoss(fight.TargetName, fight.Zone)))
             {
                 string server = fight.Server.ToLowerInvariant();
                 _firstsPending.Add((server, ServerFirstRules.Build(classed, name => _pipeline.Guilds.Get(name, server))));
@@ -200,7 +200,7 @@ public sealed partial class MainViewModel
 
         List<EncounterSnapshot> kills = _pipeline.HistoricalDps.CompletedNow().Concat(_pipeline.LiveDps.CompletedNow())
             .Where(f => f.Killed && !f.IsActive && !string.IsNullOrEmpty(f.Server)).ToList();
-        List<EncounterSnapshot> all = kills.Where(f => !f.IsSummary && IsRaidBoss(f.TargetName)).ToList();
+        List<EncounterSnapshot> all = kills.Where(f => !f.IsSummary && IsRaidBoss(f.TargetName, f.Zone)).ToList();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (EncounterSnapshot fight in all.OrderBy(f => f.StartTime))
         {

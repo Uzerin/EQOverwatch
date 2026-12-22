@@ -65,7 +65,7 @@ public partial class MainViewModel
     /// <summary>A minute either side of every recorded fight against a raid boss, read before the recent logs at start-up.</summary>
     private IReadOnlyList<(DateTime Start, DateTime End)> RaidBossWindows() =>
         _bossHistory.Fights()
-            .Where(f => IsRaidBoss(f.Boss) || (ParticipateClassRanking && IsRankedBoss(f.Boss)))
+            .Where(f => IsRaidBoss(f.Boss, f.Zone) || (ParticipateClassRanking && IsRankedBoss(f.Boss, f.Zone)))
             .Select(f => (f.Start.AddMinutes(-1), f.Start.AddSeconds(Math.Max(0, f.Seconds)).AddMinutes(1)))
             .ToList();
 
@@ -80,7 +80,7 @@ public partial class MainViewModel
     private void RememberBackfillStart(string key)
     {
         // Raid boss fights are kept apart (read from their own windows), so only the other fights decide where the next read starts.
-        List<Core.Models.EncounterSnapshot> completed = _pipeline.LiveDps.Snapshot.Completed.Where(e => !IsRaidBoss(e.TargetName)).ToList();
+        List<Core.Models.EncounterSnapshot> completed = _pipeline.LiveDps.Snapshot.Completed.Where(e => !IsRaidBoss(e.TargetName, e.Zone)).ToList();
         _backfillKey = key;
         _backfillFrom = null; // no fight limit any more: each start reads its window again
         RequestSave();

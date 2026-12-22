@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
         foreach (EncounterSnapshot fight in all)
         {
             string mob = fight.TargetName.Trim();
-            if (mob.Length > 0 && !_bossesRechecked.Contains(mob) && looked.Add(mob) && (IsRaidBoss(mob) || IsRankedBoss(mob)))
+            if (mob.Length > 0 && !_bossesRechecked.Contains(mob) && looked.Add(mob + "|" + fight.Zone) && (IsRaidBoss(mob, fight.Zone) || IsRankedBoss(mob, fight.Zone)))
             {
                 bosses.Add(mob);
             }

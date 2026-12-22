@@ -32,7 +32,7 @@ public partial class MainViewModel
     private void RecordRaidDps(IEnumerable<EncounterSnapshot> completed)
     {
         IReadOnlyDictionary<string, (string Server, bool Tank)> own = _ownCharacters;
-        _raidDps.Record(completed, IsRaidBoss, own.ContainsKey);
+        _raidDps.Record(completed, mob => IsRaidBoss(mob), own.ContainsKey);
     }
 
     private void TickRaidDps()
@@ -60,7 +60,7 @@ public partial class MainViewModel
         {
             DateTime from = RaidDpsTrend.WeekOf(_clock()).AddDays(-7 * (RaidDpsTrend.WeeksShown - 1));
             List<BossFight> fights = _bossHistory.Fights()
-                .Where(f => f.Start >= from && IsRaidBoss(f.Boss) && !_raidDps.WasReadBack(f))
+                .Where(f => f.Start >= from && IsRaidBoss(f.Boss, f.Zone) && !_raidDps.WasReadBack(f))
                 .OrderBy(f => f.Start)
                 .ToList();
             if (fights.Count == 0 || logs.Count == 0)
@@ -84,7 +84,7 @@ public partial class MainViewModel
                     DateTime start = fight.Start.AddMinutes(-1);
                     DateTime end = fight.Start.AddSeconds(Math.Max(0, fight.Seconds)).AddMinutes(1);
                     await importer.ImportAsync(paths, start, end, null, cancellationToken).ConfigureAwait(false);
-                    _raidDps.Record(tracker.Snapshot.Completed, IsRaidBoss, own.ContainsKey);
+                    _raidDps.Record(tracker.Snapshot.Completed, mob => IsRaidBoss(mob), own.ContainsKey);
                 }
 
                 _raidDps.MarkReadBack(fight);

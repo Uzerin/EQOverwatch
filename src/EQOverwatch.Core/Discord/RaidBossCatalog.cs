@@ -16,6 +16,9 @@ public enum RaidBossSource
 
     /// <summary>Ticked by enough other players on the shared raid boss list.</summary>
     Marked,
+
+    /// <summary>On the service's list of mobs that always are raid bosses.</summary>
+    Locked,
 }
 
 /// <summary>One boss on the Raid Bosses list.</summary>
@@ -31,6 +34,7 @@ public static class RaidBossCatalog
     /// achievement; other rows take the zone from <paramref name="added"/>, else <paramref name="foughtIn"/> (where your fights were),
     /// and the expansion from the zone. <paramref name="kills"/> counts your kills of each boss; <paramref name="killsByZone"/>
     /// (boss to zone to kills) splits a built-in boss's kills between its zones (a kill in no listed zone counts on its oldest row).
+    /// <paramref name="locked"/> (boss to its zone, or empty) are the mobs the service says always are raid bosses.
     /// </summary>
     public static IReadOnlyList<RaidBossEntry> Build(
         IEnumerable<string> ticked,
@@ -41,7 +45,8 @@ public static class RaidBossCatalog
         IReadOnlyDictionary<string, string> foughtIn,
         IReadOnlyDictionary<string, int> kills,
         ZoneDirectory zones,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>>? killsByZone = null)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>>? killsByZone = null,
+        IReadOnlyDictionary<string, string>? locked = null)
     {
         var result = new List<RaidBossEntry>();
         var builtIn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -70,6 +75,11 @@ public static class RaidBossCatalog
         }
 
         var others = new Dictionary<string, (string Name, RaidBossSource Source)>(StringComparer.OrdinalIgnoreCase);
+        foreach (string mob in (locked?.Keys ?? []).Select(m => m.Trim()).Where(m => m.Length > 0 && !builtIn.Contains(m)))
+        {
+            others.TryAdd(mob, (mob, RaidBossSource.Locked));
+        }
+
         foreach (string mob in added.Keys.Select(m => m.Trim()).Where(m => m.Length > 0 && !builtIn.Contains(m)))
         {
             others.TryAdd(mob, (mob, RaidBossSource.Added));
@@ -93,6 +103,7 @@ public static class RaidBossCatalog
         foreach ((string name, RaidBossSource source) in others.Values)
         {
             string zone = added.TryGetValue(name, out string? z) && z.Trim().Length > 0 ? z.Trim()
+                : source == RaidBossSource.Locked && locked!.TryGetValue(name, out string? l) && l.Length > 0 ? l
                 : foughtIn.TryGetValue(name, out string? f) ? f.Trim() : string.Empty;
             int expansion = zone.Length > 0 && zones.ByName(zone) is { Count: > 0 } found
                 ? found[0].Expansion // the oldest zone of that name (a TLP raid zone, not its later remake)
@@ -147,6 +158,7 @@ public static class RaidBossCatalog
         RaidBossSource.BuiltIn => "Built in",
         RaidBossSource.Added => "You",
         RaidBossSource.Ticked => "You (ticked)",
+        RaidBossSource.Locked => "Always a raid boss",
         _ => $"Marked by {entry.Marks} players",
     };
 }

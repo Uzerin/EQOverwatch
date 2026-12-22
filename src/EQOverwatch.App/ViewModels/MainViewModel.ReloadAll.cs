@@ -470,7 +470,7 @@ public sealed partial class MainViewModel
         DateTime cutoff = _clock().AddDays(-FightCache.FullDetailDays);
         DateTime openedUntil = DateTime.UtcNow - TimeSpan.FromHours(1);
         bool Old(EncounterSnapshot fight) =>
-            fight.StartTime < cutoff && !IsRaidBoss(fight.TargetName)
+            fight.StartTime < cutoff && !IsRaidBoss(fight.TargetName, fight.Zone)
             && !(_opened.TryGetValue(OpenedKey(fight), out DateTime at) && at > openedUntil); // one opened in the last hour stays full
         _pipeline.HistoricalDps.Summarize(Old);
         _pipeline.LiveDps.Summarize(Old);
@@ -491,7 +491,7 @@ public sealed partial class MainViewModel
         }
 
         bool Due(EncounterSnapshot fight) =>
-            !fight.IsSummary && !fight.IsActive && fight.StartTime < cutoff && IsRaidBoss(fight.TargetName)
+            !fight.IsSummary && !fight.IsActive && fight.StartTime < cutoff && IsRaidBoss(fight.TargetName, fight.Zone)
             && !(_opened.TryGetValue(OpenedKey(fight), out DateTime at) && at > openedUntil);
         List<EncounterSnapshot> due = _pipeline.HistoricalDps.CompletedNow().Concat(_pipeline.LiveDps.CompletedNow()).Where(Due).ToList();
         if (due.Count == 0)

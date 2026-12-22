@@ -95,7 +95,7 @@ public sealed partial class MainViewModel
         DiscordUnlootedKey = RaidKey.New(HookKind.Unlooted);
         _pipeline.LiveDps.EncounterKilled += fight =>
         {
-            if (IsRaidBoss(fight.TargetName))
+            if (IsRaidBoss(fight.TargetName, fight.Zone))
             {
                 _killedFights.Enqueue(fight);
                 _raidLinkKills.Enqueue(fight); // Raid Link: report the boss and the trash since the last report
@@ -105,24 +105,35 @@ public sealed partial class MainViewModel
 
     // ───────────── raid bosses ─────────────
 
-    /// <summary>True when <paramref name="mob"/> is ticked as a raid boss or is a Conqueror achievement mob (always a raid boss).</summary>
-    public bool IsRaidBoss(string mob)
+    /// <summary>
+    /// True when <paramref name="mob"/> is ticked as a raid boss or always is one (<see cref="AlwaysRaidBoss"/>). A Fabled mob follows
+    /// its normal version's tick unless it was unticked itself.
+    /// </summary>
+    public bool IsRaidBoss(string mob, string? zone = null)
     {
+        if (AlwaysRaidBoss(mob, zone))
+        {
+            return true;
+        }
+
         if (_bossBlocks.Everywhere(mob))
         {
             return false; // the service says it isn't one
         }
 
-        if (Core.Discord.ConquerorBosses.Contains(mob))
-        {
-            return true;
-        }
-
         lock (_raidBosses)
         {
-            return _raidBosses.Contains(mob.Trim());
+            string name = mob.Trim();
+            return _raidBosses.Contains(name)
+                   || (RaidBossNames.IsFabled(name) && !_raidBossesUnticked.Contains(name) && RaidBossNames.Of(name).Any(_raidBosses.Contains));
         }
     }
+
+    /// <summary>True for a Conqueror achievement mob, one the service locked as a raid boss, and their Fabled versions: nobody can untick it.</summary>
+    public bool AlwaysRaidBoss(string mob, string? zone = null) =>
+        _bossBlocks.IsLocked(mob, zone)
+        || (!_bossBlocks.Everywhere(mob)
+            && (Core.Discord.ConquerorBosses.Contains(mob) || (RaidBossNames.IsFabled(mob) && RaidBossNames.Of(mob).Any(Core.Discord.ConquerorBosses.Contains))));
 
     /// <summary>Ticks or unticks <paramref name="mob"/> (every fight of it); an untick also keeps it off the shared count.</summary>
     public void SetRaidBoss(string mob, bool raidBoss)
@@ -135,9 +146,9 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (!raidBoss && Core.Discord.ConquerorBosses.Contains(mob))
+        if (!raidBoss && AlwaysRaidBoss(mob))
         {
-            ShowRaidBossTicks(mob); // Conqueror achievement mobs can't be unticked
+            ShowRaidBossTicks(mob); // Conqueror achievement mobs and locked ones can't be unticked
             return;
         }
 
@@ -168,12 +179,18 @@ public sealed partial class MainViewModel
 
     private void ShowRaidBossTicks(string mob)
     {
-        bool ticked = IsRaidBoss(mob);
-        foreach (EncounterRowViewModel row in Encounters.Where(r => r.TargetName.Equals(mob, StringComparison.OrdinalIgnoreCase)))
+        foreach (EncounterRowViewModel row in Encounters.Where(r => r.TargetName.Equals(mob, StringComparison.OrdinalIgnoreCase)
+                                                                    || (RaidBossNames.IsFabled(r.TargetName) && RaidBossNames.Of(r.TargetName).Contains(mob, StringComparer.OrdinalIgnoreCase))))
         {
-            row.IsRaidBoss = ticked;
-            row.MarkedBy = MarkedByText(row.TargetName, ticked);
+            ShowRaidBossTick(row);
+            row.MarkedBy = MarkedByText(row.TargetName, row.IsRaidBoss);
         }
+    }
+
+    private void ShowRaidBossTick(EncounterRowViewModel row)
+    {
+        row.IsAlwaysRaidBoss = AlwaysRaidBoss(row.TargetName, row.Zone);
+        row.IsRaidBoss = row.IsAlwaysRaidBoss || IsRaidBoss(row.TargetName, row.Zone);
     }
 
     private void RestoreDiscord(Core.Settings.AppSettings settings)
@@ -189,8 +206,8 @@ public sealed partial class MainViewModel
                 .Select(Core.Discord.RaidBossAnnouncementParser.CleanName).Where(m => m.Length > 0 && !Core.Discord.ConquerorBosses.Contains(m)));
         }
 
-        _bossBlocks = RaidBossBlockList.FromSaved(settings.RaidBossBlocked);
-        _bossBlocksUtc = settings.RaidBossBlockedUtc;
+        _bossBlocks = RaidBossBlockList.FromSaved(settings.RaidBossBlocked, settings.RaidBossLocked);
+        _bossBlocksUtc = settings.RaidBossLocked is null ? default : settings.RaidBossBlockedUtc; // before 1.29.3: read the locks now
         RestoreBossZones(settings.BossZonesChecked ? settings.BossZones : null);
         RestoreRaidBossesAdded(settings.RaidBossesAdded);
         _announcedBossesCleaned = settings.RaidBossAnnouncementsCleaned;
@@ -218,6 +235,7 @@ public sealed partial class MainViewModel
         }
 
         settings.RaidBossBlocked = _bossBlocks.ToSaved();
+        settings.RaidBossLocked = _bossBlocksUtc == default ? null : _bossBlocks.LocksToSaved();
         settings.RaidBossBlockedUtc = _bossBlocksUtc;
         settings.BossZones = SavedBossZones();
         settings.RaidBossesAdded = SavedRaidBossesAdded();
