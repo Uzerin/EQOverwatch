@@ -148,6 +148,7 @@ public sealed partial class MainViewModel
         RefreshPhoneView(nowUtc);
         RefreshBossRecheck();
         RefreshHistorySightings();
+        RefreshNamedDeletes(nowUtc);
         if (!hold)
         {
             RefreshMobExperience(nowUtc);

@@ -33,8 +33,6 @@ public interface ISharedDropsService
     /// <summary>Uploads this install's new kills and drops. False when the service says it was uploaded too recently.</summary>
     Task<bool> UploadAsync(string id, string key, SharedDropsUpload upload, CancellationToken cancellation = default);
 
-    Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default);
-
     /// <summary>Counts this install (a random id, not a name) as using the app today, with its version.</summary>
     Task PingAsync(string id, string version, CancellationToken cancellation = default);
 
@@ -293,17 +291,6 @@ public sealed class HttpSharedDropsService : ISharedDropsService
 
         await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
         return true;
-    }
-
-    public async Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_base, FilePath(server, id)));
-        request.Headers.Add("X-Install-Key", key);
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
-        if (response.StatusCode != HttpStatusCode.NotFound)
-        {
-            await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
-        }
     }
 
     /// <summary>Most name hashes the service takes in one request (it reads 500 and refuses bodies over 64 KB).</summary>

@@ -149,9 +149,6 @@ public interface IMobStatsService
 
     /// <summary>Everyone's pooled mob stats, with best kills on <paramref name="server"/>.</summary>
     Task<SharedMobStats> DownloadAsync(string server, CancellationToken cancellation = default);
-
-    /// <summary>Takes down everything this install shared for mob stats on <paramref name="server"/>.</summary>
-    Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default);
 }
 
 public sealed class HttpMobStatsService : IMobStatsService
@@ -194,17 +191,6 @@ public sealed class HttpMobStatsService : IMobStatsService
         using HttpResponseMessage response = await _http.GetAsync(Address(server), cancellation).ConfigureAwait(false);
         await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
         return Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
-    }
-
-    public async Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Delete, Address(server, id));
-        request.Headers.Add("X-Install-Key", key);
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
-        if (response.StatusCode != HttpStatusCode.NotFound)
-        {
-            await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
-        }
     }
 
     private sealed record Wire(List<SharedRegen>? Regen, List<SharedLevel>? Levels, List<SharedResist>? Resists, List<ServerBest>? Best, long Updated,

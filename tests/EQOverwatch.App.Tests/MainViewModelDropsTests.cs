@@ -158,12 +158,6 @@ public partial class MainViewModelTests
             return UploadError is { } error ? Task.FromException<bool>(error) : Task.FromResult(true);
         }
 
-        public Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default)
-        {
-            Calls.Add("delete " + server);
-            return Task.CompletedTask;
-        }
-
         public Task PingAsync(string id, string version, CancellationToken cancellation = default)
         {
             Pings.Add((id, version));
@@ -395,7 +389,7 @@ public partial class MainViewModelTests
 
         h.Vm.ShareMyDrops = false;
         await h.Vm.SharedDropsTask;
-        Assert.Contains("delete frostreaver", service.Calls);
+        Assert.DoesNotContain(service.Calls, c => c.StartsWith("delete", StringComparison.Ordinal)); // what was sent stays
         Assert.StartsWith("Your drops are no longer shared", h.Vm.SharedDropsStatus, StringComparison.Ordinal);
 
         h.Vm.UseSharedDrops = false;

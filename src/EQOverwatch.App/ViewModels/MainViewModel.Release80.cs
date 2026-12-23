@@ -245,43 +245,6 @@ public sealed partial class MainViewModel
             : string.Empty;
     }
 
-    [RelayCommand]
-    private async Task DeleteMySharedMobStats()
-    {
-        if (_mobStatsService is null || AnonymousId.Length == 0 || !_dialogs.Confirm("Delete shared mob stats?",
-                "Takes every kill, level range and resist count this PC shared off the service. Sharing mob stats is switched off."))
-        {
-            return;
-        }
-
-        await DeleteSharedMobStatsAsync();
-    }
-
-    private async Task DeleteSharedMobStatsAsync()
-    {
-        if (_mobStatsService is null || AnonymousId.Length == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            foreach (string server in Logs.Select(l => l.ServerName).Where(LogFileName.IsServerName).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                await _mobStatsService.DeleteAsync(server, AnonymousId, AnonymousKey);
-            }
-
-            ShareMyMobStats = false;
-            _mobStatsSharedThrough.Clear();
-            MobStatsShareSummary = "Deleted from the service. Sharing is off.";
-            ReportSharing("Mob stats", null);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            MobStatsShareSummary = "Couldn't delete it yet: " + ex.Message;
-            ReportSharing("Mob stats", ex.Message, ex);
-        }
-    }
 
     /// <summary>The Mob Card's resist line from everyone's shared counts, when your own logs have none.</summary>
     internal string? SharedResistLine(string mob)

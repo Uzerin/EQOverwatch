@@ -178,19 +178,6 @@ public sealed partial class DropStore
         }
     }
 
-    /// <summary>Forgets this PC's uploads (sharing switched off and its drops taken down), so sharing again sends everything.</summary>
-    public void ForgetSharedUploads()
-    {
-        lock (_gate)
-        {
-            if (_uploads.Count > 0)
-            {
-                _uploads.Clear();
-                Changed();
-            }
-        }
-    }
-
     private (int Server, long At, long Through)? LastUploadLocked(int serverId)
     {
         (int Server, long At, long Through)? last = null;

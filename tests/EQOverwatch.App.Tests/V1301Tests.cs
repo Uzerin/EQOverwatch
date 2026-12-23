@@ -28,8 +28,6 @@ public partial class MainViewModelTests
 
         public Task<bool> UploadAsync(string id, string key, SharedDropsUpload upload, CancellationToken cancellation = default) => Task.FromResult(true);
 
-        public Task DeleteAsync(string server, string id, string key, CancellationToken cancellation = default) => Task.CompletedTask;
-
         public Task PingAsync(string id, string version, CancellationToken cancellation = default)
         {
             Pings.Add(id);

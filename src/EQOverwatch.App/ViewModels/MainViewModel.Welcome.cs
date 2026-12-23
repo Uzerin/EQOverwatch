@@ -30,8 +30,8 @@ public partial class MainViewModel
     }
 
     /// <summary>
-    /// The first-run window's choices: anonymous sharing turns every sharing switch on or off except Server First, which has its own
-    /// choice (its warning was on that window, so it is not asked again). The EverQuest folder, when one was picked, is then applied as
+    /// The first-run window's choices: anonymous sharing turns every sharing switch on or off except Server First and the class ranking,
+    /// which have their own choice and turn it on (their warning was on that window, so it is not asked again). The EverQuest folder, when one was picked, is then applied as
     /// if chosen on Settings.
     /// </summary>
     public async Task ApplyWelcomeAsync(string? eqFolder, bool anonymousSharing, bool serverFirst, IReadOnlyCollection<OverlayKind>? overlays = null,
@@ -46,6 +46,7 @@ public partial class MainViewModel
             }
         }
 
+        anonymousSharing |= serverFirst || classRanking; // both need it
         AnonymousSharing = anonymousSharing;
         UseSharedDrops = anonymousSharing;
         ShareMyDrops = anonymousSharing;

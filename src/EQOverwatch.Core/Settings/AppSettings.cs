@@ -309,6 +309,12 @@ public sealed partial class AppSettings
     /// <summary>Send your own characters' raid boss kills (names, classes, damage) to the Server Class Ranking. Off by default.</summary>
     public bool ParticipateClassRanking { get; set; }
 
+    /// <summary>Server First was turned off and the fights shared for it still have to be deleted from the service.</summary>
+    public bool FirstsDeletePending { get; set; }
+
+    /// <summary>The class ranking was turned off and the kills shared for it still have to be deleted from the service.</summary>
+    public bool RankingDeletePending { get; set; }
+
     /// <summary>
     /// The reading rules every log (and archive) was last read under for past raid boss kills for the ranking (0: not yet, or again after
     /// leaving it).

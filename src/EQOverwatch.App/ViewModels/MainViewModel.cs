@@ -1971,6 +1971,8 @@ public sealed partial class MainViewModel : ObservableObject
         UseSharedLeveling = UseSharedLeveling,
         ShareServerFirsts = ShareServerFirsts,
         ParticipateClassRanking = ParticipateClassRanking,
+        FirstsDeletePending = _firstsDeletePending,
+        RankingDeletePending = _rankingDeletePending,
         UseSharedMobStats = UseSharedMobStats,
         ShareMyMobStats = ShareMyMobStats,
         MobStatsSharedThrough = new Dictionary<string, long>(_mobStatsSharedThrough, StringComparer.OrdinalIgnoreCase),

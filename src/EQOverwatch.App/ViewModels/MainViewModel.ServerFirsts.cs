@@ -31,10 +31,9 @@ public sealed partial class MainViewModel
     public const string AllGuilds = "All guilds";
 
     public const string ServerFirstWarning =
-        "Server First shares the full record of qualifying fights: the mob, the kill time (UTC), the length, and every participant's name, " +
-        "guild (when known), class, damage, healing and damage taken. Anyone using EQ Overwatch on this server can see it. " +
-        "Your other sharing stays anonymous.\n\nA fight qualifies when more than 12 players take part on a known raid boss, or on a named " +
-        "mob that took far more damage than the trash before it.\n\nTurn Server First sharing on?";
+        "Shares your raid boss fights: the mob, kill time, length, and every participant's name, guild, class, damage, healing and damage " +
+        "taken. Anyone using EQ Overwatch can see it.\n\nA fight qualifies when more than 12 players take part on a raid boss, or on a " +
+        "named mob that took far more damage than the trash before it.";
 
     private static readonly TimeSpan FirstsDownloadEvery = TimeSpan.FromMinutes(30);
 
@@ -126,20 +125,30 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (value && !_dialogs.Confirm("Share Server Firsts?", ServerFirstWarning))
+        bool sure = value
+            ? ConfirmSharing("Share Server Firsts?", ServerFirstWarning + (AnonymousSharing ? "" : AlsoTurnsOnAnonymous))
+            : ConfirmSharing("Turn off Server First?", "This deletes the Server First fights you shared, on every server.");
+        if (!sure)
         {
-            _restoring = true;
-            ShareServerFirsts = false;
-            _restoring = false;
+            PutBack(() => ShareServerFirsts = !value);
             return;
         }
 
         RequestSave();
-        UpdateShareSummaries();
         if (value)
         {
+            _firstsDeletePending = false;
+            TurnOnAnonymousForNamed();
             SharingSwitchedOn();
         }
+        else
+        {
+            _firstsPending.Clear();
+            _firstsShared = 0;
+            DeleteNamed(firsts: true, ranking: false);
+        }
+
+        UpdateShareSummaries();
     }
 
     partial void OnSelectedFirstsServerChanged(string? value) => ShowServerFirsts_();
@@ -260,7 +269,7 @@ public sealed partial class MainViewModel
             SelectedFirstsServer = keep is not null && servers.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep : servers.FirstOrDefault();
         }
 
-        if (_firstsService is null || _firstsBusy)
+        if (_firstsService is null || _firstsBusy || _namedDeleteBusy)
         {
             return;
         }
@@ -535,84 +544,7 @@ public sealed partial class MainViewModel
             : "Not sharing leveling.";
         FirstsShareSummary = ShareServerFirsts
             ? $"Shared this session: {_firstsShared.ToString(culture)} raid fight(s), with names and guilds."
-            : "Not sharing Server Firsts.";
+            : _firstsDeletePending ? "Off. Your shared fights are being deleted." : "Not sharing Server Firsts.";
     }
 
-    [RelayCommand]
-    private async Task DeleteMySharedLeveling()
-    {
-        if (_levelingService is null || AnonymousId.Length == 0 || !_dialogs.Confirm("Delete shared leveling?",
-                "Takes everything this PC shared for leveling off the service, on every server. Your own Leveling tab keeps your logs' numbers."))
-        {
-            return;
-        }
-
-        await DeleteSharedLevelingAsync();
-    }
-
-    private async Task DeleteSharedLevelingAsync()
-    {
-        if (_levelingService is null || AnonymousId.Length == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            foreach (string server in _leveling.Servers().Concat(_taskRewards.Servers()).Concat(_hotZones.Servers()).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                await _levelingService.DeleteAsync(server, AnonymousId, AnonymousKey); // task rewards go with it
-                _leveling.ForgetShared(server);
-                _taskRewards.ForgetShared(server);
-                _hotZones.ForgetShared(server);
-            }
-
-            ShareMyLeveling = false;
-            LevelingShareSummary = "Deleted from the service. Sharing is off.";
-            ReportSharing("Leveling", null);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            LevelingShareSummary = "Couldn't delete it yet: " + ex.Message;
-            ReportSharing("Leveling", ex.Message, ex);
-        }
-    }
-
-    [RelayCommand]
-    private async Task DeleteMySharedFirsts()
-    {
-        if (_firstsService is null || _namedId.Length == 0 || !_dialogs.Confirm("Delete shared Server First fights?",
-                "Takes every raid fight this PC shared for Server First off the service, on every server, names and all."))
-        {
-            return;
-        }
-
-        try
-        {
-            foreach (string server in FirstsServers)
-            {
-                await _firstsService.DeleteAsync(server, _namedId, _namedKey);
-            }
-
-            ShareServerFirsts = false;
-            _firstsPending.Clear();
-            FirstsShareSummary = "Deleted from the service. Sharing is off.";
-            _nextFirstsDownload.Clear();
-            ReportSharing("Server First", null);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            FirstsShareSummary = "Couldn't delete it yet: " + ex.Message;
-            ReportSharing("Server First", ex.Message, ex);
-        }
-    }
-
-    [RelayCommand]
-    private void DeleteMySharedDrops()
-    {
-        if (_dialogs.Confirm("Delete shared drops?", "Takes every kill and drop this PC shared off the service. Sharing drops is switched off."))
-        {
-            ShareMyDrops = false; // switching it off takes the drops down
-        }
-    }
 }

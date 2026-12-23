@@ -167,8 +167,8 @@ public sealed partial class MainViewModel
         }
         else
         {
-            SharedDropsTask = DeleteMySharedDropsAsync();
-            LeaveBossMarksWhenOff();
+            SharedDropsStatus = "Your drops are no longer shared.";
+            ShowMarkedBy();
         }
     }
 
@@ -374,33 +374,6 @@ public sealed partial class MainViewModel
         }
 
         return string.Join(" ", parts);
-    }
-
-    /// <summary>Takes this install's files off the service when sharing is switched off.</summary>
-    private async Task DeleteMySharedDropsAsync()
-    {
-        if (_sharedDrops is null || _sharedDropsId.Length == 0)
-        {
-            SharedDropsStatus = "Your drops are not shared.";
-            return;
-        }
-
-        try
-        {
-            List<string> servers = _pipeline.Drops.Servers().Concat(WatchedLogsForDrops().Select(l => l.Server))
-                .Where(s => s.Length > 0).Select(s => s.ToLowerInvariant()).Distinct().ToList();
-            foreach (string server in servers)
-            {
-                await _sharedDrops.DeleteAsync(server, _sharedDropsId, _sharedDropsKey);
-            }
-
-            _pipeline.Drops.ForgetSharedUploads();
-            SharedDropsStatus = "Your drops are no longer shared; they were taken off the service and leave the table at the next merge.";
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            SharedDropsStatus = $"Sharing is off, but your files couldn't be taken off the service yet ({ex.Message}).";
-        }
     }
 
     private readonly HashSet<string> _notMobsReported = new(StringComparer.Ordinal);

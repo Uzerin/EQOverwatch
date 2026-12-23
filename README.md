@@ -67,7 +67,8 @@ how many people use it and on which servers (shown at the top of the app and on 
 are kept. It is part of **Participate in anonymous sharing** on Settings, Sharing; untick that to stop it.
 
 **Ids:** everything anonymous goes under one random id. Server First, the class ranking, phone item search and Discord posts can carry
-names, so they use a separate id.
+names, so they use a separate id. Server First and the class ranking need anonymous
+sharing; turning one off deletes what you shared for it, and **Delete my data** does both.
 
 **Shared data** (drops, raid boss ticks, leveling, mob stats, the class ranking) downloads when the app opens after you played,
 uploads when you close it, and does both every hour while you play. Server First kills are sent right away.
@@ -85,6 +86,9 @@ uploads when you close it, and does both every hour while you play. Server First
   same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
+
+### 1.30.2
+- Improved data sharing service
 
 ### 1.30.1
 - Corrected how players are counted for Community Engagement
@@ -209,7 +213,7 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ### 1.9.x
 - Plat Per Hour on Progress and the phone view: each zone's plat per hour outside raids, priced from merchant sales, with the best rate other players have seen.
-- One Anonymous Sharing setting covers shared loot, exp, mob data, zone bonuses and the player count, with one button to delete everything you shared.
+- One Anonymous Sharing setting covers shared loot, exp, mob data, zone bonuses and the player count.
 - The server picker shows how many players share on each server, and the Drop Table always combines all sources.
 
 ### 1.8.x

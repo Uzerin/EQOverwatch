@@ -30,11 +30,11 @@ public sealed partial class MainViewModel
         _nextBossMarks = DateTime.MinValue;
     }
 
-    /// <summary>Your ticks are sent while you share drops or take part in the ranking.</summary>
-    private bool SendsBossMarks => ShareMyDrops || ParticipateClassRanking;
+    /// <summary>Your ticks and spell timers are sent while Anonymous Sharing is on.</summary>
+    private bool SendsBossMarks => ShareMyDrops;
 
-    /// <summary>The counts are read while any drop sharing or the ranking is on.</summary>
-    private bool ReadsBossMarks => UseSharedDrops || ShareMyDrops || ParticipateClassRanking;
+    /// <summary>The counts are read while any drop sharing is on.</summary>
+    private bool ReadsBossMarks => UseSharedDrops || ShareMyDrops;
 
     /// <summary>
     /// True when <paramref name="mob"/>'s kills go to the Server Class Ranking: you ticked it, or at least two installs did and you
@@ -189,28 +189,5 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Drop sharing and the ranking are both off now: your ticks are taken off the service.</summary>
-    private void LeaveBossMarksWhenOff()
-    {
-        ShowMarkedBy();
-        if (SendsBossMarks || _bossMarksService is not { } service || AnonymousId.Length == 0)
-        {
-            return;
-        }
 
-        _bossMarksChanged = true;
-        BossMarksTask = LeaveBossMarksAsync(service);
-    }
-
-    private async Task LeaveBossMarksAsync(IRaidBossMarksService service)
-    {
-        try
-        {
-            await service.DeleteAsync(AnonymousId, AnonymousKey);
-            await service.DeleteTimersAsync(AnonymousId, AnonymousKey);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            ReportSharing("Raid boss list", ex.Message, ex);
-        }
-    }
 }

@@ -120,6 +120,8 @@ public sealed partial class MainViewModel
         ShareMyLeveling = settings.ShareMyLeveling;
         ShareServerFirsts = settings.ShareServerFirsts;
         ParticipateClassRanking = settings.ParticipateClassRanking;
+        _firstsDeletePending = settings.FirstsDeletePending && !ShareServerFirsts;
+        _rankingDeletePending = settings.RankingDeletePending && !ParticipateClassRanking;
     }
 
     partial void OnUseSharedLevelingChanged(bool value)
@@ -343,7 +345,7 @@ public sealed partial class MainViewModel
                 }); // sharing and downloads below go on either way
             }
             IEnumerable<string> servers = _leveling.Servers().Concat(_taskRewards.Servers()).Concat(logs.Select(l => l.Server.ToLowerInvariant())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (_levelingService is { } remover && _leveling.ReadAgain)
+            if (_levelingService is { } remover && _leveling.ReadAgain && ShareMyLeveling)
             {
                 // Read again under a newer power-leveling rule: what was shared under the old one is taken down, then shared again.
                 if (AnonymousId.Length > 0 && AnonymousKey.Length > 0)

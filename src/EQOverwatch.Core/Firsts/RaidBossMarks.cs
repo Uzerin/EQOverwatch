@@ -36,9 +36,6 @@ public interface IRaidBossMarksService
     /// <summary>Every mob with its count of installs; <paramref name="id"/> marks this install's own ticks.</summary>
     Task<IReadOnlyDictionary<string, RaidBossMark>> DownloadAsync(string id, CancellationToken cancellation = default);
 
-    /// <summary>Takes this install's ticks off the service.</summary>
-    Task DeleteAsync(string id, string key, CancellationToken cancellation = default);
-
     /// <summary>The mobs that are not raid bosses.</summary>
     Task<RaidBossBlockList> DownloadBlockedAsync(CancellationToken cancellation = default) => Task.FromResult(RaidBossBlockList.Empty);
 
@@ -48,9 +45,6 @@ public interface IRaidBossMarksService
     /// <summary>Every raid boss spell that comes back at a steady interval in everyone's fights.</summary>
     Task<IReadOnlyList<Services.SharedBossTimer>> DownloadTimersAsync(CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<Services.SharedBossTimer>>(Array.Empty<Services.SharedBossTimer>());
-
-    /// <summary>Takes this install's gaps off the service.</summary>
-    Task DeleteTimersAsync(string id, string key, CancellationToken cancellation = default) => Task.CompletedTask;
 }
 
 /// <summary>One raid boss spell's gaps in whole seconds between casts (at most 200), with its casts and fights, as sent.</summary>
@@ -97,17 +91,6 @@ public sealed class HttpRaidBossMarksService : IRaidBossMarksService
         return Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
     }
 
-    public async Task DeleteAsync(string id, string key, CancellationToken cancellation = default)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_base, "v1/marks/" + Uri.EscapeDataString(id)));
-        request.Headers.Add("X-Install-Key", key);
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
-        if (response.StatusCode != HttpStatusCode.NotFound)
-        {
-            ThrowIfFailed(response);
-        }
-    }
-
     public async Task<RaidBossBlockList> DownloadBlockedAsync(CancellationToken cancellation = default)
     {
         using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, "v1/marks/blocked"), cancellation).ConfigureAwait(false);
@@ -144,17 +127,6 @@ public sealed class HttpRaidBossMarksService : IRaidBossMarksService
         using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, "v1/timers"), cancellation).ConfigureAwait(false);
         ThrowIfFailed(response);
         return ParseTimers(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
-    }
-
-    public async Task DeleteTimersAsync(string id, string key, CancellationToken cancellation = default)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_base, "v1/timers/" + Uri.EscapeDataString(id)));
-        request.Headers.Add("X-Install-Key", key);
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
-        if (response.StatusCode != HttpStatusCode.NotFound)
-        {
-            ThrowIfFailed(response);
-        }
     }
 
     /// <summary>Reads { timers: [{ m, s, r, c, f, n }] }.</summary>

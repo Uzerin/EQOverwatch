@@ -5942,11 +5942,11 @@
                                     <StackPanel>
                                         <TextBlock FontWeight="SemiBold" Text="Anonymous Sharing"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,6"
-                                                   Text="No names leave your PC. All of it, the player count included, goes under one random id. Server First, the class ranking, phone item search and Discord posts can carry names, so they use a separate id."/>
+                                                   Text="No names leave your PC. Turning it off stops sharing."/>
                                         <CheckBox Content="Participate in anonymous sharing" IsChecked="{Binding AnonymousSharing}" Margin="0,2,0,4"/>
-                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Sends yours and uses everyone's:"/>
+                                        <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="When on, this is shared:"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="10,2,0,6" LineHeight="20"
-                                                   Text="• Loot: kills and drops, for the Drop Table&#10;• Raid bosses: the mobs you ticked, for the Marked by count&#10;• Exp: XP per zone and level, task rewards and hot zones, for Leveling&#10;• Mobs: kill times, /con levels, resists and plat per hour&#10;• Zone bonuses, for Resource Hunter&#10;• The daily player count&#10;• Sharing errors: what failed and the app version, without names or paths, so they can be fixed"/>
+                                                   Text="• Loot: kills and drops&#10;• Raid bosses: the mobs you ticked, and their spell timers&#10;• Exp: XP per zone and level, task rewards and hot zones&#10;• Mobs: kill times, /con levels, resists and plat per hour&#10;• Zone bonuses&#10;• The daily player count&#10;• Sharing errors: what failed and the app version"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
                                                    Text="Shared data downloads when the app opens after you played, uploads when you close it with the X, and does both every hour while you play. Server First kills go at once."/>
                                         <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
@@ -5961,27 +5961,22 @@
                                         </StackPanel>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,6"
                                                    Text="Sync now downloads and uploads all shared data. It can be used once a day."/>
-                                        <Button Content="Delete everything I shared" Command="{Binding DeleteEverythingSharedCommand}" Style="{StaticResource SecondaryButton}"
-                                                HorizontalAlignment="Left" Margin="0,2,0,4"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding SharedDropsStatus}"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding SharedDropsShareText}" Foreground="{DynamicResource AccentBrush}"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding LevelingShareSummary}"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="{Binding MobStatsShareSummary}"/>
                                     </StackPanel>
                                 </Border>
-                                <TextBlock FontWeight="SemiBold" Text="Server First"/>
-                                <WrapPanel Margin="0,4,0,2">
-                                    <CheckBox Content="Share my raid fights for Server First (with names and guilds)" IsChecked="{Binding ShareServerFirsts}" Margin="0,0,18,4"
-                                              ToolTip="Shares raid fights with more than 12 players on a named boss: the mob, kill time, length, and every player's name, guild, class, damage, healing and damage taken. You are asked before it turns on."/>
-                                    <Button Content="Delete my Server First fights" Command="{Binding DeleteMySharedFirstsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4"/>
-                                </WrapPanel>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding FirstsShareSummary}"/>
-
-                                <TextBlock FontWeight="SemiBold" Text="Server Class Ranking"/>
-                                <CheckBox Content="Participate in server class ranking" IsChecked="{Binding ParticipateClassRanking}" Margin="0,4,0,2" HorizontalAlignment="Left"
-                                          ToolTip="Sends your own characters' name, class and damage on raid boss kills to Raid, Server Class Ranking. Off takes them out."/>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Only counts for the most recent expansion on the server. Sends your own characters' names, classes and damage on raid boss kills; nobody else's. A boss counts when you ticked it or two installs did. Your raid boss ticks are sent too. Turning it on reads all your logs once for past kills."/>
-                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding RankingShareSummary}"/>
+                                <TextBlock FontWeight="SemiBold" Text="Shared with names"/>
+                                <CheckBox Content="Share my raid fights for Server First (with names and guilds)" IsChecked="{Binding ShareServerFirsts}" Margin="0,4,0,2" HorizontalAlignment="Left"
+                                          ToolTip="Shares raid fights with more than 12 players on a named boss: the mob, kill time, length, and every player's name, guild, class, damage, healing and damage taken. You are asked before it turns on."/>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8" Text="{Binding FirstsShareSummary}"/>
+                                <CheckBox Content="Participate in server class ranking" IsChecked="{Binding ParticipateClassRanking}" Margin="0,0,0,2" HorizontalAlignment="Left"
+                                          ToolTip="Sends your own characters' name, class and damage on raid boss kills to Raid, Server Class Ranking. You are asked before it turns on."/>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Only counts for the most recent expansion on the server. Sends your own characters' names, classes and damage on raid boss kills; nobody else's. A boss counts when you ticked it or two installs did. Turning it on reads all your logs once for past kills."/>
+                                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,4" Text="{Binding RankingShareSummary}"/>
+                                <Button Content="Delete my data" Command="{Binding DeleteMyDataCommand}" Style="{StaticResource SecondaryButton}"
+                                        HorizontalAlignment="Left" Margin="0,4,0,14" ToolTip="Deletes your Server First and Server Class Ranking data and turns both off."/>
 
                                 <TextBlock FontWeight="SemiBold" Text="Phone item search"/>
                                 <DockPanel Margin="0,4,0,12" LastChildFill="True">

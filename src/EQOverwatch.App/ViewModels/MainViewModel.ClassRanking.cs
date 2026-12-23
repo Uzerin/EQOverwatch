@@ -170,29 +170,40 @@ public sealed partial class MainViewModel
 
     partial void OnParticipateClassRankingChanged(bool value)
     {
-        UpdateRankingSummary();
         if (_restoring)
         {
+            UpdateRankingSummary();
+            return;
+        }
+
+        bool sure = value
+            ? ConfirmSharing("Take part in the Server Class Ranking?",
+                "Shares your own characters' names, classes and damage on raid boss kills. Anyone using EQ Overwatch can see it."
+                + (AnonymousSharing ? "" : AlsoTurnsOnAnonymous))
+            : ConfirmSharing("Turn off the Server Class Ranking?", "This deletes your characters from the ranking, on every server.");
+        if (!sure)
+        {
+            PutBack(() => ParticipateClassRanking = !value);
             return;
         }
 
         RequestSave();
         if (value)
         {
+            _rankingDeletePending = false;
+            TurnOnAnonymousForNamed();
             SharingSwitchedOn();
         }
         else
         {
             _rankingPending.Clear();
+            _rankingShared = 0;
             ForgetRankingSent();
             _rankingBackfillRead = 0; // taking part again reads every log again
-            if (_rankingService is not null && _namedId.Length > 0)
-            {
-                RankingTask = LeaveRankingAsync(_rankingService);
-            }
-
-            LeaveBossMarksWhenOff();
+            DeleteNamed(firsts: false, ranking: true);
         }
+
+        UpdateRankingSummary();
     }
 
     partial void OnRankingByScoreChanged(bool value)
@@ -328,7 +339,7 @@ public sealed partial class MainViewModel
             AutoImportTask = BackfillRankingAsync();
         }
 
-        if (_rankingService is null || _rankingBusy)
+        if (_rankingService is null || _rankingBusy || _namedDeleteBusy)
         {
             return;
         }
@@ -397,26 +408,6 @@ public sealed partial class MainViewModel
 
         ShowRanking();
         UpdateRankingSummary();
-    }
-
-    private async Task LeaveRankingAsync(IClassRankingService service)
-    {
-        try
-        {
-            foreach (string server in FirstsServers.ToList())
-            {
-                await service.DeleteAsync(server, _namedId, _namedKey);
-            }
-
-            RankingShareSummary = "Your characters were taken out of the ranking.";
-            ReportSharing("Class ranking", null);
-            LoadRankingSoon();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            RankingShareSummary = "Couldn't take your characters out yet: " + ex.Message;
-            ReportSharing("Class ranking", ex.Message, ex);
-        }
     }
 
     /// <summary>
@@ -543,7 +534,7 @@ public sealed partial class MainViewModel
     private void UpdateRankingSummary() =>
         RankingShareSummary = ParticipateClassRanking
             ? $"Taking part. Sent this session: {_rankingShared.ToString(CultureInfo.CurrentCulture)} raid boss kill(s) of your own characters."
-            : "Not taking part in the Server Class Ranking.";
+            : _rankingDeletePending ? "Off. Your characters are being deleted from the ranking." : "Not taking part in the Server Class Ranking.";
 
     private RankingBoard _rankingShown = RankingBoard.Empty;
 

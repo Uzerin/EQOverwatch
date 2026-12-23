@@ -50,31 +50,31 @@
         <TextBlock Text="2  Sharing" FontSize="15" FontWeight="SemiBold" Margin="0,22,0,8"/>
         <Border Padding="14,10" CornerRadius="8" BorderThickness="1" Margin="0,0,0,8"
                 Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSoftBrush}">
-            <CheckBox x:Name="AnonymousSharing" IsChecked="True">
+            <CheckBox x:Name="AnonymousSharing" IsChecked="True" Unchecked="Anonymous_Unchecked">
                 <StackPanel Margin="4,0,0,0">
                     <TextBlock Text="Enable anonymous sharing"/>
                     <TextBlock FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" MaxWidth="590" HorizontalAlignment="Left"
-                               Text="Drop tables, raid boss ticks, leveling zones, mob stats, Resource Hunter bonuses and the player count, shared with other players. No character names and no IP addresses. Syncs when the app opens after you played, when you close it, and every 6 hours while you play."/>
+                               Text="Drop tables, raid boss ticks, leveling zones, mob stats, Resource Hunter bonuses and the player count, shared with other players. No character names and no IP addresses. Syncs when the app opens after you played, when you close it, and every hour while you play."/>
                 </StackPanel>
             </CheckBox>
         </Border>
         <Border Padding="14,10" CornerRadius="8" BorderThickness="1"
                 Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSoftBrush}">
-            <CheckBox x:Name="ServerFirst" IsChecked="False">
+            <CheckBox x:Name="ServerFirst" IsChecked="False" Checked="Named_Checked">
                 <StackPanel Margin="4,0,0,0">
                     <TextBlock Text="Share my raid fights for Server First"/>
                     <TextBlock FontSize="12" Foreground="#F59E0B" TextWrapping="Wrap" MaxWidth="590" HorizontalAlignment="Left"
-                               Text="Not anonymous: character names, guilds, classes and each player's damage and healing are shared for qualifying raid fights."/>
+                               Text="Not anonymous: character names, guilds, classes and each player's damage and healing are shared for qualifying raid fights. Needs anonymous sharing."/>
                 </StackPanel>
             </CheckBox>
         </Border>
         <Border Padding="14,10" CornerRadius="8" BorderThickness="1" Margin="0,8,0,0"
                 Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSoftBrush}">
-            <CheckBox x:Name="ClassRanking" IsChecked="False">
+            <CheckBox x:Name="ClassRanking" IsChecked="False" Checked="Named_Checked">
                 <StackPanel Margin="4,0,0,0">
                     <TextBlock Text="Participate in server class ranking"/>
                     <TextBlock FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" MaxWidth="590" HorizontalAlignment="Left"
-                               Text="Only counts for the most recent expansion on the server. Sends your own characters' names, classes and damage on raid boss kills; nobody else's. Reads all your logs once for past kills."/>
+                               Text="Only counts for the most recent expansion on the server. Sends your own characters' names, classes and damage on raid boss kills; nobody else's. Reads all your logs once for past kills. Needs anonymous sharing."/>
                 </StackPanel>
             </CheckBox>
         </Border>

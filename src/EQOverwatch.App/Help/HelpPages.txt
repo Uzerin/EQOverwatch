@@ -220,7 +220,7 @@ Every guild you have a roster for, from /outputfile guild: members, levels, rank
 ### Server Class Ranking
 Who tops each class on your server, from the raid boss kills of players taking part. Score is each player's best SDPS on each boss as a share of the best of their class on it, averaged over 3 or more bosses.
 ### Taking part
-Turn it on in Settings, Sharing. Only your own characters' names, classes and damage on raid boss kills are sent.
+Turn it on in Settings, Sharing (it needs Anonymous Sharing). Only your own characters' names, classes and damage on raid boss kills are sent. Turning it off deletes your characters from the ranking.
 
 ## Raid Link
 ### What it does
@@ -353,13 +353,13 @@ Windows notifications for tells, level-ups and personal bests while EverQuest is
 
 ## Sharing
 ### Anonymous sharing
-Sends your kills and drops, raid boss ticks, experience, mob stats and zone bonuses, and uses everyone's. No names leave your PC; all of it, the player count included, goes under one random id. Server First, the class ranking, phone item search and Discord posts can carry names, so they use a separate id. Delete everything I shared removes it. Shared data syncs when the app opens after you played, every hour while you play, and when you close it (a small Closing window shows each step, so the app never looks frozen); the Drop Table's shared counts are worked out four times a day.
+Shares your kills and drops, raid boss ticks and spell timers, experience, mob stats, zone bonuses and the daily player count, and uses everyone's. No names leave your PC; it all goes under one random id. Turning it off stops sharing. Shared data syncs when the app opens after you played, every hour while you play, and when you close it (a small Closing window shows each step, so the app never looks frozen); the Drop Table's shared counts are worked out four times a day.
 ### Sharing light
 The Sharing light in the top bar is green when the last uploads and downloads worked and red when one failed; hover over it for the reason. A failed part tries again on its own every 15 minutes. Click the red light, or Retry now in Settings, Sharing, to try at once. Shared mob stats and Server First are downloaded for the servers you played in the last two weeks (all of them if none) and for the server the Server First tab shows. Each failure is listed under Problems lately in Settings, General and kept in sharing.log in the app's data folder for 30 days. While sharing is on, failures are also reported to EQ Overwatch (what failed, which request, the reply code, the server's own error and the app version, without character names, ids or file paths) so they can be fixed; one that can't be sent waits until the service answers again.
 ### Not from shared info
 A tab that normally includes everyone's shared data (Drop Table, Mob History, Server Class Ranking, Leveling, Plat Per Hour, Resource Hunter, TLP) shows this warning when that sharing is off, so you know it shows only what your own logs saw. Overlays never show it.
 ### Server First and Server Class Ranking
-Not anonymous: these share character names (and guilds for Server First). Each is off until you turn it on.
+Not anonymous: these share character names (and guilds for Server First), under a separate id. Each is off until you turn it on, and both need Anonymous Sharing. Turning one off deletes what you shared for it; Delete my data does it for both.
 ### Phone
 Phone item search lets you search shared drops, and your own items, on your phone. Phone view shows the app on your phone over your home Wi-Fi, including community stats (the same as the Community tab) and these Help pages; a refresh keeps the tab you were on.
 ### Discord

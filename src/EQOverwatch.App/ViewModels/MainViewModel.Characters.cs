@@ -19,10 +19,10 @@ public sealed partial class MainViewModel
     /// <summary>"EQ Overwatch".</summary>
     public string AppName => AppInfo.Name;
 
-    /// <summary>"v1.30.1", read from this assembly's version.</summary>
+    /// <summary>"v1.30.2", read from this assembly's version.</summary>
     public string AppVersion { get; } = AppInfo.FormatVersion(typeof(MainViewModel).Assembly);
 
-    /// <summary>"EQ Overwatch v1.30.1": the window title, and the footer of the Discord picture.</summary>
+    /// <summary>"EQ Overwatch v1.30.2": the window title, and the footer of the Discord picture.</summary>
     public string WindowTitle => $"{AppName} {AppVersion}";
 
     // ───────────────────────── EverQuest folder ─────────────────────────
@@ -694,6 +694,7 @@ public sealed partial class MainViewModel
         }
 
         ShowFightHistoryNotice(); // the read goes on while the notice is open
+        AskForAnonymousSharing();
     }
 
     /// <summary>Read what the logs gained in the background after start-up (tests switch it off).</summary>

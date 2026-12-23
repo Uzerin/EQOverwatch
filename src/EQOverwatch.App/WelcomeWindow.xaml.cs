@@ -101,6 +101,11 @@ public partial class WelcomeWindow : Window
     /// <summary>The overlays ticked to open.</summary>
     public IReadOnlyCollection<Services.OverlayKind> Overlays => _overlays.Where(o => o.IsSelected).Select(o => o.Kind).ToList();
 
+    /// <summary>Server First and the class ranking need anonymous sharing: ticking one ticks it too.</summary>
+    private void Named_Checked(object sender, RoutedEventArgs e) => AnonymousSharing.IsChecked = true;
+
+    private void Anonymous_Unchecked(object sender, RoutedEventArgs e) => ServerFirst.IsChecked = ClassRanking.IsChecked = false;
+
     private void Window_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)

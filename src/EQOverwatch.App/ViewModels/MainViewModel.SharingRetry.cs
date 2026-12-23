@@ -33,6 +33,8 @@ public sealed partial class MainViewModel
         _lastSharingRetryUtc = nowUtc;
         _sharingRetryAtUtc = nowUtc + SharingAutoRetryEvery; // put back to "never" when the try works
         SharingLightTip = "Sharing: trying again…";
+        _nextNamedDeleteUtc = DateTime.MinValue;
+        RefreshNamedDeletes(nowUtc);
         StartSharedSync(download: true, upload: true, nowUtc);
         return SharedDropsTask = SyncSharedDropsAsync();
     }

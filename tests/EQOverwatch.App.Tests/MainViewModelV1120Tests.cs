@@ -148,7 +148,5 @@ public partial class MainViewModelTests
 
         public Task<IReadOnlyDictionary<string, RaidBossMark>> DownloadAsync(string id, CancellationToken cancellation = default) =>
             Task.FromResult<IReadOnlyDictionary<string, RaidBossMark>>(Counts);
-
-        public Task DeleteAsync(string id, string key, CancellationToken cancellation = default) => Task.CompletedTask;
     }
 }
