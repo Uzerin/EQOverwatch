@@ -140,21 +140,21 @@ public sealed partial class MainViewModel
         {
             if (upload)
             {
-                EnsureSharingId();
+                EnsureAnonymousId();
                 List<string> mine;
                 lock (_raidBosses)
                 {
                     mine = _raidBosses.OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToList();
                 }
 
-                await service.UploadAsync(_levelingId, _levelingKey, mine);
+                await service.UploadAsync(AnonymousId, AnonymousKey, mine);
                 _bossMarksChanged = false;
             }
 
             if (download)
             {
                 _nextBossMarks = nowUtc + BossMarksEvery;
-                _bossMarks = await service.DownloadAsync(_levelingId.Length > 0 ? _levelingId : "none");
+                _bossMarks = await service.DownloadAsync(AnonymousId.Length > 0 ? AnonymousId : "none");
                 ShowMarkedBy();
                 RaidBossesChanged(); // a mob two installs marked counts for the ranking now
             }
@@ -165,8 +165,8 @@ public sealed partial class MainViewModel
                 List<BossTimerGaps> timers = await Task.Run(BuildBossTimerUpload);
                 if (timers.Count > 0)
                 {
-                    EnsureSharingId();
-                    await service.UploadTimersAsync(_levelingId, _levelingKey, timers);
+                    EnsureAnonymousId();
+                    await service.UploadTimersAsync(AnonymousId, AnonymousKey, timers);
                 }
             }
 
@@ -192,7 +192,7 @@ public sealed partial class MainViewModel
     private void LeaveBossMarksWhenOff()
     {
         ShowMarkedBy();
-        if (SendsBossMarks || _bossMarksService is not { } service || _levelingId.Length == 0)
+        if (SendsBossMarks || _bossMarksService is not { } service || AnonymousId.Length == 0)
         {
             return;
         }
@@ -205,8 +205,8 @@ public sealed partial class MainViewModel
     {
         try
         {
-            await service.DeleteAsync(_levelingId, _levelingKey);
-            await service.DeleteTimersAsync(_levelingId, _levelingKey);
+            await service.DeleteAsync(AnonymousId, AnonymousKey);
+            await service.DeleteTimersAsync(AnonymousId, AnonymousKey);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

@@ -63,6 +63,7 @@ public sealed partial class MainViewModel
         _sharedDrops = service;
         _nextSharedDropsSyncUtc = DateTime.MinValue;
         _nextPlayerCountUtc = DateTime.MinValue;
+        _nextIdMergeUtc = DateTime.MinValue;
     }
 
     private void RestoreSharedDrops(Core.Settings.AppSettings settings)
@@ -71,6 +72,7 @@ public sealed partial class MainViewModel
         _sharedDropsKey = settings.SharedDropsKey ?? string.Empty;
         _playerCountId = settings.PlayerCountId ?? string.Empty;
         _playerCountDay = settings.PlayerCountDay ?? string.Empty;
+        RestoreSharingIds(settings);
         CountMeIn = settings.CountMeIn;
         _allLogsLoadOffered = settings.AllLogsLoadOffered;
         _fightHistoryNoticeShown = settings.FightHistoryNoticeShown;
@@ -106,16 +108,11 @@ public sealed partial class MainViewModel
 
     private async Task SendPlayerCountAsync(string today)
     {
-        if (_playerCountId.Length == 0)
-        {
-            _playerCountId = HttpSharedDropsService.NewInstall().Id;
-            RequestSave();
-        }
-
+        string id = PlayerCountIdNow();
         _playerCountBusy = true;
         try
         {
-            await _sharedDrops!.PingAsync(_playerCountId, Core.AppInfo.Version, RecentServers());
+            await _sharedDrops!.PingAsync(id, Core.AppInfo.Version, RecentServers());
             _playerCountDay = today;
             RequestSave();
         }
@@ -181,6 +178,7 @@ public sealed partial class MainViewModel
     /// <summary>Called on every refresh: every few minutes, uploads or downloads whatever is due (not while the log history is read).</summary>
     private void RefreshSharedDrops(DateTime nowUtc)
     {
+        RefreshSharingIds(nowUtc);
         RefreshPlayerCount(nowUtc);
         RefreshPlayerStats(nowUtc);
         RefreshPlaytime(nowUtc);

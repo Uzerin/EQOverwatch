@@ -339,10 +339,10 @@ public sealed partial class AppSettings
     /// <summary>The local day Sync now was last used ("yyyy-MM-dd"): it can be used once a day.</summary>
     public string? SharedSyncManualDay { get; set; }
 
-    /// <summary>This install's random id for shared leveling (never a character name).</summary>
+    /// <summary>This install's random id for what carries names: Server First, the class ranking, phone items and Discord webhooks.</summary>
     public string LevelingId { get; set; } = string.Empty;
 
-    /// <summary>The secret that lets only this install add leveling under its id.</summary>
+    /// <summary>The secret that goes with <see cref="LevelingId"/>.</summary>
     public string LevelingKey { get; set; } = string.Empty;
 
     /// <summary>Upload the items on your characters for the phone page (with names, read only with your private phone link). Off by default.</summary>
@@ -417,7 +417,7 @@ public sealed partial class AppSettings
     /// <summary>Upload this PC's drops to the online shared table (on unless switched off).</summary>
     public bool ShareMyDrops { get; set; } = true;
 
-    /// <summary>This install's random id in the online shared table (made on the first upload; never a character name).</summary>
+    /// <summary>This install's one random id for everything anonymous, the player count included (never a character name).</summary>
     public string SharedDropsId { get; set; } = string.Empty;
 
     /// <summary>The secret that lets only this install replace or remove its online file.</summary>
@@ -426,11 +426,14 @@ public sealed partial class AppSettings
     /// <summary>Send the anonymous player count once a day (a random id and the app version, nothing else).</summary>
     public bool CountMeIn { get; set; } = true;
 
-    /// <summary>The random id the player count uses (not the shared drops id; never a character name).</summary>
+    /// <summary>The random id the player count used before 1.30.1; empty once it uses the anonymous id.</summary>
     public string PlayerCountId { get; set; } = string.Empty;
 
     /// <summary>The UTC day ("2026-11-16") this install was last counted.</summary>
     public string PlayerCountDay { get; set; } = string.Empty;
+
+    /// <summary>The service put everything anonymous this install shared, and its player count, under one id (1.30.1).</summary>
+    public bool SharingIdsMerged { get; set; }
 
     /// <summary>
     /// True once the one-time load of every log's full history into Mob History was done or declined (asked on the first open of

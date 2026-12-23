@@ -49,7 +49,7 @@ public partial class MainViewModel
 
     private async Task DeleteSharedPlatAsync()
     {
-        if (_resourceService is not { } service || _levelingId.Length == 0)
+        if (_resourceService is not { } service || AnonymousId.Length == 0)
         {
             return;
         }
@@ -58,7 +58,7 @@ public partial class MainViewModel
         {
             try
             {
-                await service.DeletePlatAsync(server, _levelingId, _levelingKey);
+                await service.DeletePlatAsync(server, AnonymousId, AnonymousKey);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {

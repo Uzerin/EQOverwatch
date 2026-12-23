@@ -62,12 +62,15 @@ as many characters as you play, without touching the game.
 Settings are saved in `%LocalAppData%\EQOverwatch`. When a new version is out, a bar at the top offers **Install update**, which
 downloads it, checks it and restarts the app; your settings are kept. Uninstall from Windows' Installed apps.
 
-**Player count:** once a day the app sends a random id, its version number and the names of the servers you played on, so we know
+**Player count:** once a day the app sends its anonymous id, its version number and the names of the servers you played on, so we know
 how many people use it and on which servers (shown at the top of the app and on the TLP tab). No character names and no IP addresses
-are kept. Untick **Count me in the anonymous player count** on Settings to stop it.
+are kept. It is part of **Participate in anonymous sharing** on Settings, Sharing; untick that to stop it.
+
+**Ids:** everything anonymous goes under one random id. Server First, the class ranking, phone item search and Discord posts can carry
+names, so they use a separate id.
 
 **Shared data** (drops, raid boss ticks, leveling, mob stats, the class ranking) downloads when the app opens after you played,
-uploads when you close it, and does both every 6 hours while you play. Server First kills are sent right away.
+uploads when you close it, and does both every hour while you play. Server First kills are sent right away.
 
 ## Tips
 
@@ -82,6 +85,9 @@ uploads when you close it, and does both every 6 hours while you play. Server Fi
   same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
+
+### 1.30.1
+- Corrected how players are counted for Community Engagement
 
 ### 1.30.0
 - Leveling has a Hot Zones tab showing which zone is hot at each level on your server

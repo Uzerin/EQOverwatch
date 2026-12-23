@@ -1981,8 +1981,8 @@ public sealed partial class MainViewModel : ObservableObject
         ShowWhatsNew = ShowWhatsNewAfterUpdates,
         ServerStatusAlerts = ServerStatusAlerts,
         ShareMyLeveling = ShareMyLeveling,
-        LevelingId = _levelingId,
-        LevelingKey = _levelingKey,
+        LevelingId = _namedId,
+        LevelingKey = _namedKey,
         LevelingExpansions = new Dictionary<string, List<int>>(_levelingExpansions, StringComparer.OrdinalIgnoreCase),
         LevelingGroup = LevelingGroup,
         LevelingAa = LevelingAa,
@@ -1997,6 +1997,7 @@ public sealed partial class MainViewModel : ObservableObject
         LastRecheckBytes = _lastRecheck.Bytes,
         PlayerCountId = _playerCountId,
         PlayerCountDay = _playerCountDay,
+        SharingIdsMerged = _idsMerged,
     };
 
     private readonly Dictionary<string, WindowPlacementSetting> _windowPlacements = new(StringComparer.OrdinalIgnoreCase);

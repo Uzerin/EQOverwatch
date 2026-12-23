@@ -5942,7 +5942,7 @@
                                     <StackPanel>
                                         <TextBlock FontWeight="SemiBold" Text="Anonymous Sharing"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,6"
-                                                   Text="No names leave your PC. Each install shares under a random id."/>
+                                                   Text="No names leave your PC. All of it, the player count included, goes under one random id. Server First, the class ranking, phone item search and Discord posts can carry names, so they use a separate id."/>
                                         <CheckBox Content="Participate in anonymous sharing" IsChecked="{Binding AnonymousSharing}" Margin="0,2,0,4"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="Sends yours and uses everyone's:"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="10,2,0,6" LineHeight="20"

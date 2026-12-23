@@ -42,6 +42,13 @@ public interface ISharedDropsService
     Task PingAsync(string id, string version, IReadOnlyList<string> servers, CancellationToken cancellation = default) =>
         PingAsync(id, version, cancellation);
 
+    /// <summary>
+    /// Puts this install's anonymous data and player count under its anonymous id (they had three ids before 1.30.1). False when the
+    /// service can't do it yet; safe to send again.
+    /// </summary>
+    Task<bool> MergeIdsAsync(string id, string key, string namedId, string namedKey, string countId, CancellationToken cancellation = default) =>
+        Task.FromResult(false);
+
     /// <summary>The public player counts, or null when they could not be read.</summary>
     Task<PlayerStats?> StatsAsync(CancellationToken cancellation = default) => Task.FromResult<PlayerStats?>(null);
 
@@ -235,6 +242,28 @@ public sealed class HttpSharedDropsService : ISharedDropsService
         using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
         using HttpResponseMessage response = await _http.PostAsync(new Uri(_base, "v1/ping"), content, cancellation).ConfigureAwait(false);
         await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
+    }
+
+    public async Task<bool> MergeIdsAsync(string id, string key, string namedId, string namedKey, string countId, CancellationToken cancellation = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_base, "v1/ids"))
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { anonymous = id, named = namedId, count = countId }), System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-Install-Key", key);
+        if (namedKey.Length > 0)
+        {
+            request.Headers.Add("X-Named-Key", namedKey);
+        }
+
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return false; // an older service
+        }
+
+        await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
+        return true;
     }
 
     private static long Header(HttpResponseMessage response, string name) =>

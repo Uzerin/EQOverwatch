@@ -65,6 +65,8 @@
 //   PUT    /v1/phone/{id}                your characters' items for the phone page (gzip JSON; X-Install-Key, X-Phone-Key)
 //   GET    /v1/phone                     those items (gzip JSON), for the holder of the phone key (X-Phone-Key)
 //   DELETE /v1/phone/{id}                take them down (X-Install-Key)
+//   POST   /v1/ids                       { anonymous, named, count }: puts an install's anonymous data and player count under its anonymous id
+//                                        (X-Install-Key: the anonymous id's key, X-Named-Key: the named id's); what was linked is not kept
 //   POST   /v1/ping                      { id, version, servers? }: counts this install as active today (and on those servers)
 //   GET    /v1/stats                     public player counts
 //   GET    /v1/sharing                   per server: players who ever shared drops, kills, drops, items; and for all servers
@@ -555,6 +557,10 @@ async function route(request, env) {
 
   if (parts[1] === "ping" && parts.length === 2 && method === "POST") {
     return ping(request, env);
+  }
+
+  if (parts[1] === "ids" && parts.length === 2 && method === "POST") {
+    return mergeIds(request, env);
   }
 
   if (parts[1] === "sharing" && parts.length === 2 && method === "GET") {
@@ -1398,19 +1404,32 @@ async function remove(request, env, server, id) {
     return json({ error: "Not allowed." }, 403);
   }
 
-  await takeDown(env, server, id);
+  await takeDownDrops(env, server, id);
   return json({ ok: true });
 }
 
-/** Removes an install's events on a server; the counts they were in are merged again at the next merge. */
-async function takeDown(env, server, id) {
-  await env.DB.batch([
+/** Removes an install's kills, drops and coin on a server; the counts they were in are merged again at the next merge. */
+async function takeDownDrops(env, server, id) {
+  await env.DB.batch(dropRemovals(env, server, id));
+  await env.FILES.delete(`drops/${server}/${id}`); // a file from before the daily merge
+}
+
+function dropRemovals(env, server, id) {
+  return [
     env.DB.prepare(
       "INSERT OR IGNORE INTO dirty (server, kind, zone, mob, item) SELECT DISTINCT server, kind, zone, mob, item FROM events " +
       "WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM events WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM coin WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM uploads WHERE server = ? AND id = ?").bind(server, id),
+    env.DB.prepare("INSERT INTO merged (server, pending) VALUES (?, 1) ON CONFLICT(server) DO UPDATE SET pending = 1").bind(server),
+  ];
+}
+
+/** Removes everything an install shared on a server (an admin block). */
+async function takeDown(env, server, id) {
+  await env.DB.batch([
+    ...dropRemovals(env, server, id),
     env.DB.prepare("DELETE FROM leveling WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM leveling_uploads WHERE server = ? AND id = ?").bind(server, id),
     env.DB.prepare("DELETE FROM firsts WHERE server = ? AND contributor = ?").bind(server, id),
@@ -1425,7 +1444,6 @@ async function takeDown(env, server, id) {
     env.DB.prepare("DELETE FROM mob_levels WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM mob_resists WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM mobs_uploads WHERE server = ? AND id = ?").bind(server, id),
-    env.DB.prepare("INSERT INTO merged (server, pending) VALUES (?, 1) ON CONFLICT(server) DO UPDATE SET pending = 1").bind(server),
   ]);
   await env.FILES.delete(`drops/${server}/${id}`); // a file from before the daily merge
   await clearMobsCache(env);
@@ -3885,6 +3903,85 @@ async function ping(request, env) {
       "INSERT INTO ping_servers (id, server, last_day, last_seen) VALUES (?, ?, ?, ?) " +
       "ON CONFLICT(id, server) DO UPDATE SET last_day = excluded.last_day, last_seen = excluded.last_seen")
       .bind(id, s, today, nowSeconds)));
+  }
+
+  return json({ ok: true });
+}
+
+// The tables of anonymous data and the column that says whose row it is. Server First, the ranking and phone items (with names) are not here.
+const ANONYMOUS_TABLES = [["leveling", "contributor"], ["leveling_extra", "contributor"], ["leveling_uploads", "id"], ["task_rewards", "contributor"],
+  ["task_uploads", "id"], ["hot_zones", "contributor"], ["boss_marks", "contributor"], ["boss_timers", "contributor"], ["mob_levels", "contributor"],
+  ["mob_resists", "contributor"], ["vendor_buys", "contributor"], ["spell_eras", "contributor"], ["mobs_uploads", "id"], ["zone_bonuses", "contributor"],
+  ["bonus_sizes", "contributor"], ["gate_totals", "contributor"], ["plat_rates", "contributor"]];
+const MOVE_SLICE = 5000;
+
+/**
+ * 1.30.1: an install used three ids (drops, everything else, the player count). Its anonymous data and its player count go under the
+ * drops id ("anonymous"); the other one ("named") keeps only what carries names. Safe to send again; which ids were an install's is not
+ * kept. A row both ids have stays the anonymous id's.
+ */
+async function mergeIds(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    body = null;
+  }
+
+  const id = body && typeof body.anonymous === "string" ? body.anonymous : "";
+  const named = body && typeof body.named === "string" ? body.named : "";
+  const count = body && typeof body.count === "string" ? body.count : "";
+  if (!ID.test(id) || (named && (!ID.test(named) || named === id)) || (count && (!ID.test(count) || count === id || count === named))) {
+    return json({ error: "Bad request." }, 400);
+  }
+
+  const auth = await installFor(request, env, id);
+  if (auth.error) return auth.error;
+
+  const other = named ? await env.DB.prepare("SELECT key_hash, blocked, created FROM installs WHERE id = ?").bind(named).first() : null;
+  if (other) {
+    const key = request.headers.get("X-Named-Key") || "";
+    if (!KEY.test(key) || !equal(other.key_hash, await sha256(key))) return json({ error: "That id belongs to another install." }, 403);
+    if (other.blocked) return json({ error: "This install's uploads are turned off." }, 403);
+  }
+
+  const statements = [];
+  if (other) {
+    for (const [table, column] of ANONYMOUS_TABLES) {
+      statements.push(env.DB.prepare(`UPDATE OR IGNORE ${table} SET ${column} = ? WHERE ${column} = ?`).bind(id, named),
+        env.DB.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).bind(named));
+    }
+
+    statements.push(env.DB.prepare("UPDATE installs SET created = MIN(created, ?) WHERE id = ?").bind(other.created, id));
+  }
+
+  if (named) {
+    statements.push(env.DB.prepare("UPDATE hooks SET owner = ? WHERE owner = ?").bind(named, id));
+  }
+
+  if (count) {
+    // An id with a key is an install's own, not a player count: it is never taken over this way.
+    const own = "NOT EXISTS (SELECT 1 FROM installs WHERE id = ?)";
+    statements.push(
+      env.DB.prepare(`INSERT INTO pings (id, version, first_day, last_day, last_seen) SELECT ?, version, first_day, last_day, last_seen FROM pings WHERE id = ? AND ${own} ` +
+        "ON CONFLICT(id) DO UPDATE SET first_day = MIN(first_day, excluded.first_day), last_day = MAX(last_day, excluded.last_day), " +
+        "last_seen = MAX(COALESCE(last_seen, 0), COALESCE(excluded.last_seen, 0))").bind(id, count, count),
+      env.DB.prepare(`DELETE FROM pings WHERE id = ? AND ${own}`).bind(count, count),
+      env.DB.prepare(`UPDATE OR IGNORE ping_servers SET id = ? WHERE id = ? AND ${own}`).bind(id, count, count),
+      env.DB.prepare(`DELETE FROM ping_servers WHERE id = ? AND ${own}`).bind(count, count));
+  }
+
+  if (statements.length > 0) await env.DB.batch(statements);
+
+  // Kills are the big table (up to 30,000 rows an install): a slice at a time, so other requests get their turn.
+  while (other) {
+    const to = (await env.DB.prepare("SELECT MAX(r) AS m FROM (SELECT rowid AS r FROM mob_kills WHERE contributor = ? ORDER BY rowid LIMIT ?)")
+      .bind(named, MOVE_SLICE).first())?.m;
+    if (!to) break;
+    await env.DB.batch([
+      env.DB.prepare("UPDATE OR IGNORE mob_kills SET contributor = ? WHERE contributor = ? AND rowid <= ?").bind(id, named, to),
+      env.DB.prepare("DELETE FROM mob_kills WHERE contributor = ? AND rowid <= ?").bind(named, to),
+    ]);
   }
 
   return json({ ok: true });

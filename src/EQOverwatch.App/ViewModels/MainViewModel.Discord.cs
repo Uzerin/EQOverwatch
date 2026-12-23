@@ -321,12 +321,14 @@ public sealed partial class MainViewModel
 
     private (string Id, string Key) DiscordInstall()
     {
-        if (_sharedDropsId.Length == 0 || _sharedDropsKey.Length == 0)
+        if (!_idsMerged)
         {
-            (_sharedDropsId, _sharedDropsKey) = HttpSharedDropsService.NewInstall();
+            EnsureSharedDropsInstall(); // where the webhooks were registered before 1.30.1
+            return (_sharedDropsId, _sharedDropsKey);
         }
 
-        return (_sharedDropsId, _sharedDropsKey);
+        EnsureNamedId(); // posts can carry names
+        return (_namedId, _namedKey);
     }
 
     private async Task SaveHook(HookKind kind)

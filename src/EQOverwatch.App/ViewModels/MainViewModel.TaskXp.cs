@@ -102,13 +102,13 @@ public sealed partial class MainViewModel
 
                 _nextTaskUpload[server] = nowUtc + SharedDropsUploadEvery;
                 IReadOnlyList<TaskReward> unshared = _taskRewards.Unshared(server);
-                if (unshared.Count == 0 || _levelingId.Length == 0 || _levelingKey.Length == 0)
+                if (unshared.Count == 0 || AnonymousId.Length == 0 || AnonymousKey.Length == 0)
                 {
                     continue;
                 }
 
                 List<TaskReward> batch = unshared.Take(20_000).ToList();
-                if (await service.UploadTasksAsync(server, _levelingId, _levelingKey, batch))
+                if (await service.UploadTasksAsync(server, AnonymousId, AnonymousKey, batch))
                 {
                     _taskRewards.MarkShared(server, batch[^1].Time);
                 }
@@ -118,7 +118,7 @@ public sealed partial class MainViewModel
         if (UseSharedLeveling && nowUtc >= _nextTaskDownload)
         {
             _nextTaskDownload = nowUtc + LevelingDownloadEvery;
-            _sharedTasks = await service.DownloadAllTasksAsync(_levelingId.Length > 0 ? _levelingId : "none");
+            _sharedTasks = await service.DownloadAllTasksAsync(AnonymousId.Length > 0 ? AnonymousId : "none");
         }
     }
 

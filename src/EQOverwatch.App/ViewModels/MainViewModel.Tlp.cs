@@ -495,8 +495,8 @@ public sealed partial class MainViewModel
                 .ToList();
             if (fresh.Count > 0)
             {
-                EnsureSharingId();
-                if (await service.UploadSizesAsync(server, _levelingId, _levelingKey, fresh))
+                EnsureAnonymousId();
+                if (await service.UploadSizesAsync(server, AnonymousId, AnonymousKey, fresh))
                 {
                     _sharedSizes.UnionWith(fresh.Select(x => SizeKey(server, x)));
                 }

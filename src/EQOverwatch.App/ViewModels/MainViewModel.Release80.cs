@@ -160,8 +160,8 @@ public sealed partial class MainViewModel
                     continue;
                 }
 
-                EnsureSharingId();
-                if (await service.UploadAsync(server, _levelingId, _levelingKey, body))
+                EnsureAnonymousId();
+                if (await service.UploadAsync(server, AnonymousId, AnonymousKey, body))
                 {
                     _mobStatsSharedThrough[server] = through;
                     RequestSave();
@@ -248,7 +248,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task DeleteMySharedMobStats()
     {
-        if (_mobStatsService is null || _levelingId.Length == 0 || !_dialogs.Confirm("Delete shared mob stats?",
+        if (_mobStatsService is null || AnonymousId.Length == 0 || !_dialogs.Confirm("Delete shared mob stats?",
                 "Takes every kill, level range and resist count this PC shared off the service. Sharing mob stats is switched off."))
         {
             return;
@@ -259,7 +259,7 @@ public sealed partial class MainViewModel
 
     private async Task DeleteSharedMobStatsAsync()
     {
-        if (_mobStatsService is null || _levelingId.Length == 0)
+        if (_mobStatsService is null || AnonymousId.Length == 0)
         {
             return;
         }
@@ -268,7 +268,7 @@ public sealed partial class MainViewModel
         {
             foreach (string server in Logs.Select(l => l.ServerName).Where(LogFileName.IsServerName).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                await _mobStatsService.DeleteAsync(server, _levelingId, _levelingKey);
+                await _mobStatsService.DeleteAsync(server, AnonymousId, AnonymousKey);
             }
 
             ShareMyMobStats = false;

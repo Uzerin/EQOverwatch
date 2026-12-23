@@ -134,8 +134,8 @@ public sealed partial class MainViewModel
         _phoneBusy = true;
         try
         {
-            EnsureSharingId();
-            if (await service.UploadAsync(_levelingId, _levelingKey, _phoneKey, gzip))
+            EnsureNamedId();
+            if (await service.UploadAsync(_namedId, _namedKey, _phoneKey, gzip))
             {
                 _phoneFingerprint = fingerprint;
                 RequestSave();
@@ -161,7 +161,7 @@ public sealed partial class MainViewModel
     private async Task TakeDownPhoneItemsAsync()
     {
         _phoneFingerprint = string.Empty;
-        if (_phoneService is null || _levelingId.Length == 0 || _levelingKey.Length == 0)
+        if (_phoneService is null || _namedId.Length == 0 || _namedKey.Length == 0)
         {
             PhoneItemsStatus = "Off. The phone page still searches everyone's shared drops.";
             return;
@@ -169,7 +169,7 @@ public sealed partial class MainViewModel
 
         try
         {
-            await _phoneService.DeleteAsync(_levelingId, _levelingKey);
+            await _phoneService.DeleteAsync(_namedId, _namedKey);
             PhoneItemsStatus = "Off. Your items were deleted from the service.";
             ReportSharing("Phone items", null);
         }

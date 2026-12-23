@@ -265,8 +265,8 @@ public sealed partial class MainViewModel
                 {
                     try
                     {
-                        EnsureSharingId();
-                        if (await service.UploadAsync(server, _levelingId, _levelingKey, found))
+                        EnsureAnonymousId();
+                        if (await service.UploadAsync(server, AnonymousId, AnonymousKey, found))
                         {
                             store.MarkShared(server, found);
                         }

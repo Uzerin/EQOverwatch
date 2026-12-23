@@ -186,7 +186,7 @@ public sealed partial class MainViewModel
             _rankingPending.Clear();
             ForgetRankingSent();
             _rankingBackfillRead = 0; // taking part again reads every log again
-            if (_rankingService is not null && _levelingId.Length > 0)
+            if (_rankingService is not null && _namedId.Length > 0)
             {
                 RankingTask = LeaveRankingAsync(_rankingService);
             }
@@ -351,13 +351,13 @@ public sealed partial class MainViewModel
             if (upload && _rankingPending.Count > 0 && ParticipateClassRanking)
             {
                 _rankingSendNow = false; // one try; what is left goes at the next sync
-                EnsureSharingId();
+                EnsureNamedId();
                 _rankingPending.RemoveAll(p => !EQOverwatch.Core.Drops.DropServers.CanShare(p.Server));
                 foreach (IGrouping<string, (string Server, RankingKill Kill)> batch in _rankingPending.ToList().GroupBy(p => p.Server))
                 {
                     foreach (List<RankingKill> kills in batch.Select(p => p.Kill).Take(RankingKillsPerSync).Chunk(50).Select(c => c.ToList()))
                     {
-                        if (!await service.UploadAsync(batch.Key, _levelingId, _levelingKey, kills))
+                        if (!await service.UploadAsync(batch.Key, _namedId, _namedKey, kills))
                         {
                             break; // too many today: the rest go at the next sync
                         }
@@ -379,7 +379,7 @@ public sealed partial class MainViewModel
                 _nextRankingDownload = nowUtc + RankingDownloadEvery;
                 int expansion = SelectedRankingExpansion?.Number ?? 0;
                 string key = RankingServiceKey(server);
-                RankingBoard board = await service.DownloadAsync(key, expansion, _levelingId.Length > 0 ? _levelingId : "none");
+                RankingBoard board = await service.DownloadAsync(key, expansion, _namedId.Length > 0 ? _namedId : "none");
                 _rankingBoards[key] = board;
             }
 
@@ -405,7 +405,7 @@ public sealed partial class MainViewModel
         {
             foreach (string server in FirstsServers.ToList())
             {
-                await service.DeleteAsync(server, _levelingId, _levelingKey);
+                await service.DeleteAsync(server, _namedId, _namedKey);
             }
 
             RankingShareSummary = "Your characters were taken out of the ranking.";

@@ -1,6 +1,7 @@
 -- EQ Overwatch shared drops and the anonymous player count. No IP addresses and no character names are stored.
 
--- Installs that share drops: a random id the app made, and the hash of its secret key.
+-- Installs that share: a random id the app made, and the hash of its secret key. Since 1.30.1 an app has two: one for everything
+-- anonymous and the player count, and one for what carries names (Server First, the ranking, phone items, Discord webhooks).
 CREATE TABLE IF NOT EXISTS installs (
   id TEXT PRIMARY KEY,
   key_hash TEXT NOT NULL,

@@ -283,12 +283,12 @@ public sealed partial class MainViewModel
         {
             if (_firstsPending.Count > 0 && ShareServerFirsts)
             {
-                EnsureSharingId();
+                EnsureNamedId();
                 _firstsPending.RemoveAll(p => !EQOverwatch.Core.Drops.DropServers.CanShare(p.Server));
                 foreach (IGrouping<string, (string Server, FirstFight Fight)> batch in _firstsPending.ToList().GroupBy(p => p.Server))
                 {
                     List<FirstFight> fights = batch.Select(p => p.Fight).Take(50).ToList();
-                    if (await service.UploadAsync(batch.Key, _levelingId, _levelingKey, fights))
+                    if (await service.UploadAsync(batch.Key, _namedId, _namedKey, fights))
                     {
                         _firstsShared += fights.Count;
                         _firstsPending.RemoveAll(p => p.Server == batch.Key && fights.Contains(p.Fight));
@@ -307,7 +307,7 @@ public sealed partial class MainViewModel
             foreach (string server in due.Where(EQOverwatch.Core.Drops.DropServers.CanShare))
             {
                 _nextFirstsDownload[server] = nowUtc + FirstsDownloadEvery;
-                ServerFirsts firsts = await service.DownloadAsync(server, _levelingId.Length > 0 ? _levelingId : "none");
+                ServerFirsts firsts = await service.DownloadAsync(server, _namedId.Length > 0 ? _namedId : "none");
                 _firsts[server] = firsts;
                 foreach (ServerFirstEntry mine in firsts.Entries.Where(e => e.Mine && e.Verified && !e.IsOpen))
                 {
@@ -331,16 +331,6 @@ public sealed partial class MainViewModel
 
         ShowServerFirsts_();
         UpdateShareSummaries();
-    }
-
-    /// <summary>The id and key every sharing kind but drops uses (a random id, never a name).</summary>
-    private void EnsureSharingId()
-    {
-        if (_levelingId.Length == 0 || _levelingKey.Length == 0)
-        {
-            (_levelingId, _levelingKey) = Core.Drops.HttpSharedDropsService.NewInstall();
-            RequestSave();
-        }
     }
 
     /// <summary>The firsts of a server (empty before they are downloaded).</summary>
@@ -551,7 +541,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task DeleteMySharedLeveling()
     {
-        if (_levelingService is null || _levelingId.Length == 0 || !_dialogs.Confirm("Delete shared leveling?",
+        if (_levelingService is null || AnonymousId.Length == 0 || !_dialogs.Confirm("Delete shared leveling?",
                 "Takes everything this PC shared for leveling off the service, on every server. Your own Leveling tab keeps your logs' numbers."))
         {
             return;
@@ -562,7 +552,7 @@ public sealed partial class MainViewModel
 
     private async Task DeleteSharedLevelingAsync()
     {
-        if (_levelingService is null || _levelingId.Length == 0)
+        if (_levelingService is null || AnonymousId.Length == 0)
         {
             return;
         }
@@ -571,7 +561,7 @@ public sealed partial class MainViewModel
         {
             foreach (string server in _leveling.Servers().Concat(_taskRewards.Servers()).Concat(_hotZones.Servers()).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                await _levelingService.DeleteAsync(server, _levelingId, _levelingKey); // task rewards go with it
+                await _levelingService.DeleteAsync(server, AnonymousId, AnonymousKey); // task rewards go with it
                 _leveling.ForgetShared(server);
                 _taskRewards.ForgetShared(server);
                 _hotZones.ForgetShared(server);
@@ -591,7 +581,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task DeleteMySharedFirsts()
     {
-        if (_firstsService is null || _levelingId.Length == 0 || !_dialogs.Confirm("Delete shared Server First fights?",
+        if (_firstsService is null || _namedId.Length == 0 || !_dialogs.Confirm("Delete shared Server First fights?",
                 "Takes every raid fight this PC shared for Server First off the service, on every server, names and all."))
         {
             return;
@@ -601,7 +591,7 @@ public sealed partial class MainViewModel
         {
             foreach (string server in FirstsServers)
             {
-                await _firstsService.DeleteAsync(server, _levelingId, _levelingKey);
+                await _firstsService.DeleteAsync(server, _namedId, _namedKey);
             }
 
             ShareServerFirsts = false;

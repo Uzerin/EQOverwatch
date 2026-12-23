@@ -124,10 +124,10 @@ public partial class MainViewModel
                 IReadOnlyList<PlatZoneRate> best = _plat.BestDays(server);
                 if (ShareMyMobStats && best.Count > 0 && _platSchedule.Changed(server, best))
                 {
-                    EnsureSharingId();
-                    if (_levelingId.Length > 0 && _levelingKey.Length > 0)
+                    EnsureAnonymousId();
+                    if (AnonymousId.Length > 0 && AnonymousKey.Length > 0)
                     {
-                        await service.UploadPlatAsync(server, _levelingId, _levelingKey, best);
+                        await service.UploadPlatAsync(server, AnonymousId, AnonymousKey, best);
                         _platSchedule.Uploaded(server, best);
                     }
                 }

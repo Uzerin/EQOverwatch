@@ -86,12 +86,12 @@ public sealed partial class MainViewModel
     /// <summary>Shares new sightings (with shared leveling) and downloads everyone's hourly.</summary>
     private async Task SyncHotZonesAsync(ILevelingService service, DateTime nowUtc)
     {
-        if (ShareMyLeveling && SharedUploadsOpen && _levelingId.Length > 0 && _levelingKey.Length > 0)
+        if (ShareMyLeveling && SharedUploadsOpen && AnonymousId.Length > 0 && AnonymousKey.Length > 0)
         {
             foreach (string server in _hotZones.Servers().Where(Core.Drops.DropServers.CanShare))
             {
                 List<HotZoneSighting> unshared = _hotZones.Unshared(server).Take(200).ToList();
-                if (unshared.Count > 0 && await service.UploadHotZonesAsync(server, _levelingId, _levelingKey, unshared))
+                if (unshared.Count > 0 && await service.UploadHotZonesAsync(server, AnonymousId, AnonymousKey, unshared))
                 {
                     _hotZones.MarkShared(unshared);
                 }

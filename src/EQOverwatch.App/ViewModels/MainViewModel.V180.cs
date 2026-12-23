@@ -200,10 +200,10 @@ public partial class MainViewModel
                 if (ShareMyMobStats && _gatesShared.GetValueOrDefault(server) != day)
                 {
                     (int completed, int collapsed) = _tallies.GateOnServer(server);
-                    EnsureSharingId();
-                    if (_levelingId.Length > 0 && _levelingKey.Length > 0)
+                    EnsureAnonymousId();
+                    if (AnonymousId.Length > 0 && AnonymousKey.Length > 0)
                     {
-                        await service.UploadGatesAsync(server, _levelingId, _levelingKey, completed, collapsed);
+                        await service.UploadGatesAsync(server, AnonymousId, AnonymousKey, completed, collapsed);
                         _gatesShared[server] = day;
                         SaveUnlessRestoring();
                     }

@@ -9,7 +9,9 @@ work until an old backlog is first caught up.
 - **Shared leveling:** each install that opts in uploads, at most once a day per server, its leveling stretches: zone, level, solo
   or group, time, experience (bonuses and power leveling taken out by the app) and kills. The app downloads them summed per player
   (players numbered per answer, not named), zone, 5-level band and solo/group, and ranks zones itself.
-- **Player count:** once a day the app sends a random install id and its version. Stored: the id, the version, the first and last day seen.
+- **Player count:** once a day the app sends its anonymous id and its version. Stored: the id, the version, the first and last day seen.
+- **Two ids (1.30.1):** everything anonymous and the player count share one random id; Server First, the class ranking, phone items and
+  Discord webhooks use another. `POST /v1/ids` moves an older app's data over once; which ids belonged together is not kept.
 - **Shared mob stats:** once a day per server, each install's new kills (time, damage, attackers), its /con level ranges by zone and
   its resist counts. No names. Regen/HP, levels and resists are pooled over every server; best kills stay per server.
 - **Server First (opt-in, off by default):** raid fights with more than 12 players on a named boss, shared WITH character names,

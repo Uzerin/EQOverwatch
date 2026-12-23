@@ -59,8 +59,6 @@ public sealed partial class MainViewModel
     private DateTime _nextLevelingScan = DateTime.MinValue;
     private bool _levelingBusy;
     private bool _levelingShowing;
-    private string _levelingId = string.Empty;
-    private string _levelingKey = string.Empty;
     private ZoneDirectory? _levelingZones;
     private string _levelingZonesFolder = string.Empty;
 
@@ -113,8 +111,8 @@ public sealed partial class MainViewModel
 
     private void RestoreLeveling(Core.Settings.AppSettings settings)
     {
-        _levelingId = settings.LevelingId ?? string.Empty;
-        _levelingKey = settings.LevelingKey ?? string.Empty;
+        _namedId = settings.LevelingId ?? string.Empty;
+        _namedKey = settings.LevelingKey ?? string.Empty;
         _levelingExpansions = new Dictionary<string, List<int>>(settings.LevelingExpansions ?? new(), StringComparer.OrdinalIgnoreCase);
         LevelingGroup = settings.LevelingGroup;
         LevelingAa = settings.LevelingAa;
@@ -348,11 +346,11 @@ public sealed partial class MainViewModel
             if (_levelingService is { } remover && _leveling.ReadAgain)
             {
                 // Read again under a newer power-leveling rule: what was shared under the old one is taken down, then shared again.
-                if (_levelingId.Length > 0 && _levelingKey.Length > 0)
+                if (AnonymousId.Length > 0 && AnonymousKey.Length > 0)
                 {
                     foreach (string server in servers)
                     {
-                        await remover.DeleteAsync(server, _levelingId, _levelingKey);
+                        await remover.DeleteAsync(server, AnonymousId, AnonymousKey);
                         _taskRewards.ForgetShared(server); // the task rewards and hot zones went with it: shared again
                         _hotZones.ForgetShared(server);
                     }
@@ -415,9 +413,9 @@ public sealed partial class MainViewModel
             return;
         }
 
-        EnsureSharingId();
+        EnsureAnonymousId();
         List<LevelingStretch> batch = unshared.OrderBy(s => s.Start).Take(20_000).ToList();
-        if (await service.UploadAsync(server, _levelingId, _levelingKey, batch))
+        if (await service.UploadAsync(server, AnonymousId, AnonymousKey, batch))
         {
             _leveling.MarkShared(server, batch[^1].Start);
         }
@@ -432,7 +430,7 @@ public sealed partial class MainViewModel
         }
 
         _nextLevelingDownload[PooledKey] = nowUtc + LevelingDownloadEvery;
-        SetPooledLeveling(await service.DownloadAllAsync(_levelingId.Length > 0 ? _levelingId : "none"), DateTime.UtcNow);
+        SetPooledLeveling(await service.DownloadAllAsync(AnonymousId.Length > 0 ? AnonymousId : "none"), DateTime.UtcNow);
     }
 
     private const string PooledKey = "all";
