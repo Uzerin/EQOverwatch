@@ -2,6 +2,22 @@ using System.Globalization;
 
 namespace EQOverwatch.Core.Parsing;
 
+/// <summary>What /consider says about a mob besides its level.</summary>
+[Flags]
+public enum MobTraits
+{
+    None = 0,
+
+    /// <summary>"a rare creature".</summary>
+    Rare = 1,
+
+    /// <summary>It would take considerable effort, a large force or an army to defeat.</summary>
+    Raid = 2,
+
+    /// <summary>It looks relatively weak.</summary>
+    Weak = 4,
+}
+
 /// <summary>
 /// Reads the result of <c>/consider</c> on a server that adds the target's level, such as
 /// <c>A Praetorian Pius scowls at you, ready to attack -- looks like he would wipe the floor with you! (Lvl: 62)</c>.
@@ -10,6 +26,7 @@ namespace EQOverwatch.Core.Parsing;
 public static class ConLineParser
 {
     private const string LevelMarker = "(Lvl: ";
+    private const string RareMark = " - a rare creature -";
 
     // The standard consider phrases, in the order they appear in the game (ally down to "ready to attack").
     private static readonly string[] Phrases =
@@ -29,8 +46,12 @@ public static class ConLineParser
     /// True for a consider line that carries a level. <paramref name="mob"/> is the name with a leading "A ", "An " or "The "
     /// lowercased, the way fights are named; <paramref name="level"/> is the number after "Lvl:".
     /// </summary>
-    public static bool TryParse(ReadOnlySpan<char> message, out string mob, out int level)
+    public static bool TryParse(ReadOnlySpan<char> message, out string mob, out int level) => TryParse(message, out mob, out level, out _);
+
+    /// <summary>The same; <paramref name="rare"/> is true for "Embra - a rare creature - scowls at you ..." (the name is just "Embra").</summary>
+    public static bool TryParse(ReadOnlySpan<char> message, out string mob, out int level, out bool rare)
     {
+        rare = false;
         mob = string.Empty;
         level = 0;
 
@@ -84,7 +105,7 @@ public static class ConLineParser
             return false;
         }
 
-        string name = message[..cut].ToString().Trim();
+        string name = WithoutRareMark(message[..cut].ToString(), out rare);
         if (name.Length == 0 || name.Equals("You", StringComparison.OrdinalIgnoreCase))
         {
             level = 0;
@@ -93,6 +114,35 @@ public static class ConLineParser
 
         mob = LowerArticle(name);
         return true;
+    }
+
+    /// <summary>"Embra - a rare creature -" becomes "Embra"; other names are only trimmed.</summary>
+    public static string WithoutRareMark(string name, out bool rare)
+    {
+        name = name.Trim();
+        rare = name.EndsWith(RareMark, StringComparison.OrdinalIgnoreCase);
+        return rare ? name[..^RareMark.Length].TrimEnd() : name;
+    }
+
+    /// <summary>
+    /// The line right after a /consider that says how strong the mob is for its level: <see cref="MobTraits.Weak"/> ("This creature
+    /// looks relatively weak."), <see cref="MobTraits.Raid"/> ("This creature would take an army to defeat!", also a small army, a large
+    /// force or considerable effort), or <see cref="MobTraits.None"/> for any other line.
+    /// </summary>
+    public static MobTraits Strength(ReadOnlySpan<char> message)
+    {
+        if (!message.StartsWith("This creature ", StringComparison.Ordinal))
+        {
+            return MobTraits.None;
+        }
+
+        if (message.SequenceEqual("This creature looks relatively weak."))
+        {
+            return MobTraits.Weak;
+        }
+
+        return message.StartsWith("This creature would take ", StringComparison.Ordinal) && message.EndsWith(" to defeat!", StringComparison.Ordinal)
+            ? MobTraits.Raid : MobTraits.None;
     }
 
     /// <summary>"A Praetorian Pius" becomes "a Praetorian Pius"; names without a leading article are unchanged.</summary>

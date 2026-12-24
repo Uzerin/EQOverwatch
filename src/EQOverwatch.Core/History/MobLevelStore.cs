@@ -1,9 +1,15 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using EQOverwatch.Core.Parsing;
 
 namespace EQOverwatch.Core.History;
 
-/// <summary>The lowest and highest level the logs have shown for one mob, in one zone (<see cref="Zone"/> null: zone not known).</summary>
-public sealed record MobLevels(string Mob, int Lowest, int Highest, string? Zone = null);
+/// <summary>
+/// The lowest and highest level the logs have shown for one mob, in one zone (<see cref="Zone"/> null: zone not known), and what its
+/// last /consider there said about it (rare, a raid mob, weak).
+/// </summary>
+public sealed record MobLevels(string Mob, int Lowest, int Highest, string? Zone = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] MobTraits Traits = MobTraits.None);
 
 /// <summary>
 /// Remembers the level range of every mob seen on a <c>/consider</c> line, per zone, in a JSON file. It is shared by every character and
@@ -47,12 +53,33 @@ public sealed class MobLevelStore
                         ZonesRebuilt = file?.ZonesRebuilt ?? false;
                     }
 
+                    var marked = new List<MobLevels>();
                     foreach (MobLevels entry in saved ?? new List<MobLevels>())
                     {
                         if (!string.IsNullOrWhiteSpace(entry.Mob) && entry.Lowest > 0 && entry.Highest >= entry.Lowest)
                         {
+                            string name = ConLineParser.WithoutRareMark(entry.Mob, out bool rare);
+                            if (rare)
+                            {
+                                marked.Add(entry with { Mob = name });
+                                continue;
+                            }
+
                             Zones(entry.Mob)[ZoneKey(entry.Zone)] = entry with { Zone = NullIfEmpty(entry.Zone) };
                         }
+                    }
+
+                    // Before 1.31.0 a rare mob was saved as "Embra - a rare creature -": its levels belong to "Embra".
+                    foreach (MobLevels entry in marked.Where(m => m.Mob.Length > 0))
+                    {
+                        ObserveLocked(entry.Mob, entry.Lowest, entry.Zone);
+                        ObserveLocked(entry.Mob, entry.Highest, entry.Zone);
+                        SetTraitsLocked(entry.Mob, entry.Zone, MobTraits.Rare, MobTraits.Rare);
+                    }
+
+                    if (marked.Count > 0)
+                    {
+                        Save();
                     }
                 }
             }
@@ -84,6 +111,43 @@ public sealed class MobLevelStore
         }
 
         return changed;
+    }
+
+    /// <summary>
+    /// Notes what a /consider said about a mob whose level was just seen in <paramref name="zone"/>: of the traits in
+    /// <paramref name="mask"/>, it has exactly <paramref name="traits"/>. Returns true when that is new.
+    /// </summary>
+    public bool SetTraits(string mob, string? zone, MobTraits traits, MobTraits mask)
+    {
+        lock (_gate)
+        {
+            if (!SetTraitsLocked(mob, zone, traits, mask))
+            {
+                return false;
+            }
+
+            Save();
+        }
+
+        Changed?.Invoke();
+        return true;
+    }
+
+    private bool SetTraitsLocked(string mob, string? zone, MobTraits traits, MobTraits mask)
+    {
+        if (!_levels.TryGetValue(mob, out Dictionary<string, MobLevels>? zones) || !zones.TryGetValue(ZoneKey(zone), out MobLevels? known))
+        {
+            return false;
+        }
+
+        MobTraits now = (known.Traits & ~mask) | (traits & mask);
+        if (now == known.Traits)
+        {
+            return false;
+        }
+
+        zones[ZoneKey(zone)] = known with { Traits = now };
+        return true;
     }
 
     /// <summary>Adds many sightings (a rebuild from the logs) with one save, and marks the store as rebuilt by zone.</summary>
@@ -226,7 +290,7 @@ public sealed class MobLevelStore
         MobLevels? all = null;
         foreach (MobLevels r in ranges)
         {
-            all = all is null ? r with { Zone = null } : all with { Lowest = Math.Min(all.Lowest, r.Lowest), Highest = Math.Max(all.Highest, r.Highest) };
+            all = all is null ? r with { Zone = null } : all with { Lowest = Math.Min(all.Lowest, r.Lowest), Highest = Math.Max(all.Highest, r.Highest), Traits = all.Traits | r.Traits };
         }
 
         return all;

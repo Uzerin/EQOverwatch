@@ -4,16 +4,30 @@ using EQOverwatch.App.Services;
 using EQOverwatch.Core.Drops;
 using EQOverwatch.Core.History;
 using EQOverwatch.Core.Models;
+using EQOverwatch.Core.Parsing;
 using EQOverwatch.Core.Resists;
 using EQOverwatch.Core.Spells;
 
 namespace EQOverwatch.App.ViewModels;
 
 /// <summary>What the mob card shows for a mob you /con: a heading and the lines the app has something for.</summary>
-public sealed record MobCardInfo(string Mob, string Heading, IReadOnlyList<string> Lines, IReadOnlyList<MobCardSpell>? Spells = null)
+public sealed record MobCardInfo(string Mob, string Heading, IReadOnlyList<string> Lines, IReadOnlyList<MobCardSpell>? Spells = null,
+    IReadOnlyList<MobCardTag>? Tags = null)
 {
+    /// <summary>What kind of mob it is (empty for a normal one).</summary>
+    public IReadOnlyList<MobCardTag> TagRows => Tags ?? Array.Empty<MobCardTag>();
+
     /// <summary>A raid boss's spells (empty for other mobs).</summary>
     public IReadOnlyList<MobCardSpell> SpellRows => Spells ?? Array.Empty<MobCardSpell>();
+}
+
+/// <summary>A mob's type next to its name on the mob card, with its background color.</summary>
+public sealed record MobCardTag(string Text, string Color)
+{
+    public static readonly MobCardTag Weak = new("Weak", "#FF4B5563");
+    public static readonly MobCardTag Rare = new("Rare", "#FF1D6FD1");
+    public static readonly MobCardTag RaidMob = new("Raid Mob", "#FFB45309");
+    public static readonly MobCardTag RaidBoss = new("Raid Boss", "#FFB91C1C");
 }
 
 /// <summary>
@@ -299,13 +313,42 @@ public partial class MainViewModel
         }
     }
 
+    /// <summary>
+    /// The mob's type: a raid boss only when an achievement or the service's list says so (a tick alone doesn't count), else a raid mob
+    /// or weak by its last /consider in the zone; rare is added to any of them. Empty for a normal mob.
+    /// </summary>
+    public IReadOnlyList<MobCardTag> MobTags(string mob, string? zone = null)
+    {
+        MobTraits traits = _mobLevels.Find(mob, zone)?.Traits ?? MobTraits.None;
+        var tags = new List<MobCardTag>();
+        if (AlwaysRaidBoss(mob, zone))
+        {
+            tags.Add(MobCardTag.RaidBoss);
+        }
+        else if (traits.HasFlag(MobTraits.Raid))
+        {
+            tags.Add(MobCardTag.RaidMob);
+        }
+        else if (traits.HasFlag(MobTraits.Weak))
+        {
+            tags.Add(MobCardTag.Weak);
+        }
+
+        if (traits.HasFlag(MobTraits.Rare))
+        {
+            tags.Add(MobCardTag.Rare);
+        }
+
+        return tags;
+    }
+
     /// <summary>"HP ~1.2M · Regen ~45/s", or "HP ~1.2M" when the regen is not known.</summary>
     public static string MobCardHpLine(long hitPoints, MobRegen? regen = null) =>
         $"HP ~{MobRegen.Compact(hitPoints)}" + (regen is { RegenKnown: true } ? $" · Regen {regen.RegenText}" : string.Empty);
 
     /// <summary>
     /// The mob card for <paramref name="mob"/>: your kills of it, its HP and regen, its biggest hit, the server first on <paramref name="server"/>,
-    /// the resist rates, its drops on <paramref name="server"/> and a raid boss's spells. Null when the app has none of these for the mob. The level range seen is the one for
+    /// the resist rates, its drops on <paramref name="server"/>, a raid boss's spells and the mob's type. Null when the app has none of these for the mob. The level range seen is the one for
     /// <paramref name="zone"/> (the zone the character is in), since one mob name can have other levels in other zones.
     /// </summary>
     public MobCardInfo? BuildMobCard(string mob, int level, string? server, string? zone = null)
@@ -369,7 +412,8 @@ public partial class MainViewModel
 
         IReadOnlyList<MobCardSpell> spells = IsRaidBoss(mob) || RaidRules.Any(r => r.MobText.Trim().Equals(mob.Trim(), StringComparison.OrdinalIgnoreCase))
             ? BossSpellRows(mob, culture) : Array.Empty<MobCardSpell>();
-        if (lines.Count == 0 && spells.Count == 0)
+        IReadOnlyList<MobCardTag> tags = MobTags(mob, zone);
+        if (lines.Count == 0 && spells.Count == 0 && tags.Count == 0)
         {
             return null;
         }
@@ -380,7 +424,7 @@ public partial class MainViewModel
             heading += $" (seen {seen.Lowest.ToString(culture)}–{seen.Highest.ToString(culture)})";
         }
 
-        return new MobCardInfo(mob, heading, lines, spells);
+        return new MobCardInfo(mob, heading, lines, spells, tags);
     }
 
     /// <summary>How many spells a raid boss's mob card lists.</summary>

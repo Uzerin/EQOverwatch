@@ -38,7 +38,24 @@
                 </DockPanel>
             </Border>
             <StackPanel Grid.Row="1" Margin="6,4" ClipToBounds="True">
-                <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Style="{StaticResource OverlayTextStyle}" Text="{Binding Heading}"/>
+                <DockPanel HorizontalAlignment="Left">
+                    <!-- The mob's type: docked first, so a long name is cut short before it. -->
+                    <ItemsControl DockPanel.Dock="Right" VerticalAlignment="Center" ItemsSource="{Binding Tags}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="6,0,0,0" Padding="6,0,6,1" CornerRadius="4" Background="{Binding Color}">
+                                    <TextBlock Style="{StaticResource OverlayTextStyle}" Foreground="White" Text="{Binding Text}"/>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Style="{StaticResource OverlayTextStyle}" Text="{Binding Heading}"/>
+                </DockPanel>
                 <ItemsControl Margin="0,3,0,0" ItemsSource="{Binding Lines}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>

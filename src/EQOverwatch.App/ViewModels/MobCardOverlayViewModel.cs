@@ -22,6 +22,10 @@ public sealed partial class MobCardOverlayViewModel : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<string> _lines = new[] { "/con a mob to see what the app knows about it." };
 
+    /// <summary>The mob's type (Weak, Rare, Raid Mob, Raid Boss) next to its name; empty for a normal mob.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<MobCardTag> _tags = Array.Empty<MobCardTag>();
+
     /// <summary>A raid boss's spells (resist type and adjustment, shortest time between casts, casts seen); empty for other mobs.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSpells))]
@@ -38,6 +42,7 @@ public sealed partial class MobCardOverlayViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(card);
         Heading = card.Heading;
+        Tags = card.TagRows;
         Lines = card.Lines;
         Spells = card.SpellRows;
         HasCard = true;

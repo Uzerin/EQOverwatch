@@ -87,22 +87,17 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
-### 1.30.4
-- Cleaned up more character/server issues
+### 1.31.0
+- Mob Card shows if a mob is weak, rare, a raid mob or a raid boss
+- Fixed rare mobs' levels being saved under the wrong name
 
-### 1.30.3
-- XP per hour now only counts time spent killing in the current zone, and Lesson of the Devoted is recognized
-- Overlay buffs are now kept separately for each server
-- Task rewards no longer count as kills in bonus XP and Experience by mob
-
-### 1.30.2
-- Improved data sharing service
-
-### 1.30.1
-- Corrected how players are counted for Community Engagement
-
-### 1.30.0
+### 1.30.x
 - Leveling has a Hot Zones tab showing which zone is hot at each level on your server
+- XP per hour now only counts time spent killing in the current zone, and Lesson of the Devoted is recognized
+- Task rewards no longer count as kills in bonus XP and Experience by mob
+- Overlay buffs are now kept separately for each server, and cleaned up more character/server issues
+- Corrected how players are counted for Community Engagement
+- Improved data sharing service
 
 ### 1.29.x
 - Moving your EverQuest folder no longer resets your characters and history

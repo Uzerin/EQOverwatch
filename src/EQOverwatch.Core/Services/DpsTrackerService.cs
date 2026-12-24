@@ -774,6 +774,35 @@ public partial class DpsTrackerService : IDpsEventSink
     /// </summary>
     public Action<string, int, string?>? MobLevelSeen { get; set; }
 
+    /// <summary>
+    /// Called with the mob's name, the zone, its traits and which traits this line tells about, right after <see cref="MobLevelSeen"/>
+    /// (rare or not) and again at the log's next line (a raid mob, weak or neither). Returns true when that was news.
+    /// </summary>
+    public Func<string, string?, EQOverwatch.Core.Parsing.MobTraits, EQOverwatch.Core.Parsing.MobTraits, bool>? MobTraitsSeen { get; set; }
+
+    /// <summary>Each log's /consider whose next line has not been read yet.</summary>
+    private readonly Dictionary<string, MobConsideration> _openCons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The line after a /consider: "This creature would take an army to defeat!", "This creature looks relatively weak.", or anything else.</summary>
+    private void FinishCon(ReadOnlySpan<char> message)
+    {
+        MobConsideration? con;
+        lock (_gate)
+        {
+            if (_openCons.Count == 0 || !_openCons.Remove(OwnerKey, out con))
+            {
+                return;
+            }
+        }
+
+        EQOverwatch.Core.Parsing.MobTraits strength = EQOverwatch.Core.Parsing.ConLineParser.Strength(message);
+        bool news = MobTraitsSeen?.Invoke(con.Mob, con.Zone, strength, EQOverwatch.Core.Parsing.MobTraits.Raid | EQOverwatch.Core.Parsing.MobTraits.Weak) ?? false;
+        if (news && strength != EQOverwatch.Core.Parsing.MobTraits.None && LiveOwner() is not null)
+        {
+            MobConsidered?.Invoke(con); // the card again, now with the type
+        }
+    }
+
     /// <summary>Called with the boss's name for every server kill announcement, while a log is tailed, imported or caught up.</summary>
     public Action<string>? RaidBossAnnounced { get; set; }
 
@@ -903,6 +932,7 @@ public partial class DpsTrackerService : IDpsEventSink
 
         _roster?.Observe(message, server, clock == default ? null : clock);
         Party.Observe(owner, message, clock, server);
+        FinishCon(message);
         if (message.Length > 0 && message[0] == '[')
         {
             PlayerLine?.Invoke(server, message.ToString());
@@ -929,7 +959,7 @@ public partial class DpsTrackerService : IDpsEventSink
         // /consider lines that show a level ("... (Lvl: 62)") feed the shared mob level ranges.
         Action<string, int, string?>? levelSeen = MobLevelSeen;
         if ((levelSeen is not null || MobConsidered is not null)
-            && EQOverwatch.Core.Parsing.ConLineParser.TryParse(message, out string conMob, out int conLevel))
+            && EQOverwatch.Core.Parsing.ConLineParser.TryParse(message, out string conMob, out int conLevel, out bool conRare))
         {
             string? zone;
             string conServer;
@@ -940,9 +970,16 @@ public partial class DpsTrackerService : IDpsEventSink
             }
 
             levelSeen?.Invoke(conMob, conLevel, zone);
-            if (LiveOwner() is { } consider)
+            MobTraitsSeen?.Invoke(conMob, zone, conRare ? EQOverwatch.Core.Parsing.MobTraits.Rare : EQOverwatch.Core.Parsing.MobTraits.None, EQOverwatch.Core.Parsing.MobTraits.Rare);
+            var con = new MobConsideration(owner, conMob, conLevel, zone, conServer.Length > 0 ? conServer : null);
+            lock (_gate)
             {
-                MobConsidered?.Invoke(new MobConsideration(consider, conMob, conLevel, zone, conServer.Length > 0 ? conServer : null));
+                _openCons[OwnerKey] = con;
+            }
+
+            if (LiveOwner() is not null)
+            {
+                MobConsidered?.Invoke(con);
             }
         }
 

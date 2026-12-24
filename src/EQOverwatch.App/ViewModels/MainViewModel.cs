@@ -103,6 +103,8 @@ public sealed partial class MainViewModel : ObservableObject
         _clock = clock ?? (() => DateTime.Now); // log timestamps are in the PC's local time
         _pipeline.LiveDps.MobLevelSeen = (mob, level, zone) => _mobLevels.Observe(mob, level, zone); // /consider lines feed the shared level ranges, per zone
         _pipeline.HistoricalDps.MobLevelSeen = (mob, level, zone) => _mobLevels.Observe(mob, level, zone);
+        _pipeline.LiveDps.MobTraitsSeen = _mobLevels.SetTraits; // rare, a raid mob or weak, for the mob card
+        _pipeline.HistoricalDps.MobTraitsSeen = _mobLevels.SetTraits;
         ArgumentNullException.ThrowIfNull(settings);
 
         PendingSharedTriggers.CollectionChanged += (_, _) => OnPendingSharedChanged();
