@@ -142,7 +142,7 @@ public sealed partial class MainViewModel
 
     private sealed record DayResult(IReadOnlyList<SessionSummary> Sessions, IReadOnlyList<SpellDayRow> Spells, IReadOnlyList<ResistDayRow> Resists,
         IReadOnlyList<(DateTime Day, SessionSummary Summary)> Week, IReadOnlyList<(string Zone, double Xp, int Gains, double Hours)> ZoneXp,
-        IReadOnlyList<ResistDayRow> WeekResists, IReadOnlyList<(string Zone, double Platinum, double Hours)>? ZonePlat = null);
+        IReadOnlyList<ResistDayRow> WeekResists);
 
     /// <summary>The Session tab's platinum by zone over the last seven days.</summary>
     [ObservableProperty]
@@ -205,7 +205,6 @@ public sealed partial class MainViewModel
         {
             ShowDayStats(result.Sessions, result.Spells, result.Resists, result.Week);
             ShowZoneXp(result.ZoneXp);
-            ShowZonePlat(result.ZonePlat ?? Array.Empty<(string, double, double)>());
             _weekResists = result.WeekResists;
         }
 
@@ -233,7 +232,7 @@ public sealed partial class MainViewModel
             try
             {
                 scanner.Update(logs, nowLocal);
-                Interlocked.Exchange(ref _dayResult, new DayResult(scanner.Sessions(nowLocal), scanner.Spells(), scanner.Resists(), scanner.Week(nowLocal), scanner.ZoneXp(nowLocal), scanner.WeekResists(), scanner.ZonePlat(nowLocal))); // shown on the next tick
+                Interlocked.Exchange(ref _dayResult, new DayResult(scanner.Sessions(nowLocal), scanner.Spells(), scanner.Resists(), scanner.Week(nowLocal), scanner.ZoneXp(nowLocal), scanner.WeekResists())); // shown on the next tick
             }
             catch (Exception)
             {
@@ -287,14 +286,26 @@ public sealed partial class MainViewModel
         });
     }
 
-    /// <summary>Puts today's numbers on the Session and Spell Stats tabs (UI thread).</summary>
-    public void ShowDayStats(IReadOnlyList<SessionSummary> sessions, IReadOnlyList<SpellDayRow> spells, IReadOnlyList<ResistDayRow> resists,
-        IReadOnlyList<(DateTime Day, SessionSummary Summary)>? week = null)
+    private IReadOnlyList<SessionSummary> _sessionsToday = Array.Empty<SessionSummary>();
+    private IReadOnlyList<(DateTime Day, SessionSummary Summary)> _sessionsWeek = Array.Empty<(DateTime, SessionSummary)>();
+    private bool _sessionsRead;
+
+    /// <summary>The Session tab's rows and plat by zone for the server picked at the top.</summary>
+    private void RebuildSessions()
     {
+        if (!_sessionsRead)
+        {
+            return; // still "Reading today's logs…"
+        }
+
         CultureInfo culture = CultureInfo.CurrentCulture;
+        string? server = ToolsServerFilter;
+        List<SessionSummary> today = _sessionsToday.Where(s => InServer(s.Server, s.Character, server)).ToList();
+        var week = _sessionsWeek.Where(w => InServer(w.Summary.Server, w.Summary.Character, server)).ToList();
+        CharacterLabels labels = LabelsFor(_sessionsWeek.Select(w => (w.Summary.Character, w.Summary.Server)));
         string? selected = SelectedSessionRow?.Character;
         SessionRowView Row(SessionSummary s, string day) => new(
-            s.Character,
+            labels.Of(s.Character, s.Server),
             FormatPlayed(s.PlayedSeconds),
             s.XpPercent.ToString("0.0", culture) + "%",
             s.Platinum.ToString("N0", culture),
@@ -303,14 +314,25 @@ public sealed partial class MainViewModel
             s.Zones,
             PlatPerHour(s.Platinum, s.PlayedSeconds, culture),
             day);
-        SessionRows = sessions.Select(s => Row(s, string.Empty)).ToList();
-        SessionWeekRows = (week ?? Array.Empty<(DateTime, SessionSummary)>())
+        SessionRows = today.Select(s => Row(s, string.Empty)).ToList();
+        SessionWeekRows = week
             .Select(w => Row(w.Summary, w.Day.ToString("ddd MMM d", culture)))
             .ToList();
         SelectedSessionRow = SessionRows.FirstOrDefault(r => r.Character.Equals(selected, StringComparison.OrdinalIgnoreCase)) ?? SessionRows.FirstOrDefault();
         SessionStatus = SessionRows.Count == 0
-            ? "Nobody has played today yet."
+            ? server is null ? "Nobody has played today yet." : $"Nobody has played on {Core.Tlp.ServerNames.Display(server)} today yet."
             : $"Today since midnight. Played time leaves out gaps over {DayAccumulator.OfflineGap.TotalMinutes:0} minutes; kills are mobs your characters saw die.";
+        ShowZonePlat(DayScanner.ZonePlat(week.Select(w => w.Summary)));
+    }
+
+    /// <summary>Puts today's numbers on the Session and Spell Stats tabs (UI thread).</summary>
+    public void ShowDayStats(IReadOnlyList<SessionSummary> sessions, IReadOnlyList<SpellDayRow> spells, IReadOnlyList<ResistDayRow> resists,
+        IReadOnlyList<(DateTime Day, SessionSummary Summary)>? week = null)
+    {
+        _sessionsRead = true;
+        _sessionsToday = sessions;
+        _sessionsWeek = week ?? Array.Empty<(DateTime, SessionSummary)>();
+        RebuildSessions();
 
         _spellDay = spells;
         _resistDay = resists;

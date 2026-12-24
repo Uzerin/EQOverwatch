@@ -77,7 +77,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void MarkAllTellsRead()
     {
-        _pipeline.TellInbox.MarkAllRead();
+        _pipeline.TellInbox.MarkAllRead(ToolsServerFilter);
         _ = Task.Run(_pipeline.TellInbox.Flush);
         RebuildTells();
     }
@@ -205,10 +205,13 @@ public sealed partial class MainViewModel
     {
         TellInbox inbox = _pipeline.TellInbox;
         _tellsVersionShown = inbox.Version;
-        IReadOnlyList<TellEntry> all = inbox.All();
+        string? server = ToolsServerFilter;
+        List<TellEntry> all = inbox.All().Where(t => InServer(t.Server, t.Character, server)).ToList();
+        CharacterLabels labels = LabelsFor(all.Select(t => (t.Character, t.Server)));
+        string Label(TellEntry t) => labels.Of(t.Character, t.Server);
 
         List<string> characters = new[] { AllTellCharacters }
-            .Concat(all.Select(t => t.Character).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
+            .Concat(all.Select(Label).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
             .ToList();
         ObservableSync.SyncValues(TellCharacters, characters);
         if (!characters.Contains(TellCharacter))
@@ -217,24 +220,28 @@ public sealed partial class MainViewModel
             return; // that rebuilds
         }
 
+        TellRows = TellRowsOf(all.Where(t => TellCharacter == AllTellCharacters || Label(t).Equals(TellCharacter, StringComparison.OrdinalIgnoreCase)), Label);
+        int unanswered = all.Count(t => t.IsUnanswered);
+        TellStatus = unanswered == 0
+            ? "No unanswered tells."
+            : $"{unanswered:N0} unanswered tell{(unanswered == 1 ? string.Empty : "s")}. A tell counts as answered once that character sends the player a tell back.";
+    }
+
+    /// <summary>The rows of these tells, only the unanswered ones while Show says so.</summary>
+    private List<TellRowView> TellRowsOf(IEnumerable<TellEntry> tells, Func<TellEntry, string> label)
+    {
         DateTime today = _clock().Date;
-        TellRows = all
+        return tells
             .Where(t => TellShow == TellsAll || t.IsUnanswered)
-            .Where(t => TellCharacter == AllTellCharacters || t.Character.Equals(TellCharacter, StringComparison.OrdinalIgnoreCase))
             .Select(t =>
             {
                 DateTime local = t.Utc.ToLocalTime();
                 string when = local.Date == today
                     ? local.ToString("t", CultureInfo.CurrentCulture)
                     : local.ToString("MMM d, t", CultureInfo.CurrentCulture);
-                return new TellRowView(when, t.Character, t.From, t.Text, t.Answered ? "Yes" : string.Empty, t.IsUnanswered);
+                return new TellRowView(when, label(t), t.From, t.Text, t.Answered ? "Yes" : string.Empty, t.IsUnanswered);
             })
             .ToList();
-
-        int unanswered = inbox.UnansweredCount();
-        TellStatus = unanswered == 0
-            ? "No unanswered tells."
-            : $"{unanswered:N0} unanswered tell{(unanswered == 1 ? string.Empty : "s")}. A tell counts as answered once that character sends the player a tell back.";
     }
 
     // ───────────────────────── the character window's Skills, Tradeskills and Faction ─────────────────────────

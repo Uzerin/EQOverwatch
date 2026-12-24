@@ -16,7 +16,8 @@ public sealed record ZoneStretch(string Zone, DateTime Start, DateTime End)
 /// <summary>A character's day so far: time played, experience, money, kills and skill-ups.</summary>
 public sealed record SessionSummary(
     string Character, double PlayedSeconds, double XpPercent, long Copper, int Kills, int SkillUps, IReadOnlyList<ZoneStretch> Zones,
-    IReadOnlyDictionary<string, (double Xp, int Gains, double Seconds)>? ZoneXp = null, IReadOnlyDictionary<string, long>? ZoneCopper = null)
+    IReadOnlyDictionary<string, (double Xp, int Gains, double Seconds)>? ZoneXp = null, IReadOnlyDictionary<string, long>? ZoneCopper = null,
+    string Server = "")
 {
     public double Platinum => Copper / 1000.0;
 }
@@ -557,6 +558,7 @@ public sealed class DayScanner
     private sealed class LogState
     {
         public required string Character;
+        public string Server = string.Empty;
         public DateTime Start;
         public long Offset;
         public Dictionary<DateTime, DayAccumulator> Days = new();
@@ -585,7 +587,13 @@ public sealed class DayScanner
                 listed.Add(path);
                 if (!_logs.TryGetValue(path, out LogState? state))
                 {
-                    _logs[path] = state = new LogState { Character = character, Start = start, Offset = -1 };
+                    _logs[path] = state = new LogState
+                    {
+                        Character = character,
+                        Server = LogFileName.TryParse(path, out _, out string server) ? server.ToLowerInvariant() : string.Empty,
+                        Start = start,
+                        Offset = -1,
+                    };
                 }
                 else if (state.Start != start)
                 {
@@ -684,9 +692,9 @@ public sealed class DayScanner
     {
         lock (_gate)
         {
-            return Today().Select(a => a.Summary(nowLocal))
+            return _logs.Values.Where(s => s.Days.ContainsKey(_today)).Select(s => s.Days[_today].Summary(nowLocal) with { Server = s.Server })
                 .Where(Played)
-                .GroupBy(s => s.Character, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(s => (s.Character.ToUpperInvariant(), s.Server))
                 .Select(g => g.OrderByDescending(s => s.PlayedSeconds).First())
                 .OrderByDescending(s => s.PlayedSeconds)
                 .ToList();
@@ -699,9 +707,9 @@ public sealed class DayScanner
         lock (_gate)
         {
             return _logs.Values
-                .SelectMany(s => s.Days.Select(d => (Day: d.Key, Summary: d.Value.Summary(d.Key == nowLocal.Date ? nowLocal : d.Key.AddDays(1)))))
+                .SelectMany(s => s.Days.Select(d => (Day: d.Key, Summary: d.Value.Summary(d.Key == nowLocal.Date ? nowLocal : d.Key.AddDays(1)) with { Server = s.Server })))
                 .Where(d => Played(d.Summary))
-                .GroupBy(d => (d.Day, d.Summary.Character.ToUpperInvariant()))
+                .GroupBy(d => (d.Day, d.Summary.Character.ToUpperInvariant(), d.Summary.Server))
                 .Select(g => g.OrderByDescending(d => d.Summary.PlayedSeconds).First())
                 .OrderByDescending(d => d.Day).ThenByDescending(d => d.Summary.PlayedSeconds)
                 .ToList();
@@ -736,13 +744,13 @@ public sealed class DayScanner
     }
 
     /// <summary>
-    /// Platinum looted per zone over the last seven days, all characters together, with the hours played there (character-hours).
+    /// Platinum looted per zone in these days (see <see cref="Week"/>), all characters together, with the hours played there (character-hours).
     /// Most platinum first.
     /// </summary>
-    public IReadOnlyList<(string Zone, double Platinum, double Hours)> ZonePlat(DateTime nowLocal)
+    public static IReadOnlyList<(string Zone, double Platinum, double Hours)> ZonePlat(IEnumerable<SessionSummary> week)
     {
         var totals = new Dictionary<string, (long Copper, double Seconds)>(StringComparer.OrdinalIgnoreCase);
-        foreach ((DateTime _, SessionSummary s) in Week(nowLocal))
+        foreach (SessionSummary s in week)
         {
             foreach (ZoneStretch z in s.Zones.Where(z => z.Zone.Length > 0))
             {

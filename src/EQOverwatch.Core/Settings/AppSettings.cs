@@ -733,9 +733,6 @@ public sealed class WatchedLogSettings
     public string CharacterName { get; set; } = string.Empty;
     public bool IsTriggerEnabled { get; set; } = true;
 
-    /// <summary>The Tank box as chosen on the Characters tab; null follows the class (warriors, paladins and shadow knights).</summary>
-    public bool? IsTank { get; set; }
-
     /// <summary>Complete Heal chain position (1-12), or 0 for none.</summary>
     public int ChChainPosition { get; set; }
 

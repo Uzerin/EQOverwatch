@@ -957,6 +957,7 @@ public sealed partial class MainViewModel
         RefilterEncounters();
         RebuildGuildTab();
         RebuildMobExperience(levelsToo: true); // Experience by mob lists the chosen server's characters
+        RebuildCharacterLists();
     }
 
     /// <summary>
@@ -1059,6 +1060,7 @@ public sealed partial class MainViewModel
             _lootDirty = true;
             _bossHistoryDirty = true;
             RefilterEncounters();
+            RebuildCharacterLists();
         }
 
         RebuildItemSearch();

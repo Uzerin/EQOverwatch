@@ -21,7 +21,10 @@ public sealed partial class MainViewModel
     private static readonly TimeSpan PlaytimeEvery = TimeSpan.FromMinutes(10);
     private DateTime _nextPlaytimeUtc;
     private int _playtimeRunning;
-    private Dictionary<string, Dictionary<DateTime, double>> _playtime = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<PlayedDays> _playtime = Array.Empty<PlayedDays>();
+
+    /// <summary>Seconds played per day by one character on one server.</summary>
+    public sealed record PlayedDays(string Character, string Server, Dictionary<DateTime, double> Days);
 
     [ObservableProperty]
     private IReadOnlyList<PlaytimeBar> _playtimeBars = Array.Empty<PlaytimeBar>();
@@ -50,14 +53,18 @@ public sealed partial class MainViewModel
         bool all = PlaytimeCharacter is null or AllPlaytimeCharacters;
         CultureInfo culture = CultureInfo.CurrentCulture;
         var rows = new List<DingRow>();
+        string? server = ToolsServerFilter;
+        CharacterLabels labels = LabelsFor(_playtime.Select(p => (p.Character, p.Server)));
         foreach (WatchedLogConfig log in Logs.ToList())
         {
-            if (!all && !log.CharacterName.Equals(PlaytimeCharacter, StringComparison.OrdinalIgnoreCase))
+            string label = labels.Of(log.CharacterName, log.ServerName);
+            if (!InServer(log.ServerName ?? string.Empty, log.CharacterName, server)
+                || (!all && !label.Equals(PlaytimeCharacter, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
 
-            rows.AddRange(DingRowsFor(log.CharacterName, _leveling.Levels(log.FilePath), culture));
+            rows.AddRange(DingRowsFor(label, _leveling.Levels(log.FilePath), culture));
         }
 
         DingRows = rows.OrderByDescending(r => r.ReachedSort).ToList();
@@ -93,13 +100,13 @@ public sealed partial class MainViewModel
 
         _nextPlaytimeUtc = nowUtc + PlaytimeEvery;
         DateTime from = _clock().Date.AddDays(-(PlaytimeDays - 1));
-        var logs = Logs.Select(l => (l.FilePath, l.CharacterName)).ToList();
+        var logs = Logs.Select(l => (l.FilePath, l.CharacterName, Server: l.ServerName ?? string.Empty)).ToList();
         _ = Task.Run(() =>
         {
             try
             {
-                var result = new Dictionary<string, Dictionary<DateTime, double>>(StringComparer.OrdinalIgnoreCase);
-                foreach ((string path, string character) in logs)
+                var result = new Dictionary<string, PlayedDays>(StringComparer.OrdinalIgnoreCase);
+                foreach ((string path, string character, string server) in logs)
                 {
                     Dictionary<DateTime, double> days = Playtime.PerDay(path, from);
                     if (days.Count == 0)
@@ -107,28 +114,16 @@ public sealed partial class MainViewModel
                         continue;
                     }
 
-                    Dictionary<DateTime, double> total = result.TryGetValue(character, out var existing) ? existing : result[character] = new();
+                    string key = CharacterKey(character, server);
+                    Dictionary<DateTime, double> total =
+                        (result.TryGetValue(key, out PlayedDays? existing) ? existing : result[key] = new PlayedDays(character, server, new())).Days;
                     foreach ((DateTime day, double seconds) in days)
                     {
                         total[day] = total.GetValueOrDefault(day) + seconds;
                     }
                 }
 
-                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-                {
-                    _playtime = result;
-                    var names = result.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
-                    names.Insert(0, AllPlaytimeCharacters);
-                    if (!names.SequenceEqual(PlaytimeCharacters))
-                    {
-                        string keep = PlaytimeCharacter;
-                        PlaytimeCharacters = names;
-                        PlaytimeCharacter = names.Contains(keep) ? keep : AllPlaytimeCharacters;
-                    }
-
-                    ShowPlaytime();
-                    ShowDings();
-                });
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => SetPlaytime(result.Values.ToList()));
             }
             finally
             {
@@ -137,8 +132,43 @@ public sealed partial class MainViewModel
         });
     }
 
+    public void SetPlaytime(IReadOnlyList<PlayedDays> played)
+    {
+        _playtime = played;
+        RebuildPlaytime();
+    }
+
+    /// <summary>The picker, chart and dings for the server picked at the top.</summary>
+    private void RebuildPlaytime()
+    {
+        if (_playtime.Count == 0)
+        {
+            return; // not read yet
+        }
+
+        List<string> names = PlayedHere().Select(p => p.Label).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        names.Insert(0, AllPlaytimeCharacters);
+        if (!names.SequenceEqual(PlaytimeCharacters))
+        {
+            string keep = PlaytimeCharacter;
+            PlaytimeCharacters = names;
+            PlaytimeCharacter = names.Contains(keep) ? keep : AllPlaytimeCharacters;
+        }
+
+        ShowPlaytime();
+        ShowDings();
+    }
+
+    private List<(string Label, Dictionary<DateTime, double> Days)> PlayedHere()
+    {
+        string? server = ToolsServerFilter;
+        CharacterLabels labels = LabelsFor(_playtime.Select(p => (p.Character, p.Server)));
+        return _playtime.Where(p => InServer(p.Server, p.Character, server)).Select(p => (labels.Of(p.Character, p.Server), p.Days)).ToList();
+    }
+
     private void ShowPlaytime()
     {
+        List<(string Label, Dictionary<DateTime, double> Days)> played = PlayedHere();
         DateTime today = _clock().Date;
         bool all = PlaytimeCharacter is null or AllPlaytimeCharacters;
         CultureInfo culture = CultureInfo.CurrentCulture;
@@ -146,9 +176,9 @@ public sealed partial class MainViewModel
         for (int i = PlaytimeDays - 1; i >= 0; i--)
         {
             DateTime day = today.AddDays(-i);
-            var who = _playtime
-                .Where(p => all || p.Key.Equals(PlaytimeCharacter, StringComparison.OrdinalIgnoreCase))
-                .Select(p => (Name: p.Key, Hours: p.Value.GetValueOrDefault(day) / 3600.0))
+            var who = played
+                .Where(p => all || p.Label.Equals(PlaytimeCharacter, StringComparison.OrdinalIgnoreCase))
+                .Select(p => (Name: p.Label, Hours: p.Days.GetValueOrDefault(day) / 3600.0))
                 .Where(p => p.Hours >= 0.05)
                 .OrderByDescending(p => p.Hours)
                 .ToList();

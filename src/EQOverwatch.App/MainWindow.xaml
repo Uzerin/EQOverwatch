@@ -217,7 +217,7 @@
                                   ToolTip="Silences every spoken alert and sound."/>
                     <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextMutedBrush}"/>
                     <ComboBox MinWidth="150" Margin="0,3,14,3" ItemsSource="{Binding ToolsServers}" SelectedItem="{Binding SelectedToolsServer, Mode=TwoWay}"
-                              ToolTip="Filters the Characters, Loot, Attendance, Items &amp; Scrolls and Mob History tabs and the DPS tab's fights. Starts on the server of the character you played last; pick another server, or All servers. Each server shows how many EQ Overwatch players ever played it, and today.">
+                              ToolTip="Filters the Characters, Loot, Attendance, Items &amp; Scrolls, Mob History, Session, Tells and Log Search tabs, the hours played and dings, and the DPS tab's fights. Starts on the server of the character you played last; pick another server, or All servers. Each server shows how many EQ Overwatch players ever played it, and today.">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock>
@@ -523,17 +523,6 @@
                                     <DataTemplate>
                                         <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
                                                   IsChecked="{Binding IsTriggerEnabled, UpdateSourceTrigger=PropertyChanged}"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Width="Auto">
-                                <DataGridTemplateColumn.Header>
-                                    <TextBlock Text="Tank" ToolTip="No aggro alert when a mob attacks a tank. Warriors, paladins and shadow knights start ticked."/>
-                                </DataGridTemplateColumn.Header>
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  IsChecked="{Binding IsTank, UpdateSourceTrigger=PropertyChanged}"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -4662,7 +4651,7 @@
                                 <TextBlock Style="{StaticResource FieldLabel}" Text="Keep tells for" VerticalAlignment="Center"/>
                                 <ComboBox Width="100" Margin="0,0,14,6" ItemsSource="{Binding TellKeepChoices}" SelectedIndex="{Binding TellKeepIndex, Mode=TwoWay}"/>
                                 <Button Content="Mark all read" Margin="0,0,0,6" Style="{StaticResource SecondaryButton}" Command="{Binding MarkAllTellsReadCommand}"
-                                        ToolTip="Stops every tell counting as unanswered."/>
+                                        ToolTip="Stops every tell on the server picked at the top counting as unanswered."/>
                             </WrapPanel>
                             <DataGrid Grid.Row="1" HorizontalAlignment="Left" ItemsSource="{Binding TellRows}" AutoGenerateColumns="False" CanUserAddRows="False"
                                       IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled">

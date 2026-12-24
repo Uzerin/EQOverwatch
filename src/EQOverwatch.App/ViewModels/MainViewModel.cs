@@ -1606,7 +1606,6 @@ public sealed partial class MainViewModel : ObservableObject
 
                 WatchedLogConfig log = Logs.AddFile(saved.FilePath);
                 log.IsTriggerEnabled = saved.IsTriggerEnabled;
-                log.TankChoice = saved.IsTank;
                 log.ChChainPosition = saved.ChChainPosition;
                 log.IsRetired = saved.IsRetired;
                 log.SameAs = saved.SameAs ?? string.Empty;
@@ -1849,7 +1848,6 @@ public sealed partial class MainViewModel : ObservableObject
             FilePath = l.FilePath,
             CharacterName = l.CharacterName,
             IsTriggerEnabled = l.IsTriggerEnabled,
-            IsTank = l.TankChoice,
             ChChainPosition = l.ChChainPosition,
             IsRetired = l.IsRetired,
             SameAs = l.SameAs.Length > 0 ? l.SameAs : null,

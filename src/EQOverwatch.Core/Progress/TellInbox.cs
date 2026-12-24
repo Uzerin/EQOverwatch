@@ -136,12 +136,12 @@ public sealed partial class TellInbox : ITriggerLineSink
         }
     }
 
-    /// <summary>Marks every tell as seen, so none counts as unanswered.</summary>
-    public void MarkAllRead()
+    /// <summary>Marks every tell (or only those <paramref name="on"/> a server) as seen, so none counts as unanswered.</summary>
+    public void MarkAllRead(string? on = null)
     {
         lock (_gate)
         {
-            foreach (Tell t in _tells)
+            foreach (Tell t in _tells.Where(t => on is null || t.Server.Length == 0 || t.Server.Equals(on, StringComparison.OrdinalIgnoreCase)))
             {
                 t.Read = true;
             }

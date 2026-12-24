@@ -31,7 +31,7 @@ public partial class MainViewModel
     /// <summary>Files your characters' DPS from finished raid boss fights; starts the one-time read-back when the app has settled.</summary>
     private void RecordRaidDps(IEnumerable<EncounterSnapshot> completed)
     {
-        IReadOnlyDictionary<string, (string Server, bool Tank)> own = _ownCharacters;
+        var own = _ownCharacters;
         _raidDps.Record(completed, mob => IsRaidBoss(mob), own.ContainsKey);
     }
 
@@ -70,7 +70,7 @@ public partial class MainViewModel
 
             var tracker = new LiveDpsTracker(roster: _pipeline.Roster);
             var importer = new HistoricalLogImporter(tracker);
-            IReadOnlyDictionary<string, (string Server, bool Tank)> own = _ownCharacters;
+            var own = _ownCharacters;
             foreach (BossFight fight in fights)
             {
                 cancellationToken.ThrowIfCancellationRequested();

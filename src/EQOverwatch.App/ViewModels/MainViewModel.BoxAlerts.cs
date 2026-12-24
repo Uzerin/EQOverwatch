@@ -41,8 +41,8 @@ public partial class MainViewModel
 
     private readonly object _boxAlertGate = new();
     private readonly Dictionary<string, DateTime> _lastBoxAlert = new(StringComparer.OrdinalIgnoreCase);
-    private volatile IReadOnlyDictionary<string, (string Server, bool Tank)> _ownCharacters =
-        new Dictionary<string, (string, bool)>(StringComparer.OrdinalIgnoreCase);
+    private volatile IReadOnlyDictionary<string, IReadOnlyList<(string Server, bool Tank)>> _ownCharacters =
+        new Dictionary<string, IReadOnlyList<(string, bool)>>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The clock the box alerts use (replaceable in tests).</summary>
     public Func<DateTime> BoxAlertClock { get; set; } = () => DateTime.UtcNow;
@@ -209,16 +209,30 @@ public partial class MainViewModel
             ? encounter with { RegenText = regen.Describe(), Timeline = encounter.Timeline?.WithBossHp(regen.HitPoints, regen.RegenPerSecond) }
             : encounter;
 
-    /// <summary>Your characters (the watched logs) with their server and Tank box, kept for the tailing thread.</summary>
+    /// <summary>Your characters (the watched logs) with each server they are on and whether they tank there, kept for the tailing thread.</summary>
     private void RefreshOwnCharacters()
     {
-        var own = new Dictionary<string, (string, bool)>(StringComparer.OrdinalIgnoreCase);
-        foreach (WatchedLogConfig log in Logs)
+        _ownCharacters = Logs.GroupBy(l => l.CharacterName, StringComparer.OrdinalIgnoreCase).ToDictionary(
+            g => g.Key, g => (IReadOnlyList<(string, bool)>)g.Select(l => (l.ServerName, l.IsTank)).ToList(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>One of your characters on a server (names repeat across servers; an unknown server takes the first).</summary>
+    private (string Server, bool Tank)? OwnOn(string character, string? server)
+    {
+        if (!_ownCharacters.TryGetValue(character, out IReadOnlyList<(string Server, bool Tank)>? own))
         {
-            own.TryAdd(log.CharacterName, (log.ServerName, log.IsTank));
+            return null;
         }
 
-        _ownCharacters = own;
+        foreach ((string Server, bool Tank) one in own)
+        {
+            if (string.IsNullOrEmpty(server) || one.Server.Length == 0 || one.Server.Equals(server, StringComparison.OrdinalIgnoreCase))
+            {
+                return one;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>True when this alert for this character went off less than <paramref name="quiet"/> ago; otherwise notes it as going off now.</summary>
@@ -236,9 +250,9 @@ public partial class MainViewModel
         }
     }
 
-    private void OnPlayerAttacked(string player, string mob)
+    private void OnPlayerAttacked(string player, string mob, string server)
     {
-        if (!AggroAlert || !_ownCharacters.TryGetValue(player, out (string Server, bool Tank) own) || own.Tank)
+        if (!AggroAlert || OwnOn(player, server) is not { Tank: false })
         {
             return;
         }

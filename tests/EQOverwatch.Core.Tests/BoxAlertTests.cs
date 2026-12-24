@@ -49,7 +49,7 @@ public class BoxAlertTests
         tracker.AddKnownPlayer("Stackprime");
         tracker.AddKnownPlayer("Plethora");
         var attacked = new List<string>();
-        tracker.PlayerAttacked += (player, mob) => attacked.Add(player + " <- " + mob);
+        tracker.PlayerAttacked += (player, mob, _) => attacked.Add(player + " <- " + mob);
 
         Feed(tracker, "Stackprime", T0, "You slash Emperor Ssraeshza for 100 points of damage.");
         Feed(tracker, "Plethora", T0.AddSeconds(1), "Emperor Ssraeshza  punches Plethora for 300 points of damage.");

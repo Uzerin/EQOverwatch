@@ -118,7 +118,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
 
     private IReadOnlyDictionary<int, TrackTargets> _trackOn = new Dictionary<int, TrackTargets>();
     private HashSet<string> _oog = new(StringComparer.OrdinalIgnoreCase);
-    private Func<string, (bool Group, bool Raid)>? _partyProbe;
+    private Func<string, string, (bool Group, bool Raid)>? _partyProbe;
 
     /// <summary>Who each tracked spell's bars are for (spells not listed: your characters only).</summary>
     public void SetTrackTargets(IEnumerable<KeyValuePair<int, TrackTargets>> spells)
@@ -141,8 +141,8 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
             StringComparer.OrdinalIgnoreCase));
     }
 
-    /// <summary>Whether a player is in one of your characters' groups and raids now.</summary>
-    public void SetPartyProbe(Func<string, (bool Group, bool Raid)>? probe) => Volatile.Write(ref _partyProbe, probe);
+    /// <summary>Whether a player (name, server) is in one of your characters' groups and raids now.</summary>
+    public void SetPartyProbe(Func<string, string, (bool Group, bool Raid)>? probe) => Volatile.Write(ref _partyProbe, probe);
 
     private TrackTargets TrackOn(SpellInfo[] spells)
     {
@@ -532,7 +532,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
                     {
                         who2 = IsOog(target, server) ? TrackTargets.Oog : TrackTargets.MyCharacters;
                     }
-                    else if (Volatile.Read(ref _partyProbe)?.Invoke(target) is { } party)
+                    else if (Volatile.Read(ref _partyProbe)?.Invoke(target, server) is { } party)
                     {
                         who2 = (party.Group ? TrackTargets.Group : TrackTargets.None) | (party.Raid ? TrackTargets.Raid : TrackTargets.None);
                     }

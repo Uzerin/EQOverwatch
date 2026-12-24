@@ -90,7 +90,7 @@ public partial class MainViewModel
     private void InitializeParty()
     {
         PartyTracker party = _pipeline.LiveDps.Party;
-        _pipeline.Buffs.SetPartyProbe(name => party.Membership(name, DateTime.Now));
+        _pipeline.Buffs.SetPartyProbe((name, server) => party.Membership(name, DateTime.Now, server));
         _pipeline.LiveDps.OnlyParty = OnlyPartyInParse;
         _pipeline.HistoricalDps.OnlyParty = OnlyPartyInParse;
         _pipeline.LiveDps.Party.Changed += () => Interlocked.Exchange(ref _partyDirty, 1);

@@ -441,6 +441,7 @@ public sealed partial class MainViewModel
         {
             ActiveTimerSnapshot? Bar(string suffix) => running.FirstOrDefault(t => t.TriggerId == a.Id
                 && t.CharacterName.Equals(log.CharacterName, StringComparison.OrdinalIgnoreCase)
+                && (t.Server.Length == 0 || t.Server.Equals(log.ServerName, StringComparison.OrdinalIgnoreCase))
                 && t.Text.EndsWith(suffix, StringComparison.Ordinal));
             ActiveTimerSnapshot? active = Bar(Core.Services.AbilityTrackerService.ActiveSuffix);
             ActiveTimerSnapshot? cooldown = Bar(Core.Services.AbilityTrackerService.CooldownSuffix);
@@ -470,7 +471,7 @@ public sealed partial class MainViewModel
             string to = query.GetValueOrDefault("who") ?? string.Empty;
             return new
             {
-                rows = TellRows.Where(t => to.Length == 0 || t.To.Equals(to, StringComparison.OrdinalIgnoreCase)).Take(PhoneRows)
+                rows = TellRowsOf(_pipeline.TellInbox.All().Where(t => to.Length == 0 || t.Character.Equals(to, StringComparison.OrdinalIgnoreCase)), t => t.Character).Take(PhoneRows)
                     .Select(t => new { when = t.When, to = t.To, from = t.From, text = t.Message, answered = !t.IsUnanswered }).ToList(),
                 characters = ActiveCharacterNames(),
             };

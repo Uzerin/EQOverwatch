@@ -56,35 +56,8 @@ public sealed partial class WatchedLogConfig : ObservableObject
     [NotifyPropertyChangedFor(nameof(ClassText), nameof(IsTank), nameof(CanChainHeal))]
     private string _className = string.Empty;
 
-    private bool? _tankChoice;
-
-    /// <summary>
-    /// A tank: no aggro alert when a mob hits it. Warriors, paladins and shadow knights are tanks until changed; a choice made on the
-    /// Characters tab is kept (see <see cref="TankChoice"/>).
-    /// </summary>
-    public bool IsTank
-    {
-        get => _tankChoice ?? IsTankClass(ClassName);
-        set
-        {
-            if (_tankChoice != value)
-            {
-                _tankChoice = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    /// <summary>The Tank box as chosen on the Characters tab, or null while it follows the class.</summary>
-    public bool? TankChoice
-    {
-        get => _tankChoice;
-        set
-        {
-            _tankChoice = value;
-            OnPropertyChanged(nameof(IsTank));
-        }
-    }
+    /// <summary>A tank: no aggro alert when a mob hits it. The class the character is on decides: warriors, paladins and shadow knights.</summary>
+    public bool IsTank => IsTankClass(ClassName);
 
     /// <summary>Warrior, Paladin and Shadow Knight (and their level titles' base classes as /who shows them).</summary>
     public static bool IsTankClass(string? className) =>

@@ -30,7 +30,7 @@ public sealed class AbilityTrackerService : ITriggerLineSink
 
     private readonly TriggerEngineService _timers;
     private readonly object _gate = new();
-    private readonly Dictionary<(Guid Rule, string User), DateTime> _lastUse = new();
+    private readonly Dictionary<(Guid Rule, string User, string Server), DateTime> _lastUse = new();
     private Dictionary<string, TrackedAbilitySetting> _byName = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _mine = new(StringComparer.OrdinalIgnoreCase);
     private long _started;
@@ -77,7 +77,7 @@ public sealed class AbilityTrackerService : ITriggerLineSink
             Volatile.Write(ref _byName, byName);
 
             var ids = new HashSet<Guid>(byName.Values.Select(a => a.Id));
-            foreach ((Guid Rule, string User) key in _lastUse.Keys.Where(k => !ids.Contains(k.Rule)).ToList())
+            foreach ((Guid Rule, string User, string Server) key in _lastUse.Keys.Where(k => !ids.Contains(k.Rule)).ToList())
             {
                 _lastUse.Remove(key);
             }
@@ -93,7 +93,11 @@ public sealed class AbilityTrackerService : ITriggerLineSink
             new HashSet<string>(names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()), StringComparer.OrdinalIgnoreCase));
     }
 
-    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc)
+    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc) =>
+        OnLine(characterName, string.Empty, message, receivedUtc);
+
+    /// <summary>The bars belong to the server of the log, so they show only while you play there.</summary>
+    public void OnLine(string characterName, string serverName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
         // Almost every line is something else: reject cheaply before looking at anything.
         if (message.Length < 12 || message[^1] != '.' || message.IndexOf("activate", StringComparison.Ordinal) < 0)
@@ -146,32 +150,33 @@ public sealed class AbilityTrackerService : ITriggerLineSink
             return;
         }
 
+        string server = serverName.ToLowerInvariant();
         lock (_gate)
         {
-            if (_lastUse.TryGetValue((ability.Id, user), out DateTime last)
+            if (_lastUse.TryGetValue((ability.Id, user, server), out DateTime last)
                 && receivedUtc >= last && receivedUtc - last < DuplicateWindow)
             {
                 return; // the same use, seen by another watched log
             }
 
-            _lastUse[(ability.Id, user)] = receivedUtc;
+            _lastUse[(ability.Id, user, server)] = receivedUtc;
         }
 
         if (ability.ActiveSeconds > 0)
         {
-            Start(ability, user, ActiveSuffix, ability.ActiveSeconds, ability.ActiveOverlay, receivedUtc);
+            Start(ability, user, ActiveSuffix, ability.ActiveSeconds, ability.ActiveOverlay, receivedUtc, serverName);
         }
 
         if (ability.CooldownSeconds > 0)
         {
-            Start(ability, user, CooldownSuffix, ability.CooldownSeconds, ability.CooldownOverlay, receivedUtc);
+            Start(ability, user, CooldownSuffix, ability.CooldownSeconds, ability.CooldownOverlay, receivedUtc, serverName);
         }
     }
 
-    private void Start(TrackedAbilitySetting ability, string user, string suffix, int seconds, TimerOverlayCategory overlay, DateTime now)
+    private void Start(TrackedAbilitySetting ability, string user, string suffix, int seconds, TimerOverlayCategory overlay, DateTime now, string server)
     {
         string label = $"{user}: {ability.Name} {suffix}";
-        _timers.StartTimer(ability.Id, TimerSourceName, user, label, seconds, now, overlay);
+        _timers.StartTimer(ability.Id, TimerSourceName, user, label, seconds, now, overlay, server: server);
         Volatile.Write(ref _lastStarted, label);
         Interlocked.Increment(ref _started);
     }

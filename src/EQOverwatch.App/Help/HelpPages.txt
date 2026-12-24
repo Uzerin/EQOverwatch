@@ -46,7 +46,7 @@ The Class History tab lists every class the character had and from when, read fr
 ### Missing spells by expansion
 Only spells your server can have yet are listed: each scroll seen dropping, sold by a merchant or made by Research is dated by the expansion its TLP server was in then, from your logs and shared info. Since shows the earliest expansion; Source shows where it comes from (hover for each source's expansion). Spells from later expansions, above the level cap, or never seen go in the list underneath; untick Only spells available to show them all. Merchants and prices are only those seen on the character's server. Built-in starting data gives about 1,700 spells their expansion, sources (including quests) and merchants before anyone has seen them; a spell seen in an earlier expansion overrides it. The line at the top lists the spells the character can scribe at its level and where to get them.
 ### Per character
-Enable Triggers turns a character's triggers on or off. Tank stops the aggro alert for that character. Same As joins a copied log to the character it really is.
+Enable Triggers turns a character's triggers on or off. Warriors, paladins and shadow knights count as tanks, by the class the character is on, and get no aggro alert. Same As joins a copied log to the character it really is.
 ### Logs in other places
 Add log file and Add logs folder watch logs outside your EverQuest Logs folder, for example a second install.
 ### Other people's characters
@@ -237,11 +237,11 @@ A character drops out when it leaves the raid, camps, or its log is quiet for an
 ### Experience
 XP and AA gained this session for each character, and the time to the next level or AA. XP and AA per hour are for the zone the character is in and count only the time from one kill to the next, up to 5 minutes each; they show a dash until the zone has given XP twice, and carry on when you come back to it. Task rewards count as XP this session but not for the rate. Reset session starts counting again. Task rewards are left out of Experience by mob; see them on the Leveling tab, Tasks.
 ### By mob and over time
-The XP each mob gave, hours played per day and every ding.
+The XP each mob gave, hours played per day and every ding, for the server picked at the top.
 
 ## Session
 ### Session
-Each character's play time, XP, platinum, kills and skill-ups by day, with a timeline of the zones visited and plat by zone. Plat by zone counts coin where you looted it, and a merchant sale counts for the zone the items were looted in, not the town you sold them in. A whole bag sold at once uses the merchant's price for each item in it: each item's value counts for the zone it was looted in, and items you didn't loot count for no zone.
+Each character's play time, XP, platinum, kills and skill-ups by day on the server picked at the top, with a timeline of the zones visited and plat by zone. Plat by zone counts coin where you looted it, and a merchant sale counts for the zone the items were looted in, not the town you sold them in. A whole bag sold at once uses the merchant's price for each item in it: each item's value counts for the zone it was looted in, and items you didn't loot count for no zone.
 
 ## Leveling
 ### Best zones
@@ -283,11 +283,11 @@ Open a layer, then drag labels, or click the map to add one. Save layer writes i
 ### Chat
 Every chat channel your characters saw, with a tab per channel. Search finds messages and speakers in every channel.
 ### Tells
-Your tells, with unanswered ones marked. Mark all read clears them.
+Your tells on the server picked at the top, with unanswered ones marked. Mark all read clears them.
 
 ## Log Search
 ### Log Search
-Searches every line of your logs. Every word must be in the line; put a phrase in quotes to keep it together.
+Searches every line of your logs from the server picked at the top. Every word must be in the line; put a phrase in quotes to keep it together.
 
 # Community
 ## Community

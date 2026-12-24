@@ -65,7 +65,7 @@ public partial class MainViewModelTests
             MobHits(h, "Emperor Ssraeshza", "Plethora", 16);
             Assert.Equal(2, spoken.Count);
 
-            h.Vm.Logs.Single(l => l.CharacterName == "Plethora").IsTank = true; // ticked on the Characters tab
+            h.Vm.Logs.Single(l => l.CharacterName == "Plethora").ClassName = "Paladin"; // switched class
             h.Vm.BoxAlertClock = () => FightStart.AddSeconds(40);
             StartFight(h, second: 24);
             StartFight(h, second: 32);
@@ -79,8 +79,6 @@ public partial class MainViewModelTests
 
             AppSettings saved = h.Saved();
             Assert.False(saved.AggroAlert);
-            Assert.True(saved.WatchedLogs.Single(l => l.CharacterName == "Plethora").IsTank);
-            Assert.Null(saved.WatchedLogs.Single(l => l.CharacterName == "Stackprime").IsTank); // still following its class
         }
     }
 
@@ -102,7 +100,7 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public void Warriors_paladins_and_shadow_knights_are_tanks_until_changed()
+    public void Only_warriors_paladins_and_shadow_knights_are_tanks_by_the_class_they_are_on()
     {
         Assert.True(WatchedLogConfig.IsTankClass("Shadow Knight"));
         Assert.True(WatchedLogConfig.IsTankClass("Paladin"));
@@ -110,9 +108,8 @@ public partial class MainViewModelTests
 
         var log = new WatchedLogConfig(Path.Combine(Path.GetTempPath(), "eqlog_Stackprime_frostreaver.txt")) { ClassName = "Warrior" };
         Assert.True(log.IsTank);
-        log.IsTank = false;
+        log.ClassName = "Bard";
         Assert.False(log.IsTank);
-        Assert.False(log.TankChoice);
     }
 
     [Fact]

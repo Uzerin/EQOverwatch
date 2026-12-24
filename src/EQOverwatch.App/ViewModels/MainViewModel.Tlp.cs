@@ -676,7 +676,7 @@ public sealed partial class MainViewModel
             string tag = string.Empty;
             foreach (ParticipantSnapshot p in fight.Participants)
             {
-                if (!_ownCharacters.TryGetValue(p.Name, out var own) || TlpServers.Find(own.Server) is not { Challenges: true }
+                if (OwnOn(p.Name, fight.Server) is not { } own || TlpServers.Find(own.Server) is not { Challenges: true }
                     || _pipeline.Zones.Get(p.Name, own.Server)?.Zone is not { } zone)
                 {
                     continue;

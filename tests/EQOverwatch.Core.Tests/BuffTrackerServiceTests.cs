@@ -406,7 +406,7 @@ public sealed class BuffTrackerServiceTests : IDisposable
         Track(Wolf);
         _tracker.SetAllowedTargetsOnServers(new[] { ("Oodles", string.Empty), ("Friendo", string.Empty) });
         _tracker.SetOogTargets(new[] { ("Friendo", string.Empty) });
-        _tracker.SetPartyProbe(name => (name == "Groupie", name is "Groupie" or "Raider"));
+        _tracker.SetPartyProbe((name, _) => (name == "Groupie", name is "Groupie" or "Raider"));
 
         // Default: My Characters only.
         foreach (string who in new[] { "Friendo", "Groupie", "Raider", "Oodles" })

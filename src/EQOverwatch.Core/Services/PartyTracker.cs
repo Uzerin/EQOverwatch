@@ -6,6 +6,9 @@ namespace EQOverwatch.Core.Services;
 public sealed class PartyState
 {
     public string Owner { get; set; } = string.Empty;
+
+    /// <summary>The server of the owner's log; empty when saved before servers were kept.</summary>
+    public string Server { get; set; } = string.Empty;
     public bool InGroup { get; set; }
     public List<string> Group { get; set; } = new();
     public bool InRaid { get; set; }
@@ -68,6 +71,8 @@ public sealed partial class PartyTracker
 
     private sealed class Party
     {
+        public required string Owner;
+        public required string Server;
         public bool InGroup;
         public readonly HashSet<string> Group = new(StringComparer.OrdinalIgnoreCase);
         public bool InRaid;
@@ -123,14 +128,14 @@ public sealed partial class PartyTracker
     private static partial Regex ReadyRegex();
 
     /// <summary>Reads one line of <paramref name="owner"/>'s log (the message after the timestamp) at log time <paramref name="logTime"/>.</summary>
-    public void Observe(string owner, ReadOnlySpan<char> message, DateTime logTime)
+    public void Observe(string owner, ReadOnlySpan<char> message, DateTime logTime, string server = "")
     {
         if (string.IsNullOrEmpty(owner))
         {
             return;
         }
 
-        if (Volatile.Read(ref _camping) > 0 && CampedOut(owner, message, logTime))
+        if (Volatile.Read(ref _camping) > 0 && CampedOut(owner, server, message, logTime))
         {
             Changed?.Invoke();
         }
@@ -143,7 +148,7 @@ public sealed partial class PartyTracker
         bool changed;
         lock (_gate)
         {
-            changed = ObserveLocked(owner, message.ToString(), logTime);
+            changed = ObservePartyLocked(owner, server, message.ToString(), logTime);
         }
 
         if (changed)
@@ -161,11 +166,11 @@ public sealed partial class PartyTracker
         || m.Contains("prepare your camp", StringComparison.Ordinal);
 
     /// <summary>The first line after a finished camp countdown (or a new login) ends a restricted instance's raid.</summary>
-    private bool CampedOut(string owner, ReadOnlySpan<char> message, DateTime logTime)
+    private bool CampedOut(string owner, string server, ReadOnlySpan<char> message, DateTime logTime)
     {
         lock (_gate)
         {
-            if (!_byOwner.TryGetValue(owner, out Party? p) || p.CampAt is not { } campAt)
+            if (!_byOwner.TryGetValue(Key(owner, server), out Party? p) || p.CampAt is not { } campAt)
             {
                 return false;
             }
@@ -201,7 +206,7 @@ public sealed partial class PartyTracker
     }
 
     /// <summary>In a restricted instance: a player (or pet) seen there joins the raid.</summary>
-    private bool SeenLocked(string name, DateTime logTime)
+    private bool SeenLocked(string name, string server, DateTime logTime)
     {
         if (name.Length == 0 || name.Equals("you", StringComparison.OrdinalIgnoreCase) || name.Equals("yourself", StringComparison.OrdinalIgnoreCase))
         {
@@ -209,9 +214,9 @@ public sealed partial class PartyTracker
         }
 
         bool changed = false;
-        foreach ((string owner, Party p) in _byOwner)
+        foreach (Party p in On(server))
         {
-            if (!p.Instance || name.Equals(owner, StringComparison.OrdinalIgnoreCase))
+            if (!p.Instance || name.Equals(p.Owner, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -228,7 +233,7 @@ public sealed partial class PartyTracker
     }
 
     /// <summary>A player or pet who took damage from a mob, or was healed: in a restricted instance they are part of the raid.</summary>
-    public void ObserveSeen(string name, DateTime logTime)
+    public void ObserveSeen(string name, DateTime logTime, string server = "")
     {
         if (string.IsNullOrEmpty(name))
         {
@@ -238,7 +243,7 @@ public sealed partial class PartyTracker
         bool changed;
         lock (_gate)
         {
-            changed = SeenLocked(name, logTime);
+            changed = SeenLocked(name, server, logTime);
         }
 
         if (changed)
@@ -309,11 +314,9 @@ public sealed partial class PartyTracker
         return false;
     }
 
-    private bool ObserveLocked(string owner, string m, DateTime logTime) => ObservePartyLocked(owner, m, logTime);
-
-    private bool ObservePartyLocked(string owner, string m, DateTime logTime)
+    private bool ObservePartyLocked(string owner, string server, string m, DateTime logTime)
     {
-        Party p = Get(owner);
+        Party p = Get(owner, server);
         if (m.Contains(" raid", StringComparison.Ordinal) && logTime > p.RaidSeen)
         {
             p.RaidSeen = logTime;
@@ -322,7 +325,7 @@ public sealed partial class PartyTracker
         bool instanceChanged = ObserveInstanceLocked(p, m, logTime);
         if (SeenRegex().Match(m) is { Success: true } seen)
         {
-            instanceChanged |= SeenLocked(seen.Groups["name"].Value, logTime);
+            instanceChanged |= SeenLocked(seen.Groups["name"].Value, server, logTime);
         }
 
         return ObserveLinesLocked(owner, p, m, logTime) | instanceChanged;
@@ -464,12 +467,23 @@ public sealed partial class PartyTracker
         return changed;
     }
 
-    private Party Get(string owner)
+    private static string Key(string owner, string server) => owner + "|" + server;
+
+    /// <summary>The parties of logs on <paramref name="server"/> (a server that isn't known, on either side, matches every one).</summary>
+    private IEnumerable<Party> On(string server) =>
+        _byOwner.Values.Where(p => server.Length == 0 || p.Server.Length == 0 || p.Server.Equals(server, StringComparison.OrdinalIgnoreCase));
+
+    private Party Get(string owner, string server)
     {
-        if (!_byOwner.TryGetValue(owner, out Party? p))
+        if (!_byOwner.TryGetValue(Key(owner, server), out Party? p))
         {
-            p = new Party();
-            _byOwner[owner] = p;
+            p = new Party { Owner = owner, Server = server };
+            if (_byOwner.Remove(Key(owner, string.Empty), out Party? old))
+            {
+                Restore(p, State(old)); // saved before servers were kept: it belongs to the first log of that name to go on
+            }
+
+            _byOwner[Key(owner, server)] = p;
         }
 
         return p;
@@ -479,7 +493,7 @@ public sealed partial class PartyTracker
     /// A player (a pet's owner, not the pet) hit or swung at <paramref name="mob"/>. Outside a raid, a player who fought two different
     /// fights alongside a group within <see cref="ShareWindow"/> joins that group; one shared fight is only an assist.
     /// </summary>
-    public void ObserveAttack(string attacker, string mob, DateTime logTime)
+    public void ObserveAttack(string attacker, string mob, DateTime logTime, string server = "")
     {
         if (string.IsNullOrEmpty(attacker) || string.IsNullOrEmpty(mob))
         {
@@ -489,7 +503,7 @@ public sealed partial class PartyTracker
         bool changed = false;
         lock (_gate)
         {
-            if (!_fights.TryGetValue(mob, out Fight? fight) || logTime - fight.Last > FightGap || logTime < fight.Last - FightGap)
+            if (!_fights.TryGetValue(Key(mob, server), out Fight? fight) || logTime - fight.Last > FightGap || logTime < fight.Last - FightGap)
             {
                 if (_fights.Count > 2000)
                 {
@@ -500,7 +514,7 @@ public sealed partial class PartyTracker
                 }
 
                 fight = new Fight { Id = ++_nextFight };
-                _fights[mob] = fight;
+                _fights[Key(mob, server)] = fight;
             }
 
             if (logTime > fight.Last)
@@ -508,16 +522,16 @@ public sealed partial class PartyTracker
                 fight.Last = logTime;
             }
 
-            changed |= SeenLocked(attacker, logTime);
+            changed |= SeenLocked(attacker, server, logTime);
             bool newHitter = fight.Hitters.Add(attacker);
-            foreach ((string owner, Party p) in _byOwner)
+            foreach (Party p in On(server))
             {
                 if (!newHitter || !p.InGroup || InRaidNow(p, logTime))
                 {
                     continue;
                 }
 
-                bool Inside(string n) => n.Equals(owner, StringComparison.OrdinalIgnoreCase) || p.Group.Contains(n);
+                bool Inside(string n) => n.Equals(p.Owner, StringComparison.OrdinalIgnoreCase) || p.Group.Contains(n);
                 if (Inside(attacker))
                 {
                     foreach (string other in fight.Hitters.Where(h => !Inside(h)).ToList())
@@ -562,7 +576,7 @@ public sealed partial class PartyTracker
     }
 
     /// <summary>A player healed <paramref name="target"/>: outside a raid, healing someone in a group puts the healer in that group.</summary>
-    public void ObserveHeal(string healer, string target, DateTime logTime)
+    public void ObserveHeal(string healer, string target, DateTime logTime, string server = "")
     {
         if (string.IsNullOrEmpty(healer) || string.IsNullOrEmpty(target) || healer.Equals(target, StringComparison.OrdinalIgnoreCase))
         {
@@ -572,11 +586,11 @@ public sealed partial class PartyTracker
         bool changed = false;
         lock (_gate)
         {
-            changed |= SeenLocked(healer, logTime);
-            foreach ((string owner, Party p) in _byOwner)
+            changed |= SeenLocked(healer, server, logTime);
+            foreach (Party p in On(server))
             {
-                if (p.InGroup && !InRaidNow(p, logTime) && !healer.Equals(owner, StringComparison.OrdinalIgnoreCase)
-                    && (target.Equals(owner, StringComparison.OrdinalIgnoreCase) || p.Group.Contains(target)))
+                if (p.InGroup && !InRaidNow(p, logTime) && !healer.Equals(p.Owner, StringComparison.OrdinalIgnoreCase)
+                    && (target.Equals(p.Owner, StringComparison.OrdinalIgnoreCase) || p.Group.Contains(target)))
                 {
                     changed |= p.Group.Add(healer);
                 }
@@ -590,11 +604,11 @@ public sealed partial class PartyTracker
     }
 
     /// <summary>True when <paramref name="name"/> is in any of the owners' groups or raids at log time <paramref name="logTime"/>.</summary>
-    public bool IsMember(string name, DateTime logTime)
+    public bool IsMember(string name, DateTime logTime, string server = "")
     {
         lock (_gate)
         {
-            foreach (Party p in _byOwner.Values)
+            foreach (Party p in On(server))
             {
                 bool inRaid = InRaidNow(p, logTime);
                 if ((p.InGroup && p.Group.Contains(name)) || (inRaid && p.Raid.Contains(name)))
@@ -620,12 +634,12 @@ public sealed partial class PartyTracker
     }
 
     /// <summary>Whether <paramref name="name"/> is in any of the owners' groups, and in any of their raids, at log time <paramref name="logTime"/>.</summary>
-    public (bool Group, bool Raid) Membership(string name, DateTime logTime)
+    public (bool Group, bool Raid) Membership(string name, DateTime logTime, string server = "")
     {
         bool group = false, raid = false;
         lock (_gate)
         {
-            foreach (Party p in _byOwner.Values)
+            foreach (Party p in On(server))
             {
                 group |= p.InGroup && p.Group.Contains(name);
                 if (InRaidNow(p, logTime))
@@ -655,18 +669,32 @@ public sealed partial class PartyTracker
     {
         lock (_gate)
         {
-            return _byOwner.Select(kv => new PartyState
-            {
-                Owner = kv.Key,
-                InGroup = kv.Value.InGroup,
-                Group = kv.Value.Group.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
-                InRaid = kv.Value.InRaid,
-                Raid = kv.Value.Raid.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
-                RaidJoined = kv.Value.RaidJoined,
-                RaidSeen = kv.Value.RaidSeen,
-                Instance = kv.Value.Instance,
-            }).ToList();
+            return _byOwner.Values.Select(State).ToList();
         }
+    }
+
+    private static PartyState State(Party p) => new()
+    {
+        Owner = p.Owner,
+        Server = p.Server,
+        InGroup = p.InGroup,
+        Group = p.Group.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+        InRaid = p.InRaid,
+        Raid = p.Raid.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+        RaidJoined = p.RaidJoined,
+        RaidSeen = p.RaidSeen,
+        Instance = p.Instance,
+    };
+
+    private static void Restore(Party p, PartyState s)
+    {
+        p.InGroup = s.InGroup;
+        p.InRaid = s.InRaid;
+        p.RaidJoined = s.RaidJoined;
+        p.RaidSeen = s.RaidSeen;
+        p.Instance = s.Instance && s.InRaid;
+        p.Group.UnionWith(s.Group ?? new());
+        p.Raid.UnionWith(s.Raid ?? new());
     }
 
     public void Load(IEnumerable<PartyState>? states)
@@ -681,14 +709,10 @@ public sealed partial class PartyTracker
                     continue;
                 }
 
-                Party p = Get(s.Owner);
-                p.InGroup = s.InGroup;
-                p.InRaid = s.InRaid;
-                p.RaidJoined = s.RaidJoined;
-                p.RaidSeen = s.RaidSeen;
-                p.Instance = s.Instance && s.InRaid;
-                p.Group.UnionWith(s.Group ?? new());
-                p.Raid.UnionWith(s.Raid ?? new());
+                string server = s.Server ?? string.Empty;
+                var p = new Party { Owner = s.Owner, Server = server };
+                Restore(p, s);
+                _byOwner[Key(s.Owner, server)] = p;
                 _known = true;
             }
         }

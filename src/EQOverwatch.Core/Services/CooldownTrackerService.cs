@@ -75,7 +75,10 @@ public sealed class CooldownTrackerService : ITriggerLineSink
     /// <summary>The overlay the cooldown bars appear in.</summary>
     public TimerOverlayCategory Category { get; set; } = TimerOverlayCategory.RaidTriggers;
 
-    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc)
+    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc) =>
+        OnLine(characterName, string.Empty, message, receivedUtc);
+
+    public void OnLine(string characterName, string serverName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
         if (!IsEnabled || message.IsEmpty)
         {
@@ -87,30 +90,30 @@ public sealed class CooldownTrackerService : ITriggerLineSink
         {
             lock (_gate)
             {
-                GetStateLocked(characterName).SpellCastUtc = receivedUtc;
+                GetStateLocked(characterName, serverName).SpellCastUtc = receivedUtc;
             }
         }
         else if (message.SequenceEqual(ActivateBestowedDivineAura))
         {
             lock (_gate)
             {
-                GetStateLocked(characterName).BestowedUtc = receivedUtc;
+                GetStateLocked(characterName, serverName).BestowedUtc = receivedUtc;
             }
         }
         else if (message.SequenceEqual(DivineAuraLanded))
         {
-            HandleLanding(characterName, receivedUtc);
+            HandleLanding(characterName, serverName, receivedUtc);
         }
     }
 
-    private void HandleLanding(string characterName, DateTime now)
+    private void HandleLanding(string characterName, string serverName, DateTime now)
     {
         string label;
         int seconds;
 
         lock (_gate)
         {
-            CharacterState state = GetStateLocked(characterName);
+            CharacterState state = GetStateLocked(characterName, serverName);
 
             bool spellRecent = IsRecent(state.SpellCastUtc, now);
             bool bestowedRecent = IsRecent(state.BestowedUtc, now);
@@ -143,18 +146,19 @@ public sealed class CooldownTrackerService : ITriggerLineSink
             state.BestowedUtc = null;
         }
 
-        _engine.StartTimer(TimerSourceId, TimerSourceName, characterName, label, seconds, now, Category);
+        _engine.StartTimer(TimerSourceId, TimerSourceName, characterName, label, seconds, now, Category, server: serverName);
     }
 
     private static bool IsRecent(DateTime? announcedUtc, DateTime now) =>
         announcedUtc is { } at && now >= at && now - at <= AnnouncementWindow;
 
-    private CharacterState GetStateLocked(string characterName)
+    private CharacterState GetStateLocked(string characterName, string serverName)
     {
-        if (!_states.TryGetValue(characterName, out CharacterState? state))
+        string key = characterName + "|" + serverName;
+        if (!_states.TryGetValue(key, out CharacterState? state))
         {
             state = new CharacterState();
-            _states[characterName] = state;
+            _states[key] = state;
         }
 
         return state;

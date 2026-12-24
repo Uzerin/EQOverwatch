@@ -492,19 +492,20 @@ public sealed partial class MainViewModel
 
     private const string AllCharacters = "All characters";
 
-    /// <summary>Every EverQuest log next to the watched ones (eqlog_Name_server.txt), by character.</summary>
+    /// <summary>Every EverQuest log next to the watched ones (eqlog_Name_server.txt) on the server picked at the top, by character.</summary>
     private List<(string Character, string Path)> SearchableLogs()
     {
-        var found = new Dictionary<string, (string Character, string Path)>(StringComparer.OrdinalIgnoreCase);
+        string? only = ToolsServerFilter;
+        var found = new Dictionary<string, (string Character, string Server)>(StringComparer.OrdinalIgnoreCase);
         foreach (string folder in Logs.Select(l => Path.GetDirectoryName(l.FilePath)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try
             {
                 foreach (string file in Directory.EnumerateFiles(folder, "eqlog_*.txt"))
                 {
-                    if (LogFileName.TryParse(file, out string character, out _))
+                    if (LogFileName.TryParse(file, out string character, out string server))
                     {
-                        found[file] = (character, file);
+                        found[file] = (character, server);
                     }
                 }
             }
@@ -516,10 +517,13 @@ public sealed partial class MainViewModel
 
         foreach (WatchedLogConfig log in Logs)
         {
-            found.TryAdd(log.FilePath, (log.CharacterName, log.FilePath));
+            found.TryAdd(log.FilePath, (log.CharacterName, log.ServerName ?? string.Empty));
         }
 
-        return found.Values.OrderBy(f => f.Character, StringComparer.OrdinalIgnoreCase).ToList();
+        CharacterLabels labels = LabelsFor(found.Values);
+        return found.Where(f => only is null || f.Value.Server.Length == 0 || f.Value.Server.Equals(only, StringComparison.OrdinalIgnoreCase))
+            .Select(f => (Character: labels.Of(f.Value.Character, f.Value.Server), Path: f.Key))
+            .OrderBy(f => f.Character, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Fills the character list (called when the tab is opened and when logs change).</summary>
@@ -563,7 +567,9 @@ public sealed partial class MainViewModel
 
         if (files.Count == 0)
         {
-            LogSearchStatus = "No logs to search. Add a character's log on the Characters tab.";
+            LogSearchStatus = ToolsServerFilter is { } on
+                ? $"No logs to search on {Core.Tlp.ServerNames.Display(on)}."
+                : "No logs to search. Add a character's log on the Characters tab.";
             return;
         }
 

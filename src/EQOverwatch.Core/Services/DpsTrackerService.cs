@@ -325,6 +325,9 @@ public partial class DpsTrackerService : IDpsEventSink
     private readonly Dictionary<string, List<BossCastSnapshot>> _recentCasts = new(StringComparer.OrdinalIgnoreCase);
     private string _logOwner = string.Empty;
     private readonly Dictionary<string, string> _ownerZones = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The log being read, by name and server (names repeat across servers).</summary>
+    private string OwnerKey => _logOwner + "|" + _server;
     private readonly RepeatFilter _repeats = new();
     private string _server = string.Empty;
     private readonly List<PlayerCastSnapshot> _recentPlayerCasts = new();
@@ -436,7 +439,7 @@ public partial class DpsTrackerService : IDpsEventSink
 
         return name.Equals(_logOwner, StringComparison.OrdinalIgnoreCase)
                || _seedPlayers.Any(s => s.Equals(name, StringComparison.OrdinalIgnoreCase))
-               || Party.IsMember(name, _logClock);
+               || Party.IsMember(name, _logClock, _server);
     }
 
     /// <summary>Marks a name as a player permanently (it survives <see cref="Reset"/> and new batches).</summary>
@@ -542,10 +545,10 @@ public partial class DpsTrackerService : IDpsEventSink
     }
 
     /// <summary>
-    /// A mob in a fight in progress swung at a player (hit or miss, not a rampage, not a spell): the player and the mob. Live lines only
+    /// A mob in a fight in progress swung at a player (hit or miss, not a rampage, not a spell): the player, the mob and the server. Live lines only
     /// (not while a log is read in). Raised outside the tracker's lock.
     /// </summary>
-    public event Action<string, string>? PlayerAttacked;
+    public event Action<string, string, string>? PlayerAttacked;
 
     /// <summary>
     /// A log's own character could not reach its target during a fight ("Your target is too far away, get closer!"): the character and
@@ -575,7 +578,7 @@ public partial class DpsTrackerService : IDpsEventSink
 
     public void OnCombatEvent(in CombatEvent combatEvent)
     {
-        (string Player, string Mob)? attacked = null;
+        (string Player, string Mob, string Server)? attacked = null;
         EncounterSnapshot? killed = null;
         try
         {
@@ -585,7 +588,7 @@ public partial class DpsTrackerService : IDpsEventSink
         {
             if (attacked is { } a)
             {
-                PlayerAttacked?.Invoke(a.Player, a.Mob);
+                PlayerAttacked?.Invoke(a.Player, a.Mob, a.Server);
             }
 
             if (killed is not null)
@@ -595,7 +598,7 @@ public partial class DpsTrackerService : IDpsEventSink
         }
     }
 
-    private void OnCombatEventLocked(in CombatEvent combatEvent, ref (string Player, string Mob)? attacked, ref EncounterSnapshot? killed)
+    private void OnCombatEventLocked(in CombatEvent combatEvent, ref (string Player, string Mob, string Server)? attacked, ref EncounterSnapshot? killed)
     {
         lock (_gate)
         {
@@ -634,7 +637,7 @@ public partial class DpsTrackerService : IDpsEventSink
                     bool isAttack = IsAttack(combatEvent);
                     if (isAttack)
                     {
-                        Party.ObserveAttack(PartyName(combatEvent.Source), combatEvent.Target, combatEvent.Timestamp);
+                        Party.ObserveAttack(PartyName(combatEvent.Source), combatEvent.Target, combatEvent.Timestamp, _server);
                         TouchRoster(combatEvent.Source, combatEvent.Timestamp);
                     }
 
@@ -645,7 +648,7 @@ public partial class DpsTrackerService : IDpsEventSink
 
                     if (!isAttack && Classify(combatEvent.Target) != NameKind.Npc && Classify(FoeName(combatEvent.Source)) == NameKind.Npc)
                     {
-                        Party.ObserveSeen(PartyName(combatEvent.Target), combatEvent.Timestamp);
+                        Party.ObserveSeen(PartyName(combatEvent.Target), combatEvent.Timestamp, _server);
                         RememberHitOnPlayer(combatEvent);
                     }
 
@@ -668,7 +671,7 @@ public partial class DpsTrackerService : IDpsEventSink
                         foe.AddWitness(_logOwner);
                         if (combatEvent.DamageKind == DamageKind.Melee && !combatEvent.IsRampage && _batchDepth == 0)
                         {
-                            attacked = (combatEvent.Target, foe.TargetName);
+                            attacked = (combatEvent.Target, foe.TargetName, _server);
                         }
 
                         if (combatEvent.DamageKind == DamageKind.Melee && !combatEvent.IsRampage)
@@ -694,7 +697,7 @@ public partial class DpsTrackerService : IDpsEventSink
                     break;
 
                 case CombatEventKind.Miss when IsAttack(combatEvent):
-                    Party.ObserveAttack(PartyName(combatEvent.Source), combatEvent.Target, combatEvent.Timestamp);
+                    Party.ObserveAttack(PartyName(combatEvent.Source), combatEvent.Target, combatEvent.Timestamp, _server);
                     TouchRoster(combatEvent.Source, combatEvent.Timestamp);
                     if (!CountsLocked(combatEvent.Source))
                     {
@@ -724,7 +727,7 @@ public partial class DpsTrackerService : IDpsEventSink
 
                     if (!combatEvent.IsRampage && _batchDepth == 0)
                     {
-                        attacked = (combatEvent.Target, missingFoe.TargetName);
+                        attacked = (combatEvent.Target, missingFoe.TargetName, _server);
                     }
 
                     changed = true;
@@ -899,7 +902,7 @@ public partial class DpsTrackerService : IDpsEventSink
         }
 
         _roster?.Observe(message, server, clock == default ? null : clock);
-        Party.Observe(owner, message, clock);
+        Party.Observe(owner, message, clock, server);
         if (message.Length > 0 && message[0] == '[')
         {
             PlayerLine?.Invoke(server, message.ToString());
@@ -912,7 +915,7 @@ public partial class DpsTrackerService : IDpsEventSink
             {
                 if (_logOwner.Length > 0)
                 {
-                    _ownerZones[_logOwner] = entered;
+                    _ownerZones[OwnerKey] = entered;
                 }
             }
         }
@@ -932,7 +935,7 @@ public partial class DpsTrackerService : IDpsEventSink
             string conServer;
             lock (_gate)
             {
-                zone = _ownerZones.TryGetValue(_logOwner, out string? z) ? z : null;
+                zone = _ownerZones.TryGetValue(OwnerKey, out string? z) ? z : null;
                 conServer = _server;
             }
 
@@ -1416,10 +1419,10 @@ public partial class DpsTrackerService : IDpsEventSink
                 return;
             }
 
-            Party.ObserveHeal(PartyName(healer), target, _logClock);
+            Party.ObserveHeal(PartyName(healer), target, _logClock, _server);
             if (Classify(target) != NameKind.Npc)
             {
-                Party.ObserveSeen(PartyName(target), _logClock);
+                Party.ObserveSeen(PartyName(target), _logClock, _server);
             }
 
             if (_active.Count == 0 || !CountsLocked(healer))
@@ -1753,7 +1756,7 @@ public partial class DpsTrackerService : IDpsEventSink
             encounter = new CombatEncounter(_nextId++, LowerArticle(target), timestamp)
             {
                 Server = _server,
-                Zone = _ownerZones.TryGetValue(_logOwner, out string? zone) ? zone : string.Empty,
+                Zone = _ownerZones.TryGetValue(OwnerKey, out string? zone) ? zone : string.Empty,
             };
             _active.Add(target, encounter);
 
