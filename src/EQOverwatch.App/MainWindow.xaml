@@ -3543,6 +3543,7 @@
                                     <DataGridTextColumn Header="Level" Binding="{Binding Level, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                     <DataGridTextColumn Header="XP this session" Binding="{Binding XpSession, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                     <DataGridTextColumn Header="Played" Binding="{Binding Played, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                    <DataGridTextColumn Header="Zone" Binding="{Binding Zone, Mode=OneWay}" Width="Auto"/>
                                     <DataGridTextColumn Header="XP / hour" Binding="{Binding XpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                     <DataGridTextColumn Header="Zone Median" Binding="{Binding ZoneMedian, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}">
                                         <DataGridTextColumn.HeaderStyle>
@@ -3825,7 +3826,7 @@
                                                         <DataGridTextColumn Header="Your XP/hour" Binding="{Binding YourXpPerHour, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}">
                                                             <DataGridTextColumn.HeaderStyle>
                                                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-                                                                    <Setter Property="ToolTip" Value="Your own characters' XP per hour in the zone over the last 7 days (all levels)."/>
+                                                                    <Setter Property="ToolTip" Value="Your own characters' XP per hour of killing in the zone over the last 7 days (all levels), without Lesson of the Devoted."/>
                                                                 </Style>
                                                             </DataGridTextColumn.HeaderStyle>
                                                         </DataGridTextColumn>

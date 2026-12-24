@@ -54,7 +54,10 @@ public sealed class CharmWatchService : ITriggerLineSink
             ? effects.Contains(CharmEffect)
             : spell.CastOnOtherSuffix.Equals("has been charmed.", StringComparison.Ordinal);
 
-    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc)
+    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc) =>
+        OnLine(characterName, string.Empty, message, receivedUtc);
+
+    public void OnLine(string characterName, string serverName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
         if (!IsEnabled || message.Length < 8)
         {
@@ -63,7 +66,7 @@ public sealed class CharmWatchService : ITriggerLineSink
 
         if (message.StartsWith(YouBeginCasting, StringComparison.Ordinal) || message.StartsWith(YouBeginSinging, StringComparison.Ordinal))
         {
-            OnOwnCast(characterName, message, receivedUtc);
+            OnOwnCast(Key(characterName, serverName), message, receivedUtc);
             return;
         }
 
@@ -71,7 +74,7 @@ public sealed class CharmWatchService : ITriggerLineSink
         {
             if (message.Equals(CharmWornOff, StringComparison.Ordinal))
             {
-                Broke(characterName, mob: null, receivedUtc);
+                Broke(characterName, serverName, mob: null, receivedUtc);
                 return;
             }
 
@@ -82,7 +85,7 @@ public sealed class CharmWatchService : ITriggerLineSink
                 string mob = message[(wornOff + WornOffOf.Length)..^1].ToString();
                 lock (_gate)
                 {
-                    if (!_charmed.TryGetValue(characterName, out Charmed? current) || !current.Spell.Name.Equals(spell, StringComparison.OrdinalIgnoreCase))
+                    if (!_charmed.TryGetValue(Key(characterName, serverName), out Charmed? current) || !current.Spell.Name.Equals(spell, StringComparison.OrdinalIgnoreCase))
                     {
                         if (_spells.Database.FindByName(spell) is not { } info || !IsCharm(info))
                         {
@@ -91,16 +94,16 @@ public sealed class CharmWatchService : ITriggerLineSink
                     }
                 }
 
-                Broke(characterName, mob, receivedUtc);
+                Broke(characterName, serverName, mob, receivedUtc);
             }
 
             return;
         }
 
-        OnPossibleLanding(characterName, message, receivedUtc);
+        OnPossibleLanding(characterName, serverName, message, receivedUtc);
     }
 
-    private void OnOwnCast(string character, ReadOnlySpan<char> message, DateTime now)
+    private void OnOwnCast(string key, ReadOnlySpan<char> message, DateTime now)
     {
         if (message[^1] != '.')
         {
@@ -112,29 +115,33 @@ public sealed class CharmWatchService : ITriggerLineSink
         {
             if (_spells.Database.FindByName(name) is { } spell && IsCharm(spell))
             {
-                _pending[character] = new Pending(spell, now.AddMilliseconds(spell.CastTimeMs) + BuffTrackerService.PendingCastGrace);
+                _pending[key] = new Pending(spell, now.AddMilliseconds(spell.CastTimeMs) + BuffTrackerService.PendingCastGrace);
             }
             else
             {
-                _pending.Remove(character);
+                _pending.Remove(key);
             }
         }
     }
 
-    private void OnPossibleLanding(string character, ReadOnlySpan<char> message, DateTime now)
+    // Characters on different servers can share a name.
+    private static string Key(string character, string server) => server.Length == 0 ? character : character + "|" + server;
+
+    private void OnPossibleLanding(string character, string server, ReadOnlySpan<char> message, DateTime now)
     {
+        string key = Key(character, server);
         Charmed charmed;
         Charmed? previous;
         lock (_gate)
         {
-            if (!_pending.TryGetValue(character, out Pending? pending))
+            if (!_pending.TryGetValue(key, out Pending? pending))
             {
                 return;
             }
 
             if (pending.ExpiresUtc < now)
             {
-                _pending.Remove(character);
+                _pending.Remove(key);
                 return;
             }
 
@@ -150,36 +157,36 @@ public sealed class CharmWatchService : ITriggerLineSink
                 return;
             }
 
-            _pending.Remove(character);
-            _charmed.TryGetValue(character, out previous);
+            _pending.Remove(key);
+            _charmed.TryGetValue(key, out previous);
             charmed = new Charmed(pending.Spell, mob, $"{character}: {pending.Spell.Name}, {mob}");
-            _charmed[character] = charmed;
+            _charmed[key] = charmed;
         }
 
         if (previous is not null)
         {
-            _timers.CancelTimer(TimerSourceId, character, previous.Label);
+            _timers.CancelTimer(TimerSourceId, character, previous.Label, server);
         }
 
-        _timers.StartTimer(TimerSourceId, TimerSourceName, character, charmed.Label, charmed.Spell.BaseDurationSeconds, now, TimerOverlayCategory.Debuffs);
+        _timers.StartTimer(TimerSourceId, TimerSourceName, character, charmed.Label, charmed.Spell.BaseDurationSeconds, now, TimerOverlayCategory.Debuffs, server: server);
     }
 
-    private void Broke(string character, string? mob, DateTime now)
+    private void Broke(string character, string server, string? mob, DateTime now)
     {
         Charmed? current;
         lock (_gate)
         {
-            _charmed.Remove(character, out current);
+            _charmed.Remove(Key(character, server), out current);
         }
 
         if (current is not null)
         {
-            _timers.CancelTimer(TimerSourceId, character, current.Label);
+            _timers.CancelTimer(TimerSourceId, character, current.Label, server);
             mob ??= current.Mob;
         }
 
         string banner = string.IsNullOrEmpty(mob) ? $"CHARM BROKE: {character}" : $"CHARM BROKE: {character}, {mob}";
-        _timers.StartAlert(TimerSourceId, TimerSourceName, character, banner, BrokeBannerSeconds, now, TimerOverlayCategory.Debuffs);
+        _timers.StartAlert(TimerSourceId, TimerSourceName, character, banner, BrokeBannerSeconds, now, TimerOverlayCategory.Debuffs, server);
         _timers.PublishAudio(TimerSourceId, TimerSourceName, character, "Charm broke", now);
     }
 }

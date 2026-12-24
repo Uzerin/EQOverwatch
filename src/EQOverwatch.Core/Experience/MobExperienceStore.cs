@@ -38,13 +38,16 @@ public sealed class MobExperienceFile
 
     /// <summary>"server|character" of every log whose history has been read.</summary>
     public List<string> Scanned { get; set; } = new();
+
+    /// <summary>False in files from before task rewards were left out: every log is then read again once.</summary>
+    public bool NoRewards { get; set; }
 }
 
 /// <summary>
 /// Experience by mob, per character, server and character level. Each experience line ("You gain party experience! (7.800%)") is matched
 /// with the kill line from the same second a few lines away ("Orc pawn was slain by Jannder!", "You have slain orc pawn!"); a kill line
 /// after the experience line is preferred, then one just before it. A gain with no kill line beside it is kept as an unknown mob rather
-/// than guessed. Live lines are counted as they arrive, and <see cref="ScanLog"/> rebuilds a character from its whole log.
+/// than guessed, unless it is a task's reward (plain experience in the same second as a task update), which is left out. Live lines are counted as they arrive, and <see cref="ScanLog"/> rebuilds a character from its whole log.
 /// </summary>
 public sealed partial class MobExperienceStore : ITriggerLineSink
 {
@@ -132,7 +135,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         public bool Claimed { get; set; }
     }
 
-    private sealed record Gain(double Percent, int Level, DateTime Time, long Line, Kill? Before);
+    private sealed record Gain(double Percent, int Level, DateTime Time, long Line, Kill? Before, bool Plain, bool MayBeReward);
 
     /// <summary>Matches experience lines to kill lines for one log. Not thread-safe on its own.</summary>
     private sealed class Matcher
@@ -142,6 +145,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         private Gain? _gain;
         private Kill? _kill;
         private long _line;
+        private DateTime? _taskUpdated;
 
         public Matcher(TimeSpan tolerance, Action<Gain, string> record)
         {
@@ -155,6 +159,13 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             {
                 Resolve();
             }
+        }
+
+        /// <summary>"Your task 'X' has been updated.": a reward's experience line follows in the same second.</summary>
+        public void TaskUpdated(DateTime time)
+        {
+            Other(time);
+            _taskUpdated = time;
         }
 
         /// <summary>Counts a line that is neither a gain nor a kill.</summary>
@@ -196,11 +207,21 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             _levelUpTime = time;
         }
 
-        public void OnGain(double percent, int level, DateTime time)
+        /// <param name="plain">Experience that is not party or raid experience, as a task's reward always is.</param>
+        public void OnGain(double percent, int level, DateTime time, bool plain)
         {
             _line++;
             Expire(time);
-            if (_gain is not null)
+            bool mayBeReward = plain && _taskUpdated is { } updated && (time - updated).Duration() <= _tolerance;
+            if (_gain is { MayBeReward: true })
+            {
+                _gain = null; // the reward comes first, then the kill's own experience
+            }
+            else if (_gain is { Plain: false } && mayBeReward)
+            {
+                return; // the waiting party experience is the kill's
+            }
+            else if (_gain is not null)
             {
                 Resolve();
             }
@@ -213,10 +234,10 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             _levelUpFrom = 0;
 
             Kill? before = _kill is { Claimed: false } k && _line - k.Line <= LineWindow && (time - k.Time).Duration() <= _tolerance ? k : null;
-            _gain = new Gain(percent, level, time, _line, before);
+            _gain = new Gain(percent, level, time, _line, before, plain, mayBeReward);
         }
 
-        /// <summary>Settles a waiting gain: the unclaimed kill just before it, or an unknown mob.</summary>
+        /// <summary>Settles a waiting gain: the unclaimed kill just before it, a task's reward (left out), or an unknown mob.</summary>
         public void Resolve()
         {
             if (_gain is not { } gain)
@@ -230,7 +251,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                 before.Claimed = true;
                 _record(gain, before.Mob);
             }
-            else
+            else if (!gain.MayBeReward)
             {
                 _record(gain, string.Empty);
             }
@@ -263,6 +284,11 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
     /// <summary>Where a live gain looks up the character's level: (name, server) to level, 0 when not known.</summary>
     public void SetLevelProvider(Func<string, string, int> levelProvider) => _levelProvider = levelProvider;
+
+    private Func<string, string, DateTime, bool>? _lessonProbe;
+
+    /// <summary>Says whether Lesson of the Devoted is on a live character: its kills are kept at their normal experience.</summary>
+    public void SetLessonProbe(Func<string, string, DateTime, bool> lessonProbe) => _lessonProbe = lessonProbe;
 
     private static string Key(string character, string server) => $"{server}|{character}";
 
@@ -299,7 +325,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         row.LastUtc = entry.LastUtc > row.LastUtc ? entry.LastUtc : row.LastUtc;
                     }
 
-                    foreach (string key in saved.Scanned)
+                    foreach (string key in saved.NoRewards ? saved.Scanned : new List<string>())
                     {
                         _scanned.Add(key);
                     }
@@ -364,6 +390,11 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         }
 
         Line kind = Classify(message, out double percent, out string mob);
+        if (kind == Line.Gain && _lessonProbe?.Invoke(characterName, server, receivedUtc) == true)
+        {
+            percent /= LessonClock.Factor;
+        }
+
         bool changed;
         (double, int, DateTime)[]? kills = null;
         lock (_gate)
@@ -373,7 +404,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             {
                 matcher = new Matcher(LiveTolerance, (gain, killed) =>
                 {
-                    if (LiveKill is not null && gain.Level > 0
+                    if (LiveKill is not null && gain.Level > 0 && killed.Length > 0
                         && _rows.TryGetValue(key, out Dictionary<(int, string), Row>? known)
                         && known.TryGetValue((gain.Level, killed.ToLowerInvariant()), out Row? usual) && usual.Kills > 0)
                     {
@@ -402,12 +433,18 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
                     break;
                 case Line.Gain:
-                    matcher.OnGain(percent, LiveLevel(key, characterName, server, receivedUtc), receivedUtc);
+                    matcher.OnGain(percent, LiveLevel(key, characterName, server, receivedUtc), receivedUtc, IsPlain(message));
                     break;
                 case Line.Kill:
                     matcher.OnKill(mob, receivedUtc);
                     break;
                 default:
+                    if (KillPace.IsTaskUpdate(message))
+                    {
+                        matcher.TaskUpdated(receivedUtc);
+                        break;
+                    }
+
                     matcher.Other(receivedUtc);
                     break;
             }
@@ -467,6 +504,9 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         Kill,
         LevelUp,
     }
+
+    private static bool IsPlain(ReadOnlySpan<char> message) =>
+        !message.Contains(" party ", StringComparison.Ordinal) && !message.Contains(" raid ", StringComparison.Ordinal);
 
     private static Line Classify(ReadOnlySpan<char> message, out double percent, out string mob)
     {
@@ -750,6 +790,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         {
             using IDisposable reading = Pipeline.LogCutGate.Read(path);
             long count = 0;
+            var lesson = new LessonClock();
             foreach (string line in Progress.LogHistoryReader.Lines(path))
             {
                 if ((++count & 0xFFF) == 0)
@@ -764,6 +805,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                 }
 
                 ReadOnlySpan<char> message = line.AsSpan(LogLineFormat.MessageOffset);
+                lesson.FeedLine(line);
                 if (PersonaLoaded(message) is { } loadedPersona)
                 {
                     leaving = null;
@@ -803,6 +845,13 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                 Line kind = who ? Line.Other : Classify(message, out value, out mob);
                 if (kind == Line.Other && !who)
                 {
+                    if (KillPace.IsTaskUpdate(message) && LogLineFormat.TryParseTimestamp(line, out DateTime updated))
+                    {
+                        time = updated;
+                        matcher.TaskUpdated(time);
+                        continue;
+                    }
+
                     matcher.Other(time);
                     continue;
                 }
@@ -822,7 +871,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         level = NewLevel(message);
                         break;
                     case Line.Gain:
-                        matcher.OnGain(value, level, time);
+                        matcher.OnGain(lesson.Normal(value, time), level, time, IsPlain(message));
                         break;
                     case Line.Kill:
                         matcher.OnKill(mob, time);
@@ -1004,7 +1053,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
             _dirty = false;
             path = _filePath;
-            var file = new MobExperienceFile { Scanned = _scanned.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList() };
+            var file = new MobExperienceFile { NoRewards = true, Scanned = _scanned.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList() };
             foreach ((string key, Dictionary<(int Level, string Mob), Row> rows) in _rows)
             {
                 int bar = key.IndexOf('|');

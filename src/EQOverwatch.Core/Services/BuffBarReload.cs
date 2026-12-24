@@ -55,7 +55,7 @@ public static class BuffBarReload
     {
         foreach (var bar in engine.BarsOf(BuffTrackerService.TimerSourceId))
         {
-            engine.CancelTimer(BuffTrackerService.TimerSourceId, bar.CharacterName, bar.Text);
+            engine.CancelTimer(BuffTrackerService.TimerSourceId, bar.CharacterName, bar.Text, bar.Server);
         }
 
         tracker.Replaying = true; // the uptime of past fights was already counted

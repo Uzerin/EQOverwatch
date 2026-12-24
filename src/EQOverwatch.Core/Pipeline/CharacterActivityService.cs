@@ -238,6 +238,15 @@ public sealed class CharacterActivityService : ILogActivityObserver
         }
     }
 
+    /// <summary>True when at least one character is active on <paramref name="server"/>.</summary>
+    public bool AnyActive(string server, DateTime nowUtc)
+    {
+        lock (_gate)
+        {
+            return _onServer.Any(p => IsRecent(p.Value, nowUtc) && p.Key.EndsWith("|" + server, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     /// <summary>The newest combat line among the active characters, or null when none of them has fought.</summary>
     public DateTime? LastCombatUtc(DateTime nowUtc)
     {

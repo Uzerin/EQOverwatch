@@ -91,7 +91,7 @@ public sealed class SongsCharmXpResistSearchTests : IDisposable
     {
         var songs = new SongTrackerService(_spells, _engine);
         songs.SetOwnCharacterProbe(name => name is "Oodles" or "Ream");
-        songs.SetActivityProbe((_, _) => true);
+        songs.SetActivityProbe((_, _, _) => true);
 
         songs.OnLine("Ream", "Trick begins singing Warsong of the Vah Shir.", T0);
         Assert.Empty(Timers);
@@ -177,7 +177,7 @@ public sealed class SongsCharmXpResistSearchTests : IDisposable
         xp.SetStartingPoint("Ream", 59, 50);
         for (int minute = 0; minute <= 60; minute++)
         {
-            xp.OnLine("Ream", "You say, 'still here'", T0.AddMinutes(minute)); // active the whole hour: rates are per hour played
+            xp.OnLine("Ream", "You say, 'still here'", T0.AddMinutes(minute));
         }
 
         xp.OnLine("Ream", "You gain party experience (with a bonus)! (5.2%)", T0.AddMinutes(10));
@@ -190,9 +190,9 @@ public sealed class SongsCharmXpResistSearchTests : IDisposable
         ExperienceRow ream = rows.Single(r => r.Character == "Ream");
         Assert.Equal(59, ream.Level);
         Assert.Equal(10.0, ream.XpPercent, 3);
-        Assert.Equal(10.0, ream.XpPerHour, 3);
+        Assert.Equal(28.8, ream.XpPerHour, 3); // 4.8% since the first kill, two gaps of 10 minutes that count 5 each
         Assert.Equal(60.0, ream.ProgressPercent!.Value, 3);
-        Assert.Equal(4.0, ream.NextLevelIn!.Value.TotalHours, 3);
+        Assert.Equal(40 / 28.8, ream.NextLevelIn!.Value.TotalHours, 3);
         Assert.Equal(TimeSpan.FromHours(1), ream.Played);
         Assert.Equal((3, 1, 1, 1), (ream.Kills, ream.PartyKills, ream.RaidKills, ream.SoloKills));
 

@@ -107,15 +107,50 @@ public partial class MainViewModel
         _pipeline.MobExperience.LiveKill += _bonusXp.Observe;
         _bonusXp.Changed += active =>
         {
-            CultureInfo culture = CultureInfo.CurrentCulture;
-            BonusXpText = active
-                ? $"Bonus XP looks active (+{((_bonusXp.Boost - 1) * 100).ToString("0", culture)}% over your usual kills)."
-                : string.Empty;
+            UpdateBonusXpText(DateTime.UtcNow);
             if (active)
             {
                 LiveNoticeRequested?.Invoke(new NoticeInfo("Bonus XP looks active", "Your last kills gave well over the usual experience."), false);
             }
         };
+    }
+
+    /// <summary>The Leveling tab's bonus line: Lesson of the Devoted while it runs, and a bonus your kills show on top of it.</summary>
+    private void UpdateBonusXpText(DateTime nowUtc)
+    {
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        var lines = new List<string>();
+        if (LessonText(nowUtc) is { Length: > 0 } lesson)
+        {
+            lines.Add(lesson);
+        }
+
+        if (_bonusXp.Active)
+        {
+            lines.Add($"Bonus XP looks active (+{((_bonusXp.Boost - 1) * 100).ToString("0", culture)}% over your usual kills).");
+        }
+
+        BonusXpText = string.Join(Environment.NewLine, lines);
+    }
+
+    /// <summary>"Lesson of the Devoted: +100% XP, 24 min left." for your characters in the game, by name when it isn't the same for all.</summary>
+    private string LessonText(DateTime nowUtc)
+    {
+        var playing = Logs.Where(l => !string.IsNullOrEmpty(l.CharacterName) && _pipeline.Activity.LastLineOn(l.CharacterName, l.ServerName) is var last
+                && nowUtc - last <= TimeSpan.FromMinutes(5))
+            .Select(l => (l.CharacterName, Minutes: (int)Math.Ceiling(_pipeline.Lessons.Left(l.CharacterName, l.ServerName ?? string.Empty, nowUtc).TotalMinutes)))
+            .ToList();
+        var on = playing.Where(p => p.Minutes > 0).ToList();
+        if (on.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        string left = on.Count == playing.Count && on.Max(p => p.Minutes) - on.Min(p => p.Minutes) <= 1
+            ? $"{on.Min(p => p.Minutes).ToString(culture)} min left"
+            : string.Join(", ", on.Select(p => $"{p.CharacterName} {p.Minutes.ToString(culture)} min left"));
+        return $"{Core.Experience.LessonClock.SpellName}: +100% XP, {left}.";
     }
 
     /// <summary>The bonus XP detector, for tests.</summary>

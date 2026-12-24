@@ -74,7 +74,7 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         public HashSet<string>? Characters { get; }
     }
 
-    private readonly record struct TimerKey(Guid TriggerId, string Character, TimerKind Kind, string Text);
+    private readonly record struct TimerKey(Guid TriggerId, string Character, TimerKind Kind, string Text, string Server = "");
 
     private readonly record struct PauseState(DateTime At, bool Hidden, bool IncludeSongs);
 
@@ -216,7 +216,7 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
 
     private readonly object _gate = new();
     private readonly Dictionary<TimerKey, ActiveTimerSnapshot> _timers = new();
-    private readonly Dictionary<(Guid Source, string Subject), PauseState> _paused = new();
+    private readonly Dictionary<(Guid Source, string Subject, string Server), PauseState> _paused = new();
     private CompiledTrigger[] _compiled = Array.Empty<CompiledTrigger>();
     private TriggerSnapshot _snapshot = TriggerSnapshot.Empty;
     private long _version;
@@ -291,7 +291,7 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
 
     /// <summary>
     /// Starts (or restarts) a countdown bar that was not produced by a trigger, e.g. by the buff tracker. A bar is identified by
-    /// (<paramref name="sourceId"/>, <paramref name="subject"/>, <paramref name="label"/>), so calling this again resets it.
+    /// (<paramref name="sourceId"/>, <paramref name="subject"/>, <paramref name="label"/>, <paramref name="server"/>), so calling this again resets it.
     /// </summary>
     /// <param name="sourceId">Identifies the feature that owns the bar.</param>
     /// <param name="sourceName">Shown as the bar's trigger name.</param>
@@ -304,7 +304,8 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         double durationSeconds,
         DateTime nowUtc,
         TimerOverlayCategory category = TimerOverlayCategory.RaidTriggers,
-        string? note = null)
+        string? note = null,
+        string server = "")
     {
         if (durationSeconds <= 0)
         {
@@ -314,14 +315,20 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         lock (_gate)
         {
             PruneLocked(nowUtc);
-            var key = new TimerKey(sourceId, subject, TimerKind.Countdown, label);
+            var key = new TimerKey(sourceId, subject, TimerKind.Countdown, label, ServerKey(server));
+            if (key.Server.Length > 0)
+            {
+                _timers.Remove(key with { Server = string.Empty }); // the same bar, saved before bars had a server
+            }
+
             ActiveTimerSnapshot timer = new(
                 ++_nextTimerId, sourceId, sourceName, subject, TimerKind.Countdown, label,
                 nowUtc, nowUtc.AddSeconds(durationSeconds), durationSeconds, category)
             {
                 Note = note ?? string.Empty,
+                Server = server,
             };
-            if (_paused.TryGetValue((sourceId, subject.ToLowerInvariant()), out PauseState pause) && (pause.IncludeSongs || category != TimerOverlayCategory.Songs))
+            if (_paused.TryGetValue(PauseKey(sourceId, subject, server), out PauseState pause) && (pause.IncludeSongs || category != TimerOverlayCategory.Songs))
             {
                 timer = timer with { PausedUtc = nowUtc, Hidden = pause.Hidden }; // started while the character's clock is stopped
             }
@@ -332,19 +339,56 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     }
 
     /// <summary>
-    /// Whether <paramref name="timer"/> belongs to the subject (a character) of a pause request: same source, same name (capitals ignored),
-    /// and a countdown bar.
+    /// Whether <paramref name="timer"/> belongs to the subject (a character) of a pause request: same source, same name and server
+    /// (capitals ignored), and a countdown bar.
     /// </summary>
-    private static bool IsSubjectBar(ActiveTimerSnapshot timer, Guid sourceId, string subject) =>
+    private static bool IsSubjectBar(ActiveTimerSnapshot timer, Guid sourceId, string subject, string server) =>
         timer.TriggerId == sourceId && timer.Kind == TimerKind.Countdown
-        && string.Equals(timer.CharacterName, subject, StringComparison.OrdinalIgnoreCase);
+        && string.Equals(timer.CharacterName, subject, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(timer.Server, server, StringComparison.OrdinalIgnoreCase);
+
+    private static string ServerKey(string server) => server.ToLowerInvariant();
+
+    private static (Guid Source, string Subject, string Server) PauseKey(Guid sourceId, string subject, string server) =>
+        (sourceId, subject.Trim().ToLowerInvariant(), ServerKey(server));
+
+    // The bar of that server, or the same bar from before bars had a server.
+    private bool RemoveLocked(TimerKey key, out ActiveTimerSnapshot? removed) =>
+        _timers.Remove(key, out removed) || (key.Server.Length > 0 && _timers.Remove(key with { Server = string.Empty }, out removed));
+
+    /// <summary>
+    /// Gives the bars and stopped clock saved for <paramref name="subject"/> before bars had a server to <paramref name="server"/>.
+    /// </summary>
+    public void AdoptSubject(Guid sourceId, string subject, string server)
+    {
+        if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrEmpty(server))
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_paused.Remove(PauseKey(sourceId, subject, string.Empty), out PauseState pause))
+            {
+                _paused[PauseKey(sourceId, subject, server)] = pause;
+            }
+
+            foreach (TimerKey old in _timers.Where(p => IsSubjectBar(p.Value, sourceId, subject.Trim(), string.Empty)).Select(p => p.Key).ToList())
+            {
+                _timers.Remove(old, out ActiveTimerSnapshot? bar);
+                _timers.TryAdd(old with { Server = ServerKey(server) }, bar! with { Server = server });
+            }
+
+            PublishLocked();
+        }
+    }
 
     /// <summary>
     /// Stops the clock of every bar of <paramref name="subject"/> from <paramref name="sourceId"/> (bars started later while it is stopped
     /// start stopped too). <paramref name="hidden"/> also keeps the bars off the overlays. Bars in the Songs overlay are left running
     /// unless <paramref name="includeSongs"/> is true. Calling it again changes the hidden and songs settings and keeps the original stop time.
     /// </summary>
-    public void PauseSubject(Guid sourceId, string subject, DateTime nowUtc, bool hidden, bool includeSongs)
+    public void PauseSubject(Guid sourceId, string subject, DateTime nowUtc, bool hidden, bool includeSongs, string server = "")
     {
         if (string.IsNullOrWhiteSpace(subject))
         {
@@ -353,13 +397,13 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
 
         lock (_gate)
         {
-            var key = (sourceId, subject.Trim().ToLowerInvariant());
+            var key = PauseKey(sourceId, subject, server);
             DateTime at = _paused.TryGetValue(key, out PauseState existing) ? existing.At : nowUtc;
             _paused[key] = new PauseState(at, hidden, includeSongs);
             foreach (TimerKey timerKey in _timers.Keys.ToList())
             {
                 ActiveTimerSnapshot timer = _timers[timerKey];
-                if (!IsSubjectBar(timer, sourceId, subject.Trim()))
+                if (!IsSubjectBar(timer, sourceId, subject.Trim(), server))
                 {
                     continue;
                 }
@@ -375,7 +419,7 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     }
 
     /// <summary>Starts the clock again for the bars <see cref="PauseSubject"/> stopped: each one gets back the time it was stopped for.</summary>
-    public void ResumeSubject(Guid sourceId, string subject, DateTime nowUtc)
+    public void ResumeSubject(Guid sourceId, string subject, DateTime nowUtc, string server = "")
     {
         if (string.IsNullOrWhiteSpace(subject))
         {
@@ -384,11 +428,11 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
 
         lock (_gate)
         {
-            _paused.Remove((sourceId, subject.Trim().ToLowerInvariant()));
+            _paused.Remove(PauseKey(sourceId, subject, server));
             foreach (TimerKey timerKey in _timers.Keys.ToList())
             {
                 ActiveTimerSnapshot timer = _timers[timerKey];
-                if (!IsSubjectBar(timer, sourceId, subject.Trim()) || timer.PausedUtc is not { } pausedAt)
+                if (!IsSubjectBar(timer, sourceId, subject.Trim(), server) || timer.PausedUtc is not { } pausedAt)
                 {
                     continue;
                 }
@@ -408,7 +452,7 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     }
 
     /// <summary>Removes every bar of <paramref name="subject"/> from <paramref name="sourceId"/> (a character who died loses their buffs). Returns how many.</summary>
-    public int CancelSubject(Guid sourceId, string subject)
+    public int CancelSubject(Guid sourceId, string subject, string server = "")
     {
         if (string.IsNullOrWhiteSpace(subject))
         {
@@ -418,7 +462,7 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         lock (_gate)
         {
             List<TimerKey> doomed = _timers
-                .Where(p => IsSubjectBar(p.Value, sourceId, subject.Trim()))
+                .Where(p => IsSubjectBar(p.Value, sourceId, subject.Trim(), server))
                 .Select(p => p.Key)
                 .ToList();
             foreach (TimerKey key in doomed)
@@ -436,11 +480,11 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     }
 
     /// <summary>True when <paramref name="subject"/>'s bars from <paramref name="sourceId"/> are stopped right now.</summary>
-    public bool IsSubjectPaused(Guid sourceId, string subject)
+    public bool IsSubjectPaused(Guid sourceId, string subject, string server = "")
     {
         lock (_gate)
         {
-            return _paused.ContainsKey((sourceId, subject.Trim().ToLowerInvariant()));
+            return _paused.ContainsKey(PauseKey(sourceId, subject, server));
         }
     }
 
@@ -479,7 +523,7 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
 
         lock (_gate)
         {
-            _timers[new TimerKey(bar.TriggerId, bar.CharacterName, TimerKind.Countdown, bar.Text)] = bar with { Id = ++_nextTimerId };
+            _timers[new TimerKey(bar.TriggerId, bar.CharacterName, TimerKind.Countdown, bar.Text, ServerKey(bar.Server))] = bar with { Id = ++_nextTimerId };
             PublishLocked();
         }
 
@@ -487,11 +531,11 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     }
 
     /// <summary>Marks a subject as stopped without a bar yet (used when saved state is put back).</summary>
-    public void RestorePausedSubject(Guid sourceId, string subject, DateTime nowUtc, bool hidden, bool includeSongs)
+    public void RestorePausedSubject(Guid sourceId, string subject, DateTime nowUtc, bool hidden, bool includeSongs, string server = "")
     {
         lock (_gate)
         {
-            _paused[(sourceId, subject.Trim().ToLowerInvariant())] = new PauseState(nowUtc, hidden, includeSongs);
+            _paused[PauseKey(sourceId, subject, server)] = new PauseState(nowUtc, hidden, includeSongs);
         }
     }
 
@@ -523,22 +567,23 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
     /// Replaces a running countdown with a short green "cured" bar: the bar with <paramref name="label"/> is removed and a bar reading
     /// <paramref name="curedText"/> runs for <paramref name="showSeconds"/> in the same overlay. Returns false when no such bar was running.
     /// </summary>
-    public bool CureTimer(Guid sourceId, string subject, string label, string curedText, double showSeconds, DateTime nowUtc)
+    public bool CureTimer(Guid sourceId, string subject, string label, string curedText, double showSeconds, DateTime nowUtc, string server = "")
     {
         lock (_gate)
         {
-            if (!_timers.Remove(new TimerKey(sourceId, subject, TimerKind.Countdown, label), out ActiveTimerSnapshot? old))
+            if (!RemoveLocked(new TimerKey(sourceId, subject, TimerKind.Countdown, label, ServerKey(server)), out ActiveTimerSnapshot? old) || old is null)
             {
                 return false;
             }
 
             if (showSeconds > 0)
             {
-                _timers[new TimerKey(sourceId, subject, TimerKind.Countdown, curedText)] = new ActiveTimerSnapshot(
+                _timers[new TimerKey(sourceId, subject, TimerKind.Countdown, curedText, ServerKey(old.Server))] = new ActiveTimerSnapshot(
                     ++_nextTimerId, sourceId, old.TriggerName, subject, TimerKind.Countdown, curedText,
                     nowUtc, nowUtc.AddSeconds(showSeconds), showSeconds, old.Category)
                 {
                     Cured = true,
+                    Server = old.Server,
                 };
             }
 
@@ -547,11 +592,11 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         }
     }
 
-    public bool CancelTimer(Guid sourceId, string subject, string label)
+    public bool CancelTimer(Guid sourceId, string subject, string label, string server = "")
     {
         lock (_gate)
         {
-            if (!_timers.Remove(new TimerKey(sourceId, subject, TimerKind.Countdown, label)))
+            if (!RemoveLocked(new TimerKey(sourceId, subject, TimerKind.Countdown, label, ServerKey(server)), out _))
             {
                 return false;
             }
@@ -572,7 +617,8 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         string text,
         double durationSeconds,
         DateTime nowUtc,
-        TimerOverlayCategory category = TimerOverlayCategory.RaidTriggers)
+        TimerOverlayCategory category = TimerOverlayCategory.RaidTriggers,
+        string server = "")
     {
         if (durationSeconds <= 0)
         {
@@ -582,10 +628,13 @@ public sealed partial class TriggerEngineService : ITriggerLineSink
         lock (_gate)
         {
             PruneLocked(nowUtc);
-            var key = new TimerKey(sourceId, subject, TimerKind.TextAlert, text);
+            var key = new TimerKey(sourceId, subject, TimerKind.TextAlert, text, ServerKey(server));
             _timers[key] = new ActiveTimerSnapshot(
                 ++_nextTimerId, sourceId, sourceName, subject, TimerKind.TextAlert, text,
-                nowUtc, nowUtc.AddSeconds(durationSeconds), durationSeconds, category);
+                nowUtc, nowUtc.AddSeconds(durationSeconds), durationSeconds, category)
+            {
+                Server = server,
+            };
             PublishLocked();
         }
     }

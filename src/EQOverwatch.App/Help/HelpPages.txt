@@ -85,7 +85,7 @@ Copy pack copies every timer for a boss as {EQO:...} lines; Import pack reads th
 
 ## Spells
 ### Buff and debuff timers
-The spells timed on the Buffs and Debuffs overlays. Add one with Track a buff or debuff, then pick whose casts it times: My Characters, Group, Raid or OOG.
+The spells timed on the Buffs and Debuffs overlays. Add one with Track a buff or debuff, then pick whose casts it times: My Characters, Group, Raid or OOG. Buffs, debuffs and songs are kept separately for each server, so characters with the same name don't share them.
 ### Songs
 Bard songs go to the Songs overlay on their own. Show songs from all bards adds every bard your characters see.
 ### Reload buff bars
@@ -235,7 +235,7 @@ A character drops out when it leaves the raid, camps, or its log is quiet for an
 # Progress
 ## Experience
 ### Experience
-XP and AA gained this session for each character, per hour, and the time to the next level or AA. Reset session starts counting again.
+XP and AA gained this session for each character, and the time to the next level or AA. XP and AA per hour are for the zone the character is in and count only the time from one kill to the next, up to 5 minutes each; they show a dash until the zone has given XP twice, and carry on when you come back to it. Task rewards count as XP this session but not for the rate. Reset session starts counting again. Task rewards are left out of Experience by mob; see them on the Leveling tab, Tasks.
 ### By mob and over time
 The XP each mob gave, hours played per day and every ding.
 
@@ -245,7 +245,7 @@ Each character's play time, XP, platinum, kills and skill-ups by day, with a tim
 
 ## Leveling
 ### Best zones
-The best zones for a level, solo, in a group or for AA, ranked from your own play and every server's shared data. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. Pick any server to see the zones of the expansions open there; when a character logs in, the tab takes its server and the lowest level among your logged-in characters there. A server or level you pick yourself stays until you close the app, and Solo, Group or AA only changes when you click it. On Resource Hunter servers, today's experience and AA bonus zones are listed first. The time to your next level uses your own XP rate. The 10 best zones are listed, and zones you played in that band are always added below them; a zone is ranked once 3 players and 5 hours are in, and until then the Data column shows what it still needs. Your time to the next level, today's bonus zone, the server's rules and its expansions sit across the top; Best mobs and the Leveling path sit beside the table, or under it on a narrow window. Median Mob HP is the middle hit points of the zone's mobs in your level band (or of all its mobs when none in the band is known), and Best mobs shows each mob's HP, both worked out from everyone's kills.
+The best zones for a level, solo, in a group or for AA, ranked from your own play and every server's shared data. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. Pick any server to see the zones of the expansions open there; when a character logs in, the tab takes its server and the lowest level among your logged-in characters there. A server or level you pick yourself stays until you close the app, and Solo, Group or AA only changes when you click it. On Resource Hunter servers, today's experience and AA bonus zones are listed first. The time to your next level uses your own XP rate. Lesson of the Devoted is shown with the minutes left while it runs; its double XP is left out of every saved and shared zone and mob number. The 10 best zones are listed, and zones you played in that band are always added below them; a zone is ranked once 3 players and 5 hours are in, and until then the Data column shows what it still needs. Your time to the next level, today's bonus zone, the server's rules and its expansions sit across the top; Best mobs and the Leveling path sit beside the table, or under it on a narrow window. Median Mob HP is the middle hit points of the zone's mobs in your level band (or of all its mobs when none in the band is known), and Best mobs shows each mob's HP, both worked out from everyone's kills.
 ### Leveling path
 The best zone for each level in turn, from every server's data.
 ### Tasks

@@ -119,18 +119,21 @@ public class Release70Tests
         day.Line("You have entered Umbral Plains.", t.AddMinutes(3));
         day.Line("You gain experience! (1.0%)", t.AddMinutes(4));
         SessionSummary s = day.Summary(t.AddMinutes(5));
-        Assert.Equal((4.0, 2), s.ZoneXp!["The Maiden's Eye"]);
-        Assert.Equal((1.0, 1), s.ZoneXp["Umbral Plains"]);
+        Assert.Equal((4.0, 2, 60.0), s.ZoneXp!["The Maiden's Eye"]);
+        Assert.Equal((1.0, 1, 0.0), s.ZoneXp["Umbral Plains"]);
 
         var xp = new ExperienceTracker(T0);
         for (int minute = 0; minute <= 40; minute++)
         {
-            xp.OnLine("Stackprime", "You say, 'still here'", T0.AddMinutes(minute));
+            xp.OnLine("Stackprime", "You gain party experience!", T0.AddMinutes(minute));
+            if (minute == 30)
+            {
+                xp.OnLine("Stackprime", "You have gained an ability point!  You now have 1 ability point.", T0.AddMinutes(minute));
+            }
         }
 
-        xp.OnLine("Stackprime", "You have gained an ability point!  You now have 1 ability point.", T0.AddMinutes(30));
         ExperienceRow row = Assert.Single(xp.Rows(T0.AddMinutes(40), (Func<string, string, int>?)null));
-        Assert.Equal(TimeSpan.FromMinutes(30), row.NextAaIn); // one point an hour (40 minutes, 1 point), 10 minutes since it
+        Assert.Equal(TimeSpan.FromMinutes(30), row.NextAaIn); // one point in 40 minutes of killing, 10 minutes since it
     }
 
     [Fact]

@@ -9,13 +9,15 @@ namespace EQOverwatch.Core.Experience;
 /// <summary>One character's experience this session, as the Experience tab shows it.</summary>
 /// <param name="Level">The character's level, or 0 when not known.</param>
 /// <param name="XpPercent">Percent of a level gained this session (only lines that show a percentage add to it).</param>
-/// <param name="XpPerHour">Percent of a level per hour this session.</param>
+/// <param name="XpPerHour">Percent of a level per hour of killing in the zone the character is in (0 while <paramref name="HasRate"/> is false).</param>
+/// <param name="HasRate">False until the zone had two gains this session.</param>
 /// <param name="ProgressPercent">How far into the current level the character is, or null when no level-up has been seen to count from.</param>
-/// <param name="NextLevelIn">Time to the next level at this session's rate, or null when it cannot be worked out.</param>
+/// <param name="NextLevelIn">Time to the next level at that rate, or null when it cannot be worked out.</param>
 public sealed record ExperienceRow(
     string Character, int Level, double XpPercent, double XpPerHour, double? ProgressPercent, TimeSpan? NextLevelIn,
     int AaGained, double AaPerHour, int Kills, int PartyKills, int RaidKills, int SoloKills, int LevelsGained, DateTime LastGainUtc,
-    TimeSpan? NextAaIn = null, TimeSpan Played = default, string Server = "");
+    TimeSpan? NextAaIn = null, TimeSpan Played = default, string Server = "",
+    string Zone = "", bool HasRate = false);
 
 /// <summary>
 /// Adds up the experience lines of every character's live log since the app opened (or since <see cref="Reset"/>):
@@ -30,7 +32,6 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
         public double Xp;
         public double? Progress;
         public int Aa;
-        public DateTime LastAaUtc;
         public int Kills;
         public int Party;
         public int Raid;
@@ -46,6 +47,49 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
     private readonly Dictionary<string, string> _servers = new(StringComparer.OrdinalIgnoreCase); // key -> server of its log
     private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase); // key -> character name
     private readonly Dictionary<string, (DateTime Last, double Seconds)> _active = new(StringComparer.OrdinalIgnoreCase);
+
+    // What a character's kills gave in one zone this session, and the time spent killing there.
+    private sealed class ZoneRate
+    {
+        public double Xp;
+        public double Seconds;
+        public int Aa;
+        public double SecondsAtLastAa;
+    }
+
+    private sealed class Whereabouts
+    {
+        public string? Zone;
+        public KillPace Pace = new();
+        public Dictionary<string, ZoneRate> Zones = new(StringComparer.OrdinalIgnoreCase);
+
+        public ZoneRate Rate(string zone)
+        {
+            if (!Zones.TryGetValue(zone, out ZoneRate? rate))
+            {
+                Zones[zone] = rate = new ZoneRate();
+            }
+
+            return rate;
+        }
+    }
+
+    private readonly Dictionary<string, Whereabouts> _where = new(StringComparer.OrdinalIgnoreCase);
+    private Func<string, string, string?>? _zoneProvider;
+
+    /// <summary>Says which zone a character (name, server) is in until its log says so live.</summary>
+    public void SetZoneProvider(Func<string, string, string?> zoneProvider) => _zoneProvider = zoneProvider;
+
+    private Whereabouts WhereLocked(string key)
+    {
+        if (!_where.TryGetValue(key, out Whereabouts? where))
+        {
+            _where[key] = where = new Whereabouts();
+        }
+
+        where.Zone ??= _zoneProvider?.Invoke(_names.GetValueOrDefault(key, key), _servers.GetValueOrDefault(key, string.Empty));
+        return where;
+    }
 
     /// <summary>A pause longer than this between two lines of a log is time away, not played (as on the Session tab).</summary>
     public static readonly TimeSpan OfflineGap = TimeSpan.FromMinutes(5);
@@ -88,6 +132,12 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
 
             _stats.Clear();
             _active.Clear();
+            foreach (Whereabouts where in _where.Values)
+            {
+                where.Zones.Clear();
+                where.Pace = new KillPace();
+            }
+
             _sessionStartUtc = nowUtc;
         }
 
@@ -158,6 +208,37 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
     private void Count(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
         CountActive(characterName, receivedUtc);
+        if (message.StartsWith("You have entered ", StringComparison.Ordinal))
+        {
+            if (Maps.ZoneTracker.ParseZone(message) is { } zone && !string.IsNullOrEmpty(characterName))
+            {
+                lock (_gate)
+                {
+                    Whereabouts where = WhereLocked(characterName);
+                    if (!zone.Equals(where.Zone, StringComparison.OrdinalIgnoreCase))
+                    {
+                        where.Pace.Leave();
+                    }
+
+                    where.Zone = zone;
+                }
+
+                Interlocked.Increment(ref _version);
+            }
+
+            return;
+        }
+
+        if (KillPace.IsTaskUpdate(message) && !string.IsNullOrEmpty(characterName))
+        {
+            lock (_gate)
+            {
+                WhereLocked(characterName).Pace.TaskUpdated(receivedUtc);
+            }
+
+            return;
+        }
+
         if (message.Length < 20 || !message.StartsWith("You ", StringComparison.Ordinal))
         {
             return;
@@ -168,7 +249,10 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
             Update(characterName, s =>
             {
                 s.Aa++;
-                s.LastAaUtc = receivedUtc;
+                Whereabouts where = WhereLocked(characterName);
+                ZoneRate rate = where.Rate(where.Zone ?? string.Empty);
+                rate.Aa++;
+                rate.SecondsAtLastAa = rate.Seconds;
                 return true;
             }, receivedUtc);
             return;
@@ -220,6 +304,14 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
             else
             {
                 s.Solo++;
+            }
+
+            Whereabouts where = WhereLocked(characterName);
+            if (!where.Pace.IsReward(receivedUtc, kind) && where.Pace.Gain(receivedUtc, kind) is { } seconds)
+            {
+                ZoneRate rate = where.Rate(where.Zone ?? string.Empty); // the first gain in a zone only starts the clock
+                rate.Xp += percent;
+                rate.Seconds += seconds;
             }
 
             s.Xp += percent;
@@ -302,23 +394,27 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
                 .Select(p =>
                 {
                     Stats s = p.Value;
-                    // Rates are per hour this character was active: pauses over five minutes are left out.
                     double played = _active.GetValueOrDefault(p.Key).Seconds;
-                    double hours = Math.Max(played / 3600, 1.0 / 60);
-                    double perHour = s.Xp / hours;
+                    // Rates are per hour of killing in the zone the character is in now.
+                    Whereabouts where = WhereLocked(p.Key);
+                    ZoneRate rate = where.Zones.GetValueOrDefault(where.Zone ?? string.Empty) ?? new ZoneRate();
+                    bool hasRate = rate.Seconds > 0;
+                    double hours = Math.Max(rate.Seconds / 3600, 1.0 / 60);
+                    double perHour = hasRate ? rate.Xp / hours : 0;
+                    double aaPerHour = hasRate ? rate.Aa / hours : 0;
                     TimeSpan? next = s.Progress is { } progress && perHour > 0.0001
                         ? TimeSpan.FromHours(Math.Max(0, 100 - progress) / perHour)
                         : null;
                     string name = _names.GetValueOrDefault(p.Key, p.Key);
                     string server = _servers.GetValueOrDefault(p.Key, string.Empty);
                     int level = s.Level > 0 ? s.Level : levelOnServer?.Invoke(name, server) ?? 0;
-                    // The next AA point: the session's time per point, counted from the last one.
-                    TimeSpan? nextAa = s.Aa > 0 && s.LastAaUtc != default
-                        ? TimeSpan.FromHours(Math.Max(0, 1.0 / (s.Aa / hours) - (nowUtc - s.LastAaUtc).TotalHours))
+                    // The next AA point: the zone's killing time per point, counted from the last one.
+                    TimeSpan? nextAa = aaPerHour > 0
+                        ? TimeSpan.FromHours(Math.Max(0, (1.0 / aaPerHour) - ((rate.Seconds - rate.SecondsAtLastAa) / 3600)))
                         : null;
                     return new ExperienceRow(
-                        name, level, s.Xp, perHour, s.Progress, next, s.Aa, s.Aa / hours, s.Kills, s.Party, s.Raid, s.Solo, s.Levels, s.LastGainUtc, nextAa,
-                        TimeSpan.FromSeconds(played), server);
+                        name, level, s.Xp, perHour, s.Progress, next, s.Aa, aaPerHour, s.Kills, s.Party, s.Raid, s.Solo, s.Levels, s.LastGainUtc, nextAa,
+                        TimeSpan.FromSeconds(played), server, where.Zone ?? string.Empty, hasRate);
                 })
                 .ToList();
         }
@@ -326,9 +422,9 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
 
     /// <summary>
     /// Reads the end of a log (at most <paramref name="maxBytes"/>) for the last level-up and adds up the experience percentages after it.
-    /// Returns null when that part of the log has no level-up.
+    /// Returns null when that part of the log has no level-up. <paramref name="lesson"/> is fed the same lines.
     /// </summary>
-    public static (int Level, double Progress)? ScanStartingPoint(string path, long maxBytes = 32L * 1024 * 1024)
+    public static (int Level, double Progress)? ScanStartingPoint(string path, long maxBytes = 32L * 1024 * 1024, LessonClock? lesson = null)
     {
         try
         {
@@ -350,6 +446,7 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
                     continue;
                 }
 
+                lesson?.FeedLine(line);
                 ReadOnlySpan<char> message = line.AsSpan(LogLineFormat.MessageOffset);
                 if (!message.StartsWith("You ", StringComparison.Ordinal))
                 {

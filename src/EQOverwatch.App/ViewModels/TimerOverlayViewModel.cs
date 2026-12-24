@@ -123,19 +123,19 @@ public sealed class TimerOverlayViewModel : ObservableObject
     private readonly Func<TriggerSnapshot> _source;
     private readonly Func<DateTime> _utcNow;
     private readonly TimerOverlayCategory? _category;
-    private readonly Func<string, DateTime, bool>? _isCharacterActive;
+    private readonly Func<string, string, DateTime, bool>? _isCharacterActive;
 
     public TimerOverlayViewModel(
         TriggerEngineService engine, TimerOverlayCategory? category = null, Func<DateTime>? utcNow = null,
-        Func<string, DateTime, bool>? isCharacterActive = null)
+        Func<string, string, DateTime, bool>? isCharacterActive = null)
         : this(() => engine.Snapshot, utcNow, category, isCharacterActive)
     {
     }
 
-    /// <param name="isCharacterActive">When given, bars and alerts show only for characters it calls active (logged in); null shows them all.</param>
+    /// <param name="isCharacterActive">When given, bars and alerts show only for characters (name, server) it calls active (logged in); null shows them all.</param>
     public TimerOverlayViewModel(
         Func<TriggerSnapshot> source, Func<DateTime>? utcNow = null, TimerOverlayCategory? category = null,
-        Func<string, DateTime, bool>? isCharacterActive = null)
+        Func<string, string, DateTime, bool>? isCharacterActive = null)
     {
         _isCharacterActive = isCharacterActive;
         _source = source ?? throw new ArgumentNullException(nameof(source));
@@ -193,7 +193,7 @@ public sealed class TimerOverlayViewModel : ObservableObject
 
         if (_isCharacterActive is { } isActive)
         {
-            active = active.Where(t => string.IsNullOrEmpty(t.CharacterName) || isActive(t.CharacterName, now)).ToArray();
+            active = active.Where(t => string.IsNullOrEmpty(t.CharacterName) || isActive(t.CharacterName, t.Server, now)).ToArray();
         }
 
         ActiveTimerSnapshot[] alerts = active

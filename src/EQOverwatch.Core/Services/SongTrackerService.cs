@@ -26,10 +26,10 @@ public sealed class SongTrackerService : ITriggerLineSink
     private readonly object _gate = new();
 
     // (bard, song) → the character the bar is filed under, so several of your logs share one bar per other bard's song.
-    private readonly Dictionary<(string Bard, string Song), string> _otherBars = new();
+    private readonly Dictionary<(string Bard, string Song, string Server), string> _otherBars = new();
 
     private Func<string, bool>? _isMine;
-    private Func<string, DateTime, bool>? _isActive;
+    private Func<string, string, DateTime, bool>? _isActive;
     private Func<string, string, int>? _levelOf;
     private long _barsStarted;
 
@@ -51,8 +51,8 @@ public sealed class SongTrackerService : ITriggerLineSink
     /// <summary>Tells the tracker which names are your own characters (their songs come from their own logs).</summary>
     public void SetOwnCharacterProbe(Func<string, bool>? isMine) => Volatile.Write(ref _isMine, isMine);
 
-    /// <summary>Tells the tracker which characters are logged in, so another bard's bar stays with a character that can show it.</summary>
-    public void SetActivityProbe(Func<string, DateTime, bool>? isActive) => Volatile.Write(ref _isActive, isActive);
+    /// <summary>Tells the tracker which characters (name, server) are logged in, so another bard's bar stays with a character that can show it.</summary>
+    public void SetActivityProbe(Func<string, string, DateTime, bool>? isActive) => Volatile.Write(ref _isActive, isActive);
 
     /// <summary>Gives a character's level (0 when not known), so your own songs last as long as they do at that level.</summary>
     public void SetLevelProvider(Func<string, int>? levelOf) =>
@@ -92,7 +92,7 @@ public sealed class SongTrackerService : ITriggerLineSink
             return; // your own bard's log reports the song itself
         }
 
-        StartOther(characterName, bard, otherSong, receivedUtc);
+        StartOther(characterName, serverName ?? string.Empty, bard, otherSong, receivedUtc);
     }
 
     /// <summary>The seconds a song lasts at <paramref name="level"/> (the spell file's caster level when 0); 0 when it has no duration.</summary>
@@ -115,10 +115,10 @@ public sealed class SongTrackerService : ITriggerLineSink
         }
 
         int level = Volatile.Read(ref _levelOf)?.Invoke(character, server) ?? 0;
-        Start(character, character, song, SongSeconds(song, level), now);
+        Start(character, server, character, song, SongSeconds(song, level), now);
     }
 
-    private void StartOther(string observer, string bard, string songName, DateTime now)
+    private void StartOther(string observer, string server, string bard, string songName, DateTime now)
     {
         if (_spells.Database.FindByName(songName) is not { } song)
         {
@@ -128,10 +128,10 @@ public sealed class SongTrackerService : ITriggerLineSink
         string subject;
         lock (_gate)
         {
-            var key = (bard.ToLowerInvariant(), song.Name.ToLowerInvariant());
-            Func<string, DateTime, bool>? isActive = Volatile.Read(ref _isActive);
+            var key = (bard.ToLowerInvariant(), song.Name.ToLowerInvariant(), server.ToLowerInvariant());
+            Func<string, string, DateTime, bool>? isActive = Volatile.Read(ref _isActive);
             if (_otherBars.TryGetValue(key, out string? filed)
-                && (filed.Equals(observer, StringComparison.OrdinalIgnoreCase) || isActive?.Invoke(filed, now) != false))
+                && (filed.Equals(observer, StringComparison.OrdinalIgnoreCase) || isActive?.Invoke(filed, server, now) != false))
             {
                 subject = filed; // keep one bar for everyone who saw it
             }
@@ -139,7 +139,7 @@ public sealed class SongTrackerService : ITriggerLineSink
             {
                 if (filed is not null)
                 {
-                    _timers.CancelTimer(BuffTrackerService.TimerSourceId, filed, Label(bard, song.Name));
+                    _timers.CancelTimer(BuffTrackerService.TimerSourceId, filed, Label(bard, song.Name), server);
                 }
 
                 subject = observer;
@@ -152,10 +152,10 @@ public sealed class SongTrackerService : ITriggerLineSink
             }
         }
 
-        Start(subject, bard, song, song.BaseDurationSeconds, now);
+        Start(subject, server, bard, song, song.BaseDurationSeconds, now);
     }
 
-    private void Start(string subject, string singer, SpellInfo song, int seconds, DateTime now)
+    private void Start(string subject, string server, string singer, SpellInfo song, int seconds, DateTime now)
     {
         if (seconds <= 0)
         {
@@ -164,7 +164,7 @@ public sealed class SongTrackerService : ITriggerLineSink
 
         _timers.StartTimer(
             BuffTrackerService.TimerSourceId, BuffTrackerService.TimerSourceName, subject, Label(singer, song.Name), seconds, now,
-            TimerOverlayCategory.Songs);
+            TimerOverlayCategory.Songs, server: server ?? string.Empty);
         Interlocked.Increment(ref _barsStarted);
         SongStarted?.Invoke(singer, song.Name, seconds, now);
     }

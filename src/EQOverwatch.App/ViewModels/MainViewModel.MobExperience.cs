@@ -45,7 +45,7 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string _mobExperienceStatus =
         "Fills in as your characters gain experience. Each experience line is matched to the kill line from the same second; "
-        + "gains with no kill line next to them show as (unknown mob).";
+        + "gains with no kill line next to them show as (unknown mob), and task rewards are left out.";
 
     // A rebuild sets these itself; while it runs, a change (including one a bound drop-down pushes back while its items change) must not
     // start another rebuild inside it, or the two can keep re-selecting each other until the stack overflows.
@@ -134,7 +134,7 @@ public sealed partial class MainViewModel
             }
 
             finished = $"Read the log history of {done} character{(done == 1 ? string.Empty : "s")}. "
-                + "Each experience line is matched to the kill line from the same second; gains with no kill line next to them show as (unknown mob).";
+                + "Each experience line is matched to the kill line from the same second; gains with no kill line next to them show as (unknown mob), and task rewards are left out.";
         }
         finally
         {

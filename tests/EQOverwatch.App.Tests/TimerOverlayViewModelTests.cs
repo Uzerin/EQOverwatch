@@ -255,7 +255,7 @@ public class TimerOverlayViewModelTests
             new ActiveTimerSnapshot(3, Guid.Empty, "trigger", "Ream", TimerKind.TextAlert, "Ream: Gate", T0, T0.AddSeconds(5), 5),
             new ActiveTimerSnapshot(4, Guid.Empty, "trigger", string.Empty, TimerKind.Countdown, "Shared", T0, T0.AddSeconds(60), 60));
         var active = new HashSet<string> { "Stackprime" };
-        var vm = new TimerOverlayViewModel(() => snap, () => now, null, (name, _) => active.Contains(name));
+        var vm = new TimerOverlayViewModel(() => snap, () => now, null, (name, _, _) => active.Contains(name));
 
         vm.Tick();
         Assert.Equal(new[] { "Haste", "Shared" }, vm.Bars.Select(b => b.Label).OrderBy(l => l, StringComparer.Ordinal).ToArray());

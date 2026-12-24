@@ -17,7 +17,8 @@ public sealed record LevelingStretch(string Zone, int Level, bool Group, double 
 public sealed record LevelEvent(long Time, int Level);
 
 /// <summary>The scanner's place in one log, so the next scan carries on from it.</summary>
-public sealed record LevelingScanState(long Offset, string? Zone, int Level, int LegacyBonus, long TaintedUntil = 0);
+public sealed record LevelingScanState(long Offset, string? Zone, int Level, int LegacyBonus, long TaintedUntil = 0,
+    Experience.LessonState? Lesson = null);
 
 /// <summary>
 /// Reads a character's log into <see cref="LevelingStretch"/>es. Only experience lines that show a percentage count, and only once the
@@ -79,12 +80,14 @@ public sealed partial class LevelingScanner
     private string? _zone;
     private int _level;
     private int _legacy;
+    private readonly Experience.LessonClock _lesson;
 
     public LevelingScanner(LevelingScanState? state = null)
     {
         _zone = state?.Zone;
         _level = state?.Level ?? 0;
         _legacy = state?.LegacyBonus ?? 0;
+        _lesson = new Experience.LessonClock(state?.Lesson);
         _taintedUntil = state is { TaintedUntil: > 0 } ? DateTimeOffset.FromUnixTimeSeconds(state.TaintedUntil).LocalDateTime : DateTime.MinValue;
     }
 
@@ -107,6 +110,24 @@ public sealed partial class LevelingScanner
     public int Level => _level;
     public int LegacyBonus => _legacy;
 
+    /// <summary>Lesson of the Devoted at the end of what was read, carried into the next scan of the log.</summary>
+    public Experience.LessonState? Lesson => _lesson.State;
+
+    /// <summary>Reads an experience line that shows a percentage (<paramref name="kind"/>: party, raid or empty for solo).</summary>
+    public static bool TryGain(ReadOnlySpan<char> message, out double percent, out string kind)
+    {
+        percent = 0;
+        kind = string.Empty;
+        if (!message.StartsWith("You gain", StringComparison.Ordinal) || XpLine().Match(message.ToString()) is not { Success: true } xp || !xp.Groups["p"].Success)
+        {
+            return false;
+        }
+
+        kind = xp.Groups["kind"].Value;
+        percent = double.Parse(xp.Groups["p"].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+        return true;
+    }
+
     /// <summary>Levels reached in what was read (and forgets them).</summary>
     public IReadOnlyList<LevelEvent> TakeLevels()
     {
@@ -123,6 +144,11 @@ public sealed partial class LevelingScanner
         if (message.Length < 12)
         {
             return;
+        }
+
+        if (_lesson.Wants(message))
+        {
+            _lesson.Feed(time, message);
         }
 
         if (_pending.Count > 0 && time - _pending[0].Gains[^1].Time > BurstMargin)
@@ -145,7 +171,8 @@ public sealed partial class LevelingScanner
 
             // No percentage: at the level cap, where kills give AA experience only. The kill and its time still count (for AA mode).
             double percent = xp.Groups["p"].Success ? double.Parse(xp.Groups["p"].Value, NumberStyles.Float, CultureInfo.InvariantCulture) : 0;
-            _gains.Add(new Gain(time, percent / (1 + (_legacy / 100.0)), xp.Groups["kind"].Value == "party"));
+            _gains.Add(new Gain(time, _lesson.Normal(percent / (1 + (_legacy / 100.0)), time), // doubled by Lesson of the Devoted: at its normal value
+                xp.Groups["kind"].Value == "party"));
             NoteBurst(time);
             return;
         }
@@ -401,7 +428,7 @@ public sealed partial class LevelingScanner
 
         // a last line without its newline is half-written: it is read next time
         IReadOnlyList<LevelingStretch> found = scanner.Finish();
-        return (found, new LevelingScanState(lineStart, scanner.Zone, scanner.Level, scanner.LegacyBonus, scanner.TaintedUntil), scanner.TakeLevels());
+        return (found, new LevelingScanState(lineStart, scanner.Zone, scanner.Level, scanner.LegacyBonus, scanner.TaintedUntil, scanner.Lesson), scanner.TakeLevels());
     }
 
     private static void Read(LevelingScanner scanner, string line)

@@ -87,6 +87,11 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.30.3
+- XP per hour now only counts time spent killing in the current zone, and Lesson of the Devoted is recognized
+- Overlay buffs are now kept separately for each server
+- Task rewards no longer count as kills in bonus XP and Experience by mob
+
 ### 1.30.2
 - Improved data sharing service
 

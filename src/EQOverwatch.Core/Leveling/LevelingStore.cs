@@ -32,6 +32,12 @@ public sealed class LevelingStore : ILogPositions
         public Dictionary<string, LevelingScanState> Logs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public List<ServerStretch> Stretches { get; set; } = new();
         public Dictionary<string, long> SharedThrough { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>True once stretches from before 1.30.3 were checked for Lesson of the Devoted.</summary>
+        public bool LessonChecked { get; set; }
+
+        /// <summary>Servers whose shared leveling had boosted stretches: taken down and shared again.</summary>
+        public List<string> Resend { get; set; } = new();
     }
 
     private readonly object _gate = new();
@@ -68,6 +74,8 @@ public sealed class LevelingStore : ILogPositions
                             Logs = new Dictionary<string, LevelingScanState>(saved.Logs ?? new(), StringComparer.OrdinalIgnoreCase),
                             Stretches = (saved.Stretches ?? new()).Where(s => s?.Stretch?.Zone is not null && !string.IsNullOrEmpty(s.Server)).ToList(),
                             SharedThrough = new Dictionary<string, long>(saved.SharedThrough ?? new(), StringComparer.OrdinalIgnoreCase),
+                            LessonChecked = saved.LessonChecked,
+                            Resend = saved.Resend ?? new(),
                         };
                         RemoveRepeats(_file);
                     }
@@ -172,6 +180,132 @@ public sealed class LevelingStore : ILogPositions
         return found;
     }
 
+    /// <summary>Servers to take this install's leveling down on and share it again (see <see cref="ForgetShared"/>).</summary>
+    public IReadOnlyList<string> Resend
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _file.Resend.ToList();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Once: stretches read before 1.30.3 counted kills under Lesson of the Devoted at double experience. The logs that have it are read
+    /// for their gains, and each stretch made from those is put at its normal experience. Returns the logs that have it.
+    /// Call it before <see cref="Scan"/>.
+    /// </summary>
+    public IReadOnlyList<string> CorrectLessons(IEnumerable<(string Path, string Server)> logs)
+    {
+        SavedFile file;
+        lock (_gate)
+        {
+            file = _file;
+            if (file.LessonChecked)
+            {
+                return Array.Empty<string>();
+            }
+
+            if (file.Stretches.Count == 0 && file.Logs.Count == 0)
+            {
+                file.LessonChecked = true; // everything will be read with the boost known
+                return Array.Empty<string>();
+            }
+        }
+
+        var used = new List<string>();
+        var corrected = new HashSet<int>(); // boxed characters have the same stretches: each log corrects its own copy
+        bool all = true;
+        foreach ((string path, string server) in logs)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                {
+                    continue;
+                }
+
+                using IDisposable reading = LogCutGate.Read(path);
+                if (!Experience.LessonHistory.Used(path))
+                {
+                    continue;
+                }
+
+                used.Add(path);
+                IReadOnlyList<Experience.LessonHistory.Gain> gains = Experience.LessonHistory.Gains(path);
+                long offset;
+                lock (_gate)
+                {
+                    offset = file.Logs.GetValueOrDefault(path)?.Offset ?? 0;
+                }
+
+                Experience.LessonState? lesson = Experience.LessonClock.FromLog(path, offset).State;
+                lock (_gate)
+                {
+                    if (file.Logs.TryGetValue(path, out LevelingScanState? state))
+                    {
+                        file.Logs[path] = state with { Lesson = lesson }; // still on where the last scan stopped
+                    }
+
+                    Correct(file, server, gains, corrected);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                all = false; // looked at again next time
+            }
+        }
+
+        lock (_gate)
+        {
+            file.LessonChecked = all;
+            Save();
+        }
+
+        return used;
+    }
+
+    private static void Correct(SavedFile file, string server, IReadOnlyList<Experience.LessonHistory.Gain> gains, HashSet<int> corrected)
+    {
+        foreach (bool group in new[] { false, true })
+        {
+            List<Experience.LessonHistory.Gain> kind = gains.Where(g => g.Group == group).ToList();
+            var starts = new Dictionary<long, int>(); // the first gain of each second
+            for (int i = 0; i < kind.Count; i++)
+            {
+                starts.TryAdd(new DateTimeOffset(DateTime.SpecifyKind(kind[i].Time, DateTimeKind.Local)).ToUnixTimeSeconds(), i);
+            }
+
+            var done = new HashSet<long>();
+            for (int s = 0; s < file.Stretches.Count; s++)
+            {
+                (string on, LevelingStretch stretch) = file.Stretches[s];
+                if (stretch.Group != group || corrected.Contains(s) || !on.Equals(server, StringComparison.OrdinalIgnoreCase)
+                    || done.Contains(stretch.Start) || !starts.TryGetValue(stretch.Start, out int first))
+                {
+                    continue;
+                }
+
+                var own = kind.Skip(first).Take(stretch.Kills).ToList();
+                double normal = own.Sum(g => g.Normal);
+                if (own.Count < stretch.Kills || Math.Abs(own.Sum(g => g.Xp) - stretch.Xp) > 0.001 || Math.Abs(normal - stretch.Xp) <= 0.001)
+                {
+                    continue; // another character's stretch, or nothing in it was boosted
+                }
+
+                file.Stretches[s] = new ServerStretch(on, stretch with { Xp = Math.Round(normal, 4) });
+                corrected.Add(s);
+                done.Add(stretch.Start);
+                if (stretch.Start <= file.SharedThrough.GetValueOrDefault(on) && !file.Resend.Contains(on, StringComparer.OrdinalIgnoreCase))
+                {
+                    file.Resend.Add(on);
+                }
+            }
+        }
+    }
+
     /// <inheritdoc/>
     public long ReadUpTo(string path)
     {
@@ -239,6 +373,7 @@ public sealed class LevelingStore : ILogPositions
         lock (_gate)
         {
             _file.SharedThrough.Remove(server);
+            _file.Resend.RemoveAll(s => s.Equals(server, StringComparison.OrdinalIgnoreCase));
             Save();
         }
     }

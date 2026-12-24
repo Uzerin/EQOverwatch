@@ -586,6 +586,9 @@ public sealed record ActiveTimerSnapshot(
     DateTime? PausedUtc = null,
     bool Hidden = false)
 {
+    /// <summary>The server of the log the bar came from (empty when unknown): characters on different servers can share a name.</summary>
+    public string Server { get; init; } = string.Empty;
+
     /// <summary>A short note shown beside the bar's text, such as a debuff's counters ("3 disease").</summary>
     public string Note { get; init; } = string.Empty;
 

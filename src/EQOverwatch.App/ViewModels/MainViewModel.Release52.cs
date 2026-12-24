@@ -14,7 +14,7 @@ namespace EQOverwatch.App.ViewModels;
 /// <summary>One row of the Experience tab.</summary>
 public sealed record ExperienceRowView(
     string Character, string Level, string XpSession, string XpPerHour, string NextLevel, int AaGained, string AaPerHour, int Kills, string LastGain,
-    string NextAa = "—", string LegacyBonus = "—", string ZoneMedian = "—", string Played = "—", string Server = "");
+    string NextAa = "—", string LegacyBonus = "—", string ZoneMedian = "—", string Played = "—", string Server = "", string Zone = "—");
 
 /// <summary>One resist type of the selected mob: landed, resisted and the resist %.</summary>
 public sealed record ResistTypeRow(string Type, int Landed, int Resisted, string Percent);
@@ -103,11 +103,20 @@ public sealed partial class MainViewModel
         // Where each character is in its level, from the last level-up near the end of its log.
         string[] logs = Logs.Select(l => l.FilePath).ToArray();
         ExperienceTracker experience = _pipeline.Experience;
+        LessonTracker lessons = _pipeline.Lessons;
         _ = Task.Run(() =>
         {
             foreach (string path in logs)
             {
-                if (LogFileName.TryParse(path, out string character, out string server) && ExperienceTracker.ScanStartingPoint(path) is { } start)
+                if (!LogFileName.TryParse(path, out string character, out string server))
+                {
+                    continue;
+                }
+
+                var lesson = new LessonClock();
+                (int Level, double Progress)? found = ExperienceTracker.ScanStartingPoint(path, lesson: lesson);
+                lessons.Seed(character, server, lesson.ToUtc());
+                if (found is { } start)
                 {
                     experience.SetStartingPoint(character, start.Level, start.Progress, server);
                 }
@@ -141,6 +150,7 @@ public sealed partial class MainViewModel
             RebuildExperience(nowUtc);
         }
 
+        UpdateBonusXpText(nowUtc);
         RefreshMaps();
         RefreshDrops(nowUtc);
         RefreshRelease70(nowUtc);
@@ -231,17 +241,18 @@ public sealed partial class MainViewModel
                 r.Character,
                 r.Level > 0 ? r.Level.ToString(CultureInfo.CurrentCulture) : "—",
                 Percent(r.XpPercent),
-                Percent(r.XpPerHour),
+                r.HasRate ? Percent(r.XpPerHour) : "—",
                 r.NextLevelIn is { } next ? FormatSpan(next) : "—",
                 r.AaGained,
-                r.AaPerHour.ToString("0.0", CultureInfo.CurrentCulture),
+                r.HasRate ? r.AaPerHour.ToString("0.0", CultureInfo.CurrentCulture) : "—",
                 r.Kills,
                 r.LastGainUtc == default ? "—" : Ago(nowUtc - r.LastGainUtc),
                 r.NextAaIn is { } nextAa ? FormatSpan(nextAa) : "—",
                 LegacyBonusText(r.Character, r.Server),
                 ZoneMedianFor(r),
                 r.Played > TimeSpan.Zero ? FormatSpan(r.Played) : "—",
-                r.Server))
+                r.Server,
+                r.Zone.Length > 0 ? r.Zone : "—"))
             .ToList();
 
         ShowLegacyColumn = ExperienceRows.Any(r => r.LegacyBonus != "—");
@@ -253,7 +264,8 @@ public sealed partial class MainViewModel
         ExperienceHint = rows.Count == 0
             ? "Nothing gained yet this session. Experience, level-ups and AA points your characters gain show here as they happen."
             : "Only lines read since the session started count. A kill whose line shows no percentage (at the level cap or with AA experience) counts as a kill but adds no XP. "
-              + "Next level is worked out from the last level-up in the log and this session's XP per hour.";
+              + "XP and AA per hour are for the zone the character is in and count only the time from one kill to the next, up to 5 minutes each. "
+              + "Next level is worked out from the last level-up in the log and that rate.";
 
         static string Percent(double value) => value.ToString("0.0", CultureInfo.CurrentCulture) + "%";
     }

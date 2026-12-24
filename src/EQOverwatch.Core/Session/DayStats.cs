@@ -16,7 +16,7 @@ public sealed record ZoneStretch(string Zone, DateTime Start, DateTime End)
 /// <summary>A character's day so far: time played, experience, money, kills and skill-ups.</summary>
 public sealed record SessionSummary(
     string Character, double PlayedSeconds, double XpPercent, long Copper, int Kills, int SkillUps, IReadOnlyList<ZoneStretch> Zones,
-    IReadOnlyDictionary<string, (double Xp, int Gains)>? ZoneXp = null, IReadOnlyDictionary<string, long>? ZoneCopper = null)
+    IReadOnlyDictionary<string, (double Xp, int Gains, double Seconds)>? ZoneXp = null, IReadOnlyDictionary<string, long>? ZoneCopper = null)
 {
     public double Platinum => Copper / 1000.0;
 }
@@ -47,7 +47,7 @@ public sealed partial class DayAccumulator
     private const string YouBeginCasting = "You begin casting ";
     private static readonly TimeSpan LandingGrace = TimeSpan.FromSeconds(3);
 
-    [GeneratedRegex(@"^You gain(?:ed)? (?:(?:party|raid) )?experience(?: \(with a bonus\))?!(?: \((?<p>\d+(?:\.\d+)?)%\))?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^You gain(?:ed)? (?:(?<kind>party|raid) )?experience(?: \(with a bonus\))?!(?: \((?<p>\d+(?:\.\d+)?)%\))?$", RegexOptions.CultureInvariant)]
     private static partial Regex XpRegex();
 
     [GeneratedRegex(@"^(?:You have slain (?<mob>.+)|(?<mob>.+?) (?:was|has been) slain by .+)!$", RegexOptions.CultureInvariant)]
@@ -87,7 +87,8 @@ public sealed partial class DayAccumulator
     private readonly Dictionary<string, SpellCount> _spells = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Spell, string Mob), (int Landed, int Resisted)> _resists = new();
     private readonly List<ZoneStretch> _zones = new();
-    private readonly Dictionary<string, (double Xp, int Gains)> _zoneXp = new(StringComparer.OrdinalIgnoreCase);
+    // Per zone: experience from kills without Lesson of the Devoted, how many gains, and the seconds spent killing.
+    private readonly Dictionary<string, (double Xp, int Gains, double Seconds)> _zoneXp = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _zoneCopper = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _lastLine;
     private string _zone = string.Empty;
@@ -96,10 +97,15 @@ public sealed partial class DayAccumulator
     private DateTime _pendingUntil;
 
     private readonly LootLedger _ledger;
+    private readonly Experience.LessonClock _lesson;
+    private readonly Experience.KillPace _pace = new();
 
+    /// <param name="lesson">Lesson of the Devoted on the character, carried from day to day too.</param>
     /// <param name="ledger">The character's loot still held and zone, carried from day to day (a new one when not given).</param>
-    public DayAccumulator(string character, Func<string, SpellInfo?>? findSpell = null, LootLedger? ledger = null)
+    public DayAccumulator(string character, Func<string, SpellInfo?>? findSpell = null, LootLedger? ledger = null,
+        Experience.LessonClock? lesson = null)
     {
+        _lesson = lesson ?? new Experience.LessonClock();
         Character = character;
         _findSpell = findSpell ?? (_ => null);
         _ledger = ledger ?? new LootLedger();
@@ -127,11 +133,21 @@ public sealed partial class DayAccumulator
             return;
         }
 
+        if (_lesson.Wants(message))
+        {
+            _lesson.Feed(time, message);
+        }
+
         if (message.StartsWith("You have entered ", StringComparison.Ordinal) && message[^1] == '.'
             && !message.StartsWith("You have entered an area", StringComparison.Ordinal))
         {
             string zone = message["You have entered ".Length..^1];
             CloseStretch(time);
+            if (!zone.Equals(_zone, StringComparison.OrdinalIgnoreCase))
+            {
+                _pace.Leave();
+            }
+
             _zone = zone;
             _ledger.Zone = zone;
             _stretchStart = time;
@@ -153,10 +169,20 @@ public sealed partial class DayAccumulator
             if (xp.Groups["p"].Success && double.TryParse(xp.Groups["p"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double p))
             {
                 XpPercent += p;
-                (double zx, int zg) = _zoneXp.GetValueOrDefault(_zone);
-                _zoneXp[_zone] = (zx + p, zg + 1);
+                string kind = xp.Groups["kind"].Value;
+                if (!_pace.IsReward(time, kind))
+                {
+                    (double zx, int zg, double zs) = _zoneXp.GetValueOrDefault(_zone);
+                    _zoneXp[_zone] = (zx + _lesson.Normal(p, time), zg + 1, zs + (_pace.Gain(time, kind) ?? 0));
+                }
             }
 
+            return;
+        }
+
+        if (Experience.KillPace.IsTaskUpdate(message))
+        {
+            _pace.TaskUpdated(time);
             return;
         }
 
@@ -361,7 +387,7 @@ public sealed partial class DayAccumulator
 
         // A few seconds before the first "You have entered" at log-in is not worth a block of its own.
         zones.RemoveAll(z => z.Seconds < 30 && zones.Count > 1);
-        return new SessionSummary(Character, PlayedSeconds, XpPercent, Copper, Kills, SkillUps, zones, new Dictionary<string, (double, int)>(_zoneXp),
+        return new SessionSummary(Character, PlayedSeconds, XpPercent, Copper, Kills, SkillUps, zones, new Dictionary<string, (double, int, double)>(_zoneXp),
             new Dictionary<string, long>(_zoneCopper));
     }
 
@@ -535,6 +561,7 @@ public sealed class DayScanner
         public long Offset;
         public Dictionary<DateTime, DayAccumulator> Days = new();
         public LootLedger Ledger = new();
+        public Experience.LessonClock Lesson = new();
     }
 
     private readonly Dictionary<string, LogState> _logs = new(StringComparer.OrdinalIgnoreCase);
@@ -594,6 +621,7 @@ public sealed class DayScanner
                 state.Offset = LogSeek.FindOffset(stream, state.Start); // the log was cut down or replaced: its days are read again
                 state.Days.Clear();
                 state.Ledger = new LootLedger();
+                state.Lesson = new Experience.LessonClock();
             }
 
             stream.Position = state.Offset;
@@ -632,7 +660,7 @@ public sealed class DayScanner
                     accDay = stamp.Date;
                     if (!state.Days.TryGetValue(accDay, out acc))
                     {
-                        state.Days[accDay] = acc = new DayAccumulator(state.Character, _findSpell, state.Ledger);
+                        state.Days[accDay] = acc = new DayAccumulator(state.Character, _findSpell, state.Ledger, state.Lesson);
                     }
                 }
 
@@ -681,21 +709,15 @@ public sealed class DayScanner
     }
 
     /// <summary>
-    /// Experience per zone over the last seven days, all characters together: the XP % gained, how many gains, and the hours played there
-    /// (character-hours), for zones that gave experience. Best XP per hour first.
+    /// Experience per zone over the last seven days, all characters together: the XP % kills gave (without Lesson of the Devoted), how many
+    /// gains, and the hours spent killing there (character-hours, see <see cref="Experience.KillPace"/>). Best XP per hour first.
     /// </summary>
     public IReadOnlyList<(string Zone, double Xp, int Gains, double Hours)> ZoneXp(DateTime nowLocal)
     {
         var totals = new Dictionary<string, (double Xp, int Gains, double Seconds)>(StringComparer.OrdinalIgnoreCase);
         foreach ((DateTime _, SessionSummary s) in Week(nowLocal))
         {
-            foreach (ZoneStretch z in s.Zones.Where(z => z.Zone.Length > 0))
-            {
-                (double x, int g, double sec) = totals.GetValueOrDefault(z.Zone);
-                totals[z.Zone] = (x, g, sec + z.Seconds);
-            }
-
-            foreach ((string zone, (double xp, int gains)) in s.ZoneXp ?? new Dictionary<string, (double, int)>())
+            foreach ((string zone, (double xp, int gains, double seconds)) in s.ZoneXp ?? new Dictionary<string, (double, int, double)>())
             {
                 if (zone.Length == 0)
                 {
@@ -703,11 +725,11 @@ public sealed class DayScanner
                 }
 
                 (double x, int g, double sec) = totals.GetValueOrDefault(zone);
-                totals[zone] = (x + xp, g + gains, sec);
+                totals[zone] = (x + xp, g + gains, sec + seconds);
             }
         }
 
-        return totals.Where(t => t.Value.Xp > 0 && t.Value.Seconds >= 60)
+        return totals.Where(t => t.Value.Xp > 0 && t.Value.Seconds >= Leveling.LevelingScanner.MinTime.TotalSeconds)
             .Select(t => (t.Key, t.Value.Xp, t.Value.Gains, t.Value.Seconds / 3600))
             .OrderByDescending(t => t.Item2 / t.Item4)
             .ToList();

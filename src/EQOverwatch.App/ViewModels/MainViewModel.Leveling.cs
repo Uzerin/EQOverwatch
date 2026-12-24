@@ -336,14 +336,24 @@ public sealed partial class MainViewModel
         _levelingBusy = true;
         try
         {
+            IReadOnlyList<string> lessonLogs = Array.Empty<string>();
             if (LogsGrew(ref _levelingGrowth, logs.Count))
             {
                 await Task.Run(() =>
                 {
+                    lessonLogs = _leveling.CorrectLessons(logs);
                     _leveling.Scan(logs, nowUtc);
                     ScanTaskRewards(logs);
                 }); // sharing and downloads below go on either way
             }
+
+            if (lessonLogs.Count > 0 && _dataDirectory is not null)
+            {
+                // Experience by mob counted those kills double too: read again from their logs.
+                await WaitWhile(() => _mobExperienceScanning);
+                await ScanMobExperienceAsync(WatchedLogsForMobExperience().Where(l => lessonLogs.Contains(l.Path, StringComparer.OrdinalIgnoreCase)).ToList());
+            }
+
             IEnumerable<string> servers = _leveling.Servers().Concat(_taskRewards.Servers()).Concat(logs.Select(l => l.Server.ToLowerInvariant())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (_levelingService is { } remover && _leveling.ReadAgain && ShareMyLeveling)
             {
@@ -359,6 +369,19 @@ public sealed partial class MainViewModel
                 }
 
                 _leveling.ReadAgainHandled();
+            }
+
+            if (_levelingService is { } resender && ShareMyLeveling && SharedUploadsOpen && AnonymousId.Length > 0 && AnonymousKey.Length > 0)
+            {
+                // Shared with kills at double experience (Lesson of the Devoted): taken down there and shared again at the normal value.
+                foreach (string server in _leveling.Resend)
+                {
+                    await resender.DeleteAsync(server, AnonymousId, AnonymousKey);
+                    _leveling.ForgetShared(server);
+                    _taskRewards.ForgetShared(server);
+                    _hotZones.ForgetShared(server);
+                    _nextLevelingUpload.Remove(server);
+                }
             }
 
             if (_levelingService is { } service)

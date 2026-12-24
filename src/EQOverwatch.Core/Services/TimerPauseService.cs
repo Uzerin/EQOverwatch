@@ -45,8 +45,10 @@ public sealed class TimerPauseService : ITriggerLineSink
     /// <summary>A character whose log has been silent this long counts as gone even without a camp (the game was closed or crashed).</summary>
     public static readonly TimeSpan QuietLimit = TimeSpan.FromHours(2);
 
-    private sealed class CharacterState
+    private sealed class CharacterState(string name, string server)
     {
+        public string Name { get; } = name;
+        public string Server { get; } = server; // empty: saved before characters had a server
         public DateTime? LastLineUtc;
         public bool LoggedOut;
         public bool InSafeZone;
@@ -54,11 +56,11 @@ public sealed class TimerPauseService : ITriggerLineSink
         public TimerClockState Applied = TimerClockState.Running;
     }
 
-    internal sealed record SavedCharacter(string Name, bool LoggedOut, bool InSafeZone);
+    internal sealed record SavedCharacter(string Name, bool LoggedOut, bool InSafeZone, string? Server = null);
 
     internal sealed record SavedBar(
         string Subject, string Label, string SourceName, double DurationSeconds, DateTime StartedUtc, DateTime ExpiresUtc,
-        DateTime? PausedUtc, bool Hidden, TimerOverlayCategory Category, string? Note = null);
+        DateTime? PausedUtc, bool Hidden, TimerOverlayCategory Category, string? Note = null, string? Server = null);
 
     internal sealed record SavedState(DateTime SavedUtc, List<SavedCharacter> Characters, List<SavedBar> Bars);
 
@@ -101,11 +103,11 @@ public sealed class TimerPauseService : ITriggerLineSink
     }
 
     /// <summary>What <paramref name="character"/>'s bars are doing now.</summary>
-    public TimerClockState StateOf(string character)
+    public TimerClockState StateOf(string character, string server = "")
     {
         lock (_gate)
         {
-            return _characters.TryGetValue(character, out CharacterState? state) ? Describe(state) : TimerClockState.Running;
+            return _characters.TryGetValue(Key(character, server), out CharacterState? state) ? Describe(state) : TimerClockState.Running;
         }
     }
 
@@ -113,27 +115,39 @@ public sealed class TimerPauseService : ITriggerLineSink
     /// True while the character is in the game: its log has written since it last camped out, and not too long ago. An idle box
     /// stays logged in, unlike the 60-second activity window.
     /// </summary>
-    public bool IsLoggedIn(string character, DateTime nowUtc)
+    public bool IsLoggedIn(string character, DateTime nowUtc) => IsLoggedIn(character, string.Empty, nowUtc);
+
+    /// <summary>The same on one server (empty: on any).</summary>
+    public bool IsLoggedIn(string character, string server, DateTime nowUtc)
     {
         lock (_gate)
         {
-            return _characters.TryGetValue(character, out CharacterState? state) && LoggedIn(state, nowUtc);
+            return _characters.Values.Any(s => s.Name.Equals(character, StringComparison.OrdinalIgnoreCase) && IsOn(s, server) && LoggedIn(s, nowUtc));
         }
     }
 
     /// <summary>True while any character is in the game (see <see cref="IsLoggedIn"/>).</summary>
-    public bool AnyLoggedIn(DateTime nowUtc)
+    public bool AnyLoggedIn(DateTime nowUtc) => AnyLoggedIn(string.Empty, nowUtc);
+
+    /// <summary>The same on one server (empty: on any).</summary>
+    public bool AnyLoggedIn(string server, DateTime nowUtc)
     {
         lock (_gate)
         {
-            return _characters.Values.Any(s => LoggedIn(s, nowUtc));
+            return _characters.Values.Any(s => IsOn(s, server) && LoggedIn(s, nowUtc));
         }
     }
+
+    private static bool IsOn(CharacterState state, string server) =>
+        server.Length == 0 || state.Server.Length == 0 || state.Server.Equals(server, StringComparison.OrdinalIgnoreCase);
 
     private static bool LoggedIn(CharacterState state, DateTime nowUtc) =>
         !state.LoggedOut && state.LastLineUtc is { } last && nowUtc - last < QuietLimit;
 
-    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc)
+    public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc) =>
+        OnLine(characterName, string.Empty, message, receivedUtc);
+
+    public void OnLine(string characterName, string serverName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
         if (message.IsEmpty || string.IsNullOrWhiteSpace(characterName))
         {
@@ -147,7 +161,7 @@ public sealed class TimerPauseService : ITriggerLineSink
 
         lock (_gate)
         {
-            CharacterState state = StateFor(characterName);
+            CharacterState state = StateFor(characterName, serverName ?? string.Empty);
             state.LastLineUtc = receivedUtc;
 
             // Any line at all means the character is in the game: a log only grows while someone is logged in.
@@ -172,10 +186,10 @@ public sealed class TimerPauseService : ITriggerLineSink
 
             if (slain)
             {
-                _engine.CancelSubject(_sourceId, characterName);
+                _engine.CancelSubject(_sourceId, state.Name, state.Server);
             }
 
-            ApplyLocked(characterName, state, receivedUtc);
+            ApplyLocked(state, receivedUtc);
         }
     }
 
@@ -184,13 +198,13 @@ public sealed class TimerPauseService : ITriggerLineSink
     {
         lock (_gate)
         {
-            foreach ((string name, CharacterState state) in _characters)
+            foreach (CharacterState state in _characters.Values)
             {
                 if (state.CampStartedUtc is { } started && nowUtc - started >= CampTime)
                 {
                     state.CampStartedUtc = null;
                     state.LoggedOut = true;
-                    ApplyLocked(name, state, nowUtc);
+                    ApplyLocked(state, nowUtc);
                 }
             }
         }
@@ -207,12 +221,27 @@ public sealed class TimerPauseService : ITriggerLineSink
 
     // ───────────────────────── state ─────────────────────────
 
-    private CharacterState StateFor(string name)
+    private static string Key(string name, string server) => server.Length == 0 ? name : name + "|" + server;
+
+    private CharacterState StateFor(string name, string server)
     {
-        if (!_characters.TryGetValue(name, out CharacterState? state))
+        string key = Key(name, server);
+        if (!_characters.TryGetValue(key, out CharacterState? state))
         {
-            state = new CharacterState();
-            _characters[name] = state;
+            state = new CharacterState(name, server);
+            if (server.Length > 0 && _characters.Remove(name, out CharacterState? old))
+            {
+                // Saved before characters had a server: the first server it is seen on takes the state and the bars.
+                state.LastLineUtc = old.LastLineUtc;
+                state.LoggedOut = old.LoggedOut;
+                state.InSafeZone = old.InSafeZone;
+                state.CampStartedUtc = old.CampStartedUtc;
+                state.Applied = old.Applied;
+                _engine.AdoptSubject(_sourceId, name, server);
+                _dirty = true;
+            }
+
+            _characters[key] = state;
         }
 
         return state;
@@ -221,7 +250,7 @@ public sealed class TimerPauseService : ITriggerLineSink
     private static TimerClockState Describe(CharacterState state) =>
         state.LoggedOut ? TimerClockState.LoggedOut : state.InSafeZone ? TimerClockState.SafeZone : TimerClockState.Running;
 
-    private void ApplyLocked(string name, CharacterState state, DateTime nowUtc)
+    private void ApplyLocked(CharacterState state, DateTime nowUtc)
     {
         TimerClockState wanted = Describe(state);
         if (wanted == state.Applied)
@@ -234,24 +263,29 @@ public sealed class TimerPauseService : ITriggerLineSink
         switch (wanted)
         {
             case TimerClockState.Running:
-                _engine.ResumeSubject(_sourceId, name, nowUtc);
+                _engine.ResumeSubject(_sourceId, state.Name, nowUtc, state.Server);
                 break;
             case TimerClockState.SafeZone:
                 if (state.Applied == TimerClockState.LoggedOut)
                 {
-                    _engine.ResumeSubject(_sourceId, name, nowUtc);
+                    _engine.ResumeSubject(_sourceId, state.Name, nowUtc, state.Server);
                 }
 
-                _engine.PauseSubject(_sourceId, name, nowUtc, hidden: false, includeSongs: false);
+                _engine.PauseSubject(_sourceId, state.Name, nowUtc, hidden: false, includeSongs: false, state.Server);
                 break;
             case TimerClockState.LoggedOut:
-                _engine.PauseSubject(_sourceId, name, nowUtc, hidden: true, includeSongs: true);
+                _engine.PauseSubject(_sourceId, state.Name, nowUtc, hidden: true, includeSongs: true, state.Server);
                 break;
         }
 
         _dirty = true;
         state.Applied = wanted;
     }
+
+    private static readonly HashSet<string> DefaultSafe = Normalize(DefaultSafeZones);
+
+    /// <summary>True for a zone where the game doesn't count buffs down.</summary>
+    public static bool IsDefaultSafeZone(string zone) => DefaultSafe.Contains(NormalizeZone(zone));
 
     private bool IsSafeZone(string zone) => _safeZones.Contains(NormalizeZone(zone));
 
@@ -317,18 +351,18 @@ public sealed class TimerPauseService : ITriggerLineSink
                         continue;
                     }
 
-                    CharacterState state = StateFor(c.Name);
+                    CharacterState state = StateFor(c.Name, c.Server ?? string.Empty);
                     state.LoggedOut = c.LoggedOut;
                     state.InSafeZone = c.InSafeZone;
                     state.LastLineUtc = saved.SavedUtc; // was in the game when the app closed, if it had not camped
                     state.Applied = Describe(state);
                     if (state.Applied == TimerClockState.LoggedOut)
                     {
-                        _engine.RestorePausedSubject(_sourceId, c.Name, now, hidden: true, includeSongs: true);
+                        _engine.RestorePausedSubject(_sourceId, c.Name, now, hidden: true, includeSongs: true, state.Server);
                     }
                     else if (state.Applied == TimerClockState.SafeZone)
                     {
-                        _engine.RestorePausedSubject(_sourceId, c.Name, now, hidden: false, includeSongs: false);
+                        _engine.RestorePausedSubject(_sourceId, c.Name, now, hidden: false, includeSongs: false, state.Server);
                     }
                 }
 
@@ -345,6 +379,7 @@ public sealed class TimerPauseService : ITriggerLineSink
                             bar.StartedUtc, bar.ExpiresUtc, bar.DurationSeconds, bar.Category, bar.PausedUtc, bar.Hidden)
                         {
                             Note = bar.Note ?? string.Empty,
+                            Server = bar.Server ?? string.Empty,
                         },
                         now);
                 }
@@ -370,14 +405,14 @@ public sealed class TimerPauseService : ITriggerLineSink
             List<SavedCharacter> characters;
             lock (_gate)
             {
-                characters = _characters
-                    .Select(p => new SavedCharacter(p.Key, p.Value.LoggedOut, p.Value.InSafeZone))
+                characters = _characters.Values
+                    .Select(s => new SavedCharacter(s.Name, s.LoggedOut, s.InSafeZone, s.Server))
                     .ToList();
             }
 
             var bars = _engine.BarsOf(_sourceId)
                 .Where(b => !b.Cured)
-                .Select(b => new SavedBar(b.CharacterName, b.Text, b.TriggerName, b.DurationSeconds, b.StartedUtc, b.ExpiresUtc, b.PausedUtc, b.Hidden, b.Category, b.Note))
+                .Select(b => new SavedBar(b.CharacterName, b.Text, b.TriggerName, b.DurationSeconds, b.StartedUtc, b.ExpiresUtc, b.PausedUtc, b.Hidden, b.Category, b.Note, b.Server))
                 .ToList();
             string json = JsonSerializer.Serialize(new SavedState(nowUtc ?? DateTime.UtcNow, characters, bars));
             string? directory = Path.GetDirectoryName(_filePath);

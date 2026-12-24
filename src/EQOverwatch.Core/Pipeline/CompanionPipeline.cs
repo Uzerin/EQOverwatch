@@ -61,6 +61,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         BossAbilities = new History.BossAbilityLearner();
         Experience = new ExperienceTracker(DateTime.UtcNow);
         MobExperience = new MobExperienceStore();
+        Lessons = new LessonTracker();
         Zones = new ZoneTracker();
         ResourceHunter = new ResourceHunter.ResourceHunterStore();
         Drops = new DropStore();
@@ -80,15 +81,18 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
         // Every sink sees every line of every trigger-enabled log. Historical imports use none of them.
         var triggerSinks = new CompositeTriggerSink(
-            new ITriggerLineSink[] { Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Experience, MobExperience, Resists, Zones, Drops, Research, Progress, TellInbox, DynamicZones, RaidDiscord, RaidLink, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }, RaiseError);
+            new ITriggerLineSink[] { Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Lessons, Experience, MobExperience, Resists, Zones, Drops, Research, Progress, TellInbox, DynamicZones, RaidDiscord, RaidLink, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }, RaiseError);
         Activity = new CharacterActivityService();
         Songs.SetOwnCharacterProbe(IsMonitoredCharacter);
         Songs.SetActivityProbe(Activity.IsActive);
         Songs.SetLevelProvider((name, server) => Roster.GetLevel(name, server));
         MobExperience.SetLevelProvider((name, server) => Roster.GetLevel(name, server));
+        LessonTracker lessons = Lessons;
+        MobExperience.SetLessonProbe(lessons.IsOn);
         Resists.SetOwnCharacterProbe(IsMonitoredCharacter);
         Resists.SetPlayerProbe(name => IsMonitoredCharacter(name) || Roster.IsVerifiedPlayer(name));
         ZoneTracker zones = Zones;
+        Experience.SetZoneProvider((name, server) => zones.Get(name, server)?.Zone);
         Drops.SetZoneProvider((name, server) => zones.Get(name, server)?.Zone);
         ResourceHunter.SetZoneProvider((name, server) => zones.Get(name, server)?.Zone);
         Drops.SetPlayerProbe(name => IsMonitoredCharacter(name) || Roster.IsVerifiedPlayer(name) || Roster.IsPet(name));
@@ -166,6 +170,9 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
     /// <summary>Experience, levels and AA points gained this session.</summary>
     public ExperienceTracker Experience { get; }
+
+    /// <summary>Lesson of the Devoted (double kill experience) on each live character.</summary>
+    public LessonTracker Lessons { get; }
 
     /// <summary>Experience by mob, per character, server and character level (kept between runs).</summary>
     public MobExperienceStore MobExperience { get; }
@@ -453,6 +460,15 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         Logs.Any(l => string.Equals(l.CharacterName, name, StringComparison.OrdinalIgnoreCase))
             ? Activity.IsActive(name, nowUtc) || TimerPause.IsLoggedIn(name, nowUtc)
             : Activity.AnyActive(nowUtc) || TimerPause.AnyLoggedIn(nowUtc);
+
+    /// <summary>The same for a bar from a log on <paramref name="server"/> (empty: not known): only characters on that server count.</summary>
+    public bool IsBarShown(string name, string server, DateTime nowUtc) =>
+        string.IsNullOrEmpty(server)
+            ? IsBarShown(name, nowUtc)
+            : Logs.Any(l => string.Equals(l.CharacterName, name, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(l.ServerName, server, StringComparison.OrdinalIgnoreCase))
+                ? Activity.IsActive(name, server, nowUtc) || TimerPause.IsLoggedIn(name, server, nowUtc)
+                : Activity.AnyActive(server, nowUtc) || TimerPause.AnyLoggedIn(server, nowUtc);
 
     /// <summary>Replaces the additional monitored characters and re-registers everyone.</summary>
     public void SetAdditionalMonitoredCharacters(IEnumerable<string> names)

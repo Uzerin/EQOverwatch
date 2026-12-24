@@ -291,33 +291,34 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
 
     public void OnLine(string characterName, string serverName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
+        serverName ??= string.Empty;
         TrackedState state = Volatile.Read(ref _state);
         if (state.IsEmpty || message.IsEmpty)
         {
             return;
         }
 
-        if (TryHandleCast(state, characterName, message, receivedUtc))
+        if (TryHandleCast(state, characterName, serverName, message, receivedUtc))
         {
             return;
         }
 
-        if (TryHandleFade(state, characterName, message, receivedUtc))
+        if (TryHandleFade(state, characterName, serverName, message, receivedUtc))
         {
             return;
         }
 
-        if (TryHandleCure(characterName, message, receivedUtc))
+        if (TryHandleCure(characterName, serverName, message, receivedUtc))
         {
             return;
         }
 
-        TryHandleLanding(state, characterName, serverName ?? string.Empty, message, receivedUtc);
+        TryHandleLanding(state, characterName, serverName, message, receivedUtc);
     }
 
     // ───────────────────────── step 1: pending casts ─────────────────────────
 
-    private bool TryHandleCast(TrackedState state, string observedBy, ReadOnlySpan<char> message, DateTime now)
+    private bool TryHandleCast(TrackedState state, string observedBy, string server, ReadOnlySpan<char> message, DateTime now)
     {
         ReadOnlySpan<char> spellName;
         bool isSinging = false;
@@ -353,7 +354,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
             lock (_gate)
             {
                 PurgeExpiredLocked(now);
-                _pending.Add(new PendingCast(spell, observedBy, now.AddMilliseconds(spell.CastTimeMs) + PendingCastGrace, isSinging, caster, own));
+                _pending.Add(new PendingCast(spell, ServerKey(server, observedBy), now.AddMilliseconds(spell.CastTimeMs) + PendingCastGrace, isSinging, caster, own));
                 if (_pending.Count > MaxPendingCasts)
                 {
                     _pending.RemoveAt(0);
@@ -415,7 +416,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
 
     // ───────────────────────── step 3: early fade ─────────────────────────
 
-    private bool TryHandleFade(TrackedState state, string characterName, ReadOnlySpan<char> message, DateTime now)
+    private bool TryHandleFade(TrackedState state, string characterName, string server, ReadOnlySpan<char> message, DateTime now)
     {
         if (!state.FadeLengths.Contains(message.Length))
         {
@@ -427,24 +428,24 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
 
         if (state.ByFade.TryGetValue(text, out SpellInfo[]? exact))
         {
-            CancelAll(exact, characterName, now);
+            CancelAll(exact, characterName, server, now);
             handled = true;
         }
 
         if (text.StartsWith(YourPrefix, StringComparison.Ordinal) && state.ByFade.TryGetValue(text[YourPrefix.Length..], out SpellInfo[]? afterYour))
         {
-            CancelAll(afterYour, characterName, now);
+            CancelAll(afterYour, characterName, server, now);
             handled = true;
         }
 
         return handled;
     }
 
-    private void CancelAll(SpellInfo[] spells, string characterName, DateTime now)
+    private void CancelAll(SpellInfo[] spells, string characterName, string server, DateTime now)
     {
         foreach (SpellInfo spell in spells)
         {
-            _timers.CancelTimer(TimerSourceId, characterName, Label(characterName, spell));
+            _timers.CancelTimer(TimerSourceId, characterName, Label(characterName, spell), server);
             if (!_replaying)
             {
                 Faded?.Invoke(characterName, spell.Name, now);
@@ -456,7 +457,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
     /// "Ream is cured of Spreading Crud by Stackprime." / "You are cured of ... by ...": EQ writes this only when a cure removes the
     /// whole debuff, so the bar is replaced by a short green "cured by" bar. Partial cures print nothing and leave the bar alone.
     /// </summary>
-    private bool TryHandleCure(string characterName, ReadOnlySpan<char> message, DateTime now)
+    private bool TryHandleCure(string characterName, string server, ReadOnlySpan<char> message, DateTime now)
     {
         if (message.Length < 20 || message[^1] != '.' || !message.Contains(" cured of ", StringComparison.Ordinal))
         {
@@ -474,7 +475,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
         string spell = match.Groups["spell"].Value;
         string curer = match.Groups["curer"].Value;
         string label = $"{target}: {spell}";
-        if (_timers.CureTimer(TimerSourceId, target, label, $"{label} cured by {curer}", CuredShowSeconds, now))
+        if (_timers.CureTimer(TimerSourceId, target, label, $"{label} cured by {curer}", CuredShowSeconds, now, server))
         {
             if (!_replaying)
             {
@@ -538,7 +539,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
 
                     if (who2 != TrackTargets.None)
                     {
-                        if ((on & who2) == 0 && !(debuffs && CastByThisLog(group.Spells, characterName, now)))
+                        if ((on & who2) == 0 && !(debuffs && CastByThisLog(group.Spells, ServerKey(server, characterName), now)))
                         {
                             return; // the spell isn't timed on them
                         }
@@ -547,7 +548,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
                     {
                         bystander = true; // the mob being fought: seen for uptime, but it gets no bar
                     }
-                    else if (!debuffs || !CastByThisLog(group.Spells, characterName, now))
+                    else if (!debuffs || !CastByThisLog(group.Spells, ServerKey(server, characterName), now))
                     {
                         return; // a stranger: only your own debuffs (on a mob) get a bar
                     }
@@ -564,7 +565,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
             return;
         }
 
-        (SpellInfo spell, bool wasSung, string? caster) = Resolve(candidates, characterName, now);
+        (SpellInfo spell, bool wasSung, string? caster) = Resolve(candidates, ServerKey(server, characterName), now);
 
         // The user's overlay choice wins. Without one, a spell announced with "sing" and short enough to be a song belongs in the
         // Songs overlay even if the file's class columns say otherwise.
@@ -595,7 +596,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
         if (!bystander)
         {
             string? note = category == TimerOverlayCategory.Debuffs ? spell.CountersText : null;
-            _timers.StartTimer(TimerSourceId, TimerSourceName, target, label, seconds, now, category, note: note);
+            _timers.StartTimer(TimerSourceId, TimerSourceName, target, label, seconds, now, category, note: note, server: server);
             Interlocked.Increment(ref _timersStarted);
             Volatile.Write(ref _lastStarted, label);
         }
