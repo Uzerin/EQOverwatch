@@ -166,6 +166,7 @@ public sealed partial class PlatRateStore : ILogPositions
                 state = _file.Logs.GetValueOrDefault(path) ?? new LogState();
             }
 
+            Maps.ZoneVisits.Shared.Read(path);
             try
             {
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
@@ -383,6 +384,7 @@ public sealed partial class PlatRateStore : ILogPositions
     private Bucket BucketFor(string character, string server, string zone, DateTime time)
     {
         string day = time.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        zone = Maps.ZoneVisits.NameAt(zone, time, character, server);
         string key = string.Join('|', character, server, zone, day);
         if (!_index.TryGetValue(key, out Bucket? b))
         {
@@ -392,6 +394,34 @@ public sealed partial class PlatRateStore : ILogPositions
         }
 
         return b;
+    }
+
+    /// <summary>Once every log's visits are known: days in the newer version of a zone get its name.</summary>
+    public int SplitZones()
+    {
+        int moved = 0;
+        lock (_gate)
+        {
+            foreach (Bucket b in _file.Buckets)
+            {
+                if (Maps.ZoneVersions.Find(b.Z) is not null && DateTime.TryParseExact(b.D, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime day)
+                    && Maps.ZoneVisits.Shared.NameOnDay(b.Z, day, b.C, b.S) is { } zone && zone != b.Z)
+                {
+                    _index.Remove(string.Join('|', b.C, b.S, b.Z, b.D));
+                    b.Z = zone;
+                    _index[string.Join('|', b.C, b.S, b.Z, b.D)] = b;
+                    moved++;
+                }
+            }
+
+            if (moved > 0)
+            {
+                Changed();
+                Save();
+            }
+        }
+
+        return moved;
     }
 
     private void Changed() => Interlocked.Increment(ref _version);

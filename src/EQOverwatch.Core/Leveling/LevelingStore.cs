@@ -142,7 +142,10 @@ public sealed class LevelingStore : ILogPositions
 
             try
             {
+                Maps.ZoneVisits.Shared.Read(path);
                 (IReadOnlyList<LevelingStretch> stretches, LevelingScanState next, IReadOnlyList<LevelEvent> levels) = LevelingScanner.ScanLogWithLevels(path, state);
+                string? character = Parsing.LogFileName.TryParse(path, out string named, out _) ? named : null;
+                stretches = stretches.Select(s => s with { Zone = Maps.ZoneVisits.NameAtUnix(s.Zone, s.Start, character, server) }).ToList();
                 lock (_gate)
                 {
                     if (!ReferenceEquals(file, _file))
@@ -336,6 +339,37 @@ public sealed class LevelingStore : ILogPositions
         {
             return _file.Levels.TryGetValue(path, out List<LevelEvent>? list) ? list.OrderBy(l => l.Time).ToList() : Array.Empty<LevelEvent>();
         }
+    }
+
+    /// <summary>Once every log's visits are known: stretches in the newer version of a zone get its name. Returns how many did.</summary>
+    public int SplitZones()
+    {
+        int moved = 0;
+        lock (_gate)
+        {
+            for (int i = 0; i < _file.Stretches.Count; i++)
+            {
+                var s = _file.Stretches[i];
+                string zone = Maps.ZoneVisits.NameAtUnix(s.Stretch.Zone, s.Stretch.Start, null, s.Server);
+                if (zone != s.Stretch.Zone)
+                {
+                    _file.Stretches[i] = s with { Stretch = s.Stretch with { Zone = zone } };
+                    moved++;
+                }
+            }
+
+            if (moved > 0)
+            {
+                Save();
+            }
+        }
+
+        if (moved > 0)
+        {
+            Changed?.Invoke();
+        }
+
+        return moved;
     }
 
     /// <summary>Your stretches on <paramref name="server"/>.</summary>

@@ -104,7 +104,7 @@ public static class ResourceHunterText
     {
         string name = zone.Trim();
         int paren = name.IndexOf('(', StringComparison.Ordinal);
-        if (paren > 0)
+        if (paren > 0 && ZoneVersions.FindNewer(name) is null) // "Frontier Mountains (Empires of Kunark)" is not Frontier Mountains
         {
             name = name[..paren];
         }
@@ -249,7 +249,7 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink, ILogPosition
             {
                 lock (_gate)
                 {
-                    _live[key] = (entered, false);
+                    _live[key] = (ZoneVisits.NameAtUtc(entered, receivedUtc, characterName, serverName), false);
                 }
             }
 
@@ -288,6 +288,39 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink, ILogPosition
         if (tell)
         {
             Found?.Invoke(characterName, serverName, zone, bonus);
+        }
+    }
+
+    /// <summary>A character's zone turned out to be its newer version: the bonus shown on entering is that one's.</summary>
+    public void MoveVisit(string character, string server, ZoneVisit visit)
+    {
+        ArgumentNullException.ThrowIfNull(visit);
+        lock (_gate)
+        {
+            string key = character + "|" + server;
+            if (ZoneVersions.Find(visit.Zone) is not { } twin || !_live.TryGetValue(key, out (string Zone, bool Told) where) || where.Zone != visit.Zone)
+            {
+                return;
+            }
+
+            _live[key] = (twin.Newer, where.Told);
+            if (where.Told)
+            {
+                string day = ResourceHunterText.Day(new DateTime(visit.In * TimeSpan.TicksPerSecond, DateTimeKind.Local).ToUniversalTime());
+                RenameLocked(server, day, visit.Zone, twin.Newer);
+            }
+        }
+    }
+
+    private void RenameLocked(string server, string day, string from, string to)
+    {
+        string old = ResourceHunterText.ZoneKey(from);
+        if (_file.Entries.FirstOrDefault(e => e.Server.Equals(server, StringComparison.OrdinalIgnoreCase) && e.Day == day && ResourceHunterText.ZoneKey(e.Zone) == old) is { } entry
+            && ResourceHunterText.FromKey(entry.Bonus) is { } bonus)
+        {
+            _file.Entries.Remove(entry);
+            Add(server, day, to, bonus);
+            Save();
         }
     }
 
@@ -336,7 +369,9 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink, ILogPosition
 
             try
             {
-                (long next, string? zoneAtEnd, List<(string Day, string Zone, ResourceBonus Bonus)> lines) = ReadLog(path, offset, lastZone);
+                ZoneVisits.Shared.Read(path);
+                LogFileName.TryParse(path, out string character, out _);
+                (long next, string? zoneAtEnd, List<(string Day, string Zone, ResourceBonus Bonus)> lines) = ReadLog(path, offset, lastZone, character, server);
                 lock (_gate)
                 {
                     _file.Logs[path] = next;
@@ -369,7 +404,7 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink, ILogPosition
     }
 
     // The zone a bonus line is about is the zone of the last "You have entered" line before it.
-    private static (long Next, string? Zone, List<(string Day, string Zone, ResourceBonus Bonus)> Lines) ReadLog(string path, long offset, string? zone)
+    private static (long Next, string? Zone, List<(string Day, string Zone, ResourceBonus Bonus)> Lines) ReadLog(string path, long offset, string? zone, string character, string server)
     {
         var found = new List<(string, string, ResourceBonus)>();
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
@@ -422,7 +457,7 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink, ILogPosition
                 else if (zone is not null && ResourceHunterText.Parse(message) is { } bonus && LogLineFormat.TryParseTimestamp(line, out DateTime stamp))
                 {
                     DateTime utc = DateTime.SpecifyKind(stamp, DateTimeKind.Local).ToUniversalTime();
-                    found.Add((ResourceHunterText.Day(utc), zone, bonus));
+                    found.Add((ResourceHunterText.Day(utc), ZoneVisits.NameAt(zone, stamp, character, server), bonus));
                 }
             }
 

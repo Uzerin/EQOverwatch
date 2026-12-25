@@ -177,6 +177,7 @@ public partial class CompanionApp : Application
 
         // Restores logs, triggers, raid timers, spells, timeout, mute, theme and every overlay's bounds / visibility / lock state.
         string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.SettingsFolderName);
+        EQOverwatch.Core.Maps.ZoneVisits.Shared.SetStoragePath(Path.Combine(appData, "zonevisits.json")); // before anything reads a log
         _pipeline.Loot.SetStoragePath(Path.Combine(appData, "loot.json"));
         _pipeline.Guilds.SetStoragePath(Path.Combine(appData, "guilds.json")); // players' guilds from /who
         _pipeline.TimerPause.SetStoragePath(Path.Combine(appData, "bufftimers.json")); // puts back the buff and debuff bars of the last run

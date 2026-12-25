@@ -98,8 +98,16 @@ public sealed class ZoneDirectory
     /// The zones with this full name ("You have entered Velketor's Labyrinth." can be the Velious zone or the Torment of Velious
     /// one), oldest first. A leading "The" is ignored.
     /// </summary>
-    public IReadOnlyList<ZoneInfo> ByName(string name) =>
-        _byName.TryGetValue(Key(name), out List<ZoneInfo>? list) ? list : Array.Empty<ZoneInfo>();
+    public IReadOnlyList<ZoneInfo> ByName(string name)
+    {
+        if (ZoneVersions.FindNewer(name) is { } twin && _byName.TryGetValue(Key(twin.Original), out List<ZoneInfo>? both)
+            && both.Where(z => z.Expansion == twin.Expansion).ToList() is { Count: > 0 } newer)
+        {
+            return newer; // "Feerrott, the Dream": the newer of the two maps
+        }
+
+        return _byName.TryGetValue(Key(name), out List<ZoneInfo>? list) ? list : Array.Empty<ZoneInfo>();
+    }
 
     /// <summary>Every zone, one per zone number.</summary>
     public IEnumerable<ZoneInfo> All => _byName.Values.SelectMany(l => l);

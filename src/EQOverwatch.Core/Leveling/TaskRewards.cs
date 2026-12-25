@@ -322,6 +322,32 @@ public sealed class TaskRewardStore : ILogPositions
         }
     }
 
+    /// <summary>Once every log's visits are known: rewards from the newer version of a zone get its name.</summary>
+    public int SplitZones()
+    {
+        int moved = 0;
+        lock (_gate)
+        {
+            for (int i = 0; i < _file.Rewards.Count; i++)
+            {
+                ServerTaskReward r = _file.Rewards[i];
+                string zone = Maps.ZoneVisits.NameAtUnix(r.Reward.Zone, r.Reward.Time, null, r.Server);
+                if (zone != r.Reward.Zone)
+                {
+                    _file.Rewards[i] = r with { Reward = r.Reward with { Zone = zone } };
+                    moved++;
+                }
+            }
+        }
+
+        if (moved > 0)
+        {
+            Save();
+        }
+
+        return moved;
+    }
+
     /// <summary>Reads what is new in each log and keeps the rewards found. Returns how many were found.</summary>
     public int Scan(IEnumerable<(string Path, string Server)> logs)
     {
@@ -344,7 +370,10 @@ public sealed class TaskRewardStore : ILogPositions
 
             try
             {
+                Maps.ZoneVisits.Shared.Read(path);
                 (IReadOnlyList<TaskReward> rewards, TaskScanState next) = TaskRewardScanner.ScanLog(path, state);
+                string? character = Parsing.LogFileName.TryParse(path, out string named, out _) ? named : null;
+                rewards = rewards.Select(r => r with { Zone = Maps.ZoneVisits.NameAtUnix(r.Zone, r.Time, character, server) }).ToList();
                 lock (_gate)
                 {
                     if (!ReferenceEquals(file, _file))

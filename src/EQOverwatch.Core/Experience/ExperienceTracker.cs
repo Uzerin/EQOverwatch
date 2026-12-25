@@ -91,6 +91,22 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
         return where;
     }
 
+    /// <summary>A character's zone turned out to be its newer version.</summary>
+    public void MoveVisit(string character, string server, Maps.ZoneVisit visit)
+    {
+        ArgumentNullException.ThrowIfNull(visit);
+        lock (_gate)
+        {
+            string key = server.Length > 0 ? character + "|" + server : character;
+            if (_where.TryGetValue(key, out Whereabouts? where) && where.Zone == visit.Zone && Maps.ZoneVersions.Find(visit.Zone) is { } twin)
+            {
+                where.Zone = twin.Newer;
+            }
+        }
+
+        Interlocked.Increment(ref _version);
+    }
+
     /// <summary>A pause longer than this between two lines of a log is time away, not played (as on the Session tab).</summary>
     public static readonly TimeSpan OfflineGap = TimeSpan.FromMinutes(5);
     private DateTime _sessionStartUtc;
@@ -220,7 +236,7 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
                         where.Pace.Leave();
                     }
 
-                    where.Zone = zone;
+                    where.Zone = Maps.ZoneVisits.NameAtUtc(zone, receivedUtc, characterName.Split('|')[0], _servers.GetValueOrDefault(characterName));
                 }
 
                 Interlocked.Increment(ref _version);

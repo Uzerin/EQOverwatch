@@ -149,6 +149,7 @@ public sealed partial class DayAccumulator
                 _pace.Leave();
             }
 
+            zone = Maps.ZoneVisits.NameAt(zone, time, Character);
             _zone = zone;
             _ledger.Zone = zone;
             _stretchStart = time;
@@ -386,6 +387,8 @@ public sealed partial class DayAccumulator
             zones.Add(new ZoneStretch(_zone, _stretchStart, end));
         }
 
+        zones = zones.Select(z => z with { Zone = Maps.ZoneVisits.NameAt(z.Zone, z.Start, Character) }).ToList();
+
         // A few seconds before the first "You have entered" at log-in is not worth a block of its own.
         zones.RemoveAll(z => z.Seconds < 30 && zones.Count > 1);
         return new SessionSummary(Character, PlayedSeconds, XpPercent, Copper, Kills, SkillUps, zones, new Dictionary<string, (double, int, double)>(_zoneXp),
@@ -618,6 +621,7 @@ public sealed class DayScanner
     {
         try
         {
+            Maps.ZoneVisits.Shared.Read(path);
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             if (state.Offset < 0)
             {

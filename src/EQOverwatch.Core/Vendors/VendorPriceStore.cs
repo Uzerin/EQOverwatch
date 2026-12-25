@@ -217,6 +217,7 @@ public sealed partial class VendorPriceStore : ILogPositions
         }
 
         var found = new List<VendorPurchase>();
+        ZoneVisits.Shared.Read(path);
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
@@ -329,6 +330,7 @@ public sealed partial class VendorPriceStore : ILogPositions
     /// <summary>Keeps a price unless the same item was clicked or bought from the same merchant within <see cref="SameLook"/>.</summary>
     private static void Found(VendorPurchase p, LogState state, List<VendorPurchase> found)
     {
+        p = p with { Zone = p.Zone is { } zone ? ZoneVisits.NameAt(zone, p.Time, null, p.Server) : null };
         string key = p.Vendor + "|" + p.Item;
         DateTime? last = state.LastSeen.TryGetValue(key, out DateTime t) ? t : null;
         state.LastSeen[key] = p.Time;
@@ -365,6 +367,32 @@ public sealed partial class VendorPriceStore : ILogPositions
 
         _file.Buys.Add(new SavedBuy { S = p.Server, I = p.Item, V = p.Vendor, Z = p.Zone, C = p.Copper, T = p.Time });
         return true;
+    }
+
+    /// <summary>Once every log's visits are known: prices from the newer version of a zone get its name.</summary>
+    public int SplitZones()
+    {
+        int moved = 0;
+        lock (_gate)
+        {
+            foreach (SavedBuy b in _file.Buys.Where(b => ZoneVersions.Find(b.Z) is not null))
+            {
+                string zone = ZoneVisits.NameAt(b.Z!, b.T, null, b.S);
+                if (zone != b.Z)
+                {
+                    b.Z = zone;
+                    moved++;
+                }
+            }
+
+            if (moved > 0)
+            {
+                Interlocked.Increment(ref _version);
+                Save();
+            }
+        }
+
+        return moved;
     }
 
     private static string Key(string server, string item, string vendor, DateTime time) =>

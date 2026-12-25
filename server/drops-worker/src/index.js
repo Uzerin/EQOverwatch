@@ -83,6 +83,7 @@
 import { PHONE_PAGE } from "./phone.js";
 import { ICON_PNG_BASE64 } from "./icon.js";
 import { MOB_EXPANSION, ZONE_EXPANSION } from "./expansions.js";
+import { ZONE_TWINS, isNewerName, levelsSay, splitVisits, twinMobs, zoneForLevel, zoneForRange, zoneTwin } from "./zones.js";
 import { buildLootBuckets } from "./buckets.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -1099,6 +1100,23 @@ function canonicalZone(zone) {
   return ZONE_ALIASES.get(zone.toLowerCase()) || zone;
 }
 
+/**
+ * Zones with an old and a newer version under one name (The Feerrott, Frontier Mountains...): puts one install's rows ({ zone, mob, t })
+ * under the version they were in, from the mobs and their shared levels. Apps from 1.32.4 mostly send the right name already.
+ */
+async function splitTwinZones(env, rows) {
+  const mobs = twinMobs(rows);
+  if (mobs.length === 0) return;
+  const levels = [];
+  for (let i = 0; i < mobs.length; i += 80) {
+    const part = mobs.slice(i, i + 80);
+    const { results } = await env.DB.prepare(
+      `SELECT mob, zone, MIN(lo) AS lo, MAX(hi) AS hi FROM mob_levels WHERE mob IN (${part.map(() => "?").join(", ")}) GROUP BY mob, zone`).bind(...part).all();
+    levels.push(...(results || []));
+  }
+  splitVisits(rows, levelsSay(levels));
+}
+
 /** Kills and drops logged with no zone go under the zone the mob is killed in most (when any kill of it has a zone). */
 async function placeUnzoned(env, server, events) {
   const mobs = [...new Set(events.filter((e) => e.zone === "").map((e) => e.mob.toLowerCase()))];
@@ -1282,6 +1300,8 @@ async function ingest(env, server, contributor, file, replace = false) {
     coin.push({ zone, mob, copper: c[3], t: c[0] });
   }
 
+  await splitTwinZones(env, events.concat(coin));
+
   // Replacing: this install's coin rows that are not in the upload go at the end.
   let staleCoin = [];
   if (replace) {
@@ -1331,16 +1351,21 @@ async function ingest(env, server, contributor, file, replace = false) {
     : await env.DB.prepare(
       "SELECT rowid AS r, kind, zone, mob, item, t FROM events WHERE server = ? AND contributor = ? AND t BETWEEN ? AND ?")
       .bind(server, contributor, min, max).all();
+  // An overlapping upload that knows less about a visit must not add its rows again under the zone's other version.
+  const sameKey = (e) => {
+    const twin = replace ? null : ZONE_TWINS.find((t) => t.newer.toLowerCase() === e.zone.toLowerCase()) || zoneTwin(e.zone);
+    return eventKey(twin ? { ...e, zone: twin.original } : e);
+  };
   const have = new Map();
   for (const r of results || []) {
-    const k = eventKey(r);
+    const k = sameKey(r);
     if (!have.has(k)) have.set(k, []);
     have.get(k).push(r);
   }
 
   const fresh = [];
   for (const e of events) {
-    const k = eventKey(e);
+    const k = sameKey(e);
     const list = have.get(k);
     if (list && list.length > 0) {
       list.pop();
@@ -1562,6 +1587,7 @@ async function levelingUpload(request, env, server, id) {
     ]);
   }
 
+  for (const s of rows) s.z = zoneForLevel(s.z, s.l);
   const insert = env.DB.prepare(
     "INSERT OR IGNORE INTO leveling (server, contributor, zone, level, grp, seconds, xp, kills, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   const extra = env.DB.prepare(
@@ -1707,6 +1733,7 @@ async function tasksUpload(request, env, server, id) {
     && Number.isInteger(r.l) && r.l >= 1 && r.l <= 255 && typeof r.x === "number" && r.x >= 0 && r.x <= 1000
     && Number.isInteger(r.a) && r.a >= 0 && r.a <= 100 && Number.isInteger(r.t) && r.t >= LEVELING_OLDEST && r.t <= now + 86400);
 
+  for (const r of rows) r.z = zoneForLevel(r.z, r.l);
   const insert = env.DB.prepare(
     "INSERT OR IGNORE INTO task_rewards (server, contributor, task, zone, level, xp, aa, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   for (let i = 0; i < rows.length; i += 50) {
@@ -1853,7 +1880,11 @@ async function mobsUpload(request, env, server, id) {
   const killedNames = new Set(kills.map((k) => k.m.toLowerCase()).concat((earlier.results || []).map((r) => String(r.mob).toLowerCase())));
   const mobName = (m) => killedNames.has(m.toLowerCase());
   const levels = file.levels.filter((l) => l && text(l.m) && text(l.z) && Number.isInteger(l.lo) && Number.isInteger(l.hi)
-    && l.lo >= 1 && l.hi <= 255 && l.lo <= l.hi && mobName(l.m));
+    && l.lo >= 1 && l.hi <= 255 && l.lo <= l.hi && mobName(l.m))
+    .flatMap((l) => zoneForRange(l.z, l.m, l.lo, l.hi).map((part) => ({ ...l, ...part })));
+  const placed = kills.filter((k) => k.z).map((k) => ({ kill: k, zone: k.z, mob: k.m, t: k.t }));
+  await splitTwinZones(env, placed);
+  for (const p of placed) p.kill.z = p.zone;
   // A mob's type from /con (1.31.1): 1 rare + 2 raid mob + 4 weak, 0 a normal mob, null not known.
   const type = (t) => Number.isInteger(t) && t >= 0 && t <= 5 ? t : null;
   const resists = file.resists.filter((r) => r && text(r.m) && Number.isInteger(r.r) && r.r >= 0 && r.r <= 20 && count(r.l) + count(r.x) > 0
@@ -1914,7 +1945,7 @@ function pacificDays() {
 function zoneKey(zone) {
   let name = zone.trim();
   const paren = name.indexOf("(");
-  if (paren > 0) name = name.slice(0, paren);
+  if (paren > 0 && !isNewerName(name)) name = name.slice(0, paren);
   if (/^the /i.test(name)) name = name.slice(4);
   return name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }

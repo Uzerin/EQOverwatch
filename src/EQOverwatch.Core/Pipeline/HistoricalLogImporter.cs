@@ -166,6 +166,8 @@ public sealed class HistoricalLogImporter
         {
             foreach (string path in filePaths)
             {
+                await Task.Run(() => Maps.ZoneVisits.Shared.Read(path), cancellationToken).ConfigureAwait(false); // which version of a zone each visit was to
+
                 // bufferSize 1 disables FileStream's buffer; the StreamReader supplies the 64KB read buffer.
                 var stream = new FileStream(
                     path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1,

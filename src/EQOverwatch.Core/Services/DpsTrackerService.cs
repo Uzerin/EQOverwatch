@@ -965,7 +965,7 @@ public partial class DpsTrackerService : IDpsEventSink
             string conServer;
             lock (_gate)
             {
-                zone = _ownerZones.TryGetValue(OwnerKey, out string? z) ? z : null;
+                zone = OwnerZone(_logClock);
                 conServer = _server;
             }
 
@@ -1786,6 +1786,10 @@ public partial class DpsTrackerService : IDpsEventSink
         return name;
     }
 
+    /// <summary>The zone of the log being read, at its own time (null before its first zone line). Call under the gate.</summary>
+    private string? OwnerZone(DateTime time) => _ownerZones.TryGetValue(OwnerKey, out string? zone)
+        ? EQOverwatch.Core.Maps.ZoneVisits.NameAt(zone, time == default ? DateTime.Now : time, _logOwner, _server) : null;
+
     private CombatEncounter GetOrStart(string target, DateTime timestamp)
     {
         if (!_active.TryGetValue(target, out CombatEncounter? encounter))
@@ -1793,7 +1797,7 @@ public partial class DpsTrackerService : IDpsEventSink
             encounter = new CombatEncounter(_nextId++, LowerArticle(target), timestamp)
             {
                 Server = _server,
-                Zone = _ownerZones.TryGetValue(OwnerKey, out string? zone) ? zone : string.Empty,
+                Zone = OwnerZone(timestamp) ?? string.Empty,
             };
             _active.Add(target, encounter);
 

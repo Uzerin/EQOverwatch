@@ -529,6 +529,7 @@ public sealed partial class DropStore : ITriggerLineSink
         bool ok = false;
         try
         {
+            ZoneVisits.Shared.Read(path); // which version of a zone each visit was to
             var state = new LogState(character, server);
             string zone = string.Empty;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -585,7 +586,7 @@ public sealed partial class DropStore : ITriggerLineSink
 
                 lock (_gate)
                 {
-                    Read(state, message, time, zone, observer, found);
+                    Read(state, message, time, ZoneVisits.NameAt(zone, stamp, character, server), observer, found);
                 }
             }
 
@@ -639,6 +640,82 @@ public sealed partial class DropStore : ITriggerLineSink
         }
 
         return ok;
+    }
+
+    /// <summary>A character's visit turned out to be to the newer version of a zone: what dropped there since moves to that version.</summary>
+    public void MoveVisit(string character, string server, ZoneVisit visit)
+    {
+        ArgumentNullException.ThrowIfNull(visit);
+        if (ZoneVersions.Find(visit.Zone) is not { } twin)
+        {
+            return;
+        }
+
+        long from = ToUnix(DateTime.SpecifyKind(new DateTime(visit.In * TimeSpan.TicksPerSecond), DateTimeKind.Local).ToUniversalTime()) - 3;
+        lock (_gate)
+        {
+            int serverId = _names.FindServer(server);
+            int old = _names.FindZone(visit.Zone);
+            if (serverId >= 0 && old >= 0)
+            {
+                int observer = ObserverFor(LogKey(character, server));
+                int newer = _names.Zone(twin.Newer);
+                RezoneLocked(e => e.Server == serverId && e.Zone == old && e.Time >= from && e.Observer == observer ? newer : e.Zone);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Once every log's visits are known: moves what your logs saw in a newer version of a zone, saved under the original's name before
+    /// the two were told apart, to the newer version. Returns how many kills and drops moved.
+    /// </summary>
+    public int SplitZones()
+    {
+        lock (_gate)
+        {
+            var twins = _names.Zones.Select((z, i) => (Zone: z, Id: i)).Where(z => ZoneVersions.Find(z.Zone) is not null).ToDictionary(z => z.Id, z => z.Zone);
+            return twins.Count == 0 ? 0 : RezoneLocked(e =>
+            {
+                if (!twins.TryGetValue(e.Zone, out string? zone))
+                {
+                    return e.Zone;
+                }
+
+                string[] who = _observers[e.Observer].Split('|');
+                string? character = who.Length == 2 && who[0] != "archive" && who[0].Length > 0 ? who[0] : null;
+                string name = ZoneVisits.NameAtUnix(zone, e.Time, character, _names.ServerName(e.Server));
+                name = ZoneVersions.NameFor(name, _names.MobName(e.Mob)) ?? name;
+                return name == zone ? e.Zone : _names.Zone(name);
+            });
+        }
+    }
+
+    // Moves your own kills and drops to another zone; what was shared already is shared again.
+    private int RezoneLocked(Func<Event, int> zoneOf)
+    {
+        int moved = 0;
+        for (int i = 0; i < _events.Count; i++)
+        {
+            Event e = _events[i];
+            if (e.Source != OwnSource || zoneOf(e) is var zone && zone == e.Zone)
+            {
+                continue;
+            }
+
+            _events[i] = e with { Zone = zone };
+            moved++;
+            if (LastUploadLocked(e.Server)?.Through is { } through && e.Time <= through)
+            {
+                _replaceUploads.Add(e.Server);
+            }
+        }
+
+        if (moved > 0)
+        {
+            Changed();
+        }
+
+        return moved;
     }
 
     // ───────────────────────── the table ─────────────────────────
@@ -1715,6 +1792,8 @@ public sealed partial class DropStore : ITriggerLineSink
         public int FindServer(string name) => _servers.Find(name);
 
         public int Zone(string name) => _zones.Index(name);
+
+        public int FindZone(string name) => _zones.Find(name);
 
         public int Mob(string name) => _mobs.Index(name, preferLower: true);
 

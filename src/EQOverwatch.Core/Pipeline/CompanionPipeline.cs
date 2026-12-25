@@ -68,6 +68,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         Zones = new ZoneTracker();
         ResourceHunter = new ResourceHunter.ResourceHunterStore();
         Drops = new DropStore();
+        ZoneVisits.Shared.FoundNewer += OnNewerZone;
         Research = new Spells.SpellResearchStore();
         Progress = new ProgressStore();
         TellInbox = new TellInbox();
@@ -84,7 +85,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
         // Every sink sees every line of every trigger-enabled log. Historical imports use none of them.
         var triggerSinks = new CompositeTriggerSink(
-            new ITriggerLineSink[] { Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Lessons, Experience, MobExperience, Resists, Zones, Drops, Research, Progress, TellInbox, DynamicZones, RaidDiscord, RaidLink, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }, RaiseError);
+            new ITriggerLineSink[] { ZoneVisits.Shared, Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Lessons, Experience, MobExperience, Resists, Zones, Drops, Research, Progress, TellInbox, DynamicZones, RaidDiscord, RaidLink, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }, RaiseError);
         Activity = new CharacterActivityService();
         Songs.SetOwnCharacterProbe(IsMonitoredCharacter);
         Songs.SetActivityProbe(Activity.IsActive);
@@ -110,6 +111,14 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         _monitor = new LiveLogMonitor(Logs, triggerSinks, new FanOutDpsSink(LiveDps, FloatingCombat, MobHits, CombatClock), RaiseError, Activity);
         _monitor.TailError += (config, ex) => TailError?.Invoke(config, ex);
         CreateEditionServices();
+    }
+
+    // A zone with an old and a newer version turned out to be the newer one a moment after it was entered.
+    private void OnNewerZone(string character, string server, ZoneVisit visit)
+    {
+        Drops.MoveVisit(character, server, visit);
+        Experience.MoveVisit(character, server, visit);
+        ResourceHunter.MoveVisit(character, server, visit);
     }
 
     // Hooks an edition fills in with services of its own (they do nothing in this one).
@@ -417,6 +426,8 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopLiveAsync().ConfigureAwait(false);
+        ZoneVisits.Shared.FoundNewer -= OnNewerZone;
+        ZoneVisits.Shared.Save();
         DisposeEditionServices();
         RaidBosses.Dispose();
         ChChain.Dispose();

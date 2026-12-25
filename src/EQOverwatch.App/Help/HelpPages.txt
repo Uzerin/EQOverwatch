@@ -168,6 +168,8 @@ Send loot list sends the last list linked to raid chat; Send unlooted sends what
 For each mob: how many were killed and what it dropped, how often. By Item turns it around: which mobs drop an item.
 ### Servers
 Normal Loot Servers and Random Loot Servers are each counted together. Vaniki, Lethar and Fangbreaker have special loot, so each has its own entry with only its own rates; grey items or mobs have dropped or been seen on other servers, but not there yet.
+### Old and new zones
+Zones the game has twice, an old one and a newer one from a later expansion, are listed apart everywhere in the app: The Feerrott and Feerrott, the Dream, or Frontier Mountains and Frontier Mountains (Empires of Kunark). The app tells them apart by the mobs you /con or kill there, a moment after you enter.
 ### Rate
 The share of a mob's kills that dropped the item. Two of the same item from one corpse count once.
 ### Shared drops

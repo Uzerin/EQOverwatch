@@ -88,6 +88,9 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.32.4
+- Zones with an old and a new version, like The Feerrott, are now kept apart
+
 ### 1.32.3
 - Adjusted bonus check to be more accurate
 - Drop rates are more accurate

@@ -81,7 +81,13 @@ public sealed class MobLevelStore
                                 continue;
                             }
 
-                            Zones(entry.Mob)[ZoneKey(entry.Zone)] = entry with { Zone = NullIfEmpty(entry.Zone) };
+                            foreach (MobLevels part in Versions(entry with { Zone = NullIfEmpty(entry.Zone) }))
+                            {
+                                Dictionary<string, MobLevels> zones = Zones(entry.Mob);
+                                string key = ZoneKey(part.Zone);
+                                zones[key] = zones.TryGetValue(key, out MobLevels? had)
+                                    ? part with { Lowest = Math.Min(had.Lowest, part.Lowest), Highest = Math.Max(had.Highest, part.Highest) } : part;
+                            }
                         }
                     }
 
@@ -155,9 +161,19 @@ public sealed class MobLevelStore
     private bool SetTraitsLocked(string mob, string? zone, MobTraits traits, MobTraits mask, out bool news)
     {
         news = false;
-        if (!_levels.TryGetValue(mob, out Dictionary<string, MobLevels>? zones) || !zones.TryGetValue(ZoneKey(zone), out MobLevels? known))
+        if (!_levels.TryGetValue(mob, out Dictionary<string, MobLevels>? zones))
         {
             return false;
+        }
+
+        if (!zones.TryGetValue(ZoneKey(zone), out MobLevels? known))
+        {
+            // the level just seen may have shown it is the zone's newer version
+            zone = Maps.ZoneVersions.Find(zone)?.Newer;
+            if (zone is null || !zones.TryGetValue(ZoneKey(zone), out known))
+            {
+                return false;
+            }
         }
 
         MobTraits now = (known.Traits & ~mask) | (traits & mask);
@@ -186,7 +202,7 @@ public sealed class MobLevelStore
                 ? _levels.SelectMany(m => m.Value.Keys.Select(z => (m.Key.ToLowerInvariant(), z.ToLowerInvariant()))).ToHashSet() : null;
             foreach (ConSighting seen in sightings)
             {
-                (string, string) key = (seen.Mob.ToLowerInvariant(), ZoneKey(seen.Zone).ToLowerInvariant());
+                (string, string) key = (seen.Mob.ToLowerInvariant(), ZoneKey(Maps.ZoneVersions.NameFor(seen.Zone, seen.Mob, seen.Level)).ToLowerInvariant());
                 if (before?.Contains(key) != true)
                 {
                     ObserveLocked(seen.Mob, seen.Level, seen.Zone);
@@ -198,8 +214,9 @@ public sealed class MobLevelStore
                 }
             }
 
-            foreach (ConSighting seen in newest.Values)
+            foreach (ConSighting sighting in newest.Values)
             {
+                ConSighting seen = sighting with { Zone = Maps.ZoneVersions.NameFor(sighting.Zone, sighting.Mob, sighting.Level) };
                 if (_levels.TryGetValue(seen.Mob, out Dictionary<string, MobLevels>? zones) && zones.TryGetValue(ZoneKey(seen.Zone), out MobLevels? row) && !row.Typed)
                 {
                     zones[ZoneKey(seen.Zone)] = row with { Traits = seen.Traits!.Value, Typed = true };
@@ -229,6 +246,8 @@ public sealed class MobLevelStore
     /// </summary>
     public static IEnumerable<ConSighting> ScanLog(string path, Action? pause = null)
     {
+        Maps.ZoneVisits.Shared.Read(path);
+        LogFileName.TryParse(path, out string character, out string server);
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
         using var reader = new StreamReader(stream);
         string? zone = null;
@@ -263,7 +282,7 @@ public sealed class MobLevelStore
             else if (EQOverwatch.Core.Parsing.ConLineParser.TryParse(message, out string mob, out int level, out bool rare))
             {
                 LogLineFormat.TryParseTimestamp(line, out DateTime time);
-                open = new ConSighting(mob, level, zone, rare ? MobTraits.Rare : MobTraits.None, time);
+                open = new ConSighting(mob, level, zone is null ? null : Maps.ZoneVisits.NameAt(zone, time, character, server), rare ? MobTraits.Rare : MobTraits.None, time);
             }
         }
 
@@ -273,6 +292,21 @@ public sealed class MobLevelStore
         }
     }
 
+    /// <summary>A saved range of a zone with two versions, split where their levels part (saved before the two were told apart).</summary>
+    private static IEnumerable<MobLevels> Versions(MobLevels entry)
+    {
+        string? low = Maps.ZoneVersions.NameFor(entry.Zone, entry.Mob, entry.Lowest);
+        string? high = Maps.ZoneVersions.NameFor(entry.Zone, entry.Mob, entry.Highest);
+        if (low == high)
+        {
+            yield return entry with { Zone = low };
+            yield break;
+        }
+
+        yield return entry with { Zone = low, Highest = entry.Lowest };
+        yield return entry with { Zone = high, Lowest = entry.Highest };
+    }
+
     private bool ObserveLocked(string mob, int level, string? zone)
     {
         if (string.IsNullOrWhiteSpace(mob) || level <= 0)
@@ -280,6 +314,7 @@ public sealed class MobLevelStore
             return false;
         }
 
+        zone = Maps.ZoneVersions.NameFor(zone, mob, level);
         Dictionary<string, MobLevels> zones = Zones(mob);
         string key = ZoneKey(zone);
         if (zones.TryGetValue(key, out MobLevels? known))

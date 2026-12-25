@@ -59,6 +59,8 @@ public static class FightZoneScanner
     public static ZoneTimeline Read(string path, Action<double>? progress = null, CancellationToken cancel = default)
     {
         var timeline = new ZoneTimeline();
+        ZoneVisits.Shared.Read(path);
+        LogFileName.TryParse(path, out string character, out string server);
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
         using var reader = new StreamReader(stream, System.Text.Encoding.Latin1);
         long length = Math.Max(1, stream.Length);
@@ -86,7 +88,7 @@ public static class FightZoneScanner
 
             if (ZoneTracker.ParseZone(line.AsSpan(at).TrimEnd('\r')) is { } zone)
             {
-                timeline.Add(time, zone);
+                timeline.Add(time, ZoneVisits.NameAt(zone, time, character, server));
             }
         }
 

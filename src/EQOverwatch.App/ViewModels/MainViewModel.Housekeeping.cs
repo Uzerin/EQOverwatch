@@ -90,7 +90,11 @@ public sealed partial class MainViewModel
     private List<(ILogPositions, Action)> LogReaders(string path)
     {
         LoadPlaySessions();
-        var readers = new List<(ILogPositions, Action)> { (_playSessions, () => { }) };
+        var readers = new List<(ILogPositions, Action)>
+        {
+            (_playSessions, () => { }),
+            (Core.Maps.ZoneVisits.Shared, () => Core.Maps.ZoneVisits.Shared.Read(path)),
+        };
         if (LogFileName.TryParse(path, out string character, out string server))
         {
             var named = new[] { (path, character, server) };

@@ -317,6 +317,38 @@ public sealed class BossHistoryStore
         return filled;
     }
 
+    /// <summary>Once every log's visits are known: fights in the newer version of a zone get its name. Returns how many did.</summary>
+    public int SplitZones()
+    {
+        int moved = 0;
+        lock (_gate)
+        {
+            foreach (KeyValuePair<string, BossFight> pair in _fights.Where(f => Maps.ZoneVersions.Find(f.Value.Zone) is not null).ToList())
+            {
+                BossFight f = pair.Value;
+                string zone = Maps.ZoneVisits.NameAt(f.Zone!, f.Start, f.Character, f.Server);
+                zone = Maps.ZoneVersions.NameFor(zone, f.Boss) ?? zone;
+                if (zone != f.Zone)
+                {
+                    _fights[pair.Key] = f with { Zone = zone };
+                    moved++;
+                }
+            }
+
+            if (moved > 0)
+            {
+                Save();
+            }
+        }
+
+        if (moved > 0)
+        {
+            Changed?.Invoke();
+        }
+
+        return moved;
+    }
+
     public IReadOnlyList<BossFight> Fights()
     {
         lock (_gate)

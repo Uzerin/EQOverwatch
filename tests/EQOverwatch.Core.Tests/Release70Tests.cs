@@ -116,11 +116,11 @@ public class Release70Tests
         day.Line("You have entered The Maiden's Eye.", t);
         day.Line("You gain party experience! (2.5%)", t.AddMinutes(1));
         day.Line("You gain party experience! (1.5%)", t.AddMinutes(2));
-        day.Line("You have entered Umbral Plains.", t.AddMinutes(3));
+        day.Line("You have entered The Umbral Plains.", t.AddMinutes(3));
         day.Line("You gain experience! (1.0%)", t.AddMinutes(4));
         SessionSummary s = day.Summary(t.AddMinutes(5));
         Assert.Equal((4.0, 2, 60.0), s.ZoneXp!["The Maiden's Eye"]);
-        Assert.Equal((1.0, 1, 0.0), s.ZoneXp["Umbral Plains"]);
+        Assert.Equal((1.0, 1, 0.0), s.ZoneXp["The Umbral Plains"]);
 
         var xp = new ExperienceTracker(T0);
         for (int minute = 0; minute <= 40; minute++)

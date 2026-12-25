@@ -20,10 +20,11 @@ public sealed class ZoneTracker : ITriggerLineSink
 
     private readonly object _gate = new();
     private readonly Dictionary<string, CharacterWhereabouts> _where = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTime> _entered = new(StringComparer.OrdinalIgnoreCase); // log time, for ZoneVisits
     private long _version;
 
     /// <summary>Goes up whenever a character's zone or /loc changes.</summary>
-    public long Version => Interlocked.Read(ref _version);
+    public long Version => Interlocked.Read(ref _version) + ZoneVisits.Shared.Version;
 
     public void OnLine(string characterName, ReadOnlySpan<char> message, DateTime receivedUtc) =>
         OnLine(characterName, string.Empty, message, receivedUtc);
@@ -34,7 +35,7 @@ public sealed class ZoneTracker : ITriggerLineSink
         {
             if (ParseZone(message) is { } zone)
             {
-                Set(characterName, serverName, new CharacterWhereabouts(zone, null));
+                Set(characterName, serverName, new CharacterWhereabouts(zone, null), DateTime.SpecifyKind(receivedUtc, DateTimeKind.Utc).ToLocalTime());
             }
         }
         else if (message.StartsWith(LocPrefix, StringComparison.Ordinal) && ParseLoc(message) is { } loc)
@@ -51,12 +52,19 @@ public sealed class ZoneTracker : ITriggerLineSink
         }
     }
 
-    /// <summary>Where the character is, or null when no zone line has been seen.</summary>
+    /// <summary>
+    /// Where the character is, or null when no zone line has been seen. A zone with an old and a newer version has the newer one's name
+    /// once something showed it is that one.
+    /// </summary>
     public CharacterWhereabouts? Get(string characterName, string serverName)
     {
         lock (_gate)
         {
-            return _where.GetValueOrDefault(Key(characterName, serverName));
+            string key = Key(characterName, serverName);
+            return _where.TryGetValue(key, out CharacterWhereabouts? where)
+                ? ZoneVersions.Find(where.Zone) is null ? where
+                    : where with { Zone = ZoneVisits.NameAt(where.Zone, _entered.GetValueOrDefault(key), characterName, serverName) }
+                : null;
         }
     }
 
@@ -66,7 +74,7 @@ public sealed class ZoneTracker : ITriggerLineSink
     /// </summary>
     public void ReadFromLog(string path, string characterName, string serverName)
     {
-        CharacterWhereabouts? found = FindInLog(path);
+        CharacterWhereabouts? found = FindInLog(path, out DateTime entered);
         if (found is null)
         {
             return;
@@ -76,14 +84,18 @@ public sealed class ZoneTracker : ITriggerLineSink
         {
             if (_where.TryAdd(Key(characterName, serverName), found))
             {
+                _entered[Key(characterName, serverName)] = entered;
                 Interlocked.Increment(ref _version);
             }
         }
     }
 
     /// <summary>The last zone line in a log and the last /loc after it, or null when there is none in its last 64 MB.</summary>
-    public static CharacterWhereabouts? FindInLog(string path)
+    public static CharacterWhereabouts? FindInLog(string path) => FindInLog(path, out _);
+
+    private static CharacterWhereabouts? FindInLog(string path, out DateTime entered)
     {
+        entered = default;
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -111,6 +123,7 @@ public sealed class ZoneTracker : ITriggerLineSink
                     }
                     else if (message.StartsWith(EnteredPrefix, StringComparison.Ordinal) && ParseZone(message) is { } zone)
                     {
+                        Parsing.LogLineFormat.TryParseTimestamp(lines[i], out entered);
                         return new CharacterWhereabouts(zone, loc);
                     }
                 }
@@ -128,10 +141,11 @@ public sealed class ZoneTracker : ITriggerLineSink
         return null;
     }
 
-    private void Set(string characterName, string serverName, CharacterWhereabouts where)
+    private void Set(string characterName, string serverName, CharacterWhereabouts where, DateTime entered)
     {
         lock (_gate)
         {
+            _entered[Key(characterName, serverName)] = entered;
             _where[Key(characterName, serverName)] = where;
             Interlocked.Increment(ref _version);
         }

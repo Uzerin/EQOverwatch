@@ -177,10 +177,10 @@ public sealed class Release72Tests : IDisposable
         DateTime t = new(2026, 11, 18, 19, 0, 0);
         day.Line("You have entered The Maiden's Eye.", t);
         day.Line("You receive 12 platinum, 5 gold from the corpse.", t.AddMinutes(1));
-        day.Line("You have entered Umbral Plains.", t.AddMinutes(3));
+        day.Line("You have entered The Umbral Plains.", t.AddMinutes(3));
         day.Line("You receive 3 platinum from the corpse.", t.AddMinutes(4));
         SessionSummary s = day.Summary(t.AddMinutes(5));
         Assert.Equal(12500, s.ZoneCopper!["The Maiden's Eye"]);
-        Assert.Equal(3000, s.ZoneCopper["Umbral Plains"]);
+        Assert.Equal(3000, s.ZoneCopper["The Umbral Plains"]);
     }
 }

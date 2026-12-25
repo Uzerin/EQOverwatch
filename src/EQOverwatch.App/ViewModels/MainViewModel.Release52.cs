@@ -172,6 +172,7 @@ public sealed partial class MainViewModel
             RefreshBossMarks(nowUtc);
             RefreshMobStats(nowUtc);
             RefreshKillZones();
+            RefreshZoneVersions(nowUtc);
             TickVendors(nowUtc);
         }
 

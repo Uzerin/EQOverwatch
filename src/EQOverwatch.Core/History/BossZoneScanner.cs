@@ -22,6 +22,8 @@ public static class BossZoneScanner
         {
             try
             {
+                Maps.ZoneVisits.Shared.Read(path);
+                Parsing.LogFileName.TryParse(path, out string character, out string server);
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
                 using var reader = new StreamReader(stream, System.Text.Encoding.Latin1);
                 string? zone = null;
@@ -39,6 +41,11 @@ public static class BossZoneScanner
                     if (message.StartsWith(Entered, StringComparison.Ordinal) && message.EndsWith(".", StringComparison.Ordinal))
                     {
                         zone = message[Entered.Length..^1].ToString();
+                        if (Maps.ZoneVersions.Find(zone) is not null && Parsing.LogLineFormat.TryParseTimestamp(line, out DateTime entered))
+                        {
+                            zone = Maps.ZoneVisits.NameAt(zone, entered, character, server);
+                        }
+
                         continue;
                     }
 
