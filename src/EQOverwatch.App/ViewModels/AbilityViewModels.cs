@@ -13,7 +13,7 @@ public sealed record AbilitySuggestion(AbilityInfo Ability)
 
     /// <summary>"ID 4499 · lasts 3:00 · recast 10:30".</summary>
     public string Detail =>
-        $"ID {Ability.SpellId} · lasts {(Ability.ActiveSeconds > 0 ? AbilityTime.Format(Ability.ActiveSeconds) : "?")} · recast {AbilityTime.Format(Ability.RecastSeconds)}";
+        $"ID {Ability.SpellId} · lasts {(Ability.ActiveSeconds > 0 ? AbilityTime.Format(Ability.ActiveSeconds) : "?")}" + (Ability.RecastSeconds > 0 ? $" · recast {AbilityTime.Format(Ability.RecastSeconds)}" : string.Empty);
 }
 
 /// <summary>One of the two scope choices in the drop-downs.</summary>

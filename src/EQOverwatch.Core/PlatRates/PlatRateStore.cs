@@ -720,6 +720,7 @@ public sealed partial class PlatRateStore : ILogPositions
             log.Held = new Dictionary<string, int>(log.Held ?? new(), StringComparer.OrdinalIgnoreCase);
         }
         _file.Buckets ??= new();
+        _file.Buckets.RemoveAll(b => Parsing.LogFileName.IsCopyOfServer(b.S)); // from a copied log, before 1.32.1
         foreach (Bucket b in _file.Buckets)
         {
             b.Loot = new Dictionary<string, int>(b.Loot ?? new(), StringComparer.OrdinalIgnoreCase);

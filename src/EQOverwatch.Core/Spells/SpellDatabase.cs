@@ -12,6 +12,7 @@ namespace EQOverwatch.Core.Spells;
 /// <param name="CastTimeMs">Cast time in milliseconds.</param>
 /// <param name="BaseDurationSeconds">Duration at the database's caster level: ticks x 6, with no focus or AA extensions.</param>
 /// <param name="Category">Overlay the spell's timer belongs to: Songs for bard songs, Debuffs for detrimental spells, otherwise Buffs.</param>
+/// <param name="IgnoresFocus">True when the spell file says focus effects don't work on it (Lesson of the Devoted, Divine Aura, many AAs).</param>
 public sealed record SpellInfo(
     int SpellId,
     string Name,
@@ -27,7 +28,8 @@ public sealed record SpellInfo(
     IReadOnlyList<int>? EffectIds = null,
     SpellCounters? Counters = null,
     int SpellGroup = 0,
-    int SpellLine = 0)
+    int SpellLine = 0,
+    bool IgnoresFocus = false)
 {
     /// <summary><see cref="CastOnOther"/> without surrounding whitespace: the text a log line ends with.</summary>
     public string CastOnOtherSuffix => CastOnOther.Trim();
@@ -116,8 +118,9 @@ public sealed record SpellDefinition(int SpellId, string Name, string CastOnYou,
 }
 
 /// <summary>
-/// A spell-file row with a real recast time (a discipline, or any spell that cannot be recast right away), as the AAs &amp; Discs picker
-/// sees it. <see cref="ActiveSeconds"/> is how long it lasts (0 when it has no duration).
+/// A spell-file row with a real recast time (a discipline, or any spell that cannot be recast right away) or an alternate ability that
+/// lasts, as the AAs &amp; Discs picker sees it. <see cref="ActiveSeconds"/> is how long it lasts (0 when it has no duration);
+/// <see cref="RecastSeconds"/> is 0 when the file doesn't say (most AAs).
 /// </summary>
 public sealed record AbilityInfo(int SpellId, string Name, int RecastSeconds, int ActiveSeconds)
 {
@@ -222,20 +225,26 @@ public sealed class SpellDatabase
             _fociById[focus.SpellId] = focus;
         }
 
-        // One entry per name (several ranks share one): the one with the longest recast, then the lowest id.
+        // One entry per name (several ranks share one): the one with the longest recast, then the lowest id. An alternate ability that
+        // shares its name with a spell that has a recast (Infusion of the Faithful) is listed next to it.
         var abilityByName = new Dictionary<string, AbilityInfo>(StringComparer.OrdinalIgnoreCase);
         foreach (AbilityInfo ability in abilities ?? Enumerable.Empty<AbilityInfo>())
         {
-            if (!abilityByName.TryGetValue(ability.Name, out AbilityInfo? existing)
+            string key = ability.RecastSeconds > 0 ? ability.Name : ability.Name + "|AA";
+            if (!abilityByName.TryGetValue(key, out AbilityInfo? existing)
                 || ability.RecastSeconds > existing.RecastSeconds
                 || (ability.RecastSeconds == existing.RecastSeconds && ability.SpellId < existing.SpellId))
             {
-                abilityByName[ability.Name] = ability;
+                abilityByName[key] = ability;
             }
         }
 
         var abilityList = new List<AbilityInfo>(abilityByName.Values);
-        abilityList.Sort(static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+        abilityList.Sort(static (a, b) =>
+        {
+            int byName = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
+            return byName != 0 ? byName : b.RecastSeconds.CompareTo(a.RecastSeconds);
+        });
         Abilities = abilityList;
 
         foreach (SpellInfo spell in spells)
@@ -304,8 +313,8 @@ public sealed class SpellDatabase
     public IReadOnlyList<SpellDefinition> AllSpellDefinitions { get; }
 
     /// <summary>
-    /// Every row with a recast time of at least <see cref="SpellDatabaseService.MinAbilityRecastSeconds"/> seconds, one per name,
-    /// ordered by name. Only the split spell-file layout carries the recast time; the list is empty otherwise.
+    /// Every row with a recast time of at least <see cref="SpellDatabaseService.MinAbilityRecastSeconds"/> seconds and every alternate
+    /// ability that lasts, one per name, ordered by name. Only the split spell-file layout carries the recast time; the list is empty otherwise.
     /// </summary>
     public IReadOnlyList<AbilityInfo> Abilities { get; }
 

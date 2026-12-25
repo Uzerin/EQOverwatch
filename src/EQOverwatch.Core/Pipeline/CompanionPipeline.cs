@@ -46,6 +46,9 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         ChChain = new ChChainService(Triggers);
         Cooldowns = new CooldownTrackerService(Triggers);
         Abilities = new AbilityTrackerService(Triggers);
+        Abilities.SetSpellLookup(ability => (ability.SpellId > 0 ? Spells.Database.FindDefinitionById(ability.SpellId) : null)
+                                            ?? Spells.Database.FindDefinitionByName(ability.Name));
+        Buffs.SetOwnBarProbe(Abilities.HasActiveBarFor);
         SharedTriggers = new SharedTriggerScanner();
         Loot = new LootTracker();
         Tells = new TellReaderService(Triggers);

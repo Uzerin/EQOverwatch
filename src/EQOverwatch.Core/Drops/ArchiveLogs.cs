@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using EQOverwatch.Core.Parsing;
 
 namespace EQOverwatch.Core.Drops;
 
@@ -82,7 +83,8 @@ public static partial class ArchiveLogs
             {
                 foreach (string path in Directory.EnumerateFiles(archive, "*.txt", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
                 {
-                    if (Parse(Path.GetFileName(path)) is { } who && DropServers.CanShare(who.Server) && new FileInfo(path).Length > 0)
+                    if (Parse(Path.GetFileName(path)) is { } who && DropServers.CanShare(who.Server) && new FileInfo(path).Length > 0
+                        && !LogFileName.IsCopyBesideOriginal(path))
                     {
                         found.Add((path, who.Character, who.Server));
                     }

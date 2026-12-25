@@ -921,6 +921,11 @@ public sealed partial class ProgressStore : ITriggerLineSink
 
                     foreach ((string key, CharacterState state) in saved.Characters)
                     {
+                        if (Parsing.LogFileName.IsCopyOfServer(key[(key.IndexOf('|') + 1)..]))
+                        {
+                            continue; // from a copied log, before 1.32.1
+                        }
+
                         state.Personas = new Dictionary<string, PersonaState>(state.Personas, StringComparer.OrdinalIgnoreCase);
                         state.Timeline ??= new List<PersonaMark>();
                         _characters[key] = state;

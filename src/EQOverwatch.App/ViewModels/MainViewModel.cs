@@ -321,7 +321,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        foreach (string path in files)
+        foreach (string path in files.Where(f => !LogFileName.IsCopy(f)))
         {
             WatchedLogConfig log = Logs.AddFile(path);
             _pipeline.LiveDps.AddKnownPlayer(log.CharacterName);
@@ -1601,7 +1601,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             foreach (WatchedLogSettings saved in settings.WatchedLogs)
             {
-                if (string.IsNullOrWhiteSpace(saved.FilePath))
+                if (string.IsNullOrWhiteSpace(saved.FilePath) || LogFileName.IsCopy(saved.FilePath))
                 {
                     continue;
                 }

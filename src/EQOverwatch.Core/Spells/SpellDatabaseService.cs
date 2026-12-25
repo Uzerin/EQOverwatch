@@ -79,6 +79,8 @@ public sealed class SpellDatabaseService
     private const int SplitResistAdjust = 78;
     private const int SplitSpellGroup = 84;
     private const int SplitSpellLine = 163;
+    private const int SplitIgnoresFocus = 122;
+    private const int AbilityLevel = 254; // the files use 254 for "this class has it as an alternate ability"
 
     /// <summary>Spell rows recast more slowly than this are offered on the AAs &amp; Discs tab.</summary>
     public const int MinAbilityRecastSeconds = 10;
@@ -234,10 +236,17 @@ public sealed class SpellDatabaseService
                 }
 
                 int[]? effectIds = effects is { Count: > 0 } ? effects.Select(e => e.Spa).Distinct().ToArray() : null;
+                if (split && name.Length > 0 && !recasts.ContainsKey(id) && classLevels.Contains(AbilityLevel)
+                    && classLevels.All(l => l is AbilityLevel or NoBardLevel))
+                {
+                    recasts[id] = (name, 0); // an alternate ability that lasts; the file has no cooldown for it
+                }
+
                 int group = split && columns.TryInt(SplitSpellGroup, out int g) ? g : 0;
                 int spellLine = split && columns.TryInt(SplitSpellLine, out int sl) ? sl : 0;
                 kept[id] = new SpellInfo(id, name, castOnYou, castOnOther, fades, castTimeMs, formula, maxTicks, seconds, category, classLevels, effectIds,
-                    SpellCounters.From(effects), group, spellLine);
+                    SpellCounters.From(effects), group, spellLine,
+                    split && columns.TryInt(SplitIgnoresFocus, out int ignores) && ignores == 1);
             }
         }
 

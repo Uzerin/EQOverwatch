@@ -88,6 +88,9 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.32.1
+- Fixed Lesson of the Devoted's duration and added missing AAs to AAs & Discs
+- Copied log files no longer show up as extra servers
 ### 1.32.0
 - Loot has a Loot Buckets tab showing which raid bosses and rare mobs share loot on random loot servers
 - The level on Leveling > Zones is now picked from a list of 5-level ranges

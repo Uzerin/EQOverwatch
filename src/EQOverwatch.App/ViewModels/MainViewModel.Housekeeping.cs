@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
                 if (DateTime.TryParseExact(Path.GetFileName(monthFolder), "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime first)
                     && (start is null || first.AddMonths(1) > start.Value))
                 {
-                    found.AddRange(Directory.EnumerateFiles(monthFolder, "eqlog_*_*.txt"));
+                    found.AddRange(Directory.EnumerateFiles(monthFolder, "eqlog_*_*.txt").Where(f => !LogFileName.IsCopyBesideOriginal(f)));
                 }
             }
         }

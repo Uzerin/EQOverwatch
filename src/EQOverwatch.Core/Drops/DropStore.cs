@@ -1406,6 +1406,12 @@ public sealed partial class DropStore : ITriggerLineSink
                 continue;
             }
 
+            if (Parsing.LogFileName.IsCopyOfServer(saved.Servers[(int)e[2]]))
+            {
+                _dirty = true; // read from a copied log before 1.32.1: the real log has them too
+                continue;
+            }
+
             var kind = (EventKind)e[0];
             if (kind is not (EventKind.Kill or EventKind.Drop or EventKind.Coin) || (kind == EventKind.Coin && (e[5] <= 0 || e[5] > int.MaxValue)))
             {

@@ -68,7 +68,7 @@ public sealed partial class MainViewModel
         }
 
         AbilityActiveText = value.Ability.ActiveSeconds > 0 ? AbilityTime.Format(value.Ability.ActiveSeconds) : string.Empty;
-        AbilityCooldownText = AbilityTime.Format(value.Ability.RecastSeconds);
+        AbilityCooldownText = value.Ability.RecastSeconds > 0 ? AbilityTime.Format(value.Ability.RecastSeconds) : string.Empty; // most AAs: not in the file
     }
 
     private void UpdateAbilitySuggestions()
@@ -87,7 +87,7 @@ public sealed partial class MainViewModel
             AbilitySuggestions = Array.Empty<AbilitySuggestion>();
             AbilityStatus = all.Count == 0
                 ? "No spell file with recast times is loaded. Type the ability's name exactly as the log prints it, then fill in the times."
-                : $"Type at least {MinSearchLength} letters to search {all.Count:N0} abilities, or type a name that is not listed (most AAs) and fill in the times.";
+                : $"Type at least {MinSearchLength} letters to search {all.Count:N0} abilities, or type a name that is not listed and fill in the times.";
             return;
         }
 
@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
         if (info is not null && string.IsNullOrWhiteSpace(AbilityActiveText) && string.IsNullOrWhiteSpace(AbilityCooldownText))
         {
             AbilityActiveText = info.ActiveSeconds > 0 ? AbilityTime.Format(info.ActiveSeconds) : string.Empty;
-            AbilityCooldownText = AbilityTime.Format(info.RecastSeconds);
+            AbilityCooldownText = info.RecastSeconds > 0 ? AbilityTime.Format(info.RecastSeconds) : string.Empty;
         }
         if (name.Length == 0)
         {

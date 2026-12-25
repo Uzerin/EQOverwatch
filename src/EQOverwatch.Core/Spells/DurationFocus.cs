@@ -146,6 +146,11 @@ public static class DurationCalculator
         }
 
         bool detrimental = spell.Category == Models.TimerOverlayCategory.Debuffs;
+        if (spell.IgnoresFocus)
+        {
+            return AaBonusesFor(spell, classIndex, profile).Sum(b => b.Percent);
+        }
+
         int? focusId = detrimental ? profile.DetrimentalFocusId : profile.BeneficialFocusId;
         double focusPercent = 0;
         if (focusId is int id && database.FindFocus(id) is { } focus && FocusApplies(focus, spell, detrimental))
@@ -171,7 +176,8 @@ public static class DurationCalculator
         }
 
         int level = LevelFor(spell, classIndex);
-        return bonuses.Where(b => b.AppliesTo(spell, level)).ToList();
+        // An ability that works on every spell (Spell Casting Reinforcement) is a focus too; one made for this spell still counts.
+        return bonuses.Where(b => (!spell.IgnoresFocus || b.IsForCertainSpells) && b.AppliesTo(spell, level)).ToList();
     }
 
     /// <summary>"+540 s from Improved Thief's Eyes 7", or empty when no learned ability lengthens the spell.</summary>

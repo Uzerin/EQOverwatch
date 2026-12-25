@@ -95,7 +95,7 @@ Starts the bars again from the last 3 hours of your logs, with the current durat
 ### Ability timers
 Each time a tracked AA or discipline is used, an active bar (how long it lasts) and a cooldown bar (until it can be used again) start for the person who used it.
 ### Add one
-Type the ability, its duration and cooldown, whose use to show and the overlays for each bar. Class cooldowns can be tracked all at once with the built-in trackers.
+Type the ability, its duration and cooldown, whose use to show and the overlays for each bar. AAs such as Lesson of the Devoted are listed with their duration; the game files don't have their cooldown, so type it if you want that bar. An ability that is cast starts its bars when it lands, not when it is interrupted. If it is also on the Spells tab, only the bar from here shows. Class cooldowns can be tracked all at once with the built-in trackers.
 
 # Encounter DPS
 ## Encounter DPS

@@ -44,11 +44,13 @@ public sealed class AaDurationBonus
     /// <summary>The ability that gives this bonus and its rank ("Improved Thief's Eyes 7"), filled in when looked up.</summary>
     [JsonIgnore] public string Source { get; set; } = string.Empty;
 
+    /// <summary>True when the bonus names the spells it works on.</summary>
+    [JsonIgnore] public bool IsForCertainSpells => Groups is not null || Lines is not null || Spells is not null;
+
     /// <summary>True when this bonus works on <paramref name="spell"/> (<paramref name="level"/>: the spell's level for the caster's class, 0 when unknown).</summary>
     public bool AppliesTo(SpellInfo spell, int level)
     {
-        bool limitedToSpells = Groups is not null || Lines is not null || Spells is not null;
-        if (limitedToSpells
+        if (IsForCertainSpells
             && !(Groups?.Contains(spell.SpellGroup) == true && spell.SpellGroup != 0)
             && !(Lines?.Contains(spell.SpellLine) == true && spell.SpellLine != 0)
             && Spells?.Contains(spell.SpellId) != true)

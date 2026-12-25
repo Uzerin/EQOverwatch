@@ -314,7 +314,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                 {
                     foreach (MobExperienceEntry entry in saved.Entries)
                     {
-                        if (string.IsNullOrWhiteSpace(entry.Character) || entry.Kills <= 0)
+                        if (string.IsNullOrWhiteSpace(entry.Character) || entry.Kills <= 0 || Parsing.LogFileName.IsCopyOfServer(entry.Server))
                         {
                             continue;
                         }

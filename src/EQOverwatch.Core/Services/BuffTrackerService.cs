@@ -593,7 +593,7 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
         // of your logs saw it land: otherwise a second box would put the bar back to the base duration.
         int seconds = caster is not null ? ExtendedSeconds(spell, caster) : spell.BaseDurationSeconds;
         string label = Label(target, spell);
-        if (!bystander)
+        if (!bystander && Volatile.Read(ref _ownBarProbe)?.Invoke(characterName, server, target, spell.Name) != true)
         {
             string? note = category == TimerOverlayCategory.Debuffs ? spell.CountersText : null;
             _timers.StartTimer(TimerSourceId, TimerSourceName, target, label, seconds, now, category, note: note, server: server);
@@ -606,6 +606,11 @@ public sealed partial class BuffTrackerService : ITriggerLineSink
             Landed?.Invoke(target, spell.Name, seconds, now);
         }
     }
+
+    private Func<string, string, string, string, bool>? _ownBarProbe;
+
+    /// <summary>Asked (log, server, target, spell) before a bar starts: true when the AAs &amp; Discs tab already shows one for it.</summary>
+    public void SetOwnBarProbe(Func<string, string, string, string, bool>? probe) => Volatile.Write(ref _ownBarProbe, probe);
 
     private Func<string, CasterDuration?>? _durationProvider;
 
