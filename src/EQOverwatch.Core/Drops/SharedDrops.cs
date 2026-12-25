@@ -76,6 +76,11 @@ public sealed record PlayerStats(int ActiveToday, IReadOnlyDictionary<string, in
     /// <summary>Everyone who ever used the app, per server (empty from an older service).</summary>
     public IReadOnlyDictionary<string, int> ServersEver { get; init; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Everyone who ever used the app per group of servers ("others", "random"), each player once (empty from an older service).</summary>
+    public IReadOnlyDictionary<string, int> GroupsEver { get; init; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyDictionary<string, int> GroupsToday { get; init; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
     public static PlayerStats Parse(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
@@ -105,6 +110,8 @@ public sealed record PlayerStats(int ActiveToday, IReadOnlyDictionary<string, in
             Servers30Days = Servers(root, "servers30Days"),
             EverSeen = root.TryGetProperty("everSeen", out JsonElement ever) && ever.ValueKind == JsonValueKind.Number ? ever.GetInt32() : 0,
             ServersEver = Servers(root, "serversEver"),
+            GroupsEver = Servers(root, "groupsEver"),
+            GroupsToday = Servers(root, "groupsToday"),
         };
     }
 }

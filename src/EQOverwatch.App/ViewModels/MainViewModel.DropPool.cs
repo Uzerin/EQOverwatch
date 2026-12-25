@@ -5,8 +5,8 @@ using EQOverwatch.Core.Tlp;
 
 namespace EQOverwatch.App.ViewModels;
 
-// Drop Table pooling: every server but the random loot ones has the same drop table, so each adds the shared drops of the others. The
-// rates of a server with special loot (doubled, a loot bonus, Resource Hunter, personal loot) stay its own, next to the normal rate.
+// Drop Table pooling: the normal loot servers are one entry and the random loot servers another. A server with special loot (doubled,
+// personal, Resource Hunter) drops the same things as the normal ones, so it lists what they have seen, with only its own rates.
 public partial class MainViewModel
 {
     private static readonly TimeSpan MergedServersEvery = TimeSpan.FromHours(6);
@@ -38,18 +38,24 @@ public partial class MainViewModel
         RebuildDrops(tableToo: true);
     }
 
-    /// <summary>True when drops on <paramref name="server"/> are normal: TLPs by their rules, every other server (Live) always.</summary>
-    public static bool HasNormalLoot(string server) => Core.Drops.DropServers.CanShare(server) && (TlpServers.Find(server)?.PlainLoot ?? true);
+    /// <summary>True when <paramref name="server"/> is one of the Normal Loot Servers.</summary>
+    public static bool HasNormalLoot(string server) => Core.Drops.DropServers.Kind(server) == LootKind.Normal;
+
+    /// <summary>True when <paramref name="server"/> is one of the Random Loot Servers.</summary>
+    public static bool HasRandomLoot(string server) => Core.Drops.DropServers.Kind(server) == LootKind.Random;
 
     /// <summary>True when <paramref name="server"/> has the same drops as the normal servers, at rates of its own.</summary>
-    public static bool HasOwnRates(string server) => Core.Drops.DropServers.Kind(server) is LootKind.Doubled or LootKind.Bonus;
+    public static bool HasOwnRates(string server) => Core.Drops.DropServers.Kind(server) == LootKind.Bonus;
 
     private static bool SharesDropTable(string server) => HasNormalLoot(server) || HasOwnRates(server);
 
     /// <summary>The Drop Table's entry for every server whose loot is normal, pooled together (as on the phone page).</summary>
-    public const string AllOtherServers = "others";
+    public const string AllOtherServers = ServerNames.AllOthers;
 
-    /// <summary>The Drop Table's server list: All others, then each server with its own loot rules, then servers that are never shared.</summary>
+    /// <summary>The Drop Table's entry for the random loot servers, pooled together.</summary>
+    public const string RandomLootServers = ServerNames.RandomLoot;
+
+    /// <summary>The Drop Table's server list: Normal Loot Servers, Random Loot Servers, each server with its own rates, then servers that are never shared.</summary>
     public static List<string> DropServerList(IEnumerable<string> servers)
     {
         List<string> list = servers.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -59,50 +65,55 @@ public partial class MainViewModel
             result.Add(AllOtherServers);
         }
 
-        result.AddRange(list.Where(s => Core.Drops.DropServers.CanShare(s) && !HasNormalLoot(s)).OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
+        if (list.Any(HasRandomLoot))
+        {
+            result.Add(RandomLootServers);
+        }
+
+        result.AddRange(list.Where(HasOwnRates).OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
         result.AddRange(list.Where(s => !Core.Drops.DropServers.CanShare(s)).OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
         return result;
     }
 
-    /// <summary>The Drop Table entry a server is shown under: All others for a normal-loot server, else itself.</summary>
+    /// <summary>The Drop Table entry a server is shown under: its group's for normal and random loot, else itself.</summary>
     public static string DropServerKey(string server) =>
-        server.Equals(AllOtherServers, StringComparison.OrdinalIgnoreCase) || HasNormalLoot(server) ? AllOtherServers : server;
+        server.Equals(AllOtherServers, StringComparison.OrdinalIgnoreCase) || HasNormalLoot(server) ? AllOtherServers
+        : server.Equals(RandomLootServers, StringComparison.OrdinalIgnoreCase) || HasRandomLoot(server) ? RandomLootServers : server;
 
     private static IReadOnlyList<string> TableServers(string key, IEnumerable<string> all) =>
-        key == AllOtherServers ? all.Where(HasNormalLoot).ToList() : new[] { key };
+        key is AllOtherServers or RandomLootServers ? all.Where(s => DropServerKey(s) == key).ToList() : new[] { key };
 
-    /// <summary>The other servers whose shared drops are pooled with <paramref name="server"/>'s (none when its loot is random).</summary>
+    /// <summary>The other servers whose shared drops belong in <paramref name="server"/>'s table (a server or one of the groups).</summary>
     public IReadOnlyList<string> PoolFor(string server)
     {
-        if (server == AllOtherServers)
-        {
-            return UseSharedDrops ? _mergedServers.Select(m => m.Server).Where(SharesDropTable).ToList() : Array.Empty<string>();
-        }
-
-        if (!UseSharedDrops || !PoolNormalLootDrops || !SharesDropTable(server))
+        string key = DropServerKey(server);
+        if (!UseSharedDrops || !PoolNormalLootDrops || (key != RandomLootServers && key != AllOtherServers && !SharesDropTable(key)))
         {
             return Array.Empty<string>();
         }
 
         return _mergedServers.Select(m => m.Server)
-            .Where(s => !s.Equals(server, StringComparison.OrdinalIgnoreCase) && SharesDropTable(s))
+            .Where(s => !s.Equals(server, StringComparison.OrdinalIgnoreCase) && (key == RandomLootServers ? HasRandomLoot(s) : SharesDropTable(s)))
             .ToList();
     }
 
-    /// <summary>
-    /// The drop table of <paramref name="key"/> ("others" or a server): for every server but the random loot ones, the shared table;
-    /// otherwise that server's own.
-    /// </summary>
-    private IReadOnlyList<DropMobRow> DropTableFor(string key)
+    /// <summary>The drop table a server (or group) is shown with: its group's, or with special loot its own counts of the shared table.</summary>
+    private IReadOnlyList<DropMobRow> DropTableFor(string server)
     {
         DropStore store = _pipeline.Drops;
+        string key = DropServerKey(server);
         if (SelectedDropScope != DropScope.Everyone || !PoolNormalLootDrops || (key != AllOtherServers && !SharesDropTable(key)))
         {
             return store.Table(TableServers(key, store.Servers()), SelectedDropScope);
         }
 
-        return store.SharedTable(key == AllOtherServers || HasNormalLoot(key) ? null : key, store.Servers().Where(SharesDropTable).Concat(PoolFor(key)), SelectedDropScope);
+        return store.SharedTable(key == AllOtherServers ? null : key, store.Servers().Where(SharesDropTable), SelectedDropScope);
     }
+
+    /// <summary>The server whose merchants price a drop table: the one shown, or for a group the server of it you are on.</summary>
+    private string? PriceServer(string key) =>
+        key is not (AllOtherServers or RandomLootServers) ? key
+        : new[] { SelectedToolsServer, LastLoginServer() }.FirstOrDefault(s => s is not null && s != AllServers && DropServerKey(s) == key);
 
     private readonly Dictionary<string, (long Version, IReadOnlyList<DropMobRow> Rows)> _dropTables = new(StringComparer.OrdinalIgnoreCase);
 
@@ -138,18 +149,12 @@ public partial class MainViewModel
             return string.Empty;
         }
 
-        if (server == AllOtherServers)
+        if (server is AllOtherServers or RandomLootServers)
         {
-            List<string> with = pool.Concat(_pipeline.Drops.Servers()).Where(SharesDropTable).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            string Named(Func<string, bool> which) => Join(with.Where(which).Select(ServerTitle).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList());
-            string normal = Named(HasNormalLoot), doubled = Named(s => Core.Drops.DropServers.Kind(s) == LootKind.Doubled),
-                bonus = Named(s => Core.Drops.DropServers.Kind(s) == LootKind.Bonus);
-            return string.Join(" ", new[]
-            {
-                normal.Length > 0 ? $"Rates from every server with normal loot ({normal})." : string.Empty,
-                doubled.Length > 0 ? $"{doubled}'s double drops count as single." : string.Empty,
-                bonus.Length > 0 ? $"{bonus} only add{(bonus.Contains(" and ", StringComparison.Ordinal) ? string.Empty : "s")} which items drop." : string.Empty,
-            }.Where(t => t.Length > 0));
+            List<string> with = pool.Concat(_pipeline.Drops.Servers()).Where(s => DropServerKey(s) == server).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(ServerTitle).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+            return (with.Count > 0 ? $"From {Join(with)}." : string.Empty)
+                + (server == AllOtherServers ? " Grey items have only dropped on servers with special loot so far." : string.Empty);
         }
 
         if (!Core.Drops.DropServers.CanShare(server))
@@ -157,17 +162,7 @@ public partial class MainViewModel
             return $"{ServerTitle(server)} isn't supported for shared data, so its drops aren't shared or pooled.";
         }
 
-        if (!SharesDropTable(server))
-        {
-            return $"{ServerTitle(server)} has random loot, so its drop table is its own.";
-        }
-
-        if (PoolNormalLootDrops)
-        {
-            return $"Same drops as every server without random loot. Rate Here is {ServerTitle(server)}'s own; grey items haven't dropped there yet.";
-        }
-
-        return string.Empty;
+        return $"The rates are {ServerTitle(server)}'s own. Grey items haven't dropped there yet.";
     }
 
     private static string ServerTitle(string server) =>

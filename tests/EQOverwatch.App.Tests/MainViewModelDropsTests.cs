@@ -35,8 +35,10 @@ public partial class MainViewModelTests
         FillDrops(h.Pipeline.Drops);
         h.Vm.UseSharedDrops = false; // rebuilds the table
 
-        Assert.Equal(new[] { "frostreaver", "oakwynd" }, h.Vm.DropServers);
-        Assert.Equal("frostreaver", h.Vm.SelectedDropServer);
+        Assert.Equal(new[] { "others", "random" }, h.Vm.DropServers);
+        h.Vm.SelectedDropRow = null;
+        h.Vm.SelectedDropServer = "frostreaver";
+        Assert.Equal("random", h.Vm.SelectedDropServer);
         Assert.Equal(new[] { MainViewModel.AllDropZones, "Clan Crushbone" }, h.Vm.DropZones);
         // By mob: mobs alphabetical on the left; the picked mob's items on the right, highest rate first
         Assert.Equal(
@@ -110,6 +112,7 @@ public partial class MainViewModelTests
         Assert.Equal("Imported Kel-91B's drops on Frostreaver: 1 drops and 1 kills. A fight you both logged counts once.", h.Vm.DropShareStatus);
         Assert.StartsWith("Kel-91B on Frostreaver: 1 drops, 1 kills", h.Vm.DropImports.Single().Text, StringComparison.Ordinal);
 
+        h.Vm.SelectedDropServer = "random";
         h.Vm.IsDropsByMob = true;
         Assert.Equal("5", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
 
@@ -331,16 +334,17 @@ public partial class MainViewModelTests
         h.Vm.UseSharedDrops = false;
         h.Vm.UseSharedDrops = true; // picks "You and all players" and syncs
         await h.Vm.SharedDropsTask;
-        Assert.Equal(new[] { MainViewModel.AllOtherServers, "teek" }, h.Vm.DropServers); // listed like the phone page
-        h.Vm.SelectedDropServer = "tormax"; // a normal-loot server is shown under All others
+        Assert.Equal(new[] { MainViewModel.AllOtherServers, MainViewModel.RandomLootServers }, h.Vm.DropServers); // listed like the phone page
+        h.Vm.SelectedDropServer = "tormax"; // a normal-loot server is shown under its group
         Assert.Equal(MainViewModel.AllOtherServers, h.Vm.SelectedDropServer);
         Assert.Equal("40", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills); // Tormax and Yelinak; Teek's random loot stays out
-        Assert.Equal("Rates from every server with normal loot (Tormax and Yelinak).", h.Vm.DropPoolText);
+        Assert.Equal("From Tormax and Yelinak. Grey items have only dropped on servers with special loot so far.", h.Vm.DropPoolText);
 
         h.Vm.SelectedDropServer = "teek";
+        Assert.Equal(MainViewModel.RandomLootServers, h.Vm.SelectedDropServer);
         Assert.Equal("50", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
-        Assert.Equal("Teek has random loot, so its drop table is its own.", h.Vm.DropPoolText);
-        Assert.Equal("All others", EQOverwatch.Core.Tlp.ServerNames.Display(MainViewModel.AllOtherServers));
+        Assert.Equal("From Teek.", h.Vm.DropPoolText);
+        Assert.Equal("Normal Loot Servers", EQOverwatch.Core.Tlp.ServerNames.Display(MainViewModel.AllOtherServers));
         Assert.Equal("Teek", EQOverwatch.Core.Tlp.ServerNames.Display("teek"));
     }
 
@@ -361,6 +365,7 @@ public partial class MainViewModelTests
 
         h.Vm.UseSharedDrops = true;
         await h.Vm.SharedDropsTask;
+        h.Vm.SelectedDropServer = "random";
         Assert.DoesNotContain(service.Calls, c => c.StartsWith("put", StringComparison.Ordinal)); // nothing of yours is sent
         Assert.Equal("14", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills); // the merged 10 and your own 4
         Assert.StartsWith("Shared drops from 5 players, updated today ", h.Vm.SharedDropsStatus, StringComparison.Ordinal);

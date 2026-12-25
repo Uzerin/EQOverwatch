@@ -150,6 +150,13 @@ public sealed partial class MainViewModel
             players[server] = new(Math.Max(recent.GetValueOrDefault(server), today), today);
         }
 
+        // The Drop Table's groups of servers.
+        foreach ((string group, int ever) in stats.GroupsEver)
+        {
+            int today = stats.GroupsToday.GetValueOrDefault(group);
+            players[group] = new(Math.Max(ever, today), today);
+        }
+
         ServerPlayers = players;
     }
 

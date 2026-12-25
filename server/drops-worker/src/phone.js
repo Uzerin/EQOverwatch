@@ -68,17 +68,27 @@ ${COMMUNITY_JS}
   var store = window.localStorage;
   var hash = new URLSearchParams(location.hash.slice(1));
   if (hash.get("k")) store.setItem("eqoPhoneKey", hash.get("k"));
-  if (hash.get("s")) store.setItem("eqoServer", hash.get("s").toLowerCase());
+  var RANDOM = ["frostreaver", "mischief", "teek"], OWN_RATES = ["fangbreaker", "lethar", "vaniki"];
+  // The drop table a server is shown with: normal loot servers together, random loot servers together, the rest by themselves.
+  function tableOf(s) { return s === "random" || RANDOM.indexOf(s) >= 0 ? "random" : OWN_RATES.indexOf(s) >= 0 ? s : "others"; }
+  if (hash.get("s")) {
+    var linked = hash.get("s").toLowerCase();
+    store.setItem("eqoTable", tableOf(linked));
+    if (linked !== "random") store.setItem("eqoServer", linked);
+  }
   if (location.hash) history.replaceState(null, "", location.pathname);
 
   var key = store.getItem("eqoPhoneKey") || "";
-  var server = store.getItem("eqoServer") || "";
+  // Drops and Mobs list drop tables, Raids and zone bonuses list servers: each keeps its own choice. "server" is the one of the open tab.
+  var raidServer = store.getItem("eqoServer") || "", table = store.getItem("eqoTable") || (raidServer ? tableOf(raidServer) : ""), server = "";
   var SPECIAL = ["fangbreaker", "frostreaver", "lethar", "mischief", "oakwynd", "teek", "vaniki"];
-  var OWN_RATES = ["fangbreaker", "lethar", "oakwynd", "vaniki"]; // the same drops as every other server, at their own rates
   var RESOURCE_HUNTER = ["fangbreaker", "frostreaver"]; // the only servers with zone bonuses
-  if (server && server !== "others" && SPECIAL.indexOf(server) < 0) server = "others"; // pooled with every normal-loot server
-  var pooled = [];
-  var tab = "drops", mine = null, mineError = "", timer = 0, asked = 0, mob = null, zonesFor = "", servers = null;
+  if (raidServer && raidServer !== "others" && SPECIAL.indexOf(raidServer) < 0) raidServer = "others"; // pooled with every normal-loot server
+  var members = {};
+  function byServer() { return tab === "raids" || tab === "bonus"; }
+  // The server whose zone bonuses to show: of the random loot servers only Frostreaver has any.
+  function bonusServer() { return server === "random" ? "frostreaver" : server; }
+  var tab = "drops", mine = null, mineError = "", timer = 0, asked = 0, mob = null, zonesFor = "", servers = null, tables = null;
   var q = document.getElementById("q"), list = document.getElementById("list"), note = document.getElementById("note");
   var sub = document.getElementById("sub"), stats = document.getElementById("stats"), bonus = document.getElementById("bonus");
   var zone = document.getElementById("zone"), chips = document.getElementById("chips"), bar = document.getElementById("bar");
@@ -107,7 +117,7 @@ ${COMMUNITY_JS}
   function n(v) { return Number(v || 0).toLocaleString(); }
   function plural(v, one, many) { return n(v) + " " + (v === 1 ? one : many); }
   function title(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-  function label(s) { return s === "others" ? "All others" : title(s); }
+  function label(s) { return s === "others" ? (byServer() ? "All others" : "Normal Loot Servers") : s === "random" ? "Random Loot Servers" : title(s); }
   function get(path) { return fetch(path).then(function (r) { return r.json(); }); }
   function when(unix) {
     var d = new Date(unix * 1000), today = new Date();
@@ -128,23 +138,25 @@ ${COMMUNITY_JS}
     sub.appendChild(document.createTextNode(tab === "raids" ? "Server First on" : "Shared drops on"));
     var pick = el("select");
     function fill() {
-      var list = servers.slice();
+      var list = (byServer() ? servers : tables).slice();
       if (server && list.indexOf(server) < 0) list.unshift(server);
-      if (!server && list.length) server = list[0];
+      if (!server && list.length) { server = list[0]; if (byServer()) raidServer = server; else table = server; }
       list.forEach(function (s) { var o = el("option", null, label(s)); o.value = s; pick.appendChild(o); });
       pick.value = server;
       serverInfo();
     }
-    if (servers) fill(); else get("/v1/items?v=2").then(function (data) {
+    if (servers) fill(); else get("/v1/items?v=3").then(function (data) {
       // normal-loot servers only ever show as "All others", whatever an older cached list says
       var all = data.servers || [];
-      pooled = data.pooled || all.filter(function (s) { return s !== "others" && SPECIAL.indexOf(s) < 0; });
+      members = data.members || {};
+      tables = data.tables || ["others", "random"].concat(OWN_RATES);
       servers = (all.some(function (s) { return s === "others" || SPECIAL.indexOf(s) < 0; }) ? ["others"] : [])
         .concat(all.filter(function (s) { return SPECIAL.indexOf(s) >= 0; }));
       fill();
     }).catch(function () {});
     pick.onchange = function () {
-      server = pick.value; store.setItem("eqoServer", server); mob = null; zonesFor = "";
+      server = pick.value; mob = null; zonesFor = "";
+      if (byServer()) { raidServer = server; store.setItem("eqoServer", server); } else { table = server; store.setItem("eqoTable", server); }
       if (tab === "bonus" && RESOURCE_HUNTER.indexOf(server) < 0) return show("drops"); // no bonuses here: back to Drops
       serverInfo(); search();
     };
@@ -164,14 +176,14 @@ ${COMMUNITY_JS}
         d.appendChild(el("b", null, n(line[2]))); d.appendChild(document.createTextNode(" " + line[3] + (line[2] === 1 ? "" : "s")));
         stats.appendChild(d);
       });
-      if (server === "others" && pooled.length) stats.title = "Pooled: " + pooled.map(title).join(", ");
+      stats.title = !byServer() && members[server] ? members[server].map(title).join(", ") : "";
       if (s.u) stats.appendChild(el("i", null, "Updated " + when(s.u)));
     }).catch(function () {});
-    if (RESOURCE_HUNTER.indexOf(server) < 0) { bonus.hidden = true; return; } // zone bonuses are on Resource Hunter servers only
-    get("/v1/bonuses/" + encodeURIComponent(server) + "?top=1").then(function (b) {
+    if (RESOURCE_HUNTER.indexOf(bonusServer()) < 0) { bonus.hidden = true; return; } // zone bonuses are on Resource Hunter servers only
+    get("/v1/bonuses/" + encodeURIComponent(bonusServer()) + "?top=1").then(function (b) {
       if (asked !== server || tab === "mine") return;
       var zones = (b.zones || []).map(function (z) { return z.z + " (" + (BONUS[z.b] || z.b) + ")"; });
-      bonus.textContent = zones.length ? "Today's XP/AA zones: " + zones.join(", ") + " " : "Today's bonuses ";
+      bonus.textContent = (server === "random" ? "Frostreaver: " : "") + (zones.length ? "Today's XP/AA zones: " + zones.join(", ") + " " : "Today's bonuses ");
       bonus.appendChild(el("u", null, "All bonuses \u203a"));
       bonus.hidden = false;
     }).catch(function () { bonus.hidden = true; });
@@ -212,22 +224,16 @@ ${COMMUNITY_JS}
     return searchMine(text);
   }
 
-  // Servers with special loot have the same drops as the others, at their own rates; n is the normal rate per kill.
-  function ownRates() { return OWN_RATES.indexOf(server) >= 0; }
-  function normal(r) { return r.n ? Math.min(100, 100 * r.n) : 0; }
-  function rate(r) { return !ownRates() && r.n ? normal(r) : r.k > 0 ? Math.min(100, 100 * r.d / r.k) : 0; }
-  function rateText(r) {
-    var here = rate(r), usual = ownRates() ? normal(r) : 0;
-    if (!here && !usual) return r.d ? plural(r.d, "drop", "drops") : "\u2013";
-    return (here ? pct(here) : "") + (usual ? (here ? " \u00b7 " : "") + "normal " + pct(usual) : "");
-  }
+  // The share of a mob's kills that dropped the item; "–" for what only other servers have seen.
+  function rate(r) { return r.k > 0 ? Math.min(100, 100 * r.d / r.k) : 0; }
+  function rateText(r) { return rate(r) ? pct(rate(r)) : r.d ? plural(r.d, "drop", "drops") : "\u2013"; }
   function pct(v) { return (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) + "%"; }
 
   // One card per item: its totals, and its mobs by drop rate (the best 3, the rest behind "Show all").
   function itemCard(item, mobs) {
     // Mobs with at least 10 kills come first, so a lucky single kill doesn't top the list.
     function sure(r) { return r.k >= 10 ? 1 : 0; }
-    mobs.sort(function (a, b) { return sure(b) - sure(a) || rate(b) - rate(a) || normal(b) - normal(a) || b.d - a.d; });
+    mobs.sort(function (a, b) { return sure(b) - sure(a) || rate(b) - rate(a) || b.d - a.d; });
     var drops = 0, zones = {};
     mobs.forEach(function (r) { drops += r.d; zones[r.z] = 1; });
     var nz = Object.keys(zones).length, best = rate(mobs[0]);
@@ -241,6 +247,7 @@ ${COMMUNITY_JS}
       left.appendChild(el("em", null, "\u00b7 " + (r.z || "Unknown zone")));
       row.appendChild(left);
       row.appendChild(el("span", null, rateText(r)));
+      if (!r.d) row.style.opacity = ".55";
       row.title = plural(r.d, "drop", "drops") + (r.k > 0 ? " in " + plural(r.k, "kill", "kills") : "");
       box.appendChild(row);
     }
@@ -399,9 +406,10 @@ ${COMMUNITY_JS}
       (d.rows || []).forEach(function (r) {
         var row = el("div", "row");
         row.appendChild(el("span", null, r.i));
-        var right = el("span", null, plural(r.d, "drop", "drops") + " ");
+        var right = el("span", null, r.d ? plural(r.d, "drop", "drops") + " " : "\u2013");
         r.k = d.k;
-        if (rate(r) || (ownRates() && normal(r))) right.appendChild(el("em", null, "(" + rateText(r) + ")"));
+        if (!r.d) row.style.opacity = ".55";
+        if (rate(r)) right.appendChild(el("em", null, "(" + rateText(r) + ")"));
         row.appendChild(right);
         c.appendChild(row);
       });
@@ -576,7 +584,9 @@ ${COMMUNITY_JS}
 
   function show(which) {
     if (TABS[which]) { try { store.setItem("eqoTab", which); } catch (e) {} }
+    if (which === "bonus" && tab !== "raids") raidServer = bonusServer();
     tab = which;
+    server = byServer() ? raidServer : table;
     mob = null;
     Object.keys(TABS).forEach(function (t) { document.getElementById(TABS[t]).className = t === which ? "on" : ""; });
     raidMob = null;

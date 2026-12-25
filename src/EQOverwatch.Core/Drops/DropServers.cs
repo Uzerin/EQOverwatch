@@ -8,16 +8,13 @@ public enum LootKind
     /// <summary>Test, Beta and other games' servers: never shared.</summary>
     Unsupported,
 
-    /// <summary>No loot bonus of any kind: its kills and drops make the normal rates.</summary>
+    /// <summary>Drops as often as usual: these servers together are Normal Loot Servers.</summary>
     Normal,
 
-    /// <summary>Every drop is doubled (Vaniki): it counts toward the normal rates with each drop as half.</summary>
-    Doubled,
-
-    /// <summary>A loot bonus, Resource Hunter or personal loot: the same items, but its rates are only its own.</summary>
+    /// <summary>Double or personal loot, or Resource Hunter: the same items, but its rates are only its own.</summary>
     Bonus,
 
-    /// <summary>Random loot: its table is its own, nothing is shared either way.</summary>
+    /// <summary>Random loot: these servers together are Random Loot Servers, and share nothing with the others.</summary>
     Random,
 }
 
@@ -35,7 +32,8 @@ public static class DropServers
 
     private static readonly HashSet<string> RandomLoot = new(StringComparer.OrdinalIgnoreCase) { "frostreaver", "mischief", "teek" };
 
-    private static readonly HashSet<string> DoubledLoot = new(StringComparer.OrdinalIgnoreCase) { "vaniki" };
+    // Its rules have a small loot bonus, but as many of its kills drop each item as on servers with none.
+    private static readonly HashSet<string> NormalRates = new(StringComparer.OrdinalIgnoreCase) { "oakwynd" };
 
     /// <summary>How drops on <paramref name="server"/> (a log name) work. The drops service has the same groups.</summary>
     public static LootKind Kind(string? server)
@@ -47,7 +45,7 @@ public static class DropServers
 
         string name = server!.Trim();
         return RandomLoot.Contains(name) ? LootKind.Random
-            : DoubledLoot.Contains(name) ? LootKind.Doubled
+            : NormalRates.Contains(name) ? LootKind.Normal
             : TlpServers.Find(name)?.PlainLoot ?? true ? LootKind.Normal : LootKind.Bonus;
     }
 

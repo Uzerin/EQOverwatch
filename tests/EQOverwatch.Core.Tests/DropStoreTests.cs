@@ -78,8 +78,8 @@ public sealed class DropStoreTests : IDisposable
         IReadOnlyList<DropMobRow> table = store.Table("frostreaver", true);
         DropMobRow diabo = table.Single(r => r.Mob == "Diabo Xi Va");
         Assert.Equal(1, diabo.Kills);
-        Assert.Equal(new[] { new DropItemRow("Bracer of the Silent Star", 4), new DropItemRow("Cap of the Silent Star", 1) }, diabo.Items);
-        Assert.Equal((2, 3), (table.Single(r => r.Mob == "orc pawn").Kills, table.Single(r => r.Mob == "orc pawn").Items.Single().Drops));
+        Assert.Equal(new[] { new DropItemRow("Bracer of the Silent Star", 1), new DropItemRow("Cap of the Silent Star", 1) }, diabo.Items);
+        Assert.Equal((2, 2), (table.Single(r => r.Mob == "orc pawn").Kills, table.Single(r => r.Mob == "orc pawn").Items.Single().Drops));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class DropStoreTests : IDisposable
         DropStore store = Store();
         Line(store, "Ream", "--You have looted a Torch from orc pawn's corpse.--", 0, "frostreaver");
         Line(store, "Abundance", "--You have looted a Torch from orc pawn's corpse.--", 0, "oakwynd");
-        Line(store, "Abundance", "--You have looted a Torch from orc pawn's corpse.--", 30, "oakwynd");
+        Line(store, "Abundance", "--You have looted a Torch from orc pawn's corpse.--", 330, "oakwynd");
 
         Assert.Equal(new[] { "frostreaver", "oakwynd" }, store.Servers());
         Assert.Equal(1, store.Table("frostreaver", true).Single().Items.Single().Drops);

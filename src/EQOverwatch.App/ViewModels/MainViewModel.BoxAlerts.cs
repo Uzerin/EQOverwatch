@@ -419,12 +419,10 @@ public partial class MainViewModel
                 .FirstOrDefault() is { } drops)
         {
             string[] top = drops.Items
-                .Where(i => i.Drops > 0 || i.NormalRate is not null)
-                .OrderByDescending(i => i.Drops).ThenByDescending(i => i.NormalRate ?? 0)
+                .Where(i => i.Drops > 0)
+                .OrderByDescending(i => i.Drops)
                 .Take(3)
-                .Select(i => i.Drops > 0
-                    ? $"{i.Item} {i.Drops.ToString(culture)} in {drops.Kills.ToString(culture)} kill{(drops.Kills == 1 ? string.Empty : "s")}"
-                    : $"{i.Item} {(100 * i.NormalRate!.Value).ToString("0.0", culture)}% on normal servers")
+                .Select(i => $"{i.Item} {i.Drops.ToString(culture)} in {drops.Kills.ToString(culture)} kill{(drops.Kills == 1 ? string.Empty : "s")}")
                 .ToArray();
             if (top.Length > 0)
             {

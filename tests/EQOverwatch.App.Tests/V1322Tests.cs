@@ -4,11 +4,11 @@ using Xunit;
 
 namespace EQOverwatch.App.Tests;
 
-/// <summary>1.32.2: the Drop Table of a server with special loot shows its own rate next to the normal one.</summary>
+/// <summary>1.32.2: the Drop Table of a server with special loot shows its own rate.</summary>
 public partial class MainViewModelTests
 {
     [Fact]
-    public async Task A_special_loot_server_shows_its_own_rate_next_to_the_normal_one()
+    public async Task A_special_loot_server_shows_only_its_own_rate()
     {
         using var h = new Harness();
         var service = new FakeSharedDrops();
@@ -33,16 +33,11 @@ public partial class MainViewModelTests
         h.Vm.SelectedDropServer = "vaniki";
         DropRowView pawn = h.Vm.DropRows.First(r => r.Name == "orc pawn");
         h.Vm.SelectedDropRow = pawn;
-        Assert.True(h.Vm.ShowNormalRate);
-        Assert.Equal("Rate Here", h.Vm.DropRateHeader);
         Assert.Equal("10", pawn.Kills);
-        Assert.All(h.Vm.DropDetailRows, r => Assert.EndsWith("%", r.NormalRate, StringComparison.Ordinal));
-        Assert.StartsWith("Same drops as every server without random loot.", h.Vm.DropPoolText, StringComparison.Ordinal);
+        Assert.Equal("100.0%", Assert.Single(h.Vm.DropDetailRows).Rate);
+        Assert.StartsWith("The rates are Vaniki's own.", h.Vm.DropPoolText, StringComparison.Ordinal);
 
         h.Vm.SelectedDropServer = MainViewModel.AllOtherServers;
-        Assert.False(h.Vm.ShowNormalRate);
-        Assert.Equal("Rate", h.Vm.DropRateHeader);
-        Assert.Equal("50", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
-        Assert.Contains("Vaniki's double drops count as single.", h.Vm.DropPoolText, StringComparison.Ordinal);
+        Assert.Equal("40", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
     }
 }

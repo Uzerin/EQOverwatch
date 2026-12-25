@@ -2478,7 +2478,6 @@
                     <TabItem Header="Drop Table">
                         <Grid Margin="6">
                             <Grid.Resources>
-                                <ctl:BindingProxy x:Key="DropProxy" Data="{Binding}"/>
                                 <Style x:Key="DropTableRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsUnseen}" Value="True">
@@ -2536,8 +2535,21 @@
                                     </Grid.ColumnDefinitions>
                                     <DockPanel Grid.Column="0" Margin="0,0,12,0">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Server"/>
-                                        <ComboBox ItemsSource="{Binding DropServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedDropServer, Mode=TwoWay}" Tag="Drop" SelectionChanged="ServerPicker_Changed"
-                                                  ToolTip="Servers without random loot share one drop table. A server with special loot also shows its own rates."/>
+                                        <ComboBox ItemsSource="{Binding DropServers}" SelectedItem="{Binding SelectedDropServer, Mode=TwoWay}" Tag="Drop" SelectionChanged="ServerPicker_Changed"
+                                                  ToolTip="Servers with normal loot are counted together, and so are servers with random loot. A server with special loot shows only its own rates. Each entry shows how many EQ Overwatch players ever played there, and today.">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock>
+                                                        <TextBlock.Text>
+                                                            <MultiBinding Converter="{StaticResource ServerPlayers}">
+                                                                <Binding/>
+                                                                <Binding Path="DataContext.ServerPlayers" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                     </DockPanel>
                                     <DockPanel Grid.Column="1" Margin="0,0,12,0">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Zone"/>
@@ -2625,11 +2637,6 @@
                                                     <DataGridTextColumn Header="Item" Binding="{Binding Name, Mode=OneWay}" Width="Auto" MinWidth="160"/>
                                                     <DataGridTextColumn Header="Drops" Binding="{Binding Drops, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
                                                     <DataGridTemplateColumn Header="Rate" Width="Auto" MinWidth="130" SortMemberPath="RateBar">
-                                                        <DataGridTemplateColumn.HeaderTemplate>
-                                                            <DataTemplate>
-                                                                <TextBlock Text="{Binding Data.DropRateHeader, Source={StaticResource DropProxy}}"/>
-                                                            </DataTemplate>
-                                                        </DataGridTemplateColumn.HeaderTemplate>
                                                         <DataGridTemplateColumn.CellTemplate>
                                                             <DataTemplate>
                                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -2639,8 +2646,6 @@
                                                             </DataTemplate>
                                                         </DataGridTemplateColumn.CellTemplate>
                                                     </DataGridTemplateColumn>
-                                                    <DataGridTextColumn Header="Normal Rate" Binding="{Binding NormalRate, Mode=OneWay}" Width="Auto" MinWidth="90" SortMemberPath="NormalRateSort" ElementStyle="{StaticResource NumericCell}"
-                                                                        Visibility="{Binding Data.ShowNormalRate, Source={StaticResource DropProxy}, Converter={StaticResource BoolToVisibility}}"/>
                                                     <DataGridTextColumn Header="Buy" Binding="{Binding Buy, Mode=OneWay}" Width="Auto" MinWidth="60">
                                                 <DataGridTextColumn.CellStyle>
                                                     <Style TargetType="DataGridCell" BasedOn="{StaticResource DropTableCell}">
@@ -2669,11 +2674,6 @@
                                                     <DataGridTextColumn Header="Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
                                                     <DataGridTextColumn Header="Drops" Binding="{Binding Drops, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
                                                     <DataGridTemplateColumn Header="Rate" Width="Auto" MinWidth="130" SortMemberPath="RateBar">
-                                                        <DataGridTemplateColumn.HeaderTemplate>
-                                                            <DataTemplate>
-                                                                <TextBlock Text="{Binding Data.DropRateHeader, Source={StaticResource DropProxy}}"/>
-                                                            </DataTemplate>
-                                                        </DataGridTemplateColumn.HeaderTemplate>
                                                         <DataGridTemplateColumn.CellTemplate>
                                                             <DataTemplate>
                                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -2683,8 +2683,6 @@
                                                             </DataTemplate>
                                                         </DataGridTemplateColumn.CellTemplate>
                                                     </DataGridTemplateColumn>
-                                                    <DataGridTextColumn Header="Normal Rate" Binding="{Binding NormalRate, Mode=OneWay}" Width="Auto" MinWidth="90" SortMemberPath="NormalRateSort" ElementStyle="{StaticResource NumericCell}"
-                                                                        Visibility="{Binding Data.ShowNormalRate, Source={StaticResource DropProxy}, Converter={StaticResource BoolToVisibility}}"/>
                                                 </DataGrid.Columns>
                                             </DataGrid>
                                         </Grid>

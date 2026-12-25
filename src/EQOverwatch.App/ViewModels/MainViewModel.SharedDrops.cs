@@ -78,7 +78,7 @@ public sealed partial class MainViewModel
         _fightHistoryNoticeShown = settings.FightHistoryNoticeShown;
         _lastRecheck = (settings.LastRecheckUtc, settings.LastRecheckLogs, settings.LastRecheckBytes);
         UseSharedDrops = settings.UseSharedDrops;
-        PoolNormalLootDrops = true; // All others always pools the servers with normal loot
+        PoolNormalLootDrops = true; // the servers of a group are always pooled
         ShareMyDrops = settings.ShareMyDrops;
     }
 

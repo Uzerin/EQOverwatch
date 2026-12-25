@@ -105,7 +105,7 @@ public sealed class V1_4_3Tests : IDisposable
 
     [Theory]
     [InlineData("frostreaver", "Frostreaver")]
-    [InlineData("others", "All others")]
+    [InlineData("others", "Normal Loot Servers")]
     [InlineData("All servers", "All servers")]
     [InlineData("test", "Test")]
     public void Server_names_are_shown_capitalized(string server, string shown) => Assert.Equal(shown, ServerNames.Display(server));

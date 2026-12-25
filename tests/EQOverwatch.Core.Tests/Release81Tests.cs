@@ -63,8 +63,10 @@ public class Release81Tests
         var ratios = new List<(double Ratio, int Usual)>();
         store.LiveKill += (ratio, usual, _) => ratios.Add((ratio, usual));
         DateTime t = T0;
+        store.OnLine("Ream", "frostreaver", "You have entered Old Sebilis.", t.AddSeconds(-40));
         void Kill(double percent)
         {
+            store.OnLine("Ream", "frostreaver", "A sarnak dragoon scowls at you, ready to attack -- looks kind of dangerous. (Lvl: 55)", t.AddSeconds(-20));
             store.OnLine("Ream", "frostreaver", "You have slain a sarnak dragoon!", t);
             store.OnLine("Ream", "frostreaver", $"You gain party experience! ({percent.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}%)", t);
             store.OnLine("Ream", "frostreaver", "You receive 2 platinum as your split.", t.AddSeconds(30));

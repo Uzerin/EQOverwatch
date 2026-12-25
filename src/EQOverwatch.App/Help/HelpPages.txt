@@ -167,7 +167,9 @@ Send loot list sends the last list linked to raid chat; Send unlooted sends what
 ### What it shows
 For each mob: how many were killed and what it dropped, how often. By Item turns it around: which mobs drop an item.
 ### Servers
-Servers have the same drops, so they share one drop table; special loot only changes how often things drop. All others shows the normal rates (a double loot server's drops count as single there). A server with special loot has its own entry: Rate Here is its own, Normal Rate is the one on normal servers, and grey items or mobs haven't been seen there yet. Random loot servers keep their own tables entirely.
+Normal Loot Servers and Random Loot Servers are each counted together. Vaniki, Lethar and Fangbreaker have special loot, so each has its own entry with only its own rates; grey items or mobs have dropped or been seen on other servers, but not there yet.
+### Rate
+The share of a mob's kills that dropped the item. Two of the same item from one corpse count once.
 ### Shared drops
 With anonymous sharing on (Settings, Sharing), your kills and drops are pooled with every EQ Overwatch player's. No character names are sent.
 ### Drops files

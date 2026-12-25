@@ -125,7 +125,7 @@ public sealed partial class MainViewModel
     /// </summary>
     private Func<string, DropRowView, DropRowView> ItemPricer(string? server)
     {
-        string? sellServer = server is null ? null : DropServerKey(server);
+        string? sellServer = server is null ? null : PriceServer(server);
         Dictionary<string, IReadOnlyList<VendorPrice>> book = VendorPriceStore.PriceBook(PurchasesOn(sellServer), SharedVendorsOn(sellServer));
         IReadOnlyDictionary<string, long> sells = _plat.SellPrices(sellServer); // one pass for the whole table
         return (item, row) =>
@@ -150,7 +150,7 @@ public sealed partial class MainViewModel
     /// <summary>"Buy: … / Sell: …": an item's merchants and what merchants pay for it, for the right-click Prices window.</summary>
     public string ItemPricesText(string item)
     {
-        string? server = SelectedDropServer is { } picked ? DropServerKey(picked) : LastPlayedLog()?.ServerName;
+        string? server = SelectedDropServer is { } picked ? PriceServer(picked) : LastPlayedLog()?.ServerName;
         IReadOnlyList<VendorPrice> buys = VendorPriceStore.PricesForItem(item, PurchasesOn(server), SharedVendorsOn(server));
         long? sell = _plat.SellPrice(server, item.Trim());
         string buyText = buys.Count == 0 ? "Buy: no merchant known" : "Buy:" + Environment.NewLine + VendorLines(buys);

@@ -120,35 +120,45 @@ const DROP_SERVERS = new Set(["agnarr", "antonius", "aradune", "bertox", "bristl
   "firiona", "frostreaver", "lethar", "luclin", "mischief", "oakwynd", "povar", "rathe", "teek", "tormax", "tunare", "vaniki", "vox",
   "xegony", "yelinak", "zek"]);
 // Servers whose loot rules differ (TLPs with a loot bonus, Resource Hunter loot zones, or random, personal or doubled loot; the app's
-// TlpServers rules). The phone page shows them one by one; every other server is pooled as "All others", as the app pools them.
+// TlpServers rules). The Community counts, raids and benchmarks show them one by one, and every other server together as "others".
 const SPECIAL_LOOT = new Set(["fangbreaker", "frostreaver", "lethar", "mischief", "oakwynd", "teek", "vaniki"]);
 const POOLED = "others";
 
-/** The servers a phone-page server choice stands for: "others" is every normal-loot server. */
+const RANDOM_POOL = "random"; // the random loot servers together
+
+/** The servers a choice stands for on the raid pages: "others" is every server without loot rules of its own. */
 function serverSet(server) {
-  return server === POOLED ? [...DROP_SERVERS].filter((s) => !SPECIAL_LOOT.has(s)) : [server];
+  return server === POOLED ? [...DROP_SERVERS].filter((s) => !SPECIAL_LOOT.has(s)) : server === RANDOM_POOL ? [...RANDOM_LOOT] : [server];
 }
 
-// Every server but the random loot ones has the same drop table. The normal rates come from the normal-loot servers and from the double
-// loot one, whose drops count as half; servers with a loot bonus only add which items drop. (The app's DropServers.Kind has the same groups.)
+// Drop tables (the app's DropServers.Kind has the same groups): normal loot servers are one entry, random loot servers another. A server
+// with its own rates drops the same things as the normal ones, so it lists what they have seen, with only its own counts.
 const RANDOM_LOOT = new Set(["frostreaver", "mischief", "teek"]);
-const DOUBLE_LOOT = "vaniki";
-const BONUS_LOOT = [...SPECIAL_LOOT].filter((s) => !RANDOM_LOOT.has(s) && s !== DOUBLE_LOOT);
+const OWN_RATES = new Set(["fangbreaker", "lethar", "vaniki"]);
 
-/** The servers whose drops belong in this server's drop table. */
-function tableSet(server) {
-  return RANDOM_LOOT.has(server) ? [server] : [...DROP_SERVERS].filter((s) => !RANDOM_LOOT.has(s));
+function knownServer(server) {
+  return DROP_SERVERS.has(server) || server === POOLED || server === RANDOM_POOL;
 }
 
-/** SQL sums over tableSet(server): the drops and kills to show, and those behind the normal rate. The names are from the fixed lists. */
-function tableSums(server) {
-  const names = BONUS_LOOT.map((s) => `'${s}'`).join(",");
-  const normalDrops = `SUM(CASE WHEN server IN (${names}) THEN 0 WHEN server = '${DOUBLE_LOOT}' THEN count / 2.0 ELSE count END)`;
-  const normalKills = `SUM(CASE WHEN server IN (${names}) THEN 0 ELSE count END)`;
-  if (RANDOM_LOOT.has(server)) return { drops: "SUM(count)", kills: "SUM(count)", normalDrops: "0", normalKills: "0" };
-  if (!SPECIAL_LOOT.has(server) || !DROP_SERVERS.has(server)) return { drops: `CAST(ROUND(${normalDrops}) AS INTEGER)`, kills: normalKills, normalDrops, normalKills };
-  const own = `SUM(CASE WHEN server = '${server}' THEN count ELSE 0 END)`;
-  return { drops: own, kills: own, normalDrops, normalKills };
+/** The drop table a server is shown with. */
+function tableKey(server) {
+  return server === RANDOM_POOL || RANDOM_LOOT.has(server) ? RANDOM_POOL : OWN_RATES.has(server) ? server : POOLED;
+}
+
+/** The servers whose kills and drops are counted in this server's drop table. */
+function countedSet(server) {
+  const key = tableKey(server);
+  return key === RANDOM_POOL ? [...RANDOM_LOOT] : key === POOLED ? [...DROP_SERVERS].filter((s) => !RANDOM_LOOT.has(s) && !OWN_RATES.has(s)) : [key];
+}
+
+/** The servers whose drops are listed in this server's drop table. */
+function tableSet(server) {
+  return tableKey(server) === RANDOM_POOL ? [...RANDOM_LOOT] : [...DROP_SERVERS].filter((s) => !RANDOM_LOOT.has(s));
+}
+
+/** SQL sum over tableSet(server) of what counts in its table. The names are from the fixed lists. */
+function tableSum(server) {
+  return `SUM(CASE WHEN server IN (${countedSet(server).map((s) => `'${s}'`).join(",")}) THEN count ELSE 0 END)`;
 }
 
 function inList(list) {
@@ -356,7 +366,9 @@ async function route(request, env) {
     const { results } = await env.DB.prepare("SELECT server FROM merged ORDER BY server").all();
     const have = (results || []).map(r => r.server).filter(s => DROP_SERVERS.has(s));
     const pooled = have.filter((s) => !SPECIAL_LOOT.has(s));
-    return json({ servers: (pooled.length ? [POOLED] : []).concat(have.filter((s) => SPECIAL_LOOT.has(s))), pooled },
+    const tables = [POOLED, RANDOM_POOL, ...[...OWN_RATES].sort()].filter((t) => have.some((s) => tableKey(s) === t));
+    return json({ servers: (pooled.length ? [POOLED] : []).concat(have.filter((s) => SPECIAL_LOOT.has(s))), pooled, tables,
+      members: Object.fromEntries([POOLED, RANDOM_POOL].map((t) => [t, have.filter((s) => tableKey(s) === t)])) },
       200, { "Cache-Control": "public, max-age=3600" });
   }
 
@@ -366,14 +378,14 @@ async function route(request, env) {
 
   if (parts.length === 3 && method === "GET" && ["stats", "zones", "mobsearch", "mobdrops", "raids", "zonedrops", "newitems", "benchmarks"].includes(parts[1])) {
     const server = parts[2].toLowerCase();
-    if (!DROP_SERVERS.has(server) && server !== POOLED) return json({ error: "Bad server." }, 400);
+    if (!knownServer(server)) return json({ error: "Bad server." }, 400);
     const p = url.searchParams;
-    if (parts[1] === "stats") return cachedJson(`stats/${server}`, 3600, () => serverStats(env, server));
-    if (parts[1] === "zones") return cachedJson(`zones/${server}`, 3600, () => serverZones(env, server));
+    if (parts[1] === "stats") return cachedJson(`stats3/${server}`, 3600, () => serverStats(env, server));
+    if (parts[1] === "zones") return cachedJson(`zones3/${server}`, 3600, () => serverZones(env, server));
     if (parts[1] === "mobsearch") return mobSearch(env, server, p.get("q") || "", p.get("z") || "");
     if (parts[1] === "mobdrops") return mobDrops(env, server, p.get("m") || "", p.get("z") || "");
     if (parts[1] === "zonedrops") return zoneDrops(env, server, p.get("z") || "");
-    if (parts[1] === "newitems") return cachedJson(`newitems/${server}`, 21600, () => cachedValue(`newitems-${server}`, 21600, () => newItems(env, server), env));
+    if (parts[1] === "newitems") return cachedJson(`newitems3/${server}`, 21600, () => cachedValue(`newitems3-${server}`, 21600, () => newItems(env, server), env));
     if (parts[1] === "benchmarks") return cachedJson(`benchmarks/${server}`, 300, () => phoneBenchmarks(env, server));
     return cachedJson(`raids/${server}`, 300, () => phoneRaids(env, server));
   }
@@ -3180,9 +3192,14 @@ async function recount(env, deadline) {
       byKey.get(k).push(r);
     }
 
+    const kills = keys.some((k) => k.kind === 1) ? await killTimes(env, first, last) : new Map();
     const writes = [];
     for (const g of keys) {
-      const { count, lastSeen } = countOnce(byKey.get(recountKey(g)) || []);
+      const rows = byKey.get(recountKey(g)) || [];
+      const bunches = bunched(rows);
+      const count = g.kind === 1 ? killsThatDropped(bunches, kills.get(recountKey({ ...g, kind: 0, item: "" })) || [])
+        : bunches.reduce((t, b) => t + b.count, 0);
+      const lastSeen = rows.reduce((t, r) => Math.max(t, r.t), 0);
       writes.push(count > 0
         ? env.DB.prepare(
           "INSERT INTO totals (server, kind, zone, mob, item, count, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?) " +
@@ -3208,26 +3225,86 @@ function recountKey(r) {
   return [fold(r.server), r.kind, fold(r.zone), fold(r.mob), fold(r.item)].join(" ");
 }
 
-/** Kills (or drops) of one mob (and item): lines closer than five seconds are one bunch, counted as the most any one player saw. */
-function countOnce(rows) {
-  let count = 0;
-  let lastSeen = 0;
+/** When each kill of the batch's dirty drops' mobs was (one entry per kill, oldest first), by the mob's kill key. */
+async function killTimes(env, first, last) {
+  const { results } = await env.DB.prepare(
+    "WITH m AS MATERIALIZED (SELECT DISTINCT server, zone, mob FROM dirty WHERE kind = 1 " +
+    "AND (server, kind, zone, mob, item) >= (?, ?, ?, ?, ?) AND (server, kind, zone, mob, item) <= (?, ?, ?, ?, ?)) " +
+    "SELECT e.server, e.kind, e.zone, e.mob, e.item, e.contributor, e.t FROM m CROSS JOIN events e " +
+    "ON e.server = m.server AND e.kind = 0 AND e.zone = m.zone AND e.mob = m.mob AND e.item = '' ORDER BY e.server, e.zone, e.mob, e.t")
+    .bind(first.server, first.kind, first.zone, first.mob, first.item, last.server, last.kind, last.zone, last.mob, last.item).all();
+  const byMob = new Map();
+  for (const r of results || []) {
+    const k = recountKey(r);
+    if (!byMob.has(k)) byMob.set(k, []);
+    byMob.get(k).push(r);
+  }
+
+  for (const [k, rows] of byMob) byMob.set(k, bunched(rows).flatMap((b) => Array(b.count).fill(b.t)));
+  return byMob;
+}
+
+/** Lines closer than five seconds are one bunch, counted as the most any one player saw (rows oldest first). */
+function bunched(rows) {
+  const bunches = [];
   let last = -Infinity;
-  let bunch = new Map();
+  let start = 0;
+  let seen = new Map();
   const close = () => {
-    if (bunch.size > 0) count += Math.max(...bunch.values());
-    bunch = new Map();
+    if (seen.size > 0) bunches.push({ t: start, count: Math.max(...seen.values()) });
+    seen = new Map();
   };
 
   for (const r of rows) {
     if (r.t - last > BUNCH_SECONDS) close();
-    bunch.set(r.contributor, (bunch.get(r.contributor) || 0) + 1);
+    if (seen.size === 0) start = r.t;
+    seen.set(r.contributor, (seen.get(r.contributor) || 0) + 1);
     last = r.t;
-    if (r.t > lastSeen) lastSeen = r.t;
   }
 
   close();
-  return { count, lastSeen };
+  return bunches;
+}
+
+const LOOT_ROUND_SECONDS = 300;
+
+/**
+ * How many kills dropped an item, as the app's DropStore.KillsThatDropped counts them: copies looted at the same moment are from one
+ * corpse, unless that many died together. Each moment belongs to the newest kill before it that has none of the item yet; with no such
+ * kill left it is the same corpse again. Copies with no kill at all count once per round of looting.
+ */
+function killsThatDropped(drops, kills) {
+  let dropped = 0;
+  let lastLoose = -Infinity;
+  const used = new Set();
+  for (const { t, count } of drops) {
+    let lo = 0;
+    let hi = kills.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (kills[mid] <= t + BUNCH_SECONDS) lo = mid + 1;
+      else hi = mid;
+    }
+
+    const newest = lo - 1;
+    if (newest < 0 || kills[newest] < t - KILL_BACKING_SECONDS) {
+      if (t - lastLoose > LOOT_ROUND_SECONDS) dropped++;
+      lastLoose = t;
+      continue;
+    }
+
+    let left = count;
+    let corpse = -1;
+    for (let i = newest; left > 0 && i >= 0 && kills[i] >= t - KILL_BACKING_SECONDS && (corpse < 0 || kills[i] >= corpse - BUNCH_SECONDS); i--) {
+      if (used.has(i)) continue;
+      used.add(i);
+      if (corpse < 0) corpse = kills[i];
+      dropped++;
+      left--;
+    }
+  }
+
+  return dropped;
 }
 
 async function writeMerged(env, server) {
@@ -3646,13 +3723,15 @@ async function releases() {
 }
 
 async function serverStats(env, server) {
-  const set = serverSet(server);
-  const [m, items] = await Promise.all([
+  const group = server === POOLED || server === RANDOM_POOL;
+  const set = group ? countedSet(server) : [server];
+  const [m, items, sharers] = await Promise.all([
     env.DB.prepare(`SELECT MAX(updated) AS updated, SUM(players) AS players, SUM(kills) AS kills, SUM(drops) AS drops FROM merged WHERE server IN ${inList(set)}`)
       .bind(...set).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT item) AS n FROM totals WHERE server IN ${inList(set)} AND kind = 1`).bind(...set).first(),
+    group ? env.DB.prepare(`SELECT COUNT(DISTINCT contributor) AS n FROM events WHERE server IN ${inList(set)}`).bind(...set).first() : null,
   ]);
-  return { p: m?.players || 0, k: m?.kills || 0, d: m?.drops || 0, i: items?.n || 0, u: m?.updated || 0 };
+  return { p: (group ? sharers?.n : m?.players) || 0, k: m?.kills || 0, d: m?.drops || 0, i: items?.n || 0, u: m?.updated || 0 };
 }
 
 /**
@@ -3676,10 +3755,10 @@ async function mobSearch(env, server, text, zone) {
   const q = text.trim();
   if (zone.length > 64 || q.length > 60 || (q.length < 2 && !zone)) return json({ rows: [] });
   const set = tableSet(server);
-  const sums = tableSums(server);
+  const counted = tableSum(server);
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const { results } = await env.DB.prepare(
-    `SELECT mob AS m, zone AS z, ${sums.kills} AS k FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND mob LIKE ? ESCAPE '\\' ` +
+    `SELECT mob AS m, zone AS z, ${counted} AS k FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND mob LIKE ? ESCAPE '\\' ` +
     (zone ? "AND zone = ? " : "") + notPlayers(set) + "GROUP BY mob, zone ORDER BY mob COLLATE NOCASE, zone COLLATE NOCASE LIMIT ?")
     .bind(...set, like, ...(zone ? [zone] : []), ...set, zone ? 400 : 100).all();
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=600" });
@@ -3688,13 +3767,13 @@ async function mobSearch(env, server, text, zone) {
 async function mobDrops(env, server, mob, zone) {
   if (!mob || mob.length > 64 || zone.length > 64) return json({ error: "Bad mob." }, 400);
   const set = tableSet(server);
-  const sums = tableSums(server);
+  const counted = tableSum(server);
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const [kills, drops, levels, resists, recent] = await Promise.all([
-    env.DB.prepare(`SELECT ${sums.kills} AS count, ${sums.normalKills} AS normal FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND zone = ? AND mob = ? AND item = ''`)
+    env.DB.prepare(`SELECT ${counted} AS count FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND zone = ? AND mob = ? AND item = ''`)
       .bind(...set, zone, mob).first(),
-    env.DB.prepare(`SELECT item AS i, ${sums.drops} AS d, ${sums.normalDrops} AS nd FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND zone = ? AND mob = ? ` +
-      "GROUP BY item ORDER BY d DESC, nd DESC LIMIT 200").bind(...set, zone, mob).all(),
+    env.DB.prepare(`SELECT item AS i, ${counted} AS d FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND zone = ? AND mob = ? ` +
+      "GROUP BY item ORDER BY d DESC, item LIMIT 200").bind(...set, zone, mob).all(),
     env.DB.prepare(`SELECT zone, MIN(lo) AS lo, MAX(hi) AS hi FROM mob_levels WHERE mob = ? AND contributor NOT IN (${blocked}) GROUP BY zone`)
       .bind(mob).all(),
     env.DB.prepare(`SELECT type AS t, SUM(landed) AS l, SUM(resisted) AS x FROM mob_resists WHERE mob = ? AND contributor NOT IN (${blocked}) GROUP BY type`)
@@ -3706,14 +3785,14 @@ async function mobDrops(env, server, mob, zone) {
   const level = lv.find((r) => r.zone.toLowerCase() === zone.toLowerCase()) || (lv.length === 1 ? lv[0] : null);
   const regen = estimateRegen((recent.results || []).map((k) => [k.seconds, k.damage]));
   return json({
-    k: kills?.count || 0, rows: (drops.results || []).map((r) => ({ i: r.i, d: r.d, n: r.nd > 0 && kills?.normal > 0 ? r.nd / kills.normal : null })), lo: level?.lo || 0, hi: level?.hi || 0,
+    k: kills?.count || 0, rows: (drops.results || []).map((r) => ({ i: r.i, d: r.d })), lo: level?.lo || 0, hi: level?.hi || 0,
     hp: regen ? regen.hp : 0, r: regen ? Math.round(regen.regen * 10) / 10 : 0, resists: resists.results || [],
   }, 200, { "Cache-Control": "public, max-age=600" });
 }
 
 /** Server First without anyone's name: each raid mob, when it was first killed, and the guild most of the raid was in. */
 async function phoneRaids(env, server) {
-  if (server === POOLED) {
+  if (server === POOLED || server === RANDOM_POOL) {
     const raids = [];
     for (const one of serverSet(server)) {
       for (const r of (await phoneRaids(env, one)).raids) raids.push({ ...r, s: one });
@@ -3761,22 +3840,22 @@ async function raidExpansions(env, server, mobs) {
   return result;
 }
 
-/** Every item that drops in a zone (n is its normal drops per kill), with each mob's drops and kills (the phone page groups them by item). */
+/** Every item that drops in a zone, with each mob's drops and kills (the phone page groups them by item). */
 async function zoneDrops(env, server, zone) {
   if (!zone || zone.length > 64) return json({ rows: [] });
   const set = tableSet(server);
-  const sums = tableSums(server);
+  const counted = tableSum(server);
   const { results } = await env.DB.prepare(
-    `WITH d AS (SELECT item, mob, ${sums.drops} AS n, ${sums.normalDrops} AS nd FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND zone = ? GROUP BY item, mob), ` +
-    `k AS (SELECT mob, ${sums.kills} AS n, ${sums.normalKills} AS nk FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND zone = ? GROUP BY mob) ` +
-    "SELECT d.item AS i, d.mob AS m, ? AS z, d.n AS d, COALESCE(k.n, 0) AS k, CASE WHEN d.nd > 0 AND k.nk > 0 THEN d.nd / (k.nk * 1.0) END AS n FROM d LEFT JOIN k ON k.mob = d.mob ORDER BY d.item LIMIT ?")
+    `WITH d AS (SELECT item, mob, ${counted} AS n FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND zone = ? GROUP BY item, mob), ` +
+    `k AS (SELECT mob, ${counted} AS n FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND zone = ? GROUP BY mob) ` +
+    "SELECT d.item AS i, d.mob AS m, ? AS z, d.n AS d, COALESCE(k.n, 0) AS k FROM d LEFT JOIN k ON k.mob = d.mob ORDER BY d.item LIMIT ?")
     .bind(...set, zone, ...set, zone, zone, 5000).all();
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=600" });
 }
 
 /** Items first dropped on these servers in the last 7 days (newest first), with where. Worked out from the shared drops. */
 async function newItems(env, server) {
-  const set = serverSet(server);
+  const set = server === POOLED || server === RANDOM_POOL ? countedSet(server) : [server];
   const since = Math.floor(Date.now() / 1000) - 7 * 86400;
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const { results } = await env.DB.prepare(
@@ -3800,19 +3879,19 @@ async function phoneBenchmarks(env, server) {
 
 async function itemSearch(env, server, text) {
   const q = text.trim();
-  if (!DROP_SERVERS.has(server) && server !== POOLED) return json({ error: "Bad server." }, 400);
+  if (!knownServer(server)) return json({ error: "Bad server." }, 400);
   if (q.length < 2 || q.length > 60) return json({ rows: [] });
   const set = tableSet(server);
-  const sums = tableSums(server);
+  const counted = tableSum(server);
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   // Every mob of the first MAX_ITEMS matching items (the page shows one card per item); pooled servers are added together.
   const { results } = await env.DB.prepare(
     `WITH hit AS (SELECT DISTINCT item FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND item LIKE ? ESCAPE '\\' ORDER BY item LIMIT ?), ` +
-    `d AS (SELECT t.item, t.mob, t.zone, ${sums.drops} AS n, ${sums.normalDrops} AS nd FROM totals t JOIN hit ON hit.item = t.item WHERE t.server IN ${inList(set)} AND t.kind = 1 ` +
+    `d AS (SELECT t.item, t.mob, t.zone, ${counted} AS n FROM totals t JOIN hit ON hit.item = t.item WHERE t.server IN ${inList(set)} AND t.kind = 1 ` +
     "GROUP BY t.item, t.mob, t.zone), " +
-    `k AS (SELECT mob, zone, ${sums.kills} AS n, ${sums.normalKills} AS nk FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' GROUP BY mob, zone) ` +
-    "SELECT d.item AS i, d.mob AS m, d.zone AS z, d.n AS d, COALESCE(k.n, 0) AS k, CASE WHEN d.nd > 0 AND k.nk > 0 THEN d.nd / (k.nk * 1.0) END AS n FROM d LEFT JOIN k ON k.mob = d.mob AND k.zone = d.zone " +
-    "ORDER BY d.item, d.n DESC, d.nd DESC LIMIT ?")
+    `k AS (SELECT mob, zone, ${counted} AS n FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' GROUP BY mob, zone) ` +
+    "SELECT d.item AS i, d.mob AS m, d.zone AS z, d.n AS d, COALESCE(k.n, 0) AS k FROM d LEFT JOIN k ON k.mob = d.mob AND k.zone = d.zone " +
+    "ORDER BY d.item, d.n DESC LIMIT ?")
     .bind(...set, like, MAX_ITEMS + 1, ...set, ...set, MAX_ITEM_ROWS).all();
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=300" });
 }
@@ -4060,17 +4139,23 @@ async function lastDayWithoutServer(env, since) {
     .bind(since, since).all()).results || [];
 }
 
+const GROUP_OF = `CASE WHEN server IN (${[...RANDOM_LOOT].map((s) => `'${s}'`)}) THEN '${RANDOM_POOL}' ` +
+  `WHEN server IN (${countedSet(POOLED).map((s) => `'${s}'`)}) THEN '${POOLED}' END`;
+
 /** Everyone who ever used the app (daily count, drops or leveling shared), in all and per server. Counts only. */
 async function playersEver(env) {
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
-  const [all, servers] = await Promise.all([
+  const [all, servers, groups] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(DISTINCT id) AS n FROM (SELECT id FROM pings UNION ALL SELECT id FROM uploads WHERE id NOT IN (${blocked}) ` +
       `UNION ALL SELECT id FROM leveling_uploads WHERE id NOT IN (${blocked}))`).first(),
     env.DB.prepare(`SELECT server AS s, COUNT(DISTINCT id) AS n FROM (SELECT id, server FROM ping_servers ` +
       `UNION ALL SELECT id, server FROM uploads WHERE id NOT IN (${blocked}) UNION ALL SELECT id, server FROM leveling_uploads WHERE id NOT IN (${blocked})) ` +
       `GROUP BY server ORDER BY n DESC, server`).all(),
+    env.DB.prepare(`SELECT ${GROUP_OF} AS s, COUNT(DISTINCT id) AS n FROM (SELECT id, server FROM ping_servers ` +
+      `UNION ALL SELECT id, server FROM uploads WHERE id NOT IN (${blocked}) UNION ALL SELECT id, server FROM leveling_uploads WHERE id NOT IN (${blocked})) ` +
+      `GROUP BY s HAVING s IS NOT NULL`).all(),
   ]);
-  return { all: all?.n || 0, servers: servers.results || [] };
+  return { all: all?.n || 0, servers: servers.results || [], groups: groups.results || [] };
 }
 
 async function stats(env, withVersions) {
@@ -4093,7 +4178,10 @@ async function stats(env, withVersions) {
     for (const r of await lastDayWithoutServer(env, now - 86400)) counts.set(r.server, (counts.get(r.server) || 0) + 1);
     return [...counts].map(([s, n]) => ({ s, n })).sort((a, b) => b.n - a.n || a.s.localeCompare(b.s));
   };
-  const [serversToday, servers7Days, servers30Days, ever] = await Promise.all([serversLastDay(), perServer(week), perServer(month), playersEver(env)]);
+  const groupsLastDay = async () => (await env.DB.prepare(
+    `SELECT ${GROUP_OF} AS s, COUNT(DISTINCT id) AS n FROM ping_servers WHERE last_seen >= ? GROUP BY s HAVING s IS NOT NULL`).bind(now - 86400).all()).results || [];
+  const [serversToday, servers7Days, servers30Days, ever, groupsToday] =
+    await Promise.all([serversLastDay(), perServer(week), perServer(month), playersEver(env), groupsLastDay()]);
   const result = {
     activeToday: active?.today || 0,
     active7Days: active?.week || 0,
@@ -4102,6 +4190,8 @@ async function stats(env, withVersions) {
     new7Days: active?.new_week || 0,
     everSeen: Math.max(active?.ever || 0, ever.all),
     serversEver: ever.servers,
+    groupsEver: ever.groups,
+    groupsToday,
     sharingDrops: sharers?.n || 0,
     serversToday,
     servers7Days,

@@ -1,4 +1,4 @@
-﻿using System.IO.Compression;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,12 +9,8 @@ using EQOverwatch.Core.Pipeline;
 
 namespace EQOverwatch.Core.Drops;
 
-/// <summary>One item under a mob in the drop table: how many times it dropped.</summary>
-public sealed record DropItemRow(string Item, int Drops)
-{
-    /// <summary>Drops per kill on normal servers (doubled drops counted as half), or null when no such server has seen it.</summary>
-    public double? NormalRate { get; init; }
-}
+/// <summary>One item under a mob in the drop table: how many kills dropped it (0 when only other servers have seen it).</summary>
+public sealed record DropItemRow(string Item, int Drops);
 
 /// <summary>A mob in the drop table: its zone, how many times it was killed, and what it dropped.</summary>
 public sealed record DropMobRow(string Zone, string Mob, int Kills, IReadOnlyList<DropItemRow> Items, Core.Drops.CoinStats? Coin = null);
@@ -716,7 +712,7 @@ public sealed partial class DropStore : ITriggerLineSink
     /// <summary>
     /// The drop table for one server: each mob that dropped something, with its kills and each item's drops, most-killed first. Kills
     /// come from the kill lines; a mob with drops but no kill line seen counts each round of looting (a gap of <see cref="LootRoundSeconds"/>)
-    /// as one kill. One kill can drop several of the same item, so an item's drops can be more than the kills.
+    /// as one kill. An item's drops are the kills that dropped it: a second copy from the same corpse doesn't count.
     /// </summary>
     public IReadOnlyList<DropMobRow> Table(string server, bool includeImported) =>
         Table(server, includeImported ? DropScope.Everyone : DropScope.Mine);
@@ -729,7 +725,7 @@ public sealed partial class DropStore : ITriggerLineSink
         Table(new[] { server }, scope, pooled);
 
     /// <summary>
-    /// One drop table for several servers together (the Drop Table's "All others": every server whose loot is normal), counting the kills
+    /// One drop table for several servers together (the Drop Table's Normal Loot Servers and Random Loot Servers), counting the kills
     /// and drops in <paramref name="scope"/>; with <see cref="DropScope.Everyone"/> each server's merged table, and those of
     /// <paramref name="pooled"/>, are added too.
     /// </summary>
@@ -755,10 +751,11 @@ public sealed partial class DropStore : ITriggerLineSink
         /// <summary>A mob's kills; one with drops but no kill line counts each round of looting as one kill.</summary>
         public int KillsOf((int Zone, int Mob) mob) =>
             Kills.GetValueOrDefault(mob) is > 0 and int seen ? seen
-                : Drops.TryGetValue(mob, out Dictionary<int, int>? items) && items.Count > 0 ? Math.Max(1, LootRounds(LootTimes.GetValueOrDefault(mob))) : 0;
+                : Drops.TryGetValue(mob, out Dictionary<int, int>? items) && items.Count > 0 ? Math.Max(1, Math.Max(LootRounds(LootTimes.GetValueOrDefault(mob)), items.Values.Max())) : 0;
 
+        /// <summary>The kills that dropped the item, never more than the mob's kills.</summary>
         public int DropsOf((int Zone, int Mob) mob, int item) =>
-            Drops.TryGetValue(mob, out Dictionary<int, int>? items) ? items.GetValueOrDefault(item) : 0;
+            Drops.TryGetValue(mob, out Dictionary<int, int>? items) ? Math.Min(items.GetValueOrDefault(item), KillsOf(mob)) : 0;
     }
 
     private Counted CountLocked(IEnumerable<string> servers, DropScope scope, IEnumerable<string>? pooled = null)
@@ -800,28 +797,30 @@ public sealed partial class DropStore : ITriggerLineSink
             coin[group.Key] = new CoinStats(group.Count(), group.Sum(e => (long)e.Item), group.Min(e => e.Item), group.Max(e => e.Item));
         }
 
-        foreach (IGrouping<(EventKind Kind, int Zone, int Mob, int Item), Event> group in listed.Where(e => e.Kind != EventKind.Coin).GroupBy(e => (e.Kind, e.Zone, e.Mob, e.Item)))
+        var killTimes = new Dictionary<(int Server, int Zone, int Mob), List<long>>();
+        foreach (IGrouping<(int Server, int Zone, int Mob), Event> group in listed.Where(e => e.Kind == EventKind.Kill).GroupBy(e => (e.Server, e.Zone, e.Mob)))
         {
-            int count = Count(group);
-            if (group.Key.Kind == EventKind.Kill)
-            {
-                kills[(group.Key.Zone, group.Key.Mob)] = count;
-            }
-            else
-            {
-                if (!drops.TryGetValue((group.Key.Zone, group.Key.Mob), out Dictionary<int, int>? items))
-                {
-                    drops[(group.Key.Zone, group.Key.Mob)] = items = new Dictionary<int, int>();
-                }
+            List<long> times = Bunches(group).SelectMany(b => Enumerable.Repeat(b.Time, b.Count)).ToList();
+            killTimes[group.Key] = times;
+            kills[(group.Key.Zone, group.Key.Mob)] = kills.GetValueOrDefault((group.Key.Zone, group.Key.Mob)) + times.Count;
+        }
 
-                items[group.Key.Item] = count;
-                if (!lootTimes.TryGetValue((group.Key.Zone, group.Key.Mob), out List<long>? times))
-                {
-                    lootTimes[(group.Key.Zone, group.Key.Mob)] = times = new List<long>();
-                }
-
-                times.AddRange(group.Select(e => e.Time));
+        foreach (IGrouping<(int Server, int Zone, int Mob, int Item), Event> group in listed.Where(e => e.Kind == EventKind.Drop).GroupBy(e => (e.Server, e.Zone, e.Mob, e.Item)))
+        {
+            (int Zone, int Mob) mob = (group.Key.Zone, group.Key.Mob);
+            if (!drops.TryGetValue(mob, out Dictionary<int, int>? items))
+            {
+                drops[mob] = items = new Dictionary<int, int>();
             }
+
+            items[group.Key.Item] = items.GetValueOrDefault(group.Key.Item)
+                + KillsThatDropped(Bunches(group), killTimes.GetValueOrDefault((group.Key.Server, group.Key.Zone, group.Key.Mob)));
+            if (!lootTimes.TryGetValue(mob, out List<long>? looted))
+            {
+                lootTimes[mob] = looted = new List<long>();
+            }
+
+            looted.AddRange(group.Select(e => e.Time));
         }
 
         if (scope == DropScope.Everyone && pooled is not null)
@@ -877,7 +876,7 @@ public sealed partial class DropStore : ITriggerLineSink
                 _names.MobName(mob),
                 Math.Max(1, counted.KillsOf((zone, mob))),
                 items.OrderByDescending(i => i.Value).ThenBy(i => _names.ItemName(i.Key), StringComparer.OrdinalIgnoreCase)
-                    .Select(i => new DropItemRow(_names.ItemName(i.Key), i.Value)).ToList(),
+                    .Select(i => new DropItemRow(_names.ItemName(i.Key), counted.DropsOf((zone, mob), i.Key))).ToList(),
                 counted.Coin.GetValueOrDefault((zone, mob))));
         }
 
@@ -907,28 +906,104 @@ public sealed partial class DropStore : ITriggerLineSink
         return rounds;
     }
 
+    /// <summary>A corpse can be looted this long after the kill.</summary>
+    public const int CorpseSeconds = 1800;
+
     /// <summary>
-    /// How many events a group of the same kill (or drop) stands for: lines closer than <see cref="BunchSeconds"/> are one bunch, and a
-    /// bunch counts as many as the most any single log (observer) saw in it.
+    /// Groups the lines of one kind of kill (or drop): lines closer than <see cref="BunchSeconds"/> are one bunch, and a bunch counts as
+    /// many as the most any single log (observer) saw in it.
     /// </summary>
-    private static int Count(IEnumerable<Event> group)
+    private static List<(long Time, int Count)> Bunches(IEnumerable<Event> group)
     {
-        int total = 0;
+        var bunches = new List<(long, int)>();
         var perObserver = new Dictionary<(int Source, int Observer), int>();
-        long lastTime = long.MinValue;
+        long firstTime = 0, lastTime = long.MinValue;
         foreach (Event e in group.OrderBy(e => e.Time))
         {
-            if (e.Time - lastTime > BunchSeconds && perObserver.Count > 0)
+            if (perObserver.Count > 0 && e.Time - lastTime > BunchSeconds)
             {
-                total += perObserver.Values.Max();
+                bunches.Add((firstTime, perObserver.Values.Max()));
                 perObserver.Clear();
+            }
+
+            if (perObserver.Count == 0)
+            {
+                firstTime = e.Time;
             }
 
             perObserver[(e.Source, e.Observer)] = perObserver.GetValueOrDefault((e.Source, e.Observer)) + 1;
             lastTime = e.Time;
         }
 
-        return perObserver.Count > 0 ? total + perObserver.Values.Max() : total;
+        if (perObserver.Count > 0)
+        {
+            bunches.Add((firstTime, perObserver.Values.Max()));
+        }
+
+        return bunches;
+    }
+
+    /// <summary>
+    /// How many kills of a mob dropped an item. Copies looted at the same moment are from one corpse (measured: they are as common after a
+    /// lone kill as in a busy camp), unless that many died together. Each moment belongs to the newest kill before it that has none of the
+    /// item yet; with no such kill left it is the same corpse again. Copies with no kill line at all count once per round of looting. The
+    /// drops service counts the same way.
+    /// </summary>
+    /// <param name="drops">The item's drops, oldest first.</param>
+    /// <param name="kills">The mob's kills, oldest first, one entry per kill.</param>
+    public static int KillsThatDropped(IReadOnlyList<(long Time, int Count)> drops, List<long>? kills)
+    {
+        int dropped = 0;
+        var used = new HashSet<int>();
+        long lastLoose = long.MinValue / 2;
+        foreach ((long time, int copies) in drops)
+        {
+            int newest = LastUpTo(kills, time + BunchSeconds);
+            if (newest < 0 || kills![newest] < time - CorpseSeconds)
+            {
+                if (time - lastLoose > LootRoundSeconds)
+                {
+                    dropped++;
+                }
+
+                lastLoose = time;
+                continue;
+            }
+
+            int left = copies;
+            long corpse = -1;
+            for (int i = newest; left > 0 && i >= 0 && kills[i] >= time - CorpseSeconds && (corpse < 0 || kills[i] >= corpse - BunchSeconds); i--)
+            {
+                if (used.Add(i))
+                {
+                    dropped++;
+                    left--;
+                    corpse = corpse < 0 ? kills[i] : corpse;
+                }
+            }
+        }
+
+        return dropped;
+    }
+
+    /// <summary>The index of the last time at or before <paramref name="limit"/>, or -1.</summary>
+    private static int LastUpTo(List<long>? times, long limit)
+    {
+        int low = 0, high = times?.Count ?? 0;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (times![middle] <= limit)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low - 1;
     }
 
     /// <summary>

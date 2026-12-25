@@ -19,7 +19,7 @@ public class V1148Tests
         store.OnLine("Mendwell", "frostreaver", "--You have looted (via Personal Loot) a Bat Wing from a shrieker's corpse.--", Now.AddSeconds(41));
 
         DropMobRow shrieker = Assert.Single(store.Table("frostreaver", false));
-        Assert.Equal(new[] { "Bat Wing 2" }, shrieker.Items.Select(i => $"{i.Item} {i.Drops}"));
+        Assert.Equal(new[] { "Bat Wing 1" }, shrieker.Items.Select(i => $"{i.Item} {i.Drops}"));
     }
 
     [Theory]

@@ -114,7 +114,7 @@ public sealed class LootServerTests : IDisposable
 
         DropMobRow diabo = Assert.Single(store.Table("frostreaver", false));
         Assert.Equal(1, diabo.Kills);
-        Assert.Equal(new[] { "Spell: Hammer of Souls 2", "Glowing Orb of Luclinite 1", "Shissar Fangs 1" },
+        Assert.Equal(new[] { "Glowing Orb of Luclinite 1", "Shissar Fangs 1", "Spell: Hammer of Souls 1" },
             diabo.Items.Select(i => $"{i.Item} {i.Drops}"));
     }
 }
