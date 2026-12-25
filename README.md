@@ -35,6 +35,7 @@ as many characters as you play, without touching the game.
 - TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock. Dates you export with /calendar in game are used too.
 - Legacy bonus, challenge achievements and learned AAs per character.
 - Game Updates: every EverQuest patch and hotfix note, searchable, with new ones marked and the likely next patch day.
+- Events: what is on the in-game calendar now and next, with reminders and the holiday achievements each character still needs.
 - Maps: the Overwatch map pack, your own labels on the in-game maps, and where each zone's mobs can spawn.
 
 **Your characters**
@@ -88,26 +89,16 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
-### 1.32.4
-- Zones with an old and a new version, like The Feerrott, are now kept apart
+### 1.33.0
+- Game Updates has an Events tab showing in-game events, reminders and the achievements each character still needs
 
-### 1.32.3
-- Adjusted bonus check to be more accurate
-- Drop rates are more accurate
-
-### 1.32.2
-- Drop tables updated for accuracy
-- Fixed relatively weak mobs making bonus experience look active
-
-### 1.32.1
-- Fixed Lesson of the Devoted's duration and added missing AAs to AAs & Discs
-- Copied log files no longer show up as extra servers
-
-### 1.32.0
+### 1.32.x
 - Loot has a Loot Buckets tab showing which raid bosses and rare mobs share loot on random loot servers
+- Zones with an old and a new version, like The Feerrott, are now kept apart
+- Drop rates, drop tables and the bonus experience check are more accurate
+- Encounter list shows if a mob is weak, rare, a raid mob or a raid boss, and mob types are shared between players
 - The level on Leveling > Zones is now picked from a list of 5-level ranges
-- Encounter list shows if a mob is weak, rare, a raid mob or a raid boss
-- Mob types are shared between players along with mob levels
+- Fixed Lesson of the Devoted's duration, missing AAs on AAs & Discs, and copied log files showing up as extra servers
 
 ### 1.31.x
 - Mob Card shows if a mob is weak, rare, a raid mob or a raid boss

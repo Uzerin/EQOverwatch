@@ -68,7 +68,7 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private bool _serverStatusAlerts = true;
 
-    /// <summary>0 = News, 1 = Patch Notes, 2 = Server Status.</summary>
+    /// <summary>0 = News, 1 = Patch Notes, 2 = Server Status, 3 = Events.</summary>
     [ObservableProperty]
     private int _selectedGameUpdatesTab;
 
@@ -110,6 +110,10 @@ public sealed partial class MainViewModel
         if (value == 2 && DateTime.UtcNow - _serverStatusLastChecked.ToUniversalTime() > TimeSpan.FromMinutes(1))
         {
             _ = CheckServerStatusAsync(); // fresh when the tab is opened
+        }
+        else if (value == EventsTab)
+        {
+            RefreshEventCharacters();
         }
     }
 

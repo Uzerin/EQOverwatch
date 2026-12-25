@@ -334,6 +334,13 @@ Monthly updates usually come on the third Wednesday of the month, so the line at
 Every EverQuest server from the official status page: Live, Test and Beta, whether it is up, locked or down, its population (low, medium or high) and how old that reading is. The servers your characters played on in the last two weeks have a star and are listed first. The app checks every 5 minutes, when you open the tab, and when you click Check now.
 ### Pop-ups
 When one of those servers goes down or comes back up, a pop-up says so. Untick the box on the tab to turn this off.
+## Events
+### The list
+What the in-game calendar lists: holidays, anniversary events, Hardcore Heritage, raid events, hot zones, game updates and raid tier unlocks, with the ones happening now first. Expansion unlocks are on Progress, TLP instead. The app comes with the dates through 2027. To add descriptions and any changed dates, open /calendar in game and export the month; the app picks the file up within a minute. Dates are Pacific days, and Daybreak may change them.
+### Achievements
+Holidays and anniversaries show their achievements with who to talk to, where and which tasks, for the character picked in the list. Finished ones have a check mark and move to the bottom. They come from the file /outputfile achievements writes; type it again to update them. The file does not say which level or expansion a task needs.
+### Reminders
+A pop-up says when an event starts and again 3 days before it ends. Hot zones, game updates and raid tier unlocks have no reminder. Untick the box on the tab to turn this off.
 
 # Settings
 ## General

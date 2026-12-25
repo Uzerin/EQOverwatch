@@ -72,6 +72,7 @@ public sealed partial class MainViewModel
         _calendarSeen = seen;
         IReadOnlyList<TlpCalendarEvent> events = TlpCalendar.ReadFolder(folder);
         int applied = TlpServers.ApplyCalendar(events);
+        ReadEvents(folder);
         TlpCalendarText = applied == 0 ? string.Empty : CalendarText(applied, events);
         return true;
     }

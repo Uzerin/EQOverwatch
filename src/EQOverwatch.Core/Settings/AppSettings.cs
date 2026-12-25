@@ -650,6 +650,12 @@ public sealed partial class AppSettings
     /// <summary>"Karnor's Castle: AA bonus" on the Tells overlay when one of your characters enters a Resource Hunter bonus zone.</summary>
     public bool ResourceHunterNotices { get; set; } = true;
 
+    /// <summary>A pop-up when an in-game event starts and 3 days before it ends (Game Updates, Events).</summary>
+    public bool EventReminders { get; set; } = true;
+
+    /// <summary>The event reminders already shown ("start|2026-12-26|New Year"), the ones of events that are over left out.</summary>
+    public List<string>? EventsReminded { get; set; }
+
     /// <summary>The last day an unlock reminder was shown, per server ("frostreaver" → "2026-11-22").</summary>
     public Dictionary<string, string>? UnlockReminders { get; set; }
 

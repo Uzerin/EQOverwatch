@@ -51,7 +51,14 @@ public sealed record AchievementEntry(string Category, string Name, string Statu
 {
     [JsonIgnore]
     public bool IsDone => Status == "C";
+
+    /// <summary>The steps by name, kept for the in-game events' achievements only (the Events tab lists them); null for the others.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<AchievementStep>? StepList { get; init; }
 }
+
+/// <summary>One step of an achievement: "Zoog in The Great Divide - Search for Bram Bandyboot".</summary>
+public sealed record AchievementStep(string Name, bool Done);
 
 /// <summary>One line of a spellbook or missing-spells file.</summary>
 public sealed record SpellListEntry(int Level, string Name);
@@ -265,7 +272,13 @@ public static class CharacterOutputParser
             else if (result.Count > 0)
             {
                 AchievementEntry last = result[^1];
-                result[^1] = last with { Steps = last.Steps + 1, StepsDone = last.StepsDone + (status == "C" ? 1 : 0) };
+                List<AchievementStep>? steps = last.StepList;
+                if (last.Category.StartsWith(Events.GameEvents.EventCategory, StringComparison.OrdinalIgnoreCase))
+                {
+                    (steps ??= new List<AchievementStep>()).Add(new AchievementStep(name, status == "C"));
+                }
+
+                result[^1] = last with { Steps = last.Steps + 1, StepsDone = last.StepsDone + (status == "C" ? 1 : 0), StepList = steps };
             }
         }
 

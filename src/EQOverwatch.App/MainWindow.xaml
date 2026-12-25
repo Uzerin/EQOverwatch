@@ -5518,6 +5518,91 @@
                                 </DataGrid>
                             </DockPanel>
                         </TabItem>
+                        <TabItem Header="Events">
+                            <DockPanel Margin="0,8,0,0">
+                                <DockPanel.Resources>
+                                    <CollectionViewSource x:Key="EventRowsBySection" Source="{Binding EventRows}">
+                                        <CollectionViewSource.GroupDescriptions>
+                                            <PropertyGroupDescription PropertyName="Section"/>
+                                        </CollectionViewSource.GroupDescriptions>
+                                    </CollectionViewSource>
+                                </DockPanel.Resources>
+                                <CheckBox DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="0,0,0,10" IsChecked="{Binding EventReminders}"
+                                          Content="Remind me when an event starts and 3 days before it ends"
+                                          ToolTip="A pop-up for holidays, anniversaries, heritage and raid events. Hot zones, game updates and raid tier unlocks are only listed."/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="340"/>
+                                        <ColumnDefinition Width="14"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ListBox Grid.Column="0" ItemsSource="{Binding Source={StaticResource EventRowsBySection}}" SelectedItem="{Binding SelectedEvent, Mode=TwoWay}"
+                                             IsSynchronizedWithCurrentItem="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.GroupStyle>
+                                            <GroupStyle>
+                                                <GroupStyle.HeaderTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="4,8,0,4"/>
+                                                    </DataTemplate>
+                                                </GroupStyle.HeaderTemplate>
+                                            </GroupStyle>
+                                        </ListBox.GroupStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,2">
+                                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                                    <TextBlock Style="{StaticResource HintText}" FontSize="11" Text="{Binding When}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel Margin="0,0,8,0" MaxWidth="760" HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding SelectedEvent.Title}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
+                                            <TextBlock Style="{StaticResource HintText}" Text="{Binding SelectedEvent.When}" Margin="0,2,0,8"/>
+                                            <TextBlock Text="{Binding EventText}" TextWrapping="Wrap"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,16,0,6" Visibility="{Binding HasEventAchievements, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="{Binding EventAchievementsText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                                <ComboBox MinWidth="180" ItemsSource="{Binding EventCharacters}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedEventCharacter, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding EventAchievements}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="0,4">
+                                                            <TextBlock TextWrapping="Wrap">
+                                                                <Run Text="{Binding Mark, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Name, Mode=OneWay}"/>
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                                <Setter Property="Opacity" Value="0.6"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <ItemsControl ItemsSource="{Binding Steps}" Margin="18,0,0,0">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <TextBlock x:Name="Line" Style="{StaticResource HintText}" Text="{Binding Text}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                                        <DataTemplate.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsStep}" Value="True">
+                                                                                <Setter TargetName="Line" Property="Margin" Value="10,1,0,0"/>
+                                                                            </DataTrigger>
+                                                                        </DataTemplate.Triggers>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding EventAchievementsNote}"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Grid>
+                            </DockPanel>
+                        </TabItem>
                 </TabControl>
             </TabItem>
 

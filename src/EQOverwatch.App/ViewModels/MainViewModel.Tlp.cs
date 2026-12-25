@@ -205,6 +205,7 @@ public sealed partial class MainViewModel
         }
 
         RemindUnlocks(today);
+        RefreshEvents(today);
         string seen = string.Join("|", Logs.Select(l => l.ServerName.ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal));
         if (today != _tlpBuiltFor || seen != _tlpServersSeen)
         {

@@ -598,7 +598,10 @@ public sealed class CharacterDataStore
                 }
 
                 case OutputFileKind.Achievements:
-                    if (data.AchievementsUtc is { } haveAchievements && haveAchievements >= stamp)
+                    // Data saved before the event achievements' steps were kept is read again once.
+                    if (data.AchievementsUtc is { } haveAchievements && haveAchievements >= stamp
+                        && !data.Achievements.Any(a => a.Steps > 0 && a.StepList is null
+                            && a.Category.StartsWith(Events.GameEvents.EventCategory, StringComparison.OrdinalIgnoreCase)))
                     {
                         break;
                     }
