@@ -10,7 +10,11 @@ using EQOverwatch.Core.Pipeline;
 namespace EQOverwatch.Core.Drops;
 
 /// <summary>One item under a mob in the drop table: how many times it dropped.</summary>
-public sealed record DropItemRow(string Item, int Drops);
+public sealed record DropItemRow(string Item, int Drops)
+{
+    /// <summary>Drops per kill on normal servers (doubled drops counted as half), or null when no such server has seen it.</summary>
+    public double? NormalRate { get; init; }
+}
 
 /// <summary>A mob in the drop table: its zone, how many times it was killed, and what it dropped.</summary>
 public sealed record DropMobRow(string Zone, string Mob, int Kills, IReadOnlyList<DropItemRow> Items, Core.Drops.CoinStats? Coin = null);
@@ -733,126 +737,151 @@ public sealed partial class DropStore : ITriggerLineSink
     {
         lock (_gate)
         {
-            var serverIds = new HashSet<int>(servers.Select(s => _names.FindServer(s)).Where(id => id >= 0));
-            if (serverIds.Count == 0)
-            {
-                return Array.Empty<DropMobRow>();
-            }
-
-            IEnumerable<Event> events = _events.Where(e => serverIds.Contains(e.Server)
-                && (e.Source == OwnSource || scope == DropScope.Everyone || (scope == DropScope.ImportedFiles && !_sources[e.Source].Shared)));
-
-            // With a server's merged table: everyone's counts from the last merge, plus this PC's own events since the upload it holds.
-            var mergedTables = new List<Merged>();
-            if (scope == DropScope.Everyone)
-            {
-                foreach (int serverId in serverIds)
-                {
-                    if (_merged.TryGetValue(serverId, out Merged? merged))
-                    {
-                        mergedTables.Add(merged);
-                        long since = OwnSinceLocked(serverId, merged);
-                        int id = serverId;
-                        events = events.Where(e => e.Server != id
-                            || (e.Source == OwnSource && e.Time > since) || (e.Source != OwnSource && !_sources[e.Source].Shared));
-                    }
-                }
-            }
-
-            var kills = new Dictionary<(int Zone, int Mob), int>();
-            var drops = new Dictionary<(int Zone, int Mob), Dictionary<int, int>>();
-            var lootTimes = new Dictionary<(int Zone, int Mob), List<long>>();
-            var coin = new Dictionary<(int Zone, int Mob), CoinStats>();
-            List<Event> listed = events.ToList();
-            foreach (IGrouping<(int Zone, int Mob), Event> group in listed.Where(e => e.Kind == EventKind.Coin).GroupBy(e => (e.Zone, e.Mob)))
-            {
-                coin[group.Key] = new CoinStats(group.Count(), group.Sum(e => (long)e.Item), group.Min(e => e.Item), group.Max(e => e.Item));
-            }
-
-            foreach (IGrouping<(EventKind Kind, int Zone, int Mob, int Item), Event> group in listed.Where(e => e.Kind != EventKind.Coin).GroupBy(e => (e.Kind, e.Zone, e.Mob, e.Item)))
-            {
-                int count = Count(group);
-                if (group.Key.Kind == EventKind.Kill)
-                {
-                    kills[(group.Key.Zone, group.Key.Mob)] = count;
-                }
-                else
-                {
-                    if (!drops.TryGetValue((group.Key.Zone, group.Key.Mob), out Dictionary<int, int>? items))
-                    {
-                        drops[(group.Key.Zone, group.Key.Mob)] = items = new Dictionary<int, int>();
-                    }
-
-                    items[group.Key.Item] = count;
-                    if (!lootTimes.TryGetValue((group.Key.Zone, group.Key.Mob), out List<long>? times))
-                    {
-                        lootTimes[(group.Key.Zone, group.Key.Mob)] = times = new List<long>();
-                    }
-
-                    times.AddRange(group.Select(e => e.Time));
-                }
-            }
-
-            if (scope == DropScope.Everyone && pooled is not null)
-            {
-                foreach (string other in pooled.Distinct(StringComparer.OrdinalIgnoreCase))
-                {
-                    int otherId = _names.FindServer(other);
-                    if (otherId >= 0 && !serverIds.Contains(otherId) && _merged.TryGetValue(otherId, out Merged? o))
-                    {
-                        mergedTables.Add(o);
-                    }
-                }
-            }
-
-            foreach (Merged table in mergedTables)
-            {
-                foreach (((int zone, int mob), int count) in table.Kills)
-                {
-                    kills[(zone, mob)] = kills.GetValueOrDefault((zone, mob)) + count;
-                }
-
-                foreach (((int zone, int mob, int item), int count) in table.Drops)
-                {
-                    if (!drops.TryGetValue((zone, mob), out Dictionary<int, int>? items))
-                    {
-                        drops[(zone, mob)] = items = new Dictionary<int, int>();
-                    }
-
-                    items[item] = items.GetValueOrDefault(item) + count;
-                }
-
-                foreach (((int zone, int mob), CoinStats stats) in table.Coin)
-                {
-                    coin[(zone, mob)] = coin.TryGetValue((zone, mob), out CoinStats? had) ? had.Plus(stats) : stats;
-                }
-            }
-
-            foreach ((int, int) key in coin.Keys.Where(k => !drops.ContainsKey(k)))
-            {
-                drops[key] = new Dictionary<int, int>(); // a mob that gave coin and no items
-            }
-
-            var rows = new List<DropMobRow>();
-            foreach (((int zone, int mob), Dictionary<int, int> items) in drops)
-            {
-                int killCount = kills.GetValueOrDefault((zone, mob));
-                if (killCount <= 0)
-                {
-                    killCount = Math.Max(1, LootRounds(lootTimes.GetValueOrDefault((zone, mob))));
-                }
-
-                rows.Add(new DropMobRow(
-                    _names.ZoneName(zone),
-                    _names.MobName(mob),
-                    killCount,
-                    items.OrderByDescending(i => i.Value).ThenBy(i => _names.ItemName(i.Key), StringComparer.OrdinalIgnoreCase)
-                        .Select(i => new DropItemRow(_names.ItemName(i.Key), i.Value)).ToList(),
-                    coin.GetValueOrDefault((zone, mob))));
-            }
-
-            return rows.OrderByDescending(r => r.Kills).ThenBy(r => r.Mob, StringComparer.OrdinalIgnoreCase).ToList();
+            return Rows(CountLocked(servers, scope, pooled));
         }
+    }
+
+    /// <summary>The kills, drops and coin counted for some servers together, by the ids of the zone, mob and item.</summary>
+    private sealed class Counted
+    {
+        public Dictionary<(int Zone, int Mob), int> Kills { get; } = new();
+
+        public Dictionary<(int Zone, int Mob), Dictionary<int, int>> Drops { get; } = new();
+
+        public Dictionary<(int Zone, int Mob), List<long>> LootTimes { get; } = new();
+
+        public Dictionary<(int Zone, int Mob), CoinStats> Coin { get; } = new();
+
+        /// <summary>A mob's kills; one with drops but no kill line counts each round of looting as one kill.</summary>
+        public int KillsOf((int Zone, int Mob) mob) =>
+            Kills.GetValueOrDefault(mob) is > 0 and int seen ? seen
+                : Drops.TryGetValue(mob, out Dictionary<int, int>? items) && items.Count > 0 ? Math.Max(1, LootRounds(LootTimes.GetValueOrDefault(mob))) : 0;
+
+        public int DropsOf((int Zone, int Mob) mob, int item) =>
+            Drops.TryGetValue(mob, out Dictionary<int, int>? items) ? items.GetValueOrDefault(item) : 0;
+    }
+
+    private Counted CountLocked(IEnumerable<string> servers, DropScope scope, IEnumerable<string>? pooled = null)
+    {
+        var result = new Counted();
+        var serverIds = new HashSet<int>(servers.Select(s => _names.FindServer(s)).Where(id => id >= 0));
+        if (serverIds.Count == 0)
+        {
+            return result;
+        }
+
+        IEnumerable<Event> events = _events.Where(e => serverIds.Contains(e.Server)
+            && (e.Source == OwnSource || scope == DropScope.Everyone || (scope == DropScope.ImportedFiles && !_sources[e.Source].Shared)));
+
+        // With a server's merged table: everyone's counts from the last merge, plus this PC's own events since the upload it holds.
+        var mergedTables = new List<Merged>();
+        if (scope == DropScope.Everyone)
+        {
+            foreach (int serverId in serverIds)
+            {
+                if (_merged.TryGetValue(serverId, out Merged? merged))
+                {
+                    mergedTables.Add(merged);
+                    long since = OwnSinceLocked(serverId, merged);
+                    int id = serverId;
+                    events = events.Where(e => e.Server != id
+                        || (e.Source == OwnSource && e.Time > since) || (e.Source != OwnSource && !_sources[e.Source].Shared));
+                }
+            }
+        }
+
+        Dictionary<(int Zone, int Mob), int> kills = result.Kills;
+        Dictionary<(int Zone, int Mob), Dictionary<int, int>> drops = result.Drops;
+        Dictionary<(int Zone, int Mob), List<long>> lootTimes = result.LootTimes;
+        Dictionary<(int Zone, int Mob), CoinStats> coin = result.Coin;
+        List<Event> listed = events.ToList();
+        foreach (IGrouping<(int Zone, int Mob), Event> group in listed.Where(e => e.Kind == EventKind.Coin).GroupBy(e => (e.Zone, e.Mob)))
+        {
+            coin[group.Key] = new CoinStats(group.Count(), group.Sum(e => (long)e.Item), group.Min(e => e.Item), group.Max(e => e.Item));
+        }
+
+        foreach (IGrouping<(EventKind Kind, int Zone, int Mob, int Item), Event> group in listed.Where(e => e.Kind != EventKind.Coin).GroupBy(e => (e.Kind, e.Zone, e.Mob, e.Item)))
+        {
+            int count = Count(group);
+            if (group.Key.Kind == EventKind.Kill)
+            {
+                kills[(group.Key.Zone, group.Key.Mob)] = count;
+            }
+            else
+            {
+                if (!drops.TryGetValue((group.Key.Zone, group.Key.Mob), out Dictionary<int, int>? items))
+                {
+                    drops[(group.Key.Zone, group.Key.Mob)] = items = new Dictionary<int, int>();
+                }
+
+                items[group.Key.Item] = count;
+                if (!lootTimes.TryGetValue((group.Key.Zone, group.Key.Mob), out List<long>? times))
+                {
+                    lootTimes[(group.Key.Zone, group.Key.Mob)] = times = new List<long>();
+                }
+
+                times.AddRange(group.Select(e => e.Time));
+            }
+        }
+
+        if (scope == DropScope.Everyone && pooled is not null)
+        {
+            foreach (string other in pooled.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                int otherId = _names.FindServer(other);
+                if (otherId >= 0 && !serverIds.Contains(otherId) && _merged.TryGetValue(otherId, out Merged? o))
+                {
+                    mergedTables.Add(o);
+                }
+            }
+        }
+
+        foreach (Merged table in mergedTables)
+        {
+            foreach (((int zone, int mob), int count) in table.Kills)
+            {
+                kills[(zone, mob)] = kills.GetValueOrDefault((zone, mob)) + count;
+            }
+
+            foreach (((int zone, int mob, int item), int count) in table.Drops)
+            {
+                if (!drops.TryGetValue((zone, mob), out Dictionary<int, int>? items))
+                {
+                    drops[(zone, mob)] = items = new Dictionary<int, int>();
+                }
+
+                items[item] = items.GetValueOrDefault(item) + count;
+            }
+
+            foreach (((int zone, int mob), CoinStats stats) in table.Coin)
+            {
+                coin[(zone, mob)] = coin.TryGetValue((zone, mob), out CoinStats? had) ? had.Plus(stats) : stats;
+            }
+        }
+
+        foreach ((int, int) key in coin.Keys.Where(k => !drops.ContainsKey(k)))
+        {
+            drops[key] = new Dictionary<int, int>(); // a mob that gave coin and no items
+        }
+
+        return result;
+    }
+
+    private IReadOnlyList<DropMobRow> Rows(Counted counted)
+    {
+        var rows = new List<DropMobRow>();
+        foreach (((int zone, int mob), Dictionary<int, int> items) in counted.Drops)
+        {
+            rows.Add(new DropMobRow(
+                _names.ZoneName(zone),
+                _names.MobName(mob),
+                Math.Max(1, counted.KillsOf((zone, mob))),
+                items.OrderByDescending(i => i.Value).ThenBy(i => _names.ItemName(i.Key), StringComparer.OrdinalIgnoreCase)
+                    .Select(i => new DropItemRow(_names.ItemName(i.Key), i.Value)).ToList(),
+                counted.Coin.GetValueOrDefault((zone, mob))));
+        }
+
+        return rows.OrderByDescending(r => r.Kills).ThenBy(r => r.Mob, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Looting of the same mob with a gap longer than this is another corpse.</summary>

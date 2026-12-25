@@ -2478,6 +2478,21 @@
                     <TabItem Header="Drop Table">
                         <Grid Margin="6">
                             <Grid.Resources>
+                                <ctl:BindingProxy x:Key="DropProxy" Data="{Binding}"/>
+                                <Style x:Key="DropTableRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsUnseen}" Value="True">
+                                            <Setter Property="FontStyle" Value="Italic"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                                <Style x:Key="DropTableCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsUnseen}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
                                 <Style x:Key="DropTableOnly" TargetType="FrameworkElement">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                     <Style.Triggers>
@@ -2522,7 +2537,7 @@
                                     <DockPanel Grid.Column="0" Margin="0,0,12,0">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Server"/>
                                         <ComboBox ItemsSource="{Binding DropServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedDropServer, Mode=TwoWay}" Tag="Drop" SelectionChanged="ServerPicker_Changed"
-                                                  ToolTip="Each server's drops are kept apart, except that servers with normal loot can be pooled (below the table)."/>
+                                                  ToolTip="Servers without random loot share one drop table. A server with special loot also shows its own rates."/>
                                     </DockPanel>
                                     <DockPanel Grid.Column="1" Margin="0,0,12,0">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Zone"/>
@@ -2540,7 +2555,7 @@
                                         <ColumnDefinition Width="*" MinWidth="320"/>
                                     </Grid.ColumnDefinitions>
                                     <!-- Left: mobs (By Mob) or items (By Item), alphabetical -->
-                                    <DataGrid Grid.Column="0" x:Name="DropMobList" ItemsSource="{Binding DropRows}" SelectedItem="{Binding SelectedDropRow, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                    <DataGrid Grid.Column="0" x:Name="DropMobList" RowStyle="{StaticResource DropTableRow}" CellStyle="{StaticResource DropTableCell}" ItemsSource="{Binding DropRows}" SelectedItem="{Binding SelectedDropRow, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                               Visibility="{Binding IsDropsByMob, Converter={StaticResource BoolToVisibility}}">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="Mob" Binding="{Binding Name, Mode=OneWay}" Width="Auto" MinWidth="140"/>
@@ -2548,14 +2563,14 @@
                                             <DataGridTextColumn Header="Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
                                             <DataGridTextColumn Header="Average Coin" Binding="{Binding AverageCoin, Mode=OneWay}" Width="Auto" MinWidth="90">
                                                 <DataGridTextColumn.CellStyle>
-                                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource DropTableCell}">
                                                         <Setter Property="ToolTip" Value="{Binding CoinTip}"/>
                                                     </Style>
                                                 </DataGridTextColumn.CellStyle>
                                             </DataGridTextColumn>
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid Grid.Column="0" x:Name="DropItemList" ItemsSource="{Binding DropRows}" SelectedItem="{Binding SelectedDropRow, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Tag="{Binding}"
+                                    <DataGrid Grid.Column="0" x:Name="DropItemList" RowStyle="{StaticResource DropTableRow}" CellStyle="{StaticResource DropTableCell}" ItemsSource="{Binding DropRows}" SelectedItem="{Binding SelectedDropRow, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Tag="{Binding}"
                                               Visibility="{Binding IsDropsByItem, Converter={StaticResource BoolToVisibility}}">
                                         <DataGrid.ContextMenu>
                                             <ContextMenu>
@@ -2572,7 +2587,7 @@
                                             <DataGridTextColumn Header="Drops" Binding="{Binding Drops, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
                                             <DataGridTextColumn Header="Buy" Binding="{Binding Buy, Mode=OneWay}" Width="Auto" MinWidth="60">
                                                 <DataGridTextColumn.CellStyle>
-                                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource DropTableCell}">
                                                         <Setter Property="ToolTip" Value="{Binding BuyTip}"/>
                                                     </Style>
                                                 </DataGridTextColumn.CellStyle>
@@ -2594,7 +2609,7 @@
                                     <DockPanel Grid.Column="2">
                                         <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" Text="{Binding DropDetailTitle}"/>
                                         <Grid>
-                                            <DataGrid x:Name="DropMobItems" HorizontalAlignment="Left" ItemsSource="{Binding DropDetailRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Tag="{Binding}"
+                                            <DataGrid x:Name="DropMobItems" RowStyle="{StaticResource DropTableRow}" CellStyle="{StaticResource DropTableCell}" HorizontalAlignment="Left" ItemsSource="{Binding DropDetailRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" Tag="{Binding}"
                                                       Visibility="{Binding IsDropsByMob, Converter={StaticResource BoolToVisibility}}">
                                                 <DataGrid.ContextMenu>
                                                     <ContextMenu>
@@ -2610,6 +2625,11 @@
                                                     <DataGridTextColumn Header="Item" Binding="{Binding Name, Mode=OneWay}" Width="Auto" MinWidth="160"/>
                                                     <DataGridTextColumn Header="Drops" Binding="{Binding Drops, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
                                                     <DataGridTemplateColumn Header="Rate" Width="Auto" MinWidth="130" SortMemberPath="RateBar">
+                                                        <DataGridTemplateColumn.HeaderTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding Data.DropRateHeader, Source={StaticResource DropProxy}}"/>
+                                                            </DataTemplate>
+                                                        </DataGridTemplateColumn.HeaderTemplate>
                                                         <DataGridTemplateColumn.CellTemplate>
                                                             <DataTemplate>
                                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -2619,9 +2639,11 @@
                                                             </DataTemplate>
                                                         </DataGridTemplateColumn.CellTemplate>
                                                     </DataGridTemplateColumn>
+                                                    <DataGridTextColumn Header="Normal Rate" Binding="{Binding NormalRate, Mode=OneWay}" Width="Auto" MinWidth="90" SortMemberPath="NormalRateSort" ElementStyle="{StaticResource NumericCell}"
+                                                                        Visibility="{Binding Data.ShowNormalRate, Source={StaticResource DropProxy}, Converter={StaticResource BoolToVisibility}}"/>
                                                     <DataGridTextColumn Header="Buy" Binding="{Binding Buy, Mode=OneWay}" Width="Auto" MinWidth="60">
                                                 <DataGridTextColumn.CellStyle>
-                                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource DropTableCell}">
                                                         <Setter Property="ToolTip" Value="{Binding BuyTip}"/>
                                                     </Style>
                                                 </DataGridTextColumn.CellStyle>
@@ -2639,7 +2661,7 @@
                                                     </DataGridTemplateColumn>
                                                 </DataGrid.Columns>
                                             </DataGrid>
-                                            <DataGrid x:Name="DropItemMobs" HorizontalAlignment="Left" ItemsSource="{Binding DropDetailRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                            <DataGrid x:Name="DropItemMobs" RowStyle="{StaticResource DropTableRow}" CellStyle="{StaticResource DropTableCell}" HorizontalAlignment="Left" ItemsSource="{Binding DropDetailRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                                       Visibility="{Binding IsDropsByItem, Converter={StaticResource BoolToVisibility}}">
                                                 <DataGrid.Columns>
                                                     <DataGridTextColumn Header="Mob" Binding="{Binding Name, Mode=OneWay}" Width="Auto" MinWidth="140"/>
@@ -2647,6 +2669,11 @@
                                                     <DataGridTextColumn Header="Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
                                                     <DataGridTextColumn Header="Drops" Binding="{Binding Drops, Mode=OneWay}" Width="Auto" MinWidth="56" ElementStyle="{StaticResource NumericCell}"/>
                                                     <DataGridTemplateColumn Header="Rate" Width="Auto" MinWidth="130" SortMemberPath="RateBar">
+                                                        <DataGridTemplateColumn.HeaderTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding Data.DropRateHeader, Source={StaticResource DropProxy}}"/>
+                                                            </DataTemplate>
+                                                        </DataGridTemplateColumn.HeaderTemplate>
                                                         <DataGridTemplateColumn.CellTemplate>
                                                             <DataTemplate>
                                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -2656,6 +2683,8 @@
                                                             </DataTemplate>
                                                         </DataGridTemplateColumn.CellTemplate>
                                                     </DataGridTemplateColumn>
+                                                    <DataGridTextColumn Header="Normal Rate" Binding="{Binding NormalRate, Mode=OneWay}" Width="Auto" MinWidth="90" SortMemberPath="NormalRateSort" ElementStyle="{StaticResource NumericCell}"
+                                                                        Visibility="{Binding Data.ShowNormalRate, Source={StaticResource DropProxy}, Converter={StaticResource BoolToVisibility}}"/>
                                                 </DataGrid.Columns>
                                             </DataGrid>
                                         </Grid>

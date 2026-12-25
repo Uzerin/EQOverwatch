@@ -25,7 +25,7 @@ as many characters as you play, without touching the game.
 - Every fight from all your logs is kept; after the first read, only what's new is read when the app opens.
 - Loot, money (coin from trades too) and raid attendance tracking.
 - Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server, or on all servers together.
-- Drop Table: pick a mob or an item on the left to see its drops or the mobs that drop it, with drop rates for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
+- Drop Table: pick a mob or an item on the left to see its drops or the mobs that drop it, with everyone's drops on one shared table and separate drop rates for servers with special loot; random loot servers have their own tables (EverQuest live and TLP servers only).
 - Loot Buckets: which raid bosses and rare mobs share their loot on random loot servers, for every expansion, with levels, HP and every known item.
 
 **Leveling and TLP servers**
@@ -88,9 +88,14 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.32.2
+- Drop tables updated for accuracy
+- Fixed relatively weak mobs making bonus experience look active
+
 ### 1.32.1
 - Fixed Lesson of the Devoted's duration and added missing AAs to AAs & Discs
 - Copied log files no longer show up as extra servers
+
 ### 1.32.0
 - Loot has a Loot Buckets tab showing which raid bosses and rare mobs share loot on random loot servers
 - The level on Leveling > Zones is now picked from a list of 5-level ranges

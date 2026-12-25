@@ -129,6 +129,28 @@ function serverSet(server) {
   return server === POOLED ? [...DROP_SERVERS].filter((s) => !SPECIAL_LOOT.has(s)) : [server];
 }
 
+// Every server but the random loot ones has the same drop table. The normal rates come from the normal-loot servers and from the double
+// loot one, whose drops count as half; servers with a loot bonus only add which items drop. (The app's DropServers.Kind has the same groups.)
+const RANDOM_LOOT = new Set(["frostreaver", "mischief", "teek"]);
+const DOUBLE_LOOT = "vaniki";
+const BONUS_LOOT = [...SPECIAL_LOOT].filter((s) => !RANDOM_LOOT.has(s) && s !== DOUBLE_LOOT);
+
+/** The servers whose drops belong in this server's drop table. */
+function tableSet(server) {
+  return RANDOM_LOOT.has(server) ? [server] : [...DROP_SERVERS].filter((s) => !RANDOM_LOOT.has(s));
+}
+
+/** SQL sums over tableSet(server): the drops and kills to show, and those behind the normal rate. The names are from the fixed lists. */
+function tableSums(server) {
+  const names = BONUS_LOOT.map((s) => `'${s}'`).join(",");
+  const normalDrops = `SUM(CASE WHEN server IN (${names}) THEN 0 WHEN server = '${DOUBLE_LOOT}' THEN count / 2.0 ELSE count END)`;
+  const normalKills = `SUM(CASE WHEN server IN (${names}) THEN 0 ELSE count END)`;
+  if (RANDOM_LOOT.has(server)) return { drops: "SUM(count)", kills: "SUM(count)", normalDrops: "0", normalKills: "0" };
+  if (!SPECIAL_LOOT.has(server) || !DROP_SERVERS.has(server)) return { drops: `CAST(ROUND(${normalDrops}) AS INTEGER)`, kills: normalKills, normalDrops, normalKills };
+  const own = `SUM(CASE WHEN server = '${server}' THEN count ELSE 0 END)`;
+  return { drops: own, kills: own, normalDrops, normalKills };
+}
+
 function inList(list) {
   return `(${list.map(() => "?").join(", ")})`;
 }
@@ -3643,7 +3665,7 @@ function notPlayers(set) {
 }
 
 async function serverZones(env, server) {
-  const set = serverSet(server);
+  const set = tableSet(server);
   const { results } = await env.DB.prepare(
     `SELECT zone AS z, COUNT(DISTINCT mob) AS n FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND zone <> '' ` +
     notPlayers(set) + "GROUP BY zone ORDER BY zone").bind(...set, ...set).all();
@@ -3653,10 +3675,11 @@ async function serverZones(env, server) {
 async function mobSearch(env, server, text, zone) {
   const q = text.trim();
   if (zone.length > 64 || q.length > 60 || (q.length < 2 && !zone)) return json({ rows: [] });
-  const set = serverSet(server);
+  const set = tableSet(server);
+  const sums = tableSums(server);
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const { results } = await env.DB.prepare(
-    `SELECT mob AS m, zone AS z, SUM(count) AS k FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND mob LIKE ? ESCAPE '\\' ` +
+    `SELECT mob AS m, zone AS z, ${sums.kills} AS k FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND mob LIKE ? ESCAPE '\\' ` +
     (zone ? "AND zone = ? " : "") + notPlayers(set) + "GROUP BY mob, zone ORDER BY mob COLLATE NOCASE, zone COLLATE NOCASE LIMIT ?")
     .bind(...set, like, ...(zone ? [zone] : []), ...set, zone ? 400 : 100).all();
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=600" });
@@ -3664,13 +3687,14 @@ async function mobSearch(env, server, text, zone) {
 
 async function mobDrops(env, server, mob, zone) {
   if (!mob || mob.length > 64 || zone.length > 64) return json({ error: "Bad mob." }, 400);
-  const set = serverSet(server);
+  const set = tableSet(server);
+  const sums = tableSums(server);
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   const [kills, drops, levels, resists, recent] = await Promise.all([
-    env.DB.prepare(`SELECT SUM(count) AS count FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND zone = ? AND mob = ? AND item = ''`)
+    env.DB.prepare(`SELECT ${sums.kills} AS count, ${sums.normalKills} AS normal FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND zone = ? AND mob = ? AND item = ''`)
       .bind(...set, zone, mob).first(),
-    env.DB.prepare(`SELECT item AS i, SUM(count) AS d FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND zone = ? AND mob = ? ` +
-      "GROUP BY item ORDER BY d DESC LIMIT 200").bind(...set, zone, mob).all(),
+    env.DB.prepare(`SELECT item AS i, ${sums.drops} AS d, ${sums.normalDrops} AS nd FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND zone = ? AND mob = ? ` +
+      "GROUP BY item ORDER BY d DESC, nd DESC LIMIT 200").bind(...set, zone, mob).all(),
     env.DB.prepare(`SELECT zone, MIN(lo) AS lo, MAX(hi) AS hi FROM mob_levels WHERE mob = ? AND contributor NOT IN (${blocked}) GROUP BY zone`)
       .bind(mob).all(),
     env.DB.prepare(`SELECT type AS t, SUM(landed) AS l, SUM(resisted) AS x FROM mob_resists WHERE mob = ? AND contributor NOT IN (${blocked}) GROUP BY type`)
@@ -3682,7 +3706,7 @@ async function mobDrops(env, server, mob, zone) {
   const level = lv.find((r) => r.zone.toLowerCase() === zone.toLowerCase()) || (lv.length === 1 ? lv[0] : null);
   const regen = estimateRegen((recent.results || []).map((k) => [k.seconds, k.damage]));
   return json({
-    k: kills?.count || 0, rows: drops.results || [], lo: level?.lo || 0, hi: level?.hi || 0,
+    k: kills?.count || 0, rows: (drops.results || []).map((r) => ({ i: r.i, d: r.d, n: r.nd > 0 && kills?.normal > 0 ? r.nd / kills.normal : null })), lo: level?.lo || 0, hi: level?.hi || 0,
     hp: regen ? regen.hp : 0, r: regen ? Math.round(regen.regen * 10) / 10 : 0, resists: resists.results || [],
   }, 200, { "Cache-Control": "public, max-age=600" });
 }
@@ -3737,14 +3761,15 @@ async function raidExpansions(env, server, mobs) {
   return result;
 }
 
-/** Every item that drops in a zone, with each mob's drops and kills (the phone page groups them by item). */
+/** Every item that drops in a zone (n is its normal drops per kill), with each mob's drops and kills (the phone page groups them by item). */
 async function zoneDrops(env, server, zone) {
   if (!zone || zone.length > 64) return json({ rows: [] });
-  const set = serverSet(server);
+  const set = tableSet(server);
+  const sums = tableSums(server);
   const { results } = await env.DB.prepare(
-    `WITH d AS (SELECT item, mob, SUM(count) AS n FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND zone = ? GROUP BY item, mob), ` +
-    `k AS (SELECT mob, SUM(count) AS n FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND zone = ? GROUP BY mob) ` +
-    "SELECT d.item AS i, d.mob AS m, ? AS z, d.n AS d, COALESCE(k.n, 0) AS k FROM d LEFT JOIN k ON k.mob = d.mob ORDER BY d.item LIMIT ?")
+    `WITH d AS (SELECT item, mob, ${sums.drops} AS n, ${sums.normalDrops} AS nd FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND zone = ? GROUP BY item, mob), ` +
+    `k AS (SELECT mob, ${sums.kills} AS n, ${sums.normalKills} AS nk FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' AND zone = ? GROUP BY mob) ` +
+    "SELECT d.item AS i, d.mob AS m, ? AS z, d.n AS d, COALESCE(k.n, 0) AS k, CASE WHEN d.nd > 0 AND k.nk > 0 THEN d.nd / (k.nk * 1.0) END AS n FROM d LEFT JOIN k ON k.mob = d.mob ORDER BY d.item LIMIT ?")
     .bind(...set, zone, ...set, zone, zone, 5000).all();
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=600" });
 }
@@ -3777,16 +3802,17 @@ async function itemSearch(env, server, text) {
   const q = text.trim();
   if (!DROP_SERVERS.has(server) && server !== POOLED) return json({ error: "Bad server." }, 400);
   if (q.length < 2 || q.length > 60) return json({ rows: [] });
-  const set = serverSet(server);
+  const set = tableSet(server);
+  const sums = tableSums(server);
   const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   // Every mob of the first MAX_ITEMS matching items (the page shows one card per item); pooled servers are added together.
   const { results } = await env.DB.prepare(
     `WITH hit AS (SELECT DISTINCT item FROM totals WHERE server IN ${inList(set)} AND kind = 1 AND item LIKE ? ESCAPE '\\' ORDER BY item LIMIT ?), ` +
-    `d AS (SELECT t.item, t.mob, t.zone, SUM(t.count) AS n FROM totals t JOIN hit ON hit.item = t.item WHERE t.server IN ${inList(set)} AND t.kind = 1 ` +
+    `d AS (SELECT t.item, t.mob, t.zone, ${sums.drops} AS n, ${sums.normalDrops} AS nd FROM totals t JOIN hit ON hit.item = t.item WHERE t.server IN ${inList(set)} AND t.kind = 1 ` +
     "GROUP BY t.item, t.mob, t.zone), " +
-    `k AS (SELECT mob, zone, SUM(count) AS n FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' GROUP BY mob, zone) ` +
-    "SELECT d.item AS i, d.mob AS m, d.zone AS z, d.n AS d, COALESCE(k.n, 0) AS k FROM d LEFT JOIN k ON k.mob = d.mob AND k.zone = d.zone " +
-    "ORDER BY d.item, d.n DESC LIMIT ?")
+    `k AS (SELECT mob, zone, ${sums.kills} AS n, ${sums.normalKills} AS nk FROM totals WHERE server IN ${inList(set)} AND kind = 0 AND item = '' GROUP BY mob, zone) ` +
+    "SELECT d.item AS i, d.mob AS m, d.zone AS z, d.n AS d, COALESCE(k.n, 0) AS k, CASE WHEN d.nd > 0 AND k.nk > 0 THEN d.nd / (k.nk * 1.0) END AS n FROM d LEFT JOIN k ON k.mob = d.mob AND k.zone = d.zone " +
+    "ORDER BY d.item, d.n DESC, d.nd DESC LIMIT ?")
     .bind(...set, like, MAX_ITEMS + 1, ...set, ...set, MAX_ITEM_ROWS).all();
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=300" });
 }

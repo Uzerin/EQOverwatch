@@ -47,8 +47,7 @@ public sealed partial class MainViewModel
         if (!_dropRates.TryGetValue(server, out var cached) || cached.Version != version)
         {
             var rates = new Dictionary<(string, string), string>();
-            DropScope scope = UseSharedDrops ? DropScope.Everyone : DropScope.ImportedFiles;
-            var byMob = _pipeline.Drops.Table(server, scope, PoolFor(server))
+            var byMob = DropTableFor(server)
                 .GroupBy(r => r.Mob, StringComparer.OrdinalIgnoreCase);
             foreach (var mobRows in byMob)
             {
@@ -60,7 +59,13 @@ public sealed partial class MainViewModel
 
                 foreach (var dropped in mobRows.SelectMany(r => r.Items).GroupBy(i => i.Item, StringComparer.OrdinalIgnoreCase))
                 {
-                    double rate = Math.Min(100, 100.0 * dropped.Sum(i => i.Drops) / kills);
+                    int drops = dropped.Sum(i => i.Drops);
+                    if (drops == 0)
+                    {
+                        continue; // only seen on other servers
+                    }
+
+                    double rate = Math.Min(100, 100.0 * drops / kills);
                     rates[(mobRows.Key.ToLowerInvariant(), dropped.Key.ToLowerInvariant())] =
                         (rate >= 10 ? rate.ToString("0", CultureInfo.CurrentCulture) : rate.ToString("0.0", CultureInfo.CurrentCulture)) + "%";
                 }

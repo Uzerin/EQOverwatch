@@ -42,6 +42,8 @@ public class Release81Tests
             detector.Observe(1.5, 10, T0.AddMinutes(6 + i));
         }
 
+        Assert.False(detector.Active); // three of the last four: it takes four
+        detector.Observe(1.5, 10, T0.AddMinutes(9));
         Assert.True(detector.Active);
         Assert.Equal(1.5, detector.Boost, 3);
         for (int i = 0; i < 3; i++)

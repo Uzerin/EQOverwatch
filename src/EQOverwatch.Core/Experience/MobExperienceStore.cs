@@ -29,12 +29,18 @@ public sealed class MobExperienceEntry
     public int Kills { get; set; }
     public double Percent { get; set; }
     public DateTime LastUtc { get; set; }
+
+    /// <summary>In <see cref="MobExperienceFile.Kinds"/>: the kills of this mob when it looked relatively weak.</summary>
+    public bool Weak { get; set; }
 }
 
 /// <summary>Saved form of the whole store.</summary>
 public sealed class MobExperienceFile
 {
     public List<MobExperienceEntry> Entries { get; set; } = new();
+
+    /// <summary>The usual experience of mobs that come weak and normal, each kind on its own (for the bonus experience check only).</summary>
+    public List<MobExperienceEntry> Kinds { get; set; } = new();
 
     /// <summary>"server|character" of every log whose history has been read.</summary>
     public List<string> Scanned { get; set; } = new();
@@ -290,6 +296,43 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
     /// <summary>Says whether Lesson of the Devoted is on a live character: its kills are kept at their normal experience.</summary>
     public void SetLessonProbe(Func<string, string, DateTime, bool> lessonProbe) => _lessonProbe = lessonProbe;
 
+    private readonly KillKinds _kinds = new();
+    private readonly Dictionary<(string Key, int Level, string Mob, bool Weak), (int Kills, double Percent)> _kindRows = new();
+    private Func<string, bool>? _weakProbe;
+
+    /// <summary>Says whether a mob has ever looked relatively weak: its weak and normal kills are then compared apart.</summary>
+    public void SetWeakProbe(Func<string, bool> weakProbe) => _weakProbe = weakProbe;
+
+    /// <summary>Compares a live kill with the usual for the same mob (and kind, when it comes weak and normal), and tells about it once.</summary>
+    private void CompareLocked(string key, string server, Gain gain, string killed)
+    {
+        bool? weak = _kinds.Kill(key, server, killed, gain.Time, out Action markTold, out bool told);
+        string mob = killed.ToLowerInvariant();
+        (int Kills, double Percent) usual = default;
+        if (weak == true || _kinds.SeenWeak(server, killed) || _weakProbe?.Invoke(killed) == true)
+        {
+            if (weak is not { } kind)
+            {
+                return; // it comes in both kinds and nobody looked at this one
+            }
+
+            var id = (key.ToLowerInvariant(), gain.Level, mob, kind);
+            usual = _kindRows.GetValueOrDefault(id);
+            _kindRows[id] = (usual.Kills + 1, usual.Percent + gain.Percent);
+            _dirty = true;
+        }
+        else if (_rows.TryGetValue(key, out Dictionary<(int, string), Row>? known) && known.TryGetValue((gain.Level, mob), out Row? row))
+        {
+            usual = (row.Kills, row.Percent);
+        }
+
+        if (usual.Kills > 0 && usual.Percent > 0 && !told)
+        {
+            markTold();
+            _liveKills.Add((gain.Percent / (usual.Percent / usual.Kills), usual.Kills, gain.Time));
+        }
+    }
+
     private static string Key(string character, string server) => $"{server}|{character}";
 
     /// <summary>The stored name of a mob: one that starts with a lower-case letter wins, as EQ writes it mid-sentence.</summary>
@@ -323,6 +366,15 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         row.Kills += entry.Kills;
                         row.Percent += entry.Percent;
                         row.LastUtc = entry.LastUtc > row.LastUtc ? entry.LastUtc : row.LastUtc;
+                    }
+
+                    foreach (MobExperienceEntry entry in saved.Kinds ?? new List<MobExperienceEntry>())
+                    {
+                        if (!string.IsNullOrWhiteSpace(entry.Character) && !string.IsNullOrWhiteSpace(entry.Mob) && entry.Kills > 0)
+                        {
+                            _kindRows[(Key(entry.Character, entry.Server ?? string.Empty).ToLowerInvariant(), entry.Level, entry.Mob.ToLowerInvariant(), entry.Weak)] =
+                                (entry.Kills, entry.Percent);
+                        }
                     }
 
                     foreach (string key in saved.NoRewards ? saved.Scanned : new List<string>())
@@ -400,15 +452,14 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         lock (_gate)
         {
             _recorded = false;
+            _kinds.OnLine(key, server, message, receivedUtc);
             if (!_matchers.TryGetValue(key, out Matcher? matcher))
             {
                 matcher = new Matcher(LiveTolerance, (gain, killed) =>
                 {
-                    if (LiveKill is not null && gain.Level > 0 && killed.Length > 0
-                        && _rows.TryGetValue(key, out Dictionary<(int, string), Row>? known)
-                        && known.TryGetValue((gain.Level, killed.ToLowerInvariant()), out Row? usual) && usual.Kills > 0)
+                    if (LiveKill is not null && gain.Level > 0 && killed.Length > 0)
                     {
-                        _liveKills.Add((gain.Percent / (usual.Percent / usual.Kills), usual.Kills, gain.Time));
+                        CompareLocked(key, server, gain, killed);
                     }
 
                     AddLocked(key, gain.Level, killed, gain.Percent, gain.Time);
@@ -469,7 +520,8 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
     }
 
     /// <summary>
-    /// A live kill's experience against the usual for the same mob at the same level on that character: the ratio (1.0 = as usual),
+    /// A live kill's experience against the usual for the same mob (weak and normal ones apart) at the same level on that character, once per
+    /// kill however many of your characters logged it: the ratio (1.0 = as usual),
     /// how many kills the usual is from, and when. Raised outside the store's lock.
     /// </summary>
     public event Action<double, int, DateTime>? LiveKill;
@@ -1030,6 +1082,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         lock (_gate)
         {
             _rows.Clear();
+            _kindRows.Clear();
             _personas.Clear();
             _scanned.Clear();
             _dirty = true;
@@ -1070,6 +1123,15 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         LastUtc = row.LastUtc,
                     });
                 }
+            }
+
+            foreach (((string key, int level, string mob, bool weak), (int kills, double percent)) in _kindRows)
+            {
+                int bar = key.IndexOf('|');
+                file.Kinds.Add(new MobExperienceEntry
+                {
+                    Server = key[..bar], Character = key[(bar + 1)..], Level = level, Mob = mob, Weak = weak, Kills = kills, Percent = Math.Round(percent, 3),
+                });
             }
 
             json = JsonSerializer.Serialize(file);

@@ -335,11 +335,11 @@ public partial class MainViewModelTests
         h.Vm.SelectedDropServer = "tormax"; // a normal-loot server is shown under All others
         Assert.Equal(MainViewModel.AllOtherServers, h.Vm.SelectedDropServer);
         Assert.Equal("40", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills); // Tormax and Yelinak; Teek's random loot stays out
-        Assert.Equal("All others: every server with normal loot (Tormax and Yelinak).", h.Vm.DropPoolText);
+        Assert.Equal("Rates from every server with normal loot (Tormax and Yelinak).", h.Vm.DropPoolText);
 
         h.Vm.SelectedDropServer = "teek";
         Assert.Equal("50", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
-        Assert.Equal("Teek's loot rules differ from other servers', so its table is never pooled.", h.Vm.DropPoolText);
+        Assert.Equal("Teek has random loot, so its drop table is its own.", h.Vm.DropPoolText);
         Assert.Equal("All others", EQOverwatch.Core.Tlp.ServerNames.Display(MainViewModel.AllOtherServers));
         Assert.Equal("Teek", EQOverwatch.Core.Tlp.ServerNames.Display("teek"));
     }

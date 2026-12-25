@@ -2,7 +2,7 @@ namespace EQOverwatch.Core.Experience;
 
 /// <summary>
 /// Notices a server bonus experience event from your own kills: when the last kills (each against the usual experience for the same mob
-/// at the same level) are well above the usual, bonus experience looks active; when they drop back, it has ended.
+/// at the same level) are all above the usual and well above it together, bonus experience looks active; when they drop back, it has ended.
 /// </summary>
 public sealed class BonusXpDetector
 {
@@ -56,7 +56,7 @@ public sealed class BonusXpDetector
 
             double[] sorted = _kills.Select(k => k.Ratio).OrderBy(r => r).ToArray();
             double median = (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2;
-            if (!Active && median >= StartRatio)
+            if (!Active && median >= StartRatio && sorted[0] >= EndRatio) // every one of the kills gave more, not just some
             {
                 Active = true;
                 changed = true;

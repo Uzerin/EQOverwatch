@@ -167,9 +167,9 @@ Send loot list sends the last list linked to raid chat; Send unlooted sends what
 ### What it shows
 For each mob: how many were killed and what it dropped, how often. By Item turns it around: which mobs drop an item.
 ### Servers
-Each server's drops are kept apart. All others combines every server with normal loot; servers with their own loot rules have their own entry.
+Servers have the same drops, so they share one drop table; special loot only changes how often things drop. All others shows the normal rates (a double loot server's drops count as single there). A server with special loot has its own entry: Rate Here is its own, Normal Rate is the one on normal servers, and grey items or mobs haven't been seen there yet. Random loot servers keep their own tables entirely.
 ### Shared drops
-With anonymous sharing on (Settings, Sharing), your kills and drops are pooled with every EQ Overwatch player on your server. No character names are sent.
+With anonymous sharing on (Settings, Sharing), your kills and drops are pooled with every EQ Overwatch player's. No character names are sent.
 ### Drops files
 Export and import a server's drop table as a file, for example to share in a Discord channel.
 ### Average Coin
@@ -346,7 +346,7 @@ Back up saves your data in one zip file; Restore puts it back. The app checks fo
 ### Overlay windows
 Tick the overlays to show. Unlock them to move and resize, then lock them so the mouse reaches EverQuest. Test overlays shows sample alerts and bars.
 ### Mob card
-When you /con a mob, it shows what the app knows about it: your kills of it on every server, its estimated HP and regen (from its regen, or the damage your usual kill of it takes, like the DPS overlay's HP %), its biggest hit, the server first for bosses, resists, its top 3 drops on the server you conned from, and a raid boss's spells. Next to the name it shows the mob's type: Weak, Rare, Raid Mob (the /con says it would take considerable effort, a large force or an army to defeat) or Raid Boss (on the achievement or checked raid boss list). A normal mob shows none. Your own /con counts first; for a mob you haven't /conned in that zone it is what most players' /cons said. With several mobs at once, the DPS overlay's title and HP bar follow the one with the lowest estimated HP.
+When you /con a mob, it shows what the app knows about it: your kills of it on every server, its estimated HP and regen (from its regen, or the damage your usual kill of it takes, like the DPS overlay's HP %), its biggest hit, the server first for bosses, resists, its top 3 drops (on the server you conned from first, then on normal servers), and a raid boss's spells. Next to the name it shows the mob's type: Weak, Rare, Raid Mob (the /con says it would take considerable effort, a large force or an army to defeat) or Raid Boss (on the achievement or checked raid boss list). A normal mob shows none. Your own /con counts first; for a mob you haven't /conned in that zone it is what most players' /cons said. With several mobs at once, the DPS overlay's title and HP bar follow the one with the lowest estimated HP.
 ### Your overlays
 Make your own timer and text overlays and pick them in a trigger.
 ### Floating combat text

@@ -21,10 +21,10 @@ public partial class MainViewModelTests
 
         for (int i = 0; i < 4; i++)
         {
-            h.Vm.BonusXp.Observe(i < 2 ? 1.1 : 2, 5, FightStart.AddMinutes(i));
+            h.Vm.BonusXp.Observe(i < 2 ? 1.2 : 2, 5, FightStart.AddMinutes(i));
         }
 
-        Assert.Contains("+55%", h.Vm.BonusXpText, StringComparison.Ordinal);
+        Assert.Contains("+60%", h.Vm.BonusXpText, StringComparison.Ordinal);
         h.Vm.BonusXp.Observe(2, 5, FightStart.AddMinutes(4));
         h.Vm.BonusXp.Observe(2, 5, FightStart.AddMinutes(5));
         h.Vm.Refresh();

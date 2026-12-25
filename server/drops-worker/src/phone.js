@@ -74,6 +74,7 @@ ${COMMUNITY_JS}
   var key = store.getItem("eqoPhoneKey") || "";
   var server = store.getItem("eqoServer") || "";
   var SPECIAL = ["fangbreaker", "frostreaver", "lethar", "mischief", "oakwynd", "teek", "vaniki"];
+  var OWN_RATES = ["fangbreaker", "lethar", "oakwynd", "vaniki"]; // the same drops as every other server, at their own rates
   var RESOURCE_HUNTER = ["fangbreaker", "frostreaver"]; // the only servers with zone bonuses
   if (server && server !== "others" && SPECIAL.indexOf(server) < 0) server = "others"; // pooled with every normal-loot server
   var pooled = [];
@@ -211,14 +212,22 @@ ${COMMUNITY_JS}
     return searchMine(text);
   }
 
-  function rate(r) { return r.k > 0 ? Math.min(100, 100 * r.d / r.k) : 0; }
+  // Servers with special loot have the same drops as the others, at their own rates; n is the normal rate per kill.
+  function ownRates() { return OWN_RATES.indexOf(server) >= 0; }
+  function normal(r) { return r.n ? Math.min(100, 100 * r.n) : 0; }
+  function rate(r) { return !ownRates() && r.n ? normal(r) : r.k > 0 ? Math.min(100, 100 * r.d / r.k) : 0; }
+  function rateText(r) {
+    var here = rate(r), usual = ownRates() ? normal(r) : 0;
+    if (!here && !usual) return r.d ? plural(r.d, "drop", "drops") : "\u2013";
+    return (here ? pct(here) : "") + (usual ? (here ? " \u00b7 " : "") + "normal " + pct(usual) : "");
+  }
   function pct(v) { return (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) + "%"; }
 
   // One card per item: its totals, and its mobs by drop rate (the best 3, the rest behind "Show all").
   function itemCard(item, mobs) {
     // Mobs with at least 10 kills come first, so a lucky single kill doesn't top the list.
     function sure(r) { return r.k >= 10 ? 1 : 0; }
-    mobs.sort(function (a, b) { return sure(b) - sure(a) || rate(b) - rate(a) || b.d - a.d; });
+    mobs.sort(function (a, b) { return sure(b) - sure(a) || rate(b) - rate(a) || normal(b) - normal(a) || b.d - a.d; });
     var drops = 0, zones = {};
     mobs.forEach(function (r) { drops += r.d; zones[r.z] = 1; });
     var nz = Object.keys(zones).length, best = rate(mobs[0]);
@@ -231,7 +240,7 @@ ${COMMUNITY_JS}
       var left = el("span", null, r.m + " ");
       left.appendChild(el("em", null, "\u00b7 " + (r.z || "Unknown zone")));
       row.appendChild(left);
-      row.appendChild(el("span", null, r.k > 0 ? pct(rate(r)) : plural(r.d, "drop", "drops")));
+      row.appendChild(el("span", null, rateText(r)));
       row.title = plural(r.d, "drop", "drops") + (r.k > 0 ? " in " + plural(r.k, "kill", "kills") : "");
       box.appendChild(row);
     }
@@ -391,7 +400,8 @@ ${COMMUNITY_JS}
         var row = el("div", "row");
         row.appendChild(el("span", null, r.i));
         var right = el("span", null, plural(r.d, "drop", "drops") + " ");
-        if (d.k > 0) right.appendChild(el("em", null, "(" + (Math.round(1000 * r.d / d.k) / 10).toFixed(1) + "%)"));
+        r.k = d.k;
+        if (rate(r) || (ownRates() && normal(r))) right.appendChild(el("em", null, "(" + rateText(r) + ")"));
         row.appendChild(right);
         c.appendChild(row);
       });

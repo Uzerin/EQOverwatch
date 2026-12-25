@@ -413,16 +413,23 @@ public partial class MainViewModel
         }
 
         if (!string.IsNullOrEmpty(server)
-            && _pipeline.Drops.Table(server, DropScope.Everyone)
-                .Where(r => r.Mob.Equals(mob, StringComparison.OrdinalIgnoreCase) && r.Kills > 0)
+            && CachedDropTable(server)
+                .Where(r => r.Mob.Equals(mob, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(r => r.Kills)
-                .FirstOrDefault() is { } drops
-            && drops.Items.Count > 0)
+                .FirstOrDefault() is { } drops)
         {
-            lines.Add("Drops: " + string.Join(" · ", drops.Items
-                .OrderByDescending(i => i.Drops)
+            string[] top = drops.Items
+                .Where(i => i.Drops > 0 || i.NormalRate is not null)
+                .OrderByDescending(i => i.Drops).ThenByDescending(i => i.NormalRate ?? 0)
                 .Take(3)
-                .Select(i => $"{i.Item} {i.Drops.ToString(culture)} in {drops.Kills.ToString(culture)} kill{(drops.Kills == 1 ? string.Empty : "s")}")));
+                .Select(i => i.Drops > 0
+                    ? $"{i.Item} {i.Drops.ToString(culture)} in {drops.Kills.ToString(culture)} kill{(drops.Kills == 1 ? string.Empty : "s")}"
+                    : $"{i.Item} {(100 * i.NormalRate!.Value).ToString("0.0", culture)}% on normal servers")
+                .ToArray();
+            if (top.Length > 0)
+            {
+                lines.Add("Drops: " + string.Join(" · ", top));
+            }
         }
 
         IReadOnlyList<MobCardSpell> spells = IsRaidBoss(mob) || RaidRules.Any(r => r.MobText.Trim().Equals(mob.Trim(), StringComparison.OrdinalIgnoreCase))

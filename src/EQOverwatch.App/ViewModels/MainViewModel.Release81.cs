@@ -104,6 +104,7 @@ public partial class MainViewModel
     {
         _pipeline.LiveDps.Notice += OnNotice;
         InitializeInterruptAlerts();
+        _pipeline.MobExperience.SetWeakProbe(mob => _mobLevels.Find(mob)?.Traits.HasFlag(Core.Parsing.MobTraits.Weak) == true);
         _pipeline.MobExperience.LiveKill += _bonusXp.Observe;
         _bonusXp.Changed += active =>
         {

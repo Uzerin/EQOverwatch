@@ -13,7 +13,16 @@ namespace EQOverwatch.App.ViewModels;
 
 /// <summary>One row of the drop table: a mob (or item) heading, or an item (or mob) under it.</summary>
 public sealed record DropRowView(string Name, string Zone, string Kills, string Drops, string Rate, double RateBar, bool IsHeading, string? StatsItem,
-    string Buy = "", string Sell = "", string? BuyTip = null, string AverageCoin = "", string? CoinTip = null);
+    string Buy = "", string Sell = "", string? BuyTip = null, string AverageCoin = "", string? CoinTip = null)
+{
+    /// <summary>The rate on normal servers, shown next to a special loot server's own rate; "–" when no normal server has seen it.</summary>
+    public string NormalRate { get; init; } = string.Empty;
+
+    public double NormalRateSort { get; init; }
+
+    /// <summary>Known from other servers, not seen on this one yet (shown in grey).</summary>
+    public bool IsUnseen { get; init; }
+}
 
 /// <summary>An imported drops file in the sharing view.</summary>
 public sealed record DropSourceView(string Tag, string Server, string Text);
@@ -50,6 +59,13 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string _dropSearch = string.Empty;
 
+    /// <summary>The server shown has special loot: its own rate is shown next to the normal one.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DropRateHeader))]
+    private bool _showNormalRate;
+
+    public string DropRateHeader => ShowNormalRate ? "Rate Here" : "Rate";
+
     /// <summary>0 By mob, 1 By item, 2 Sharing.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDropTableView), nameof(IsDropSharingView), nameof(DropFirstColumn), nameof(DropSecondColumn))]
@@ -67,7 +83,8 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private IReadOnlyList<DropRowView> _dropDetailRows = Array.Empty<DropRowView>();
 
-    private Dictionary<DropRowView, IReadOnlyList<DropRowView>> _dropDetails = new();
+    /// <summary>Makes the right-hand rows of a mob or item when it is picked (making all of them on every rebuild took too long).</summary>
+    private Dictionary<DropRowView, Func<IReadOnlyList<DropRowView>>> _dropDetails = new();
 
     [ObservableProperty]
     private string _dropStatus = "Fills in from your logs: kills, and items looted from corpses. Each kill or drop counts once, however many of your logs saw it.";
@@ -129,7 +146,7 @@ public sealed partial class MainViewModel
 
     partial void OnSelectedDropRowChanged(DropRowView? value)
     {
-        DropDetailRows = value is not null && _dropDetails.TryGetValue(value, out IReadOnlyList<DropRowView>? rows) ? rows : Array.Empty<DropRowView>();
+        DropDetailRows = value is not null && _dropDetails.TryGetValue(value, out Func<IReadOnlyList<DropRowView>>? rows) ? rows() : Array.Empty<DropRowView>();
         OnPropertyChanged(nameof(DropDetailTitle));
     }
 
@@ -354,7 +371,8 @@ public sealed partial class MainViewModel
             if (tableToo)
             {
                 IReadOnlyList<string> pool = server is null || SelectedDropScope != DropScope.Everyone ? Array.Empty<string>() : PoolFor(server);
-                _dropTable = server is null ? Array.Empty<DropMobRow>() : store.Table(TableServers(server, all), SelectedDropScope, pool);
+                _dropTable = server is null ? Array.Empty<DropMobRow>() : DropTableFor(server);
+                ShowNormalRate = server is not null && HasOwnRates(server) && SelectedDropScope == DropScope.Everyone && PoolNormalLootDrops;
                 DropPoolText = PoolText(server, pool);
                 List<string> zones = new[] { AllDropZones }
                     .Concat(_dropTable.Select(r => r.Zone).Where(z => z.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -401,21 +419,27 @@ public sealed partial class MainViewModel
         bool Matches(string text) => search.Length == 0 || text.Contains(search, StringComparison.OrdinalIgnoreCase);
         IEnumerable<DropMobRow> mobs = _dropTable.Where(r => SelectedDropZone == AllDropZones || string.Equals(r.Zone, SelectedDropZone, StringComparison.OrdinalIgnoreCase));
         var rows = new List<DropRowView>();
-        var details = new Dictionary<DropRowView, IReadOnlyList<DropRowView>>();
+        var details = new Dictionary<DropRowView, Func<IReadOnlyList<DropRowView>>>();
         Func<string, DropRowView, DropRowView> priced = ItemPricer(SelectedDropServer);
         if (DropView == 1)
         {
             // By item: each item on the left; the mobs that dropped it on the right.
-            var byItem = mobs.SelectMany(m => m.Items.Select(i => (Item: i.Item, Mob: m, i.Drops)))
+            var byItem = mobs.SelectMany(m => m.Items.Select(i => (Item: i.Item, Mob: m, i.Drops, i.NormalRate)))
                 .GroupBy(x => x.Item, StringComparer.OrdinalIgnoreCase)
                 .Where(g => Matches(g.Key) || g.Any(x => Matches(x.Mob.Mob)))
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
-            foreach (IGrouping<string, (string Item, DropMobRow Mob, int Drops)> item in byItem)
+            foreach (IGrouping<string, (string Item, DropMobRow Mob, int Drops, double? NormalRate)> item in byItem)
             {
-                var row = priced(item.Key, new DropRowView(item.Key, string.Empty, string.Empty, Count(item.Sum(x => x.Drops)), string.Empty, 0, true, item.Key));
+                var row = priced(item.Key, new DropRowView(item.Key, string.Empty, string.Empty, Count(item.Sum(x => x.Drops)), string.Empty, 0, true, item.Key)
+                {
+                    IsUnseen = ShowNormalRate && item.All(x => x.Drops == 0),
+                });
                 rows.Add(row);
-                details[row] = item.OrderByDescending(x => (double)x.Drops / Math.Max(1, x.Mob.Kills)).ThenBy(x => x.Mob.Mob, StringComparer.OrdinalIgnoreCase)
-                    .Select(x => new DropRowView(x.Mob.Mob, x.Mob.Zone, Count(x.Mob.Kills), Count(x.Drops), Rate(x.Drops, x.Mob.Kills), Bar(x.Drops, x.Mob.Kills), false, null))
+                details[row] = () => item.OrderByDescending(x => ShownRate(x.Drops, x.Mob.Kills, x.NormalRate)).ThenByDescending(x => x.NormalRate ?? 0).ThenBy(x => x.Mob.Mob, StringComparer.OrdinalIgnoreCase)
+                    .Select(x => new DropRowView(x.Mob.Mob, x.Mob.Zone, Count(x.Mob.Kills), Count(x.Drops), Rate(x.Drops, x.Mob.Kills, x.NormalRate), Bar(x.Drops, x.Mob.Kills, x.NormalRate), false, null)
+                    {
+                        NormalRate = ShowNormalRate ? Percent(x.NormalRate) : string.Empty, NormalRateSort = x.NormalRate ?? 0, IsUnseen = ShowNormalRate && x.Drops == 0,
+                    })
                     .ToList();
             }
         }
@@ -427,6 +451,7 @@ public sealed partial class MainViewModel
             {
                 var row = new DropRowView(mob.Mob, mob.Zone, Count(mob.Kills), string.Empty, string.Empty, 0, true, null)
                 {
+                    IsUnseen = ShowNormalRate && mob.Kills == 0,
                     AverageCoin = mob.Coin is { Kills: > 0 } c ? $"{EQOverwatch.Core.Vendors.VendorPriceStore.PriceText(c.Average)} ({Count(c.Kills)})" : "—",
                     CoinTip = mob.Coin is { Kills: > 0 } t
                         ? $"Average {EQOverwatch.Core.Vendors.VendorPriceStore.PriceText(t.Average)} over {Count(t.Kills)} kill{(t.Kills == 1 ? string.Empty : "s")} whose coin was not split"
@@ -434,8 +459,11 @@ public sealed partial class MainViewModel
                         : "No coin seen from this mob without a group split yet.",
                 };
                 rows.Add(row);
-                details[row] = mob.Items.OrderByDescending(i => i.Drops).ThenBy(i => i.Item, StringComparer.OrdinalIgnoreCase)
-                    .Select(i => priced(i.Item, new DropRowView(i.Item, string.Empty, string.Empty, Count(i.Drops), Rate(i.Drops, mob.Kills), Bar(i.Drops, mob.Kills), false, i.Item)))
+                details[row] = () => mob.Items.OrderByDescending(i => i.Drops).ThenByDescending(i => i.NormalRate ?? 0).ThenBy(i => i.Item, StringComparer.OrdinalIgnoreCase)
+                    .Select(i => priced(i.Item, new DropRowView(i.Item, string.Empty, string.Empty, Count(i.Drops), Rate(i.Drops, mob.Kills, i.NormalRate), Bar(i.Drops, mob.Kills, i.NormalRate), false, i.Item)
+                    {
+                        NormalRate = ShowNormalRate ? Percent(i.NormalRate) : string.Empty, NormalRateSort = i.NormalRate ?? 0, IsUnseen = ShowNormalRate && i.Drops == 0,
+                    }))
                     .ToList();
             }
         }
@@ -456,10 +484,15 @@ public sealed partial class MainViewModel
 
         static string Count(int n) => n.ToString("N0", CultureInfo.CurrentCulture);
 
-        static string Rate(int drops, int kills) =>
-            kills == 0 ? string.Empty : (100.0 * drops / kills).ToString("0.0", CultureInfo.CurrentCulture) + "%";
+        // A special loot server shows its own counts; the shared table's rate is exact (doubled drops are halves), not the rounded count's.
+        double ShownRate(int drops, int kills, double? normal) =>
+            !ShowNormalRate && normal is { } n ? n : drops == 0 || kills == 0 ? 0 : (double)drops / kills;
 
-        static double Bar(int drops, int kills) => kills == 0 ? 0 : Math.Clamp(60.0 * drops / kills, 2, 60);
+        static string Percent(double? rate) => rate is { } r ? (100.0 * r).ToString("0.0", CultureInfo.CurrentCulture) + "%" : "–";
+
+        string Rate(int drops, int kills, double? normal) => ShownRate(drops, kills, normal) is > 0 and double rate ? Percent(rate) : "–";
+
+        double Bar(int drops, int kills, double? normal) => ShownRate(drops, kills, normal) is > 0 and double rate ? Math.Clamp(60.0 * rate, 2, 60) : 0;
     }
 
     /// <summary>Opens the item's Allakhazam search page in the browser.</summary>
