@@ -89,6 +89,9 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.33.1
+- Updated Community tab
+
 ### 1.33.0
 - Game Updates has an Events tab showing in-game events, reminders and the achievements each character still needs
 

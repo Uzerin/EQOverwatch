@@ -3584,6 +3584,7 @@ async function communityStats(env) {
     since: everyone?.first ? day(everyone.first) : "",
     k: totals.k, d: totals.d, i: totals.i, h: totals.h, t: totals.t || 0,
     downloads: github.downloads, releases: github.releases, latest: github.latest, latestDate: github.latestDate,
+    latestDownloads: github.latestDownloads, // the latest version's installer and zip downloads ("Clients updated 2/92")
     copper: totals.copper || 0,
     raids: history.raids, raidsWeek: history.raidsWeek,
     weekKills: history.weekKills || 0, weekRaids: history.weekRaids || 0, weekNew: history.weekNew || 0, new30: history.new30 || 0,
@@ -3709,7 +3710,7 @@ async function sharedValue(env, name, seconds, make) {
  */
 async function releasesOrLast(env) {
   const cache = caches.default;
-  const key = new Request("https://cache.eqoverwatch/value/community-releases-v2");
+  const key = new Request("https://cache.eqoverwatch/value/community-releases-v3");
   const hit = await cache.match(key);
   if (hit) return hit.json();
   let value = await releases();
@@ -3728,7 +3729,7 @@ async function releasesOrLast(env) {
 
 /** Download totals of the app's public releases (installers and zips, not checksums). */
 async function releases() {
-  const out = { downloads: 0, releases: 0, latest: "", latestDate: "" };
+  const out = { downloads: 0, releases: 0, latest: "", latestDate: "", latestDownloads: 0 };
   try {
     for (let page = 1; page <= 5; page++) {
       const response = await fetch(`https://api.github.com/repos/Uzerin/EQOverwatch/releases?per_page=100&page=${page}`,
@@ -3738,10 +3739,13 @@ async function releases() {
       for (const r of list) {
         if (r.draft) continue;
         out.releases++;
-        for (const a of r.assets || []) if (!a.name.endsWith(".sha256")) out.downloads += a.download_count || 0;
+        let count = 0;
+        for (const a of r.assets || []) if (!a.name.endsWith(".sha256")) count += a.download_count || 0;
+        out.downloads += count;
         if (!out.latest && !r.prerelease) {
           out.latest = (r.tag_name || "").replace(/^v/, "");
           out.latestDate = (r.published_at || "").slice(0, 10);
+          out.latestDownloads = count;
         }
       }
       if (list.length < 100) break;

@@ -5212,20 +5212,21 @@
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Style="{StaticResource HintText}" Text="Players" Margin="0,2,24,2"/>
                             <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CommunityPlayersText}" Margin="0,2"/>
-                            <TextBlock Grid.Row="1" Style="{StaticResource HintText}" Text="This week" Margin="0,2,24,2"
+                            <TextBlock Grid.Row="1" Style="{StaticResource HintText}" Text="Latest version" Margin="0,2,24,2"
+                                       ToolTip="Clients updated: downloads of the latest version (installer and zip) / players all time."/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CommunityLatestText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="2" Style="{StaticResource HintText}" Text="This week" Margin="0,2,24,2"
                                        ToolTip="Since Monday 00:00 UTC, the same weeks as the Growth chart."/>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CommunityWeekText}" Margin="0,2"/>
-                            <TextBlock Grid.Row="2" Style="{StaticResource HintText}" Text="Shared data" Margin="0,2,24,2"/>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CommunityDataText}" Margin="0,2"/>
-                            <TextBlock Grid.Row="3" Style="{StaticResource HintText}" Text="Downloads" Margin="0,2,24,2"/>
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CommunityDownloadsText}" Margin="0,2"/>
-                            <TextBlock Grid.Row="4" Style="{StaticResource HintText}" Text="Players since" Margin="0,2,24,2"/>
-                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding CommunitySinceText}" Margin="0,2"/>
-                            <TextBlock Grid.Row="5" Style="{StaticResource HintText}" Text="Platinum looted" Margin="0,2,24,2"/>
-                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding CommunityPlatinumText}" Margin="0,2"/>
-                            <TextBlock Grid.Row="6" Style="{StaticResource HintText}" Text="Raid bosses" Margin="0,2,24,2"
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CommunityWeekText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="3" Style="{StaticResource HintText}" Text="Shared data" Margin="0,2,24,2"/>
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CommunityDataText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="4" Style="{StaticResource HintText}" Text="Platinum looted" Margin="0,2,24,2"/>
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding CommunityPlatinumText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="5" Style="{StaticResource HintText}" Text="Raid bosses killed" Margin="0,2,24,2"
                                        ToolTip="Raid boss kills players shared for Server First."/>
-                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding CommunityRaidText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding CommunityRaidText}" Margin="0,2"/>
+                            <TextBlock Grid.Row="6" Style="{StaticResource HintText}" Text="Overwatch birthday" Margin="0,2,24,2"/>
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="Oct 27, 2026" Margin="0,2"/>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
                             <StackPanel Margin="0,0,32,0">

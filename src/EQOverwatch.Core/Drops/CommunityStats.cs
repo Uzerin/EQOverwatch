@@ -21,6 +21,9 @@ public sealed record CommunityStats(
     /// <summary>Task completions shared (0 from a service before 1.25.4).</summary>
     public long Tasks { get; init; }
 
+    /// <summary>Installer and zip downloads of the latest version (null from a service before 1.33.1).</summary>
+    public int? LatestDownloads { get; init; }
+
     /// <summary>Platinum everyone looted, in copper.</summary>
     public long Copper { get; init; }
 
@@ -109,6 +112,7 @@ public sealed record CommunityStats(
             Text(root, "latest"), Text(root, "latestDate"), servers)
         {
             Tasks = Num(root, "t"),
+            LatestDownloads = root.TryGetProperty("latestDownloads", out _) ? (int)Num(root, "latestDownloads") : null,
             Copper = Num(root, "copper"),
             RaidKills = (int)Num(root, "raids"),
             RaidKillsWeek = (int)Num(root, "raidsWeek"),

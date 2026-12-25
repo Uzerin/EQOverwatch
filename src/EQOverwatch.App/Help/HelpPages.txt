@@ -308,9 +308,9 @@ Searches every line of your logs from the server picked at the top. Every word m
 # Community
 ## Community
 ### EQ Overwatch
-How many players used EQ Overwatch today, this week and since it started (and how many are new in the last 30 days), this week's activity since Monday (kills, raid bosses and new players), the data everyone has shared (kills, drops, unique items, leveling hours and task completions) and how often the app was downloaded.
+How many players used EQ Overwatch today, this week and since it started (and how many are new in the last 30 days), this week's activity since Monday (kills, raid bosses and new players), the data everyone has shared (kills, drops, unique items, leveling hours and task completions) and when EQ Overwatch was first released. Latest version shows the newest version and its date; Clients updated is that version's downloads (installer and zip, which in-app updates use) / players all time.
 ### Platinum, raids and charts
-Platinum looted is the coin everyone picked up, all time. Raid bosses counts the raid boss kills players shared for Server First, all time and in the last 7 days. Growth shows kills per week (bars, left axis) and players all time (line, right axis) since the start; Busiest Times shows when kills happen, by day and hour in your local time (hover a square for its count). "Today" counts mean the last 24 hours.
+Platinum looted is the coin everyone picked up, all time. Raid bosses killed counts the raid boss kills players shared for Server First, all time and in the last 7 days. Growth shows kills per week (bars, left axis) and players all time (line, right axis) since the start; Busiest Times shows when kills happen, by day and hour in your local time (hover a square for its count). "Today" counts mean the last 24 hours.
 ### By Server
 The same counts for each server. Active Players shows players in the last 24 hours / all time, and Unique Items counts each different item once. Servers with special loot rules have their own row; every other server is counted together as All others. Updated about once an hour.
 

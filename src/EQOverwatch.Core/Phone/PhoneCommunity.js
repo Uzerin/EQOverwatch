@@ -20,12 +20,12 @@ function eqoCommunity(c) {
     ".eqc tr.eqc-s{cursor:pointer}.eqc tr.eqc-x td{border-top:0;padding-top:0;text-align:left;white-space:normal;color:#8b949e;font-size:12px}</style>";
   h += '<div class="eqc"><div class="eqc-h">EQ Overwatch</div>';
   h += row("Players", n(c.today) + " today · " + n(c.week) + " this week · " + n(c.ever) + " all time" + (c.new30 ? " · +" + n(c.new30) + " in the last 30 days" : ""));
+  h += row("Latest version", c.latest ? "v" + esc(c.latest) + " on " + day(c.latestDate) + (c.latestDownloads == null ? "" : " - Clients updated " + n(c.latestDownloads) + "/" + n(c.ever)) : "—");
   h += row("This week", n(c.weekKills) + " kills · " + n(c.weekRaids) + " raid bosses · " + n(c.weekNew) + " new players");
   h += row("Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " unique items · " + n(c.h) + " leveling hours · " + n(c.t) + " tasks");
-  h += row("Downloads", c.latest ? n(c.downloads) + " · latest v" + esc(c.latest) + " on " + day(c.latestDate) + (c.releases ? " · " + n(c.releases) + " releases" : "") : "—");
-  h += row("Players since", c.since ? day(c.since) : "—");
   h += row("Platinum looted", n(Math.floor((c.copper || 0) / 1000)) + " pp all time", "#e3b341");
-  h += row("Raid bosses", n(c.raids) + " killed all time · " + n(c.raidsWeek) + " last 7 days");
+  h += row("Raid bosses killed", n(c.raids) + " all time · " + n(c.raidsWeek) + " last 7 days");
+  h += row("Overwatch birthday", "Oct 27, 2026"); // the first release (also in MainWindow.xaml)
 
   var g = c.growth || [];
   if (g.length > 1) {

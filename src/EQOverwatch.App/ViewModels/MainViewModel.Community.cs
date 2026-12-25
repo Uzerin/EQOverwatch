@@ -25,13 +25,10 @@ public sealed partial class MainViewModel
     private string _communityPlayersText = "—";
 
     [ObservableProperty]
+    private string _communityLatestText = "—";
+
+    [ObservableProperty]
     private string _communityDataText = "—";
-
-    [ObservableProperty]
-    private string _communityDownloadsText = "—";
-
-    [ObservableProperty]
-    private string _communitySinceText = "—";
 
     [ObservableProperty]
     private string _communityStatus = "Loading community stats…";
@@ -61,14 +58,14 @@ public sealed partial class MainViewModel
         string N(long n) => n.ToString("N0", c);
         CommunityPlayersText = $"{N(stats.PlayersToday)} today · {N(stats.PlayersWeek)} this week · {N(stats.PlayersEver)} all time"
             + (stats.NewPlayers30 > 0 ? $" · +{N(stats.NewPlayers30)} in the last 30 days" : string.Empty);
+        CommunityLatestText = stats.Latest.Length == 0 ? "—"
+            : $"v{stats.Latest} on {CommunityStats.Day(stats.LatestDate)}"
+                + (stats.LatestDownloads is int updated ? $" - Clients updated {N(updated)}/{N(stats.PlayersEver)}" : string.Empty);
         CommunityWeekText = $"{N(stats.WeekKills)} kills · {N(stats.WeekRaids)} raid bosses · {N(stats.WeekNewPlayers)} new players";
         _communityRaw = stats.Raw;
         CommunityDataText = $"{N(stats.Kills)} kills · {N(stats.Drops)} drops · {N(stats.Items)} unique items · {N(stats.LevelingHours)} leveling hours · {N(stats.Tasks)} tasks";
-        CommunityDownloadsText = stats.Releases == 0 ? "—"
-            : $"{N(stats.Downloads)} · latest v{stats.Latest} on {CommunityStats.Day(stats.LatestDate)} · {N(stats.Releases)} releases";
-        CommunitySinceText = stats.Since.Length > 0 ? CommunityStats.Day(stats.Since) : "—";
         CommunityPlatinumText = $"{N(stats.Copper / 1000)} pp all time";
-        CommunityRaidText = $"{N(stats.RaidKills)} killed all time · {N(stats.RaidKillsWeek)} last 7 days";
+        CommunityRaidText = $"{N(stats.RaidKills)} all time · {N(stats.RaidKillsWeek)} last 7 days";
         CommunityGrowth = stats.Growth;
         CommunityHeat.Clear();
         if (stats.HeatUtc.Count == 168)

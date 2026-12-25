@@ -19,8 +19,7 @@ public partial class MainViewModelTests
                 new[] { new CommunityServer("frostreaver", 4, 38, 301442, 91783, 5000, 842), new CommunityServer("others", 0, 5, 13660, 105, 40, 41) }));
 
             Assert.Equal("7 today · 23 this week · 61 all time", h.Vm.CommunityPlayersText);
-            Assert.Equal("2,140 · latest v1.19.2 on Dec 12, 2026 · 58 releases", h.Vm.CommunityDownloadsText);
-            Assert.Equal("Oct 3, 2026", h.Vm.CommunitySinceText);
+            Assert.Equal("v1.19.2 on Dec 12, 2026", h.Vm.CommunityLatestText);
             Assert.Equal(new[] { "Frostreaver", "All others" }, h.Vm.CommunityServers.Select(r => r.Server));
             Assert.Equal("301,442", h.Vm.CommunityServers[0].Kills);
 
@@ -30,7 +29,7 @@ public partial class MainViewModelTests
                 Growth = new[] { new CommunityWeek("2026-11-16", 4000, 12) },
             });
             Assert.Equal("196,858 pp all time", h.Vm.CommunityPlatinumText);
-            Assert.Equal("120 killed all time · 9 last 7 days", h.Vm.CommunityRaidText);
+            Assert.Equal("120 all time · 9 last 7 days", h.Vm.CommunityRaidText);
             Assert.Equal(168, h.Vm.CommunityHeat.Count);
             Assert.Single(h.Vm.CommunityGrowth!);
         }
