@@ -240,7 +240,7 @@ public sealed partial class MainViewModel
     private void RestoreTabs(AppSettings settings)
     {
         SelectedTriggersTab = Math.Clamp(settings.LastTriggersTab, 0, 3);
-        SelectedLootTab = Math.Clamp(settings.LastLootTab, 0, 3);
+        SelectedLootTab = Math.Clamp(AppSettings.MigrateLootTab(settings.LastLootTab, settings.TabLayout), 0, 4);
         SelectedRaidTab = Math.Clamp(settings.LastRaidTab, 0, RaidLinkRaidTab);
         SelectedProgressTab = Math.Clamp(settings.LastProgressTab, 0, 6);
         SelectedLogsTab = Math.Clamp(settings.LastLogsTab, 0, 1);

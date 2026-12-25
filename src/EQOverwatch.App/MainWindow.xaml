@@ -1750,6 +1750,26 @@
                                             </Style>
                                         </DataGridTextColumn.ElementStyle>
                                     </DataGridTextColumn>
+                                    <DataGridTemplateColumn Header="Type" SortMemberPath="TypeOrder" Width="Auto">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ItemsControl ItemsSource="{Binding Types}" Focusable="False" VerticalAlignment="Center" Margin="6,0">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Orientation="Horizontal"/>
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Margin="0,0,5,0" Padding="6,0,6,1" CornerRadius="4" Background="{Binding Color}">
+                                                                <TextBlock Foreground="White" FontSize="11.5" FontWeight="SemiBold" Text="{Binding Text}"/>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="Zone" Binding="{Binding Zone}" Width="Auto"/>
                                     <DataGridTextColumn Header="Kill Time" Binding="{Binding KillTimeText}" SortMemberPath="KillTime" Width="Auto"/>
                                     <DataGridTextColumn Header="Raid Link" Binding="{Binding RaidLinkText}" Width="Auto">
@@ -2209,6 +2229,29 @@
                     </StackPanel>
                 </TabItem.Header>
                 <TabControl Margin="0,6,0,0" SelectedIndex="{Binding SelectedLootTab, Mode=TwoWay}">
+                    <TabControl.Resources>
+                    <Style x:Key="DropViewTab" TargetType="RadioButton">
+                        <Setter Property="Margin" Value="0,0,6,0"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Border x:Name="Box" Padding="12,5" CornerRadius="6" BorderThickness="1"
+                                            BorderBrush="{DynamicResource BorderSoftBrush}" Background="Transparent">
+                                        <ContentPresenter x:Name="Text" TextElement.Foreground="{DynamicResource TextMutedBrush}"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter TargetName="Text" Property="TextElement.Foreground" Value="White"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    </TabControl.Resources>
 
                     <TabItem Header="Loot Log">
                         <Grid Margin="6">
@@ -2435,27 +2478,6 @@
                     <TabItem Header="Drop Table">
                         <Grid Margin="6">
                             <Grid.Resources>
-                                <Style x:Key="DropViewTab" TargetType="RadioButton">
-                                    <Setter Property="Margin" Value="0,0,6,0"/>
-                                    <Setter Property="Cursor" Value="Hand"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="RadioButton">
-                                                <Border x:Name="Box" Padding="12,5" CornerRadius="6" BorderThickness="1"
-                                                        BorderBrush="{DynamicResource BorderSoftBrush}" Background="Transparent">
-                                                    <ContentPresenter x:Name="Text" TextElement.Foreground="{DynamicResource TextMutedBrush}"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsChecked" Value="True">
-                                                        <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}"/>
-                                                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                                        <Setter TargetName="Text" Property="TextElement.Foreground" Value="White"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
                                 <Style x:Key="DropTableOnly" TargetType="FrameworkElement">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                     <Style.Triggers>
@@ -2705,6 +2727,122 @@
                                 </StackPanel>
                             </ScrollViewer>
                         </Grid>
+                    </TabItem>
+
+                    <TabItem Header="Loot Buckets">
+                        <DockPanel Margin="6">
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="Expansion"/>
+                                <ComboBox Width="200" ItemsSource="{Binding LootBucketExpansions}" SelectedItem="{Binding SelectedLootBucketExpansion, Mode=TwoWay}" Margin="0,0,16,0"/>
+                                <RadioButton GroupName="LootBucketKinds" VerticalAlignment="Center" Style="{StaticResource DropViewTab}" Content="Raid Bosses" IsChecked="{Binding IsRaidLootBuckets, Mode=TwoWay}"/>
+                                <RadioButton GroupName="LootBucketKinds" VerticalAlignment="Center" Style="{StaticResource DropViewTab}" Content="Rare Mobs" IsChecked="{Binding IsRareLootBuckets, Mode=TwoWay}"/>
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="Search" Margin="10,0,10,0"/>
+                                <TextBox Width="220" Text="{Binding LootBucketSearch, UpdateSourceTrigger=PropertyChanged, Delay=250}" ToolTip="A mob or item name, or part of one. Looks in every expansion."/>
+                            </StackPanel>
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource HintText}" Margin="0,0,0,8"
+                                       Text="On random loot servers, every mob in a bucket can drop any of its items. Tier 1 raid bosses are the hardest. No Known Bucket lists the mobs that aren't known to share loot."/>
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding LootBucketTitle}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource SectionTitle}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasLootBuckets}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Grid Visibility="{Binding HasLootBuckets, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <DockPanel Grid.Column="0" Margin="0,0,16,0">
+                                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionTitle}" Text="Buckets"/>
+                                    <Grid VerticalAlignment="Top">
+                                    <DataGrid ItemsSource="{Binding LootBucketRows}" SelectedItem="{Binding SelectedLootBucket, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                        <DataGrid.Style>
+                                            <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsLootBucketSearch}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGrid.Style>
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Bucket" Binding="{Binding Name, Mode=OneWay}" Width="Auto" MinWidth="110"/>
+                                            <DataGridTextColumn Header="Mobs" Binding="{Binding Mobs, Mode=OneWay}" Width="Auto" MinWidth="50" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Items" Binding="{Binding Items, Mode=OneWay}" Width="Auto" MinWidth="50" ElementStyle="{StaticResource NumericCell}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <DataGrid ItemsSource="{Binding LootBucketRows}" SelectedItem="{Binding SelectedLootBucket, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                              Visibility="{Binding IsLootBucketSearch, Converter={StaticResource BoolToVisibility}}">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Expansion" Binding="{Binding Expansion, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Kind" Binding="{Binding Kind, Mode=OneWay}" Width="Auto"/>
+                                            <DataGridTextColumn Header="Bucket" Binding="{Binding Name, Mode=OneWay}" Width="Auto" MinWidth="110"/>
+                                            <DataGridTextColumn Header="Mobs" Binding="{Binding Mobs, Mode=OneWay}" Width="Auto" MinWidth="50" ElementStyle="{StaticResource NumericCell}"/>
+                                            <DataGridTextColumn Header="Items" Binding="{Binding Items, Mode=OneWay}" Width="Auto" MinWidth="50" ElementStyle="{StaticResource NumericCell}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    </Grid>
+                                </DockPanel>
+                                <DockPanel Grid.Column="1" Margin="0,0,16,0">
+                                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionTitle}" Text="{Binding LootBucketTitle}"/>
+                                    <DataGrid ItemsSource="{Binding LootBucketMobs}" SelectedItem="{Binding SelectedLootBucketMob, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" VerticalAlignment="Top">
+                                        <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Mob" Binding="{Binding Name, Mode=OneWay}" Width="Auto" MinWidth="160">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Margin" Value="2,0"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMatch}" Value="True">
+                                                            <Setter Property="FontWeight" Value="Bold"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Header="Level" Binding="{Binding Level, Mode=OneWay}" Width="Auto" MinWidth="50" ElementStyle="{StaticResource NumericCell}"/>
+                                        <DataGridTextColumn Header="HP" Binding="{Binding Hp, Mode=OneWay}" SortMemberPath="HpSort" Width="Auto" MinWidth="50" ElementStyle="{StaticResource NumericCell}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </DockPanel>
+                                <DockPanel Grid.Column="2">
+                                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionTitle}" Text="{Binding LootBucketItemsTitle}"/>
+                                    <DataGrid ItemsSource="{Binding LootBucketItems}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Tag="{Binding}">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Best mobs for this item"
+                                                      Command="{Binding PlacementTarget.Tag.BestMobsForCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Vendors and prices"
+                                                      Command="{Binding PlacementTarget.Tag.ShowItemPricesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
+                                        <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Item" Binding="{Binding Item, Mode=OneWay}" Width="Auto" MinWidth="160">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Margin" Value="2,0"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMatch}" Value="True">
+                                                            <Setter Property="FontWeight" Value="Bold"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Header="" Binding="{Binding Kind, Mode=OneWay}" Width="Auto" MinWidth="70"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </DockPanel>
+                            </Grid>
+                        </DockPanel>
                     </TabItem>
 
                     <TabItem Header="Items &amp; Scrolls">
@@ -3715,7 +3853,7 @@
                                             <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                             <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedLevelingServer}" Tag="Leveling" SelectionChanged="ServerPicker_Changed" Margin="0,0,16,0"/>
                                             <TextBlock Text="Level" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                            <TextBox Width="50" VerticalAlignment="Center" Text="{Binding LevelingLevel, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
+                                            <ComboBox Width="96" VerticalAlignment="Center" ItemsSource="{Binding LevelingBands}" SelectedItem="{Binding SelectedLevelingBand, Mode=TwoWay}" MaxDropDownHeight="360" Margin="0,0,16,0"/>
                                             <RadioButton Content="Solo" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind"
                                                          IsChecked="{Binding LevelingSolo}"/>
                                             <RadioButton Content="Group" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind" IsChecked="{Binding LevelingGroupChoice}"/>
@@ -5936,7 +6074,7 @@
                                         <CheckBox Content="Participate in anonymous sharing" IsChecked="{Binding AnonymousSharing}" Margin="0,2,0,4"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Text="When on, this is shared:"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="10,2,0,6" LineHeight="20"
-                                                   Text="• Loot: kills and drops&#10;• Raid bosses: the mobs you ticked, and their spell timers&#10;• Exp: XP per zone and level, task rewards and hot zones&#10;• Mobs: kill times, /con levels, resists and plat per hour&#10;• Zone bonuses&#10;• The daily player count&#10;• Sharing errors: what failed and the app version"/>
+                                                   Text="• Loot: kills and drops&#10;• Raid bosses: the mobs you ticked, and their spell timers&#10;• Exp: XP per zone and level, task rewards and hot zones&#10;• Mobs: kill times, /con levels and types, resists and plat per hour&#10;• Zone bonuses&#10;• The daily player count&#10;• Sharing errors: what failed and the app version"/>
                                         <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
                                                    Text="Shared data downloads when the app opens after you played, uploads when you close it with the X, and does both every hour while you play. Server First kills go at once."/>
                                         <StackPanel Orientation="Horizontal" Margin="0,8,0,2">

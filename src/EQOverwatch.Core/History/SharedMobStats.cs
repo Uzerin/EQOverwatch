@@ -1,4 +1,5 @@
-﻿using EQOverwatch.Core.Spells;
+﻿using EQOverwatch.Core.Parsing;
+using EQOverwatch.Core.Spells;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -16,12 +17,15 @@ public sealed record SharedKill(
     [property: JsonPropertyName("t")] long Start,
     [property: JsonPropertyName("z"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Zone = null);
 
-/// <summary>A mob's level range in a zone, from /con.</summary>
+/// <summary>
+/// A mob's level range in a zone, from /con, and its type there (<see cref="MobTraits"/> as a number: 0 a normal mob, null not known).
+/// </summary>
 public sealed record SharedLevel(
     [property: JsonPropertyName("m")] string Mob,
     [property: JsonPropertyName("z")] string Zone,
     [property: JsonPropertyName("lo")] int Lowest,
-    [property: JsonPropertyName("hi")] int Highest);
+    [property: JsonPropertyName("hi")] int Highest,
+    [property: JsonPropertyName("t"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Type = null);
 
 /// <summary>Spells cast on a mob of one resist type (1 magic ... 5 disease): how many landed and how many were resisted.</summary>
 public sealed record SharedResist(
@@ -122,6 +126,11 @@ public sealed class SharedMobStats
         List<SharedLevel> use = here.Count > 0 ? here : found;
         return use.Count == 0 ? null : new MobLevels(mob, use.Min(l => l.Lowest), use.Max(l => l.Highest), here.Count > 0 ? zone : null);
     }
+
+    /// <summary>The type most players' /cons gave the mob in <paramref name="zone"/>; null when nobody shared one or the zone is not known.</summary>
+    public MobTraits? TypeOf(string mob, string? zone) =>
+        string.IsNullOrWhiteSpace(zone) ? null
+            : (MobTraits?)_levels[mob.Trim()].FirstOrDefault(l => l.Type is not null && l.Zone.Equals(zone.Trim(), StringComparison.OrdinalIgnoreCase))?.Type;
 
     /// <summary>The lowest and highest mob level seen in a zone, or null.</summary>
     public (int Lowest, int Highest)? ZoneRange(string zone)

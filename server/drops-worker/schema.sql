@@ -174,8 +174,10 @@ CREATE TABLE IF NOT EXISTS mob_levels (
   zone TEXT NOT NULL COLLATE NOCASE,
   lo INTEGER NOT NULL,
   hi INTEGER NOT NULL,
+  type INTEGER, -- from /con: 1 rare + 2 raid mob + 4 weak, 0 a normal mob, null not known
   PRIMARY KEY (contributor, mob, zone)
 );
+-- Added in 1.31.1 (existing databases): ALTER TABLE mob_levels ADD COLUMN type INTEGER;
 
 CREATE TABLE IF NOT EXISTS mob_resists (
   contributor TEXT NOT NULL,

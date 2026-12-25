@@ -28,6 +28,38 @@ public sealed record MobCardTag(string Text, string Color)
     public static readonly MobCardTag Rare = new("Rare", "#FF1D6FD1");
     public static readonly MobCardTag RaidMob = new("Raid Mob", "#FFB45309");
     public static readonly MobCardTag RaidBoss = new("Raid Boss", "#FFB91C1C");
+
+    /// <summary>One list per combination, so an unchanged type is the same object.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(bool Boss, MobTraits Traits), IReadOnlyList<MobCardTag>> Lists = new();
+
+    /// <summary>A mob's labels: raid boss, else raid mob, else weak; rare is added to any of them. Empty for a normal mob.</summary>
+    public static IReadOnlyList<MobCardTag> For(bool raidBoss, MobTraits traits) => Lists.GetOrAdd((raidBoss, traits), static key =>
+    {
+        var tags = new List<MobCardTag>();
+        if (key.Boss)
+        {
+            tags.Add(RaidBoss);
+        }
+        else if (key.Traits.HasFlag(MobTraits.Raid))
+        {
+            tags.Add(RaidMob);
+        }
+        else if (key.Traits.HasFlag(MobTraits.Weak))
+        {
+            tags.Add(Weak);
+        }
+
+        if (key.Traits.HasFlag(MobTraits.Rare))
+        {
+            tags.Add(Rare);
+        }
+
+        return tags;
+    });
+
+    /// <summary>Raid Boss, Raid Mob, Rare, Weak, then none; a rare one comes first within its kind.</summary>
+    public static int Order(IReadOnlyList<MobCardTag> tags) =>
+        (tags.Contains(RaidBoss) ? 0 : tags.Contains(RaidMob) ? 2 : tags.Contains(Weak) ? 6 : tags.Count > 0 ? 4 : 8) + (tags.Contains(Rare) ? 0 : 1);
 }
 
 /// <summary>
@@ -315,31 +347,14 @@ public partial class MainViewModel
 
     /// <summary>
     /// The mob's type: a raid boss only when an achievement or the service's list says so (a tick alone doesn't count), else a raid mob
-    /// or weak by its last /consider in the zone; rare is added to any of them. Empty for a normal mob.
+    /// or weak by your last /consider in the zone, else by what most players' /cons there said; rare is added to any of them. Empty for a
+    /// normal mob.
     /// </summary>
     public IReadOnlyList<MobCardTag> MobTags(string mob, string? zone = null)
     {
-        MobTraits traits = _mobLevels.Find(mob, zone)?.Traits ?? MobTraits.None;
-        var tags = new List<MobCardTag>();
-        if (AlwaysRaidBoss(mob, zone))
-        {
-            tags.Add(MobCardTag.RaidBoss);
-        }
-        else if (traits.HasFlag(MobTraits.Raid))
-        {
-            tags.Add(MobCardTag.RaidMob);
-        }
-        else if (traits.HasFlag(MobTraits.Weak))
-        {
-            tags.Add(MobCardTag.Weak);
-        }
-
-        if (traits.HasFlag(MobTraits.Rare))
-        {
-            tags.Add(MobCardTag.Rare);
-        }
-
-        return tags;
+        (MobTraits Traits, bool Typed) own = _mobLevels.TypeOf(mob, zone) ?? default;
+        MobTraits traits = own.Typed ? own.Traits : own.Traits | (SharedMobs()?.TypeOf(mob, zone) ?? MobTraits.None);
+        return MobCardTag.For(AlwaysRaidBoss(mob, zone), traits);
     }
 
     /// <summary>"HP ~1.2M · Regen ~45/s", or "HP ~1.2M" when the regen is not known.</summary>

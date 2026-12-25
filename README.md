@@ -26,6 +26,7 @@ as many characters as you play, without touching the game.
 - Loot, money (coin from trades too) and raid attendance tracking.
 - Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server, or on all servers together.
 - Drop Table: pick a mob or an item on the left to see its drops or the mobs that drop it, with drop rates for each server, pooled with other players and with servers whose loot is normal (EverQuest live and TLP servers only).
+- Loot Buckets: which raid bosses and rare mobs share their loot on random loot servers, for every expansion, with levels, HP and every known item.
 
 **Leveling and TLP servers**
 - Leveling: the best zones for your level, ranked from every server's shared data, with Resource Hunter bonus zones first, and which hot zone is up at each level.
@@ -87,7 +88,13 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
-### 1.31.0
+### 1.32.0
+- Loot has a Loot Buckets tab showing which raid bosses and rare mobs share loot on random loot servers
+- The level on Leveling > Zones is now picked from a list of 5-level ranges
+- Encounter list shows if a mob is weak, rare, a raid mob or a raid boss
+- Mob types are shared between players along with mob levels
+
+### 1.31.x
 - Mob Card shows if a mob is weak, rare, a raid mob or a raid boss
 - Fixed rare mobs' levels being saved under the wrong name
 

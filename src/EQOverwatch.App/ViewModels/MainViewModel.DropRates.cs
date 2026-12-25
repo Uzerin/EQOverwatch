@@ -16,6 +16,7 @@ public sealed partial class MainViewModel
         string? item = row switch
         {
             LootLineRow l => l.Item,
+            LootBucketItemRow b => b.Item,
             DropRowView d => d.StatsItem ?? (IsDropsByItem && d.IsHeading ? d.Name : null),
             string s => s,
             _ => null,

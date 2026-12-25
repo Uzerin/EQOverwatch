@@ -113,7 +113,7 @@ public sealed partial class AppSettings
     /// <summary>The Triggers tab's last sub-tab (Custom, Raid, Spells, AAs &amp; Discs).</summary>
     public int LastTriggersTab { get; set; }
 
-    /// <summary>The Loot tab's last sub-tab (Loot Log, Drop Table, Items &amp; Scrolls).</summary>
+    /// <summary>The Loot tab's last sub-tab (Loot Log, Drop Table, Loot Buckets, Items &amp; Scrolls, Posted Loot).</summary>
     public int LastLootTab { get; set; }
 
     /// <summary>The Raid tab's last sub-tab (Attendance, Mob History, Players &amp; Pets).</summary>
@@ -127,12 +127,16 @@ public sealed partial class AppSettings
 
     /// <summary>
     /// Which tab arrangement <see cref="LastTabIndex"/> was saved with: 0 = the original 20 tabs, 1 = with the Triggers group,
-    /// 2 = with the Loot, Raid, Progress and Logs groups too, 3 = with the Game Updates tab before Settings.
+    /// 2 = with the Loot, Raid, Progress and Logs groups too, 3 = with the Game Updates tab before Settings,
+    /// 4 = with Loot Buckets after the Drop Table.
     /// </summary>
     public int TabLayout { get; set; }
 
     /// <summary>The current tab arrangement; see <see cref="TabLayout"/>.</summary>
-    public const int CurrentTabLayout = 3;
+    public const int CurrentTabLayout = 4;
+
+    /// <summary>Where a saved Loot sub-tab is now: the ones after the Drop Table moved one place right for Loot Buckets.</summary>
+    public static int MigrateLootTab(int index, int layout) => layout < 4 && index >= 2 ? index + 1 : index;
 
     /// <summary>
     /// Turns a tab index saved with an older arrangement into the current main tab and, when the old tab is now a sub-tab, its
@@ -141,7 +145,7 @@ public sealed partial class AppSettings
     public static (int MainTab, int SubTab) MigrateTabIndex(int index, int layout)
     {
         index = Math.Max(0, index);
-        if (layout >= CurrentTabLayout)
+        if (layout >= 3)
         {
             return (index, -1);
         }
@@ -172,7 +176,7 @@ public sealed partial class AppSettings
             3 => (3, 0),
             4 => (3, 1),
             5 => (4, 0),
-            6 => (3, 2),
+            6 => (3, 3),
             7 => (4, 1),
             8 => (5, 0),
             9 => (5, 1),

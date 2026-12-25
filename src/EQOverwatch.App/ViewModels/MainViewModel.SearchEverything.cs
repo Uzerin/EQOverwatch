@@ -12,7 +12,7 @@ public sealed partial class MainViewModel
 {
     public const int MaxSearchHitsPerKind = 12;
     private const int EncounterTab = 2;
-    private const int ItemsAndScrollsTab = 2;
+    private const int ItemsAndScrollsTab = 3;
 
     /// <summary>Everything matching <paramref name="text"/> (part of a name, any case), grouped by kind.</summary>
     public IReadOnlyList<SearchHit> SearchEverything(string? text)

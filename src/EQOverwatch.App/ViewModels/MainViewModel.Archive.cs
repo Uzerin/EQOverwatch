@@ -45,12 +45,17 @@ public sealed partial class MainViewModel
     private long _bossHistoricalVersion = -1;
     private DateTime _lastBossHistoryCheck;
     private volatile bool _bossHistoryDirty = true;
+    private volatile bool _mobTypesDirty;
     private readonly List<OverlayProfile> _overlayProfiles = new();
 
     private void InitializeArchive()
     {
         _bossHistory.Changed += () => _bossHistoryDirty = true;
-        _mobLevels.Changed += () => _bossHistoryDirty = true;
+        _mobLevels.Changed += () =>
+        {
+            _bossHistoryDirty = true;
+            _mobTypesDirty = true;
+        };
         RebuildProfileNames();
     }
 
@@ -86,6 +91,12 @@ public sealed partial class MainViewModel
                 _pipeline.BossAbilities.Learn(imported.Completed);
                 QueueClassRanking(imported.Completed); // old logs read in: past expansions' kills for the ranking
             }
+        }
+
+        if (_mobTypesDirty)
+        {
+            _mobTypesDirty = false;
+            ShowMobTypes();
         }
 
         if (_bossHistoryDirty)

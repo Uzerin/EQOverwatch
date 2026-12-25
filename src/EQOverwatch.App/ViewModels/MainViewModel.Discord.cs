@@ -187,10 +187,34 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>The Type column again, after a /con, a read of the logs or a download changed what is known.</summary>
+    private void ShowMobTypes()
+    {
+        _typesShown.Clear();
+        foreach (EncounterRowViewModel row in Encounters)
+        {
+            row.Types = TypesShown(row.TargetName, row.Zone);
+        }
+    }
+
+    /// <summary>Types worked out since they last changed: the list can hold over 100,000 fights of a few thousand mobs.</summary>
+    private readonly Dictionary<(string Mob, string Zone), IReadOnlyList<MobCardTag>> _typesShown = new();
+
+    private IReadOnlyList<MobCardTag> TypesShown(string mob, string zone)
+    {
+        if (!_typesShown.TryGetValue((mob, zone), out IReadOnlyList<MobCardTag>? types))
+        {
+            _typesShown[(mob, zone)] = types = MobTags(mob, zone);
+        }
+
+        return types;
+    }
+
     private void ShowRaidBossTick(EncounterRowViewModel row)
     {
         row.IsAlwaysRaidBoss = AlwaysRaidBoss(row.TargetName, row.Zone);
         row.IsRaidBoss = row.IsAlwaysRaidBoss || IsRaidBoss(row.TargetName, row.Zone);
+        row.Types = TypesShown(row.TargetName, row.Zone);
     }
 
     private void RestoreDiscord(Core.Settings.AppSettings settings)

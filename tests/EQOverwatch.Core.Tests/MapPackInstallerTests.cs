@@ -153,7 +153,7 @@ public sealed class MapPackInstallerTests : IDisposable
     [InlineData(18, 0, 4, 2)]   // old Players & Pets -> Raid / Players & Pets
     [InlineData(19, 0, 8, -1)]  // old Settings
     [InlineData(1, 1, 1, -1)]   // Triggers keeps its saved sub-tab
-    [InlineData(6, 1, 3, 2)]    // Items & Scrolls -> Loot / Items & Scrolls
+    [InlineData(6, 1, 3, 3)]    // Items & Scrolls -> Loot / Items & Scrolls
     [InlineData(10, 1, 5, 2)]   // Leveling -> Progress / Leveling
     [InlineData(12, 1, 6, -1)]  // Maps
     [InlineData(13, 1, 7, 1)]   // Log Search -> Logs / Log Search

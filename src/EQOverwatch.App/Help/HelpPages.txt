@@ -100,7 +100,7 @@ Type the ability, its duration and cooldown, whose use to show and the overlays 
 # Encounter DPS
 ## Encounter DPS
 ### Fights
-Every fight from your logs is listed on the left. A fight ends after a set number of seconds with no combat (Settings, General). Filter by date or mob name; Ctrl-click or Shift-click several fights to see them as one.
+Every fight from your logs is listed on the left. A fight ends after a set number of seconds with no combat (Settings, General). Filter by date or mob name; Ctrl-click or Shift-click several fights to see them as one. Type shows if the mob is Weak, Rare, a Raid Mob or a Raid Boss, like the Mob Card; it is blank for a normal mob and for one nobody has /conned in that zone.
 ### The damage table
 Each player's damage, DPS, scaled DPS (over the whole fight), max hit, crits and hit rate, with class ranks. Pet damage counts under its owner when that is on (Raid, Players & Pets).
 ### Slow %
@@ -177,6 +177,18 @@ By Mob shows each mob's average coin, from kills whose coin was not split ("You 
 ### Buy and Sell
 Buy is the cheapest merchant's median price; hover over it to see every merchant that sells the item. Sell is the median price merchants have paid you for it. — means no price is known yet. Right-click an item for Vendors and prices.
 
+## Loot Buckets
+### What it shows
+On random loot servers (Frostreaver, Teek and Mischief), mobs of similar strength share their loot: any mob in a bucket can drop any of the bucket's items. Pick an expansion and Raid Bosses or Rare Mobs, then a bucket, to see its mobs with their level and HP (estimated from kills), and every item known for it.
+### Buckets
+Raid boss buckets are tiers, and Tier 1 is the hardest. Rare mob buckets are level ranges. Items marked Common turn up in many buckets, so they are listed last.
+### No Known Bucket
+Mobs that aren't known to share loot. Pick one to see only its own items. An expansion with nothing known says No data yet.
+### Search
+Type part of a mob or item name to find it in every expansion. Matches are bold and at the top.
+### Updates
+The list is checked for new mobs and corrections once a day, without an app update. A mob that shows as rare when you /con it is added to the expansion of the zone it was seen in, from everyone's shared mob types.
+
 ## Items & Scrolls
 ### Find an item
 Searches the inventory files of all your characters. The files come from /outputfile inventory; the game commands are at the top.
@@ -245,7 +257,7 @@ Each character's play time, XP, platinum, kills and skill-ups by day on the serv
 
 ## Leveling
 ### Best zones
-The best zones for a level, solo, in a group or for AA, ranked from your own play and every server's shared data. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. Pick any server to see the zones of the expansions open there; when a character logs in, the tab takes its server and the lowest level among your logged-in characters there. A server or level you pick yourself stays until you close the app, and Solo, Group or AA only changes when you click it. On Resource Hunter servers, today's experience and AA bonus zones are listed first. The time to your next level uses your own XP rate. Lesson of the Devoted is shown with the minutes left while it runs; its double XP is left out of every saved and shared zone and mob number. The 10 best zones are listed, and zones you played in that band are always added below them; a zone is ranked once 3 players and 5 hours are in, and until then the Data column shows what it still needs. Your time to the next level, today's bonus zone, the server's rules and its expansions sit across the top; Best mobs and the Leveling path sit beside the table, or under it on a narrow window. Median Mob HP is the middle hit points of the zone's mobs in your level band (or of all its mobs when none in the band is known), and Best mobs shows each mob's HP, both worked out from everyone's kills.
+The best zones for a level, solo, in a group or for AA, ranked from your own play and every server's shared data. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. Pick any server to see the zones of the expansions open there; when a character logs in, the tab takes its server and the lowest level among your logged-in characters there. The levels are picked in ranges of 5, up to the server's level cap. A server or level you pick yourself stays until you close the app, and Solo, Group or AA only changes when you click it. On Resource Hunter servers, today's experience and AA bonus zones are listed first. The time to your next level uses your own XP rate. Lesson of the Devoted is shown with the minutes left while it runs; its double XP is left out of every saved and shared zone and mob number. The 10 best zones are listed, and zones you played in that band are always added below them; a zone is ranked once 3 players and 5 hours are in, and until then the Data column shows what it still needs. Your time to the next level, today's bonus zone, the server's rules and its expansions sit across the top; Best mobs and the Leveling path sit beside the table, or under it on a narrow window. Median Mob HP is the middle hit points of the zone's mobs in your level band (or of all its mobs when none in the band is known), and Best mobs shows each mob's HP, both worked out from everyone's kills.
 ### Leveling path
 The best zone for each level in turn, from every server's data.
 ### Tasks
@@ -334,7 +346,7 @@ Back up saves your data in one zip file; Restore puts it back. The app checks fo
 ### Overlay windows
 Tick the overlays to show. Unlock them to move and resize, then lock them so the mouse reaches EverQuest. Test overlays shows sample alerts and bars.
 ### Mob card
-When you /con a mob, it shows what the app knows about it: your kills of it on every server, its estimated HP and regen (from its regen, or the damage your usual kill of it takes, like the DPS overlay's HP %), its biggest hit, the server first for bosses, resists, its top 3 drops on the server you conned from, and a raid boss's spells. Next to the name it shows the mob's type: Weak, Rare, Raid Mob (the /con says it would take considerable effort, a large force or an army to defeat) or Raid Boss (on the achievement or checked raid boss list). A normal mob shows none. With several mobs at once, the DPS overlay's title and HP bar follow the one with the lowest estimated HP.
+When you /con a mob, it shows what the app knows about it: your kills of it on every server, its estimated HP and regen (from its regen, or the damage your usual kill of it takes, like the DPS overlay's HP %), its biggest hit, the server first for bosses, resists, its top 3 drops on the server you conned from, and a raid boss's spells. Next to the name it shows the mob's type: Weak, Rare, Raid Mob (the /con says it would take considerable effort, a large force or an army to defeat) or Raid Boss (on the achievement or checked raid boss list). A normal mob shows none. Your own /con counts first; for a mob you haven't /conned in that zone it is what most players' /cons said. With several mobs at once, the DPS overlay's title and HP bar follow the one with the lowest estimated HP.
 ### Your overlays
 Make your own timer and text overlays and pick them in a trigger.
 ### Floating combat text
@@ -353,7 +365,7 @@ Windows notifications for tells, level-ups and personal bests while EverQuest is
 
 ## Sharing
 ### Anonymous sharing
-Shares your kills and drops, raid boss ticks and spell timers, experience, mob stats, zone bonuses and the daily player count, and uses everyone's. No names leave your PC; it all goes under one random id. Turning it off stops sharing. Shared data syncs when the app opens after you played, every hour while you play, and when you close it (a small Closing window shows each step, so the app never looks frozen); the Drop Table's shared counts are worked out four times a day.
+Shares your kills and drops, raid boss ticks and spell timers, experience, mob stats, levels and types, zone bonuses and the daily player count, and uses everyone's. No names leave your PC; it all goes under one random id. Turning it off stops sharing. Shared data syncs when the app opens after you played, every hour while you play, and when you close it (a small Closing window shows each step, so the app never looks frozen); the Drop Table's shared counts are worked out four times a day.
 ### Sharing light
 The Sharing light in the top bar is green when the last uploads and downloads worked and red when one failed; hover over it for the reason. A failed part tries again on its own every 15 minutes. Click the red light, or Retry now in Settings, Sharing, to try at once. Shared mob stats and Server First are downloaded for the servers you played in the last two weeks (all of them if none) and for the server the Server First tab shows. Each failure is listed under Problems lately in Settings, General and kept in sharing.log in the app's data folder for 30 days. While sharing is on, failures are also reported to EQ Overwatch (what failed, which request, the reply code, the server's own error and the app version, without character names, ids or file paths) so they can be fixed; one that can't be sent waits until the service answers again.
 ### Not from shared info

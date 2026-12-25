@@ -184,6 +184,9 @@ public static class TlpServers
     /// <summary>The level cap an expansion launched with, or null.</summary>
     public static int? OriginalCap(int expansion) => expansion >= 1 && expansion < Caps.Length ? Caps[expansion] : null;
 
+    /// <summary>The highest level in the game.</summary>
+    public static int MaxLevel { get; } = Caps.Max() ?? 1;
+
     private static DateOnly D(int y, int m, int d) => new(y, m, d);
 
     private static TlpUnlock U(int[] expansions, DateOnly? date, string bonus = "", int? cap = null, bool estimated = false, string note = "") =>

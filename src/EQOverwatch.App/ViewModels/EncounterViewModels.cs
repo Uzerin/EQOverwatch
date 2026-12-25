@@ -38,6 +38,14 @@ public sealed partial class EncounterRowViewModel : ObservableObject
     [ObservableProperty]
     private bool _isAlwaysRaidBoss;
 
+    /// <summary>The mob's type (Weak, Rare, Raid Mob, Raid Boss) as on the mob card; empty for a normal mob or one nobody has /conned.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TypeOrder))]
+    private IReadOnlyList<MobCardTag> _types = Array.Empty<MobCardTag>();
+
+    /// <summary>Sorts the Type column: raid bosses first, mobs with no type last.</summary>
+    public int TypeOrder => MobCardTag.Order(Types);
+
     [ObservableProperty]
     private string _startText = string.Empty;
 

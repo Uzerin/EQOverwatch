@@ -63,6 +63,30 @@ public sealed partial class MainViewModel
     private string _levelingZonesFolder = string.Empty;
 
     public ObservableCollection<string> LevelingServers { get; } = new();
+    /// <summary>The level ranges to pick from, "1–5" to the server's level cap.</summary>
+    public ObservableCollection<string> LevelingBands { get; } = new() { LevelingRanking.BandText(1) };
+
+    /// <summary>
+    /// The picked range of <see cref="LevelingLevel"/>. Picking one uses your character's level on the server when it is in the range, and
+    /// the range's first level otherwise.
+    /// </summary>
+    public string? SelectedLevelingBand
+    {
+        get => LevelingRanking.BandText(LevelingRanking.BandOf(LevelingLevel));
+        set
+        {
+            int index = value is null ? -1 : LevelingBands.IndexOf(value);
+            if (index < 0 || value == SelectedLevelingBand)
+            {
+                return;
+            }
+
+            int first = (index * LevelingRanking.BandSize) + 1;
+            int own = SelectedLevelingServer is { } server ? LevelOnServer(server) : 0;
+            LevelingLevel = own > 0 && LevelingRanking.BandOf(own) == first ? own : first;
+        }
+    }
+
     public ObservableCollection<ExpansionChoice> LevelingExpansionChoices { get; } = new();
     public ObservableCollection<LevelingZoneView> LevelingZoneRows { get; } = new();
     public ObservableCollection<LevelingPathView> LevelingPathRows { get; } = new();
@@ -198,8 +222,9 @@ public sealed partial class MainViewModel
         ShowLeveling();
     }
 
-    /// <summary>The level was typed by hand: it stays until the app closes.</summary>
+    /// <summary>The level was picked by hand: it stays until the app closes.</summary>
     private bool _levelingLevelByHand;
+    private int _levelingLevelPicked;
     private bool _settingLevelingLevel;
 
     partial void OnLevelingLevelChanged(int value)
@@ -207,22 +232,47 @@ public sealed partial class MainViewModel
         if (!_settingLevelingLevel)
         {
             _levelingLevelByHand = true;
+            _levelingLevelPicked = value;
             LevelingFollowText = string.Empty;
         }
 
+        OnPropertyChanged(nameof(SelectedLevelingBand));
         ShowLeveling();
     }
 
-    /// <summary>Sets the level for a server (<see cref="LevelOnServer"/>), unless one was typed by hand.</summary>
+    /// <summary>Sets the level for a server (<see cref="LevelOnServer"/>), unless one was picked by hand (one above this server's cap shows as the cap).</summary>
     private void SetLevelFor(string server)
     {
         if (_levelingLevelByHand)
         {
             _levelingLevelServer = server;
+            ShowLevelChoices(server, Math.Min(_levelingLevelPicked, LevelCapOf(server)));
             return;
         }
 
         int level = LevelOnServer(server);
+        ShowLevelChoices(server, level);
+    }
+
+    /// <summary>The highest level a server allows today; the game's highest on a server without a cap.</summary>
+    private static int LevelCapOf(string server) =>
+        Core.Tlp.TlpServers.Find(server)?.LevelCap(Core.Tlp.TlpServers.Today(DateTime.UtcNow)) ?? Core.Tlp.TlpServers.MaxLevel;
+
+    /// <summary>
+    /// Lists the level ranges up to the server's cap (or <paramref name="level"/>, when a character is above it) and picks one. Ranges are added
+    /// before and taken away after the pick, so the drop-down never loses its selection.
+    /// </summary>
+    private void ShowLevelChoices(string server, int level)
+    {
+        int count = ((Math.Max(LevelCapOf(server), level) - 1) / LevelingRanking.BandSize) + 1;
+        lock (LevelingBands) // a finished log scan can get here at the same time when there is no window (tests)
+        {
+            while (LevelingBands.Count < count)
+            {
+                LevelingBands.Add(LevelingRanking.BandText((LevelingBands.Count * LevelingRanking.BandSize) + 1));
+            }
+        }
+
         _settingLevelingLevel = true;
         try
         {
@@ -231,6 +281,14 @@ public sealed partial class MainViewModel
         finally
         {
             _settingLevelingLevel = false;
+        }
+
+        lock (LevelingBands)
+        {
+            while (LevelingBands.Count > count)
+            {
+                LevelingBands.RemoveAt(LevelingBands.Count - 1);
+            }
         }
     }
 

@@ -248,28 +248,28 @@ public sealed partial class MainViewModel
     private int _mobLevelRebuildRunning;
 
     /// <summary>
-    /// Once, in the background: reads every watched log for /consider levels and the zone each was seen in, so the saved level ranges
-    /// are kept per zone. Ranges saved before keep working as the fallback for mobs not seen in a zone.
+    /// Once, in the background: reads every watched log for /consider levels, the zone each was seen in and the mob's type, so the saved
+    /// level ranges are kept per zone and past fights show their mobs' types. The archived logs come after, waiting during a fight. Ranges saved before keep working as the fallback for mobs not seen in a zone.
     /// </summary>
     private void RebuildMobLevelsOnce()
     {
-        if (_mobLevels.ZonesRebuilt || Logs.Count == 0 || Interlocked.CompareExchange(ref _mobLevelRebuildRunning, 1, 0) != 0)
+        if ((_mobLevels.ZonesRebuilt && _mobLevels.TypesRead && _mobLevels.ArchivesRead) || Logs.Count == 0 || Interlocked.CompareExchange(ref _mobLevelRebuildRunning, 1, 0) != 0)
         {
             return;
         }
 
         var paths = Logs.Select(l => l.FilePath).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         MobLevelStore store = _mobLevels;
-        _ = Task.Run(() =>
+        _ = Core.Pipeline.HistoryThrottle.Run(() =>
         {
-            try
+            static List<ConSighting> Read(IEnumerable<string> logs, Action? pause)
             {
-                var sightings = new List<(string, int, string?)>();
-                foreach (string path in paths)
+                var sightings = new List<ConSighting>();
+                foreach (string path in logs)
                 {
                     try
                     {
-                        sightings.AddRange(MobLevelStore.ScanLog(path));
+                        sightings.AddRange(MobLevelStore.ScanLog(path, pause));
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
@@ -277,7 +277,23 @@ public sealed partial class MainViewModel
                     }
                 }
 
-                store.ObserveAll(sightings);
+                return sightings;
+            }
+
+            try
+            {
+                if (!store.ZonesRebuilt || !store.TypesRead)
+                {
+                    store.ObserveAll(Read(paths, null));
+                }
+
+                if (!store.ArchivesRead)
+                {
+                    IEnumerable<string> archives = Core.Drops.ArchiveLogs.Find(paths.Select(Path.GetDirectoryName).OfType<string>()).Select(a => a.Path);
+                    store.ObserveAll(Read(archives, () => Core.Pipeline.HistoryThrottle.Wait()), archived: true);
+                }
+
+                return true;
             }
             finally
             {

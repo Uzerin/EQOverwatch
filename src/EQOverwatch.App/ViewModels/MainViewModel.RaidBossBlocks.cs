@@ -75,6 +75,7 @@ public sealed partial class MainViewModel
 
         if (changed)
         {
+            _typesShown.Clear();
             foreach (EncounterRowViewModel row in Encounters)
             {
                 ShowRaidBossTick(row);

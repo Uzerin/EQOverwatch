@@ -12,8 +12,8 @@ work until an old backlog is first caught up.
 - **Player count:** once a day the app sends its anonymous id and its version. Stored: the id, the version, the first and last day seen.
 - **Two ids (1.30.1):** everything anonymous and the player count share one random id; Server First, the class ranking, phone items and
   Discord webhooks use another. `POST /v1/ids` moves an older app's data over once; which ids belonged together is not kept.
-- **Shared mob stats:** once a day per server, each install's new kills (time, damage, attackers), its /con level ranges by zone and
-  its resist counts. No names. Regen/HP, levels and resists are pooled over every server; best kills stay per server.
+- **Shared mob stats:** once a day per server, each install's new kills (time, damage, attackers), its /con level ranges and mob
+  types (rare, raid mob, weak) by zone and its resist counts. A mob's pooled type is the one most installs gave. No names. Regen/HP, levels and resists are pooled over every server; best kills stay per server.
 - **Server First (opt-in, off by default):** raid fights with more than 12 players on a named boss, shared WITH character names,
   guilds, classes, damage, healing and damage taken. The app warns before turning it on. A kill counts as a verified first only when
   shared within two days of happening (the worker's own clock). The same data gives class benchmarks per boss.
@@ -43,5 +43,9 @@ npx.cmd wrangler secret put ADMIN_KEY
 curl -H "Authorization: Bearer <ADMIN_KEY>" https://eqo-drops.eqoverwatch.workers.dev/v1/admin/stats
 curl -X DELETE -H "Authorization: Bearer <ADMIN_KEY>" https://eqo-drops.eqoverwatch.workers.dev/v1/admin/<server>/<id>
 ```
+
+Loot buckets (the app's own copy is `src/EQOverwatch.Core/Loot/LootBuckets.json`): it is bundled into the worker as the base.
+Once a day (09:00 UTC, `src/buckets.js`) the rare mobs and raid bosses conned since are added from the shared mob types, and the result is kept
+in KV for the apps, which ask for a newer list once a day. To correct a bucket, change the file, raise its `version` and deploy.
 
 Public counts: https://eqo-drops.eqoverwatch.workers.dev/v1/stats

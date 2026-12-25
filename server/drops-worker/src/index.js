@@ -83,6 +83,7 @@
 import { PHONE_PAGE } from "./phone.js";
 import { ICON_PNG_BASE64 } from "./icon.js";
 import { MOB_EXPANSION, ZONE_EXPANSION } from "./expansions.js";
+import { buildLootBuckets } from "./buckets.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_UNPACKED = 64 * 1024 * 1024;
@@ -270,6 +271,10 @@ export default {
     const at = new Date(event.scheduledTime);
     if (at.getUTCDay() === 1 && at.getUTCHours() === 17 && at.getUTCMinutes() < 10) {
       ctx.waitUntil(env.DB.prepare("PRAGMA optimize").run().catch((err) => console.error("optimize failed", String(err && err.stack || err))));
+    }
+    // Once a day: rare mobs and raid bosses conned since are added to the loot buckets.
+    if (at.getUTCHours() === 9 && at.getUTCMinutes() < 10) {
+      ctx.waitUntil(buildLootBuckets(env, at).catch((err) => console.error("loot buckets failed", String(err && err.stack || err))));
     }
     if (new Date(event.scheduledTime).getUTCHours() % 6 !== 4) {
       const caught = await env.DB.prepare("SELECT value FROM meta WHERE key = 'caught_up'").first();
@@ -460,6 +465,17 @@ async function route(request, env) {
 
   if (parts[1] === "marks" && parts.length === 2 && method === "GET") {
     return json(await marksDownload(env, url.searchParams.get("me") || ""), 200, { "Cache-Control": "private, max-age=300" });
+  }
+
+  // The loot buckets of random loot servers, built once a day (buckets.js) and kept in KV with its version as metadata.
+  if (parts[1] === "lootbuckets" && parts.length === 2 && method === "GET") {
+    const { value, metadata } = await env.FILES.getWithMetadata("lootbuckets", { type: "stream", cacheTtl: 3600 });
+    const version = Number(metadata && metadata.version) || 0;
+    if (!value || version <= (Number(url.searchParams.get("have")) || 0)) {
+      if (value) await value.cancel();
+      return new Response(null, { status: 204 });
+    }
+    return new Response(value, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
   }
 
   if (parts[1] === "timers" && parts.length === 2 && method === "GET") {
@@ -1804,6 +1820,8 @@ async function mobsUpload(request, env, server, id) {
   const mobName = (m) => killedNames.has(m.toLowerCase());
   const levels = file.levels.filter((l) => l && text(l.m) && text(l.z) && Number.isInteger(l.lo) && Number.isInteger(l.hi)
     && l.lo >= 1 && l.hi <= 255 && l.lo <= l.hi && mobName(l.m));
+  // A mob's type from /con (1.31.1): 1 rare + 2 raid mob + 4 weak, 0 a normal mob, null not known.
+  const type = (t) => Number.isInteger(t) && t >= 0 && t <= 5 ? t : null;
   const resists = file.resists.filter((r) => r && text(r.m) && Number.isInteger(r.r) && r.r >= 0 && r.r <= 20 && count(r.l) + count(r.x) > 0
     && mobName(r.m));
   // Vendor purchases (item, merchant, zone, price of one in copper): every server has the same prices, so they are pooled. Legends
@@ -1826,8 +1844,8 @@ async function mobsUpload(request, env, server, id) {
   // A kill sent again with its zone (1.14.6 sends old kills again once their zone is found) fills the zone in.
   const kill = env.DB.prepare("INSERT INTO mob_kills (server, contributor, mob, t, seconds, damage, players, zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
     "ON CONFLICT(server, contributor, mob, t) DO UPDATE SET zone = COALESCE(excluded.zone, mob_kills.zone)");
-  const level = env.DB.prepare("INSERT INTO mob_levels (contributor, mob, zone, lo, hi) VALUES (?, ?, ?, ?, ?) " +
-    "ON CONFLICT(contributor, mob, zone) DO UPDATE SET lo = excluded.lo, hi = excluded.hi");
+  const level = env.DB.prepare("INSERT INTO mob_levels (contributor, mob, zone, lo, hi, type) VALUES (?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(contributor, mob, zone) DO UPDATE SET lo = excluded.lo, hi = excluded.hi, type = COALESCE(excluded.type, mob_levels.type)");
   const resist = env.DB.prepare("INSERT INTO mob_resists (contributor, mob, type, landed, resisted) VALUES (?, ?, ?, ?, ?) " +
     "ON CONFLICT(contributor, mob, type) DO UPDATE SET landed = excluded.landed, resisted = excluded.resisted");
   const buy = env.DB.prepare("INSERT INTO vendor_buys (server, contributor, item, vendor, t, zone, copper) VALUES (?, ?, ?, ?, ?, ?, ?) " +
@@ -1837,7 +1855,7 @@ async function mobsUpload(request, env, server, id) {
   const statements = kills.map((k) => kill.bind(server, id, k.m, k.t, k.s, k.d, k.p, k.z || null))
     .concat(buys.map((b) => buy.bind(server, id, b.i, b.v, b.t, b.z || null, b.c)))
     .concat(eras.map((e) => era.bind(server, id, e.i, e.k, e.x)))
-    .concat(levels.map((l) => level.bind(id, l.m, l.z, l.lo, l.hi)))
+    .concat(levels.map((l) => level.bind(id, l.m, l.z, l.lo, l.hi, type(l.t))))
     .concat(resists.map((r) => resist.bind(id, r.m, r.r, count(r.l), count(r.x))));
   for (let i = 0; i < statements.length; i += 100) {
     await env.DB.batch(statements.slice(i, i + 100));
@@ -2321,6 +2339,24 @@ async function mobsDownload(env, server) {
 
 let mobsBuilding = null;
 
+/** One row per mob and zone from rows per mob, zone and type: the whole level range, and the type most installs gave (t left out when none did). */
+function poolLevels(rows) {
+  const pooled = new Map();
+  for (const r of rows) {
+    const key = r.m.toLowerCase() + "|" + r.z.toLowerCase();
+    let p = pooled.get(key);
+    if (!p) pooled.set(key, p = { row: { m: r.m, z: r.z, lo: r.lo, hi: r.hi }, n: 0 });
+    p.row.lo = Math.min(p.row.lo, r.lo);
+    p.row.hi = Math.max(p.row.hi, r.hi);
+    // On a tie a type wins over "normal".
+    if (r.t !== null && (r.n > p.n || (r.n === p.n && p.row.t === 0))) {
+      p.row.t = r.t;
+      p.n = r.n;
+    }
+  }
+  return [...pooled.values()].map((p) => p.row);
+}
+
 /**
  * Every server's mob stats file (key "" is a server with no kills or purchases of its own), saved in the cache. Returns what makes a
  * server's file again, and the servers that have one of their own.
@@ -2357,8 +2393,8 @@ async function buildAllMobs(env) {
     }
   }
 
-  const levels = ((await env.DB.prepare(
-    `SELECT mob AS m, zone AS z, MIN(lo) AS lo, MAX(hi) AS hi FROM mob_levels WHERE contributor NOT IN (${blocked}) GROUP BY mob, zone`).all()).results || []);
+  const levels = poolLevels((await env.DB.prepare(
+    `SELECT mob AS m, zone AS z, type AS t, MIN(lo) AS lo, MAX(hi) AS hi, COUNT(*) AS n FROM mob_levels WHERE contributor NOT IN (${blocked}) GROUP BY mob, zone, type`).all()).results || []);
   const resists = ((await env.DB.prepare(
     `SELECT mob AS m, type AS r, SUM(landed) AS l, SUM(resisted) AS x FROM mob_resists WHERE contributor NOT IN (${blocked}) GROUP BY mob, type`).all()).results || []);
   // Each vendor's median price of one of each item, with how many purchases it comes from (prices differ by faction and charisma).

@@ -475,7 +475,7 @@ public class ArchiveAndSyncDataTests
                 "[Wed Oct 21 19:45:00 2026] a bandit scowls at you, ready to attack -- what would you like your tombstone to say? (Lvl: 31)") + Crlf);
 
             var found = MobLevelStore.ScanLog(path).ToList();
-            Assert.Equal(new (string, int, string?)[] { ("a bandit", 8, null), ("a bandit", 12, "Qeynos Hills"), ("a bandit", 31, "Rathe Mountains") }, found);
+            Assert.Equal(new (string, int, string?)[] { ("a bandit", 8, null), ("a bandit", 12, "Qeynos Hills"), ("a bandit", 31, "Rathe Mountains") }, found.Select(f => (f.Mob, f.Level, f.Zone)));
 
             var store = new MobLevelStore();
             store.SetStoragePath(levels);

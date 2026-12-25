@@ -175,6 +175,7 @@ public sealed partial class MainViewModel
             }
 
             ClearRegenCache();
+            _mobTypesDirty = true;
             ReportSharing("Mob stats", null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or System.Text.Json.JsonException)
@@ -207,7 +208,7 @@ public sealed partial class MainViewModel
         HashSet<string> killed = KilledMobs();
         bool IsMob(string name) => IsShareableMob(name, killed);
         List<SharedLevel> levels = _mobLevels.All().Where(l => !string.IsNullOrEmpty(l.Zone) && IsMob(l.Mob))
-            .Select(l => new SharedLevel(l.Mob, l.Zone!, l.Lowest, l.Highest)).Take(20_000).ToList();
+            .Select(l => new SharedLevel(l.Mob, l.Zone!, l.Lowest, l.Highest, l.Typed ? (int)l.Traits : null)).Take(20_000).ToList();
         var resists = new List<SharedResist>();
         foreach (string mob in _pipeline.ResistStore.Mobs().Where(IsMob))
         {
@@ -430,12 +431,14 @@ public sealed partial class MainViewModel
         string zone = zoneRow.Zone;
         Dictionary<string, (int Lo, int Hi)> levels = ZoneMobs(zone, KilledMobs());
 
-        // Experience per kill your characters on this server got near this level.
+        // Experience per kill your characters on this server got at these levels.
+        int band = LevelingRanking.BandOf(LevelingLevel);
+        int middle = band + (LevelingRanking.BandSize / 2);
         var xp = new Dictionary<string, (double Total, int Kills)>(StringComparer.OrdinalIgnoreCase);
         foreach (WatchedLogConfig log in Logs.Where(l => string.Equals(l.ServerName, server, StringComparison.OrdinalIgnoreCase)))
         {
             foreach (MobExperienceRow row in _pipeline.MobExperience.Rows(log.CharacterName, log.ServerName)
-                         .Where(r => Math.Abs(r.Level - LevelingLevel) <= 2 && levels.ContainsKey(r.Mob)))
+                         .Where(r => LevelingRanking.BandOf(r.Level) == band && levels.ContainsKey(r.Mob)))
             {
                 xp[row.Mob] = xp.TryGetValue(row.Mob, out var had) ? (had.Total + row.TotalPercent, had.Kills + row.Kills) : (row.TotalPercent, row.Kills);
             }
@@ -444,7 +447,7 @@ public sealed partial class MainViewModel
         CultureInfo culture = CultureInfo.CurrentCulture;
         foreach ((string mob, (int lo, int hi)) in levels
                      .OrderByDescending(p => xp.TryGetValue(p.Key, out var x) && x.Kills > 0 ? x.Total / x.Kills : -1)
-                     .ThenBy(p => Math.Abs(((p.Value.Lo + p.Value.Hi) / 2) - LevelingLevel))
+                     .ThenBy(p => Math.Abs(((p.Value.Lo + p.Value.Hi) / 2) - middle))
                      .Take(5))
         {
             bool known = xp.TryGetValue(mob, out var x) && x.Kills > 0;
@@ -454,7 +457,7 @@ public sealed partial class MainViewModel
 
         LevelingBestMobsTitle = LevelingBestMobs.Count == 0
             ? $"No mobs seen in {zone} yet (/con them to learn their levels)."
-            : $"Best mobs in {zone} at level {LevelingLevel.ToString(culture)}";
+            : $"Best mobs in {zone} at levels {LevelingRanking.BandText(band)}";
     }
 
     /// <summary>The Experience tab's zone median: everyone's XP per hour in the character's zone and level band, or "—".</summary>

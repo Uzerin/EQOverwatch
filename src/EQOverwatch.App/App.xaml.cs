@@ -323,6 +323,7 @@ public partial class CompanionApp : Application
         _viewModel.ConfigureServerFirsts(new EQOverwatch.Core.Firsts.HttpServerFirstService(_sharedDropsHttp));
         _viewModel.ConfigureClassRanking(new EQOverwatch.Core.Firsts.HttpClassRankingService(_sharedDropsHttp));
         _viewModel.ConfigureRaidBossMarks(new EQOverwatch.Core.Firsts.HttpRaidBossMarksService(_sharedDropsHttp));
+        _viewModel.ConfigureLootBuckets(new EQOverwatch.Core.Loot.HttpLootBucketsService(_sharedDropsHttp), Path.Combine(appData, "lootbuckets.json"));
         _viewModel.ConfigurePhoneItems(new EQOverwatch.Core.Characters.HttpPhoneItemsService(_sharedDropsHttp));
         _viewModel.ConfigureMobStats(new EQOverwatch.Core.History.HttpMobStatsService(_sharedDropsHttp));
         _viewModel.ConfigureSharingErrors(new EQOverwatch.Core.Sharing.HttpSharingErrorService(_sharedDropsHttp), appData);

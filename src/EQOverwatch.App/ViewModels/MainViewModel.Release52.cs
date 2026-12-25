@@ -157,6 +157,7 @@ public sealed partial class MainViewModel
         RefreshPhoneItems(nowUtc);
         RefreshPhoneView(nowUtc);
         RefreshBossRecheck();
+        RefreshLootBuckets(nowUtc);
         RefreshHistorySightings();
         RefreshNamedDeletes(nowUtc);
         if (!hold)
