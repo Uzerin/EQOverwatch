@@ -3814,7 +3814,7 @@ async function releases() {
         for (const a of r.assets || []) if (!a.name.endsWith(".sha256")) out.downloads += a.download_count || 0;
         if (!out.latest && !r.prerelease) {
           out.latest = (r.tag_name || "").replace(/^v/, "");
-          out.latestDate = (r.published_at || "").slice(0, 10);
+          out.latestDate = r.published_at ? pacificDay(Date.parse(r.published_at) / 1000) : ""; // UTC would show an evening release as the next day
         }
       }
       if (list.length < 100) break;
