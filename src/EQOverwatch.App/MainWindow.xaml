@@ -5213,7 +5213,7 @@
                             <TextBlock Grid.Row="0" Style="{StaticResource HintText}" Text="Players" Margin="0,2,24,2"/>
                             <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CommunityPlayersText}" Margin="0,2"/>
                             <TextBlock Grid.Row="1" Style="{StaticResource HintText}" Text="Latest version" Margin="0,2,24,2"
-                                       ToolTip="Clients updated: downloads of the latest version (installer and zip) / players all time."/>
+                                       ToolTip="Clients updated: players whose app last reported the latest version / players all time."/>
                             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CommunityLatestText}" Margin="0,2"/>
                             <TextBlock Grid.Row="2" Style="{StaticResource HintText}" Text="This week" Margin="0,2,24,2"
                                        ToolTip="Since Monday 00:00 UTC, the same weeks as the Growth chart."/>
@@ -5751,6 +5751,8 @@
                                 <CheckBox Content="Start with Windows (minimized)" IsChecked="{Binding StartWithWindows}" Margin="0,0,0,6"
                                           ToolTip="Opens EQ Overwatch minimized when you sign in to Windows."/>
                                 <CheckBox Content="Check for a newer version when the app opens" IsChecked="{Binding CheckForUpdates}" Margin="0,0,0,6"/>
+                                <CheckBox Content="Install updates when I close the app" IsChecked="{Binding InstallUpdatesOnClose}" IsEnabled="{Binding CheckForUpdates}" Margin="0,0,0,6"
+                                          ToolTip="Downloads a new version in the background, outside combat, checks it against its published checksum and installs it when you close the app. A version you skip is not installed."/>
                                 <CheckBox Content="Show what's new after updates" IsChecked="{Binding ShowWhatsNewAfterUpdates}" Margin="0,0,0,6"
                                           ToolTip="The first time a new version opens, a window lists everything new since the version you had."/>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">

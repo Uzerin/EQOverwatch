@@ -308,7 +308,7 @@ Searches every line of your logs from the server picked at the top. Every word m
 # Community
 ## Community
 ### EQ Overwatch
-How many players used EQ Overwatch today, this week and since it started (and how many are new in the last 30 days), this week's activity since Monday (kills, raid bosses and new players), the data everyone has shared (kills, drops, unique items, leveling hours and task completions) and when EQ Overwatch was first released. Latest version shows the newest version and its date; Clients updated is that version's downloads (installer and zip, which in-app updates use) / players all time.
+How many players used EQ Overwatch today, this week and since it started (and how many are new in the last 30 days), this week's activity since Monday (kills, raid bosses and new players), the data everyone has shared (kills, drops, unique items, leveling hours and task completions) and when EQ Overwatch was first released. Latest version shows the newest version and its date; Clients updated is how many players' apps last reported that version / players all time.
 ### Platinum, raids and charts
 Platinum looted is the coin everyone picked up, all time. Raid bosses killed counts the raid boss kills players shared for Server First, all time and in the last 7 days. Growth shows kills per week (bars, left axis) and players all time (line, right axis) since the start; Busiest Times shows when kills happen, by day and hour in your local time (hover a square for its count). "Today" counts mean the last 24 hours.
 ### By Server
@@ -351,7 +351,7 @@ Where the app finds your logs and game files. If you move the folder, choose its
 ### Fights and logs
 Encounter Timeout Seconds sets when a fight ends. Recheck All Logs reads new or changed logs. Keep logs small moves log lines older than 30 days into an Archive folder once a month; the app still reads them.
 ### Backup and updates
-Back up saves your data in one zip file; Restore puts it back. The app checks for new versions and can install them for you (never during combat).
+Back up saves your data in one zip file; Restore puts it back. The app checks for new versions, downloads them in the background and installs them when you close it; the next start opens the new version. Install update in the bar at the top does it right away (not during combat), and Skip this version leaves one out. Untick Install updates when I close the app to only install them yourself.
 
 ## Overlays
 ### Overlay windows
@@ -377,6 +377,8 @@ Windows notifications for tells, level-ups and personal bests while EverQuest is
 ## Sharing
 ### Anonymous sharing
 Shares your kills and drops, raid boss ticks and spell timers, experience, mob stats, levels and types, zone bonuses and the daily player count, and uses everyone's. No names leave your PC; it all goes under one random id. Turning it off stops sharing. Shared data syncs when the app opens after you played, every hour while you play, and when you close it (a small Closing window shows each step, so the app never looks frozen); the Drop Table's shared counts are worked out four times a day.
+### Which versions can share
+Sharing works with the newest three minor versions (when 1.33 is the latest, 1.31 and newer), so the shared data stays accurate. An older version keeps the shared data it already has and says to update; Delete my data works on every version.
 ### Sharing light
 The Sharing light in the top bar is green when the last uploads and downloads worked and red when one failed; hover over it for the reason. A failed part tries again on its own every 15 minutes. Click the red light, or Retry now in Settings, Sharing, to try at once. Shared mob stats and Server First are downloaded for the servers you played in the last two weeks (all of them if none) and for the server the Server First tab shows. Each failure is listed under Problems lately in Settings, General and kept in sharing.log in the app's data folder for 30 days. While sharing is on, failures are also reported to EQ Overwatch (what failed, which request, the reply code, the server's own error and the app version, without character names, ids or file paths) so they can be fixed; one that can't be sent waits until the service answers again.
 ### Not from shared info

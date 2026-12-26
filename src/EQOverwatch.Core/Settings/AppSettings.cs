@@ -234,6 +234,9 @@ public sealed partial class AppSettings
     /// <summary>Ask GitHub for a newer version when the app opens.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>Download a newer version in the background and install it when the app closes (needs <see cref="CheckForUpdates"/>).</summary>
+    public bool InstallUpdatesOnClose { get; set; } = true;
+
     /// <summary>Hours between checks for a newer version while the app stays open. 0 checks only when the app opens.</summary>
     public int UpdateCheckHours { get; set; } = 4;
 

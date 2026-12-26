@@ -910,6 +910,7 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateNotShared();
         ApplyOverlayFade();
         _ = TickUpdateCheck(DateTime.UtcNow);
+        _ = TickBackgroundDownload(DateTime.UtcNow);
 
         DpsSnapshot live = _pipeline.LiveDps.Snapshot;
         DpsSnapshot imported = _pipeline.HistoricalDps.Snapshot;
@@ -1632,6 +1633,7 @@ public sealed partial class MainViewModel : ObservableObject
             IsCooldownTrackerEnabled = settings.IsCooldownTrackerEnabled;
             _pipeline.Cooldowns.IsEnabled = IsCooldownTrackerEnabled;
             CheckForUpdates = settings.CheckForUpdates;
+            InstallUpdatesOnClose = settings.InstallUpdatesOnClose;
             UpdateCheckHours = settings.UpdateCheckHours;
             _gameNotesSeenUtc = settings.GameNotesSeenUtc;
             DiscordPictureRows = settings.DiscordPictureRows;
@@ -1960,6 +1962,7 @@ public sealed partial class MainViewModel : ObservableObject
         ChChain = BuildChainSettings(),
         IsCooldownTrackerEnabled = IsCooldownTrackerEnabled,
         CheckForUpdates = CheckForUpdates,
+        InstallUpdatesOnClose = InstallUpdatesOnClose,
         UpdateCheckHours = UpdateCheckHours,
         GameNotesSeenUtc = _gameNotesSeenUtc,
         DiscordPictureRows = DiscordPictureRows,

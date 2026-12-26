@@ -62,7 +62,7 @@ as many characters as you play, without touching the game.
 4. Type `/log on` in game so EverQuest writes logs.
 
 Settings are saved in `%LocalAppData%\EQOverwatch`. When a new version is out, a bar at the top offers **Install update**, which
-downloads it, checks it and restarts the app; your settings are kept. Uninstall from Windows' Installed apps.
+downloads it, checks it and restarts the app; otherwise it installs when you close the app. Your settings are kept. Uninstall from Windows' Installed apps.
 
 **Player count:** once a day the app sends its anonymous id, its version number and the names of the servers you played on, so we know
 how many people use it and on which servers (shown at the top of the app and on the TLP tab). No character names and no IP addresses
@@ -88,6 +88,11 @@ uploads when you close it, and does both every hour while you play. Server First
   same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
+
+### 1.33.2
+- Updates now install when you close the app (can be turned off in Settings, General)
+- Sharing service restricted to recent versions for data integrity
+- Corrected the Community tab's help text
 
 ### 1.33.1
 - Updated Community tab

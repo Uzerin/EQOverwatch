@@ -94,7 +94,102 @@ public sealed partial class MainViewModel
     {
         if (!IsInstallingUpdate)
         {
-            UpdateInstallHint = IsInCombat && UpdateCanInstall ? "Installing is not available during combat." : string.Empty;
+            UpdateInstallHint = IsInCombat && UpdateCanInstall ? "Installing is not available during combat."
+                : IsUpdateReady ? "Ready. It installs when you close the app."
+                : string.Empty;
+        }
+    }
+
+    // ───────────────────────────── installing on close ─────────────────────────────
+
+    /// <summary>After a failed background download, how long until the next try.</summary>
+    private static readonly TimeSpan BackgroundDownloadRetry = TimeSpan.FromHours(1);
+
+    private string _readyExe = string.Empty;
+    private string _readyVersion = string.Empty;
+    private DateTime _nextBackgroundDownloadUtc = DateTime.MinValue;
+    private Task _backgroundDownload = Task.CompletedTask;
+
+    /// <summary>Download new versions in the background and put them in place when the app closes.</summary>
+    [ObservableProperty]
+    private bool _installUpdatesOnClose = true;
+
+    partial void OnInstallUpdatesOnCloseChanged(bool value)
+    {
+        RefreshInstallHint();
+        if (!_restoring)
+        {
+            RequestSave();
+        }
+    }
+
+    /// <summary>True when the latest version is downloaded and checked, and closing the app will install it.</summary>
+    public bool IsUpdateReady => InstallUpdatesOnClose && CheckForUpdates && HasDownloaded && !IsLatestSkipped;
+
+    private bool HasDownloaded => _readyExe.Length > 0 && _readyVersion == _latestVersion && File.Exists(_readyExe);
+
+    private bool IsLatestSkipped => _latestVersion.Equals(_skippedUpdateVersion, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Called on every refresh: outside combat, downloads and checks a new version that is not skipped, so closing the app can install it.
+    /// Returns the download's task, or a completed one when nothing was started.
+    /// </summary>
+    public Task TickBackgroundDownload(DateTime nowUtc)
+    {
+        if (!InstallUpdatesOnClose || !CheckForUpdates || !UpdateCanInstall || IsInCombat || IsInstallingUpdate || nowUtc < _nextBackgroundDownloadUtc
+            || !_backgroundDownload.IsCompleted || _readyVersion == _latestVersion || IsLatestSkipped)
+        {
+            return Task.CompletedTask;
+        }
+
+        _nextBackgroundDownloadUtc = nowUtc + BackgroundDownloadRetry;
+        return _backgroundDownload = DownloadInBackgroundAsync(_updateAssets!, _latestVersion);
+    }
+
+    private async Task DownloadInBackgroundAsync(UpdateAssets assets, string version)
+    {
+        _readyExe = _readyVersion = string.Empty; // an older download is replaced
+        try
+        {
+            string staging = Path.Combine(UpdateInstallFolder, UpdateSwapper.StagingFolderName);
+            IUpdateInstaller installer = _updateInstaller!;
+            _readyExe = await Task.Run(() => installer.PrepareAsync(assets, staging, null, CancellationToken.None));
+            _readyVersion = version;
+            if (IsUpdateReady)
+            {
+                UpdateStatus = $"{version} is ready and installs when you close the app.";
+            }
+        }
+        catch (Exception ex) when (ex is UpdateInstallException or IOException or UnauthorizedAccessException)
+        {
+            UpdateStatus = $"{version} could not be downloaded: {ex.Message} It tries again in an hour.";
+        }
+
+        RefreshInstallHint();
+    }
+
+    /// <summary>
+    /// The last step of closing: puts the downloaded version in place, so the next start opens it. True when the program file was replaced
+    /// (the process must then end at once). On failure the old version stays; <see cref="UpdateShutdownError"/> says why.
+    /// </summary>
+    /// <param name="otherCopyRunning">True while another copy runs from this folder (opened while this one closes): then nothing is replaced.</param>
+    public bool InstallOnClose(Func<bool> otherCopyRunning)
+    {
+        if (!IsUpdateReady || otherCopyRunning())
+        {
+            return false;
+        }
+
+        try
+        {
+            UpdateSwapper.Swap(_installExePath, _readyExe);
+            _readyExe = string.Empty;
+            return true;
+        }
+        catch (UpdateInstallException ex)
+        {
+            UpdateShutdownError = ex;
+            return false;
         }
     }
 
@@ -137,7 +232,15 @@ public sealed partial class MainViewModel
         try
         {
             var progress = new Progress<string>(text => UpdateInstallHint = text);
-            string newExe = await _updateInstaller.PrepareAsync(_updateAssets, staging, progress, CancellationToken.None);
+            if (!_backgroundDownload.IsCompleted)
+            {
+                UpdateInstallHint = "Downloading…";
+                await _backgroundDownload; // it uses the same folder
+            }
+
+            string newExe = HasDownloaded
+                ? _readyExe
+                : await _updateInstaller.PrepareAsync(_updateAssets, staging, progress, CancellationToken.None);
 
             if (IsInCombat)
             {
@@ -259,6 +362,7 @@ public sealed partial class MainViewModel
 
     partial void OnCheckForUpdatesChanged(bool value)
     {
+        RefreshInstallHint();
         if (!_restoring)
         {
             RequestSave();
@@ -311,8 +415,8 @@ public sealed partial class MainViewModel
                 RefreshInstallState();
                 bool skipped = !manual && (result.LatestVersion.Equals(_skippedUpdateVersion, StringComparison.OrdinalIgnoreCase)
                                            || (background && result.LatestVersion.Equals(_announcedVersion, StringComparison.OrdinalIgnoreCase)));
-                UpdateStatus = skipped
-                    ? $"{result.LatestVersion} is available (you chose to skip it)."
+                UpdateStatus = IsUpdateReady ? $"{result.LatestVersion} is ready and installs when you close the app."
+                    : !manual && IsLatestSkipped ? $"{result.LatestVersion} is available (you chose to skip it)."
                     : $"{result.LatestVersion} is available.";
                 if (!skipped)
                 {
@@ -380,6 +484,7 @@ public sealed partial class MainViewModel
     {
         _skippedUpdateVersion = _latestVersion;
         IsUpdateAvailable = false;
+        RefreshInstallHint();
         RequestSave();
     }
 }

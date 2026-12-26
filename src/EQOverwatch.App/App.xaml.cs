@@ -657,5 +657,19 @@ public partial class CompanionApp : Application
 
         EQOverwatch.App.Services.ClosingSplash.CloseCurrent();
         base.OnExit(e);
+
+        // Last of all: a downloaded update takes the program file's place, and the process ends at once (no more of the old file may be loaded).
+        if (_viewModel is { } vm && Environment.ProcessPath is { Length: > 0 } exe && Path.GetDirectoryName(exe) is { Length: > 0 } folder)
+        {
+            if (vm.InstallOnClose(() => OtherCopies(exe, folder).Count > 0))
+            {
+                Environment.Exit(e.ApplicationExitCode);
+            }
+
+            if (vm.UpdateShutdownError is { } problem)
+            {
+                WriteCrashLog("Update on close", problem);
+            }
+        }
     }
 }

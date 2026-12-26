@@ -6,6 +6,8 @@ work until an old backlog is first caught up.
 - **Shared drops:** each install uploads, at most once a day, the kills and drops it logged since its last upload. At 10:00 UTC a merge
   counts every mob's kills and drops (a fight several players logged counts once; a drop counts only with a kill just before it) and
   writes one merged file per server, which the app downloads. A take-down or an admin block is subtracted at the next merge.
+- **Versions:** shared data is only for the app's newest three minor versions (looked up from the releases once an hour); older apps get a
+  403 that says to update. Deleting data, the counts, error reports, the phone pages, Raid Link and Discord posts work for every version.
 - **Shared leveling:** each install that opts in uploads, at most once a day per server, its leveling stretches: zone, level, solo
   or group, time, experience (bonuses and power leveling taken out by the app) and kills. The app downloads them summed per player
   (players numbered per answer, not named), zone, 5-level band and solo/group, and ranks zones itself.
