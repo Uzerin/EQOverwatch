@@ -89,6 +89,9 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.33.3
+- Fixed News skipping some posts
+
 ### 1.33.2
 - Updates now install when you close the app (can be turned off in Settings, General)
 - Sharing service restricted to recent versions for data integrity

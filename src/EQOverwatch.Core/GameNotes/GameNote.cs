@@ -48,7 +48,8 @@ public static partial class GameNoteParser
     [GeneratedRegex(@"js-threadListItem-(\d+)""")]
     private static partial Regex ItemStart();
 
-    [GeneratedRegex(@"<div class=""structItem-title"">[\s\S]*?<a href=""/index\.php\?threads/([a-z0-9-]+)\.(\d+)/""[^>]*>([^<]{1,300})</a>")]
+    // The address name may hold escaped characters: "let%E2%80%99s-welcome-2027".
+    [GeneratedRegex(@"<div class=""structItem-title"">[\s\S]*?<a href=""/index\.php\?threads/([^""/]+)\.(\d+)/""[^>]*>([^<]{1,300})</a>")]
     private static partial Regex ItemTitle();
 
     [GeneratedRegex(@"structItem-startDate[\s\S]*?data-time=""(\d+)""")]

@@ -13,9 +13,11 @@ public partial class MainViewModelTests
     public void Events_list_what_is_on_first_and_remind_once()
     {
         string folder = string.Empty;
-        using var h = new Harness((s, dir) => s.EqFolderPath = folder = dir);
+        // Reminders start off: the app's own first refresh uses the real date and would use up a reminder due today.
+        using var h = new Harness((s, dir) => { s.EqFolderPath = folder = dir; s.EventReminders = false; });
         var notices = new List<NoticeInfo>();
         h.Vm.LiveNoticeRequested += (n, _) => { if (n.Title.StartsWith("Event", StringComparison.Ordinal)) { notices.Add(n); } };
+        h.Vm.EventReminders = true;
         var day = new DateOnly(2026, 12, 25);
         h.Vm.EventsOn(day);
         Assert.Equal(("Frostfell Celebration", MainViewModel.EventsNow), (h.Vm.EventRows[0].Title, h.Vm.EventRows[0].Section));

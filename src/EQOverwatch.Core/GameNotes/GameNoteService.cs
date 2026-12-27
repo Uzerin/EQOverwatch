@@ -11,6 +11,12 @@ public sealed class GameNoteService
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
+    /// <summary>
+    /// Raised when the list reader starts finding threads it used to skip, so a board read by age reads its list once more.
+    /// 1: threads with a curly apostrophe in their address (1.33.3).
+    /// </summary>
+    private const int Reader = 1;
+
     private readonly Func<string, CancellationToken, Task<string>> _get;
     private readonly string? _path;
     private readonly TimeSpan _pause;
@@ -190,7 +196,7 @@ public sealed class GameNoteService
 
     private void Sort() => _notes = _notes.OrderByDescending(n => n.PostedUtc).ThenByDescending(n => n.Id).ToList();
 
-    private sealed record Saved(bool Complete, List<GameNote> Notes);
+    private sealed record Saved(bool Complete, List<GameNote> Notes, int Reader = 0);
 
     private void Load()
     {
@@ -209,7 +215,7 @@ public sealed class GameNoteService
                     _notes = notes.Where(n => n is not null && n.Id > 0 && n.Title is not null && n.Slug is not null)
                         .Select(n => n with { Body = n.Body ?? string.Empty })
                         .ToList();
-                    _complete = saved.Complete;
+                    _complete = saved.Complete && (_firstReadAge is null || saved.Reader >= Reader);
                     Sort();
                 }
             }
@@ -231,7 +237,7 @@ public sealed class GameNoteService
             Saved saved;
             lock (_gate)
             {
-                saved = new Saved(_complete, _notes.ToList());
+                saved = new Saved(_complete, _notes.ToList(), Reader);
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
