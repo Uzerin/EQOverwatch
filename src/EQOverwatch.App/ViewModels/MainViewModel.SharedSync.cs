@@ -222,6 +222,7 @@ public sealed partial class MainViewModel
         _nextMobStatsDownload.Clear();
         _nextGateDownload = DateTime.MinValue;
         _nextBossMarks = DateTime.MinValue;
+        _bossMarksRetryAt = DateTime.MinValue;
         _platReadDue = download;
     }
 

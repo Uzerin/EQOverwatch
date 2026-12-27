@@ -135,12 +135,22 @@ public partial class MainViewModelTests
 
     private sealed class FakeMarks : IRaidBossMarksService
     {
+        public bool Fails { get; init; }
+
+        public int Uploads { get; private set; }
+
         public Dictionary<string, RaidBossMark> Counts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public List<string> Sent { get; } = new();
 
         public Task UploadAsync(string id, string key, IReadOnlyCollection<string> mobs, CancellationToken cancellation = default)
         {
+            Uploads++;
+            if (Fails)
+            {
+                throw new System.Net.Http.HttpRequestException("The raid boss list answered 403.");
+            }
+
             Sent.Clear();
             Sent.AddRange(mobs);
             return Task.CompletedTask;

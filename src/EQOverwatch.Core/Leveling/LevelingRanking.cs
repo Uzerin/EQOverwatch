@@ -148,13 +148,14 @@ public static class LevelingRanking
             .ToList();
     }
 
-    /// <summary>The best zone for each band from <paramref name="level"/>'s band up, ranked over every server (null: not enough data).</summary>
-    public static IReadOnlyList<(int Band, ZoneRank? Best)> PathPooled(IReadOnlyCollection<LevelingRow> rows, int level, LevelingMode mode, Func<string, bool>? allowed = null)
+    /// <summary>The best zone for each band from <paramref name="level"/>'s band up to <paramref name="cap"/>, ranked over every server (null: not enough data).</summary>
+    public static IReadOnlyList<(int Band, ZoneRank? Best)> PathPooled(IReadOnlyCollection<LevelingRow> rows, int level, LevelingMode mode, Func<string, bool>? allowed = null,
+        int cap = int.MaxValue)
     {
         int first = BandOf(level);
         int last = rows.Where(r => mode == LevelingMode.Aa ? r.AaOnly : !r.AaOnly && r.Group == (mode == LevelingMode.Group)).Select(r => r.Band).DefaultIfEmpty(first).Max();
         var path = new List<(int, ZoneRank?)>();
-        for (int b = first; b <= Math.Max(first, last); b += BandSize)
+        for (int b = first; b <= Math.Max(first, Math.Min(last, cap)); b += BandSize)
         {
             path.Add((b, RankPooled(rows, b, mode, allowed).FirstOrDefault(r => r.Enough)));
         }

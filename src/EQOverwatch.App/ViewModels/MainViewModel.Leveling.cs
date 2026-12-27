@@ -684,7 +684,7 @@ public sealed partial class MainViewModel
             }
 
             SelectedLevelingZone = LevelingZoneRows.FirstOrDefault(z => z.Zone == keepZone) ?? LevelingZoneRows.FirstOrDefault();
-            foreach ((int pathBand, ZoneRank? best) in LevelingRanking.PathPooled(rows, LevelingLevel, mode, allowed))
+            foreach ((int pathBand, ZoneRank? best) in LevelingRanking.PathPooled(rows, LevelingLevel, mode, allowed, LevelCapOf(server)))
             {
                 LevelingPathRows.Add(new LevelingPathView(LevelingRanking.BandText(pathBand), best?.Zone ?? "Not enough data"));
             }

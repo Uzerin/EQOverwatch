@@ -89,6 +89,10 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.33.4
+- Leveling path stops at the server's level cap
+- Fixed a failed sync repeating every second
+
 ### 1.33.3
 - Fixed News skipping some posts
 

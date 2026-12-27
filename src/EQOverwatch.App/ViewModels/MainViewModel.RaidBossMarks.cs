@@ -19,6 +19,9 @@ public sealed partial class MainViewModel
     private bool _bossMarksBusy;
     private IReadOnlyList<Core.Services.SharedBossTimer> _sharedBossTimers = Array.Empty<Core.Services.SharedBossTimer>();
     private DateTime _nextTimersUpload;
+
+    /// <summary>After a failed sync your ticks wait for the next one, instead of being sent again every second.</summary>
+    private DateTime _bossMarksRetryAt;
     private DateTime _nextTimersDownload;
 
     /// <summary>The last raid boss list upload or download (for tests).</summary>
@@ -94,7 +97,7 @@ public sealed partial class MainViewModel
 
         RefreshBossBlocks(service, nowUtc);
 
-        bool upload = SendsBossMarks && _bossMarksChanged && SharedUploadsOpen;
+        bool upload = SendsBossMarks && _bossMarksChanged && SharedUploadsOpen && nowUtc >= _bossMarksRetryAt;
         bool download = ReadsBossMarks && nowUtc >= _nextBossMarks;
         bool timersUp = SendsBossMarks && SharedUploadsOpen && nowUtc >= _nextTimersUpload;
         bool timersDown = ReadsBossMarks && nowUtc >= _nextTimersDownload;
@@ -180,6 +183,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or System.Text.Json.JsonException)
         {
+            _bossMarksRetryAt = nowUtc + BossMarksEvery;
             ReportSharing("Raid boss list", ex.Message, ex);
         }
         finally

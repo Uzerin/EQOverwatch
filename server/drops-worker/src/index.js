@@ -408,7 +408,11 @@ async function route(request, env) {
   }
 
   const outdated = await tooOld(request, env, parts);
-  if (outdated) return outdated;
+  if (outdated) {
+    // Up to 1.33.3 the app sends its raid boss ticks again every second until they are taken: say yes, save nothing.
+    if (parts[1] === "marks" && parts.length === 3 && method === "PUT") return json({ ok: true, saved: false });
+    return outdated;
+  }
 
   // The servers that have a merged Drop Table (names and sizes only), so the app can pool servers with the same loot rules.
   if (parts[1] === "merged" && parts.length === 2 && method === "GET") {
