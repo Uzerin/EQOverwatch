@@ -171,7 +171,7 @@ Normal Loot Servers and Random Loot Servers are each counted together. Vaniki, L
 ### Old and new zones
 Zones the game has twice, an old one and a newer one from a later expansion, are listed apart everywhere in the app: The Feerrott and Feerrott, the Dream, or Frontier Mountains and Frontier Mountains (Empires of Kunark). The app tells them apart by the mobs you /con or kill there, a moment after you enter.
 ### Rate
-The share of a mob's kills that dropped the item. Two of the same item from one corpse count once.
+The share of a mob's kills that dropped the item. Two of the same item from one corpse count once. A drop counts only when the log names the mob: a loot line, or an item left on its corpse. An item rolled on that nobody loots is not counted.
 ### Shared drops
 With anonymous sharing on (Settings, Sharing), your kills and drops are pooled with every EQ Overwatch player's. No character names are sent.
 ### Drops files

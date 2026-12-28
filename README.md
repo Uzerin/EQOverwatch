@@ -89,6 +89,12 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.33.6
+- Corrected how some drops were attributed to the wrong mob
+- Items left on a corpse now count as drops
+- Items named after a coin, like Gold Ring, now count as drops
+- Fixed some kills and drops being counted twice
+
 ### 1.33.5
 - Community tab weeks now start Monday at midnight Pacific
 

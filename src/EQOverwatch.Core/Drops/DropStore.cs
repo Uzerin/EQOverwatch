@@ -49,9 +49,9 @@ public sealed record DropImportResult(string Tag, string Server, int Kills, int 
 
 /// <summary>
 /// The drop table: which mobs drop which items and how often, per server (random-loot servers never mix with others).
-/// <para>Kills come from "You have slain X!" and "X was slain by Y!", drops from "--Y has looted an item from X's corpse.--". An
-/// advanced-loot item that nobody looted (a roll won with no loot line after it, or "you already have one and it is lore") counts as a
-/// drop when only one mob was killed just before it.</para>
+/// <para>Kills come from "You have slain X!" and "X was slain by Y!", drops from "--Y has looted an item from X's corpse.--"
+/// "--Y left an item on X.--" and "--an item was left on X's corpse.--". Only lines that name the mob count: a roll won with no loot line after it could be from an
+/// older corpse, so it is never put down to the last mob killed (versions before 1.33.6 did; those are removed as the logs are read again).</para>
 /// <para>The same kill or drop seen by several logs counts once: for each mob (and item), lines a few seconds apart are one bunch, and a
 /// bunch counts as many as the most any single log saw in it. Two orc pawns killed together still count two. Imported files from other
 /// people are counted by the same rule, so a fight two people logged counts once.</para>
@@ -61,11 +61,8 @@ public sealed partial class DropStore : ITriggerLineSink
     /// <summary>Lines of the same mob (and item) closer than this are one bunch.</summary>
     public const int BunchSeconds = 5;
 
-    /// <summary>How long an advanced-loot item waits for its loot line before it counts as left on the corpse.</summary>
-    public const int SeenWaitSeconds = 10;
-
-    /// <summary>How far back a kill can be for an item left on the corpse to be put down to it.</summary>
-    public const int SeenKillSeconds = 30;
+    /// <summary>How long a log's latest kills are kept (to put coin down to its kill).</summary>
+    private const int KillsKeptSeconds = 30;
 
     private const string FileFormat = "EQOverwatchDrops";
     private const int MaxImportEvents = 3_000_000;
@@ -78,6 +75,7 @@ public sealed partial class DropStore : ITriggerLineSink
     public const int SharedKillBackingSeconds = 1800;
     private const int OwnSource = 0;
     private const int OwnObserver = 0; // this PC's events once its logs' copies are merged
+    private const int NoZoneObserver = -1; // the same, saved without a zone (while merging only)
 
     [GeneratedRegex(@"^(?:You have slain (?<mob>.+)|(?<mob>.+?) (?:was|has been) slain by (?<killer>.+))!$", RegexOptions.CultureInvariant)]
     private static partial Regex KillRegex();
@@ -93,12 +91,13 @@ public sealed partial class DropStore : ITriggerLineSink
     [GeneratedRegex(@"^--(?<looter>.+?) (?:has|have) looted (?<item>.+?) from (?<mob>.+?)(?:'s corpse)?\.--$", RegexOptions.CultureInvariant)]
     private static partial Regex LootRegex();
 
-    // "--a Shissar Fangs was left on Eom Centien's corpse.--": an item nobody took.
-    [GeneratedRegex(@"^--(?<item>.+?) (?:was|were) left on (?<mob>.+?)'s corpse\.--$", RegexOptions.CultureInvariant)]
+    // An item nobody took: "--a Shissar Fangs was left on Eom Centien's corpse.--" or "--Soandso left a Long Crook on Eom Centien.--".
+    [GeneratedRegex(@"^--(?:(?<item>.+?) (?:was|were) left on (?<mob>.+?)'s corpse|(?<looter>\S+) left (?<item>(?:an?|\d+) .+) on (?<mob>.+?)(?:'s corpse)?)\.--$",
+        RegexOptions.CultureInvariant)]
     private static partial Regex LeftRegex();
 
     /// <summary>Goes up when the way logs are read changes, so every log is read again once.</summary>
-    private const int ReadRules = 6; // 6: coin from corpses not split; 3: a player or pet slain by a mob is not a kill; 4: shared again with the 30-minute loot window (a corpse lasts 30 minutes); 5: no junk or "(via Personal Loot)" item names
+    private const int ReadRules = 7; // 7: no guessed drops, and items named after a coin count ("Gold Ring"), and items a player left on a corpse; 6: coin from corpses not split; 3: a player or pet slain by a mob is not a kill; 4: shared again with the 30-minute loot window (a corpse lasts 30 minutes); 5: no junk or "(via Personal Loot)" item names
 
     /// <summary>"You receive 5 platinum, 1 gold and 7 silver from the corpse (with a bonus)." (coin nobody shared).</summary>
     [GeneratedRegex(@"^You receive (?<amount>.+?) from the corpse(?: \(with a bonus\))?\.$", RegexOptions.CultureInvariant)]
@@ -113,7 +112,8 @@ public sealed partial class DropStore : ITriggerLineSink
     [GeneratedRegex(@"^You cannot choose to need or greed on (?<item>.+) because you already have one and it is lore\.$", RegexOptions.CultureInvariant)]
     private static partial Regex LoreRegex();
 
-    [GeneratedRegex(@"^(?:\d+ )?(?:platinum|gold|silver|copper)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // Coin only, not items named after it ("Gold Ring", "Silver Amulet", "Platinum Tiara").
+    [GeneratedRegex(@"^(?:\d+ )?(?:platinum|gold|silver|copper)(?: (?:pieces?|coins?))?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex CoinRegex();
 
     private readonly object _gate = new();
@@ -208,7 +208,7 @@ public sealed partial class DropStore : ITriggerLineSink
         }
     }
 
-    /// <summary>Counts advanced-loot items whose loot line never came as left on the corpse. Call from a timer.</summary>
+    /// <summary>Counts coin whose kill line came before it. Call from a timer.</summary>
     public void ResolveExpired(DateTime nowUtc)
     {
         long now = ToUnix(nowUtc);
@@ -256,7 +256,8 @@ public sealed partial class DropStore : ITriggerLineSink
             int zoneId = _names.Zone(zone);
             into.Add(new Event(EventKind.Kill, time, _names.Server(state.Server), zoneId, mobId, -1, observer, OwnSource));
             state.Kills.Add((time, mobId, zoneId));
-            state.Kills.RemoveAll(k => k.Time < time - SeenKillSeconds);
+            state.Kills.RemoveAll(k => k.Time < time - KillsKeptSeconds);
+            state.Left.RemoveAll(l => l.Drop.Mob == mobId || l.Drop.Time < time - CorpseSeconds); // what drops now is this kill's
 
             // Unsplit coin read just before this kill line is this mob's (the game writes the coin first).
             if (state.Coin.Count > 0)
@@ -296,11 +297,11 @@ public sealed partial class DropStore : ITriggerLineSink
                 return;
             }
 
-            state.Pending.RemoveAll(p => string.Equals(p.Item, item, StringComparison.OrdinalIgnoreCase));
+            int lootMobId = _names.Mob(lootMob), lootItemId = _names.Item(item);
+            TakeLeft(state, loot.Groups["looter"].Value, lootMobId, lootItemId, time, stack, into);
             for (int i = 0; i < stack; i++)
             {
-                into.Add(new Event(EventKind.Drop, time, _names.Server(state.Server), _names.Zone(zone), _names.Mob(lootMob),
-                    _names.Item(item), observer, OwnSource));
+                into.Add(new Event(EventKind.Drop, time, _names.Server(state.Server), _names.Zone(zone), lootMobId, lootItemId, observer, OwnSource));
             }
 
             return;
@@ -317,16 +318,23 @@ public sealed partial class DropStore : ITriggerLineSink
 
             int mobId = _names.Mob(leftMob);
             int itemId = _names.Item(item);
-            if (state.Claimed.Any(c => c.Mob == mobId && c.Item == itemId))
-            {
-                return; // already counted as a won roll nobody looted
-            }
-
+            string looter = left.Groups["looter"].Value; // empty: nobody took it, so nobody will loot it later
+            TakeLeft(state, looter, mobId, itemId, time, stack, into);
             for (int i = 0; i < stack; i++)
             {
-                into.Add(new Event(EventKind.Drop, time, _names.Server(state.Server), _names.Zone(zone), mobId, itemId, observer, OwnSource));
+                var drop = new Event(EventKind.Drop, time, _names.Server(state.Server), _names.Zone(zone), mobId, itemId, observer, OwnSource);
+                into.Add(drop);
+                if (looter.Length > 0)
+                {
+                    state.Left.Add((drop, looter));
+                }
             }
 
+            return;
+        }
+
+        if (state.Guesses is null)
+        {
             return;
         }
 
@@ -339,14 +347,39 @@ public sealed partial class DropStore : ITriggerLineSink
         if (seen.Success)
         {
             string item = CleanItem(seen.Groups["item"].Value);
-            if (item.Length > 0 && !state.Pending.Any(p => string.Equals(p.Item, item, StringComparison.OrdinalIgnoreCase)))
+            if (item.Length > 0)
             {
-                state.Pending.Add((time, item));
+                state.Guesses.Add((_names.Server(state.Server), _names.Item(item), time));
             }
         }
     }
 
-    /// <summary>Advanced-loot items still without a loot line after <see cref="SeenWaitSeconds"/> count as dropped by the one mob killed just before.</summary>
+    /// <summary>
+    /// An item one player left and another then looted (or left too) is one drop: the later line stands in for the earlier one, unless that
+    /// mob was killed again in between. The same player's next one is from the next corpse, and several in one second are separate copies.
+    /// </summary>
+    private static void TakeLeft(LogState state, string looter, int mob, int item, long time, int copies, List<Event> into)
+    {
+        for (int i = 0; i < state.Left.Count && copies > 0;)
+        {
+            (Event left, string leftBy) = state.Left[i];
+            if (left.Mob != mob || left.Item != item || leftBy == looter || left.Time >= time || left.Time < time - CorpseSeconds)
+            {
+                i++;
+                continue;
+            }
+
+            state.Left.RemoveAt(i);
+            copies--;
+            int at = into.LastIndexOf(left);
+            if (at >= 0)
+            {
+                into.RemoveAt(at);
+            }
+        }
+    }
+
+    /// <summary>Coin with no kill line after it.</summary>
     private void Expire(LogState state, long now, int observer, List<Event> into)
     {
         // Coin with no kill line after it: the kill line just before it, when only one kind of mob died then.
@@ -360,34 +393,21 @@ public sealed partial class DropStore : ITriggerLineSink
                 into.Add(new Event(EventKind.Coin, coinTime, _names.Server(state.Server), zone, mob, (int)Math.Min(copper, int.MaxValue), observer, OwnSource));
             }
         }
+    }
 
-        for (int i = state.Pending.Count - 1; i >= 0; i--)
+    /// <summary>
+    /// Removes the drops an old version guessed from a log that was just read again: saved at the moment the item was rolled on or refused,
+    /// and with no log naming the mob since (<see cref="Event.Unchecked"/>).
+    /// </summary>
+    private void RemoveGuesses(List<(int Server, int Item, long Time)> guesses)
+    {
+        if (guesses.Count == 0)
         {
-            (long time, string item) = state.Pending[i];
-            if (now - time < SeenWaitSeconds)
-            {
-                continue;
-            }
-
-            state.Pending.RemoveAt(i);
-            var kills = state.Kills.Where(k => k.Time <= time && k.Time >= time - SeenKillSeconds).ToList();
-            if (kills.Count == 0 || kills.Any(k => k.Mob != kills[0].Mob))
-            {
-                continue; // no kill, or more than one kind of mob: it can't be told which one dropped it
-            }
-
-            (long killTime, int mob, int zone) = kills[^1];
-            int itemId = _names.Item(item);
-            if (state.Claimed.Add((killTime, mob, itemId)))
-            {
-                into.Add(new Event(EventKind.Drop, time, _names.Server(state.Server), zone, mob, itemId, observer, OwnSource));
-            }
+            return;
         }
 
-        if (state.Claimed.Count > 500)
-        {
-            state.Claimed.RemoveWhere(c => c.Time < now - 600);
-        }
+        ILookup<(int, int), long> times = guesses.ToLookup(g => (g.Server, g.Item), g => g.Time);
+        _events.RemoveAll(e => e.Unchecked && times[(e.Server, e.Item)].Any(t => Math.Abs(t - e.Time) <= BunchSeconds));
     }
 
     private static string CleanItem(string text) => CleanItem(text, out _);
@@ -525,12 +545,13 @@ public sealed partial class DropStore : ITriggerLineSink
         }
 
         var found = new List<Event>();
+        var guesses = new List<(int Server, int Item, long Time)>();
         long last = 0;
         bool ok = false;
         try
         {
             ZoneVisits.Shared.Read(path); // which version of a zone each visit was to
-            var state = new LogState(character, server);
+            var state = new LogState(character, server) { Guesses = guesses };
             string zone = string.Empty;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             if (since is { } start)
@@ -624,6 +645,7 @@ public sealed partial class DropStore : ITriggerLineSink
                     }
 
                     _events.RemoveAll(e => e.Observer == observer && e.Source == OwnSource && e.Time >= from);
+                    RemoveGuesses(guesses);
                     _events.AddRange(found);
 
                     _events.AddRange((live ?? new List<Event>()).Where(e => e.Time > last + 1));
@@ -1090,6 +1112,7 @@ public sealed partial class DropStore : ITriggerLineSink
     private void Compact()
     {
         var own = _events.Where(e => e.Source == OwnSource).ToList();
+        FindZones(own);
         var merged = new List<Event>(own.Count / 2);
         foreach (IGrouping<(EventKind, int, int, int, int), Event> group in own.GroupBy(e => (e.Kind, e.Server, e.Zone, e.Mob, e.Item)))
         {
@@ -1113,7 +1136,7 @@ public sealed partial class DropStore : ITriggerLineSink
         _events.RemoveAll(e => e.Source == OwnSource);
         _events.AddRange(merged);
 
-        // The events of the observer that saw most of the bunch stand for it.
+        // The events of the observer that saw most of the bunch stand for it (one read under the current rules before a saved one).
         static void KeepMost(List<Event> bunch, List<Event> into)
         {
             if (bunch.Count == 0)
@@ -1121,8 +1144,59 @@ public sealed partial class DropStore : ITriggerLineSink
                 return;
             }
 
-            IGrouping<int, Event> most = bunch.GroupBy(e => e.Observer).MaxBy(g => g.Count())!;
-            into.AddRange(most.Select(e => e with { Observer = OwnObserver }));
+            IGrouping<int, Event> most = bunch.GroupBy(e => e.Observer).OrderByDescending(g => g.Count()).ThenBy(g => g.Any(e => e.Unchecked)).First();
+            bool named = bunch.Any(e => !e.Unchecked);
+            into.AddRange(most.Select(e => e with { Observer = OwnObserver, Unchecked = e.Unchecked && !named }));
+        }
+    }
+
+    /// <summary>
+    /// A log that starts in the middle of a visit (a month split off by the archive) doesn't say which zone it is in until the next one.
+    /// Its kills and drops take the zone another log, or the whole log before it was split, gave them: otherwise they would count twice.
+    /// </summary>
+    private void FindZones(List<Event> own)
+    {
+        int none = _names.FindZone(string.Empty);
+        if (none < 0)
+        {
+            return;
+        }
+
+        var keys = own.Where(e => e.Zone == none).Select(e => (e.Kind, e.Server, e.Mob, e.Item)).ToHashSet();
+        if (keys.Count == 0)
+        {
+            return;
+        }
+
+        var known = own.Where(e => e.Zone != none && keys.Contains((e.Kind, e.Server, e.Mob, e.Item)))
+            .GroupBy(e => (e.Kind, e.Server, e.Mob, e.Item, Bunch: e.Time / BunchSeconds))
+            .ToDictionary(g => g.Key, g => g.ToList());
+        for (int i = 0; i < own.Count; i++)
+        {
+            Event e = own[i];
+            if (e.Zone != none)
+            {
+                continue;
+            }
+
+            Event? best = null;
+            for (long bunch = e.Time / BunchSeconds - 1; bunch <= e.Time / BunchSeconds + 1; bunch++)
+            {
+                foreach (Event other in known.GetValueOrDefault((e.Kind, e.Server, e.Mob, e.Item, bunch)) ?? new List<Event>())
+                {
+                    long apart = Math.Abs(other.Time - e.Time);
+                    if (apart <= BunchSeconds && (best is not { } b || apart < Math.Abs(b.Time - e.Time)))
+                    {
+                        best = other;
+                    }
+                }
+            }
+
+            if (best is { } found)
+            {
+                // a saved one was a second copy of what is saved with its zone: another observer, so the two are not added up
+                own[i] = e with { Zone = found.Zone, Observer = e.Observer == OwnObserver ? NoZoneObserver : e.Observer };
+            }
         }
     }
 
@@ -1600,15 +1674,17 @@ public sealed partial class DropStore : ITriggerLineSink
             }
 
             int item = kind == EventKind.Coin ? (int)e[5] : kind == EventKind.Drop && e[5] >= 0 && e[5] < items.Length ? items[e[5]] : -1;
-            if (kind == EventKind.Drop && item < 0)
+            if (kind == EventKind.Drop && (item < 0 || IsJunkItem(_names.ItemName(item))))
             {
+                _dirty |= item >= 0; // "a" or "2", saved before names were checked
                 continue;
             }
 
             int source = sources[e[6]];
             int observer = source == OwnSource ? OwnObserver
                 : ObserverFor((_sources[source].Shared ? SharedPrefix : "import:") + _sources[source].Tag);
-            _events.Add(new Event(kind, e[1], servers[e[2]], zones[e[3]], mobs[e[4]], item, observer, source));
+            bool isUnchecked = kind == EventKind.Drop && source == OwnSource && (saved.ReadRules < 7 || (e.Length > 7 && e[7] == 1));
+            _events.Add(new Event(kind, e[1], servers[e[2]], zones[e[3]], mobs[e[4]], item, observer, source, isUnchecked));
         }
 
         foreach (SavedUpload u in saved.Uploads)
@@ -1681,7 +1757,9 @@ public sealed partial class DropStore : ITriggerLineSink
             {
                 if (sourceIndex.TryGetValue(e.Source, out int source))
                 {
-                    file.Events.Add(new[] { (long)e.Kind, e.Time, e.Server, e.Zone, e.Mob, e.Item, source });
+                    file.Events.Add(e.Unchecked
+                        ? new[] { (long)e.Kind, e.Time, e.Server, e.Zone, e.Mob, e.Item, source, 1 }
+                        : new[] { (long)e.Kind, e.Time, e.Server, e.Zone, e.Mob, e.Item, source });
                 }
             }
 
@@ -1751,13 +1829,17 @@ public sealed partial class DropStore : ITriggerLineSink
         Coin = 2,
     }
 
-    /// <summary>A kill or a drop, seen by one log (observer) of this PC or of an imported file (source). Item is -1 for kills.</summary>
-    private readonly record struct Event(EventKind Kind, long Time, int Server, int Zone, int Mob, int Item, int Observer, int Source);
+    /// <summary>
+    /// A kill or a drop, seen by one log (observer) of this PC or of an imported file (source). Item is -1 for kills. Unchecked: a drop
+    /// saved by a version that still guessed some, and that no log has named since.
+    /// </summary>
+    private readonly record struct Event(EventKind Kind, long Time, int Server, int Zone, int Mob, int Item, int Observer, int Source,
+        bool Unchecked = false);
 
     /// <summary>Where events came from: this PC (0), an imported file, or a file shared online (Tag is then its id).</summary>
     private sealed record Source(string Tag, string Server, DateTime ImportedUtc, bool Shared = false, long Updated = 0);
 
-    /// <summary>What one log is in the middle of: kills just made, and advanced-loot items waiting for their loot line.</summary>
+    /// <summary>What one log is in the middle of: kills just made and coin waiting for its kill line.</summary>
     private sealed class LogState(string character, string server)
     {
         public string Character { get; } = character;
@@ -1766,12 +1848,14 @@ public sealed partial class DropStore : ITriggerLineSink
 
         public List<(long Time, int Mob, int Zone)> Kills { get; } = new();
 
-        public List<(long Time, string Item)> Pending { get; } = new();
+        /// <summary>Drops a player left on a corpse, while someone else may still loot them.</summary>
+        public List<(Event Drop, string Looter)> Left { get; } = new();
 
         /// <summary>Unsplit coin waiting for its kill line (time, copper).</summary>
         public List<(long Time, long Copper)> Coin { get; } = new();
 
-        public HashSet<(long Time, int Mob, int Item)> Claimed { get; } = new();
+        /// <summary>Items rolled on or refused in the log being read: where an old version may have guessed the mob. Null for live lines.</summary>
+        public List<(int Server, int Item, long Time)>? Guesses { get; init; }
     }
 
     /// <summary>Server, zone, mob and item names, each kept once (compared without regard to capitals).</summary>

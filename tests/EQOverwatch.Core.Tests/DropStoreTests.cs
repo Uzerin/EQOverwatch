@@ -114,28 +114,21 @@ public sealed class DropStoreTests : IDisposable
     }
 
     [Fact]
-    public void An_advanced_loot_item_nobody_looted_counts_when_one_mob_was_just_killed()
+    public void Only_lines_that_name_the_mob_count_as_drops()
     {
         DropStore store = Store();
         Line(store, "Ream", "A ghoul was slain by Stackprime!", 0);
         Line(store, "Ream", "Ream won the greed roll on 1 item(s): Battleworn Canteen with a roll of 983.", 2);
         Line(store, "Ream", "--You have looted a Battleworn Canteen from a ghoul's corpse.--", 4); // looted: counted once, from this line
         Line(store, "Ream", "You cannot choose to need or greed on Lucid Shard because you already have one and it is lore.", 5);
-        Line(store, "Ream", "You cannot choose to need or greed on Lucid Shard because you already have one and it is lore.", 6);
-        store.ResolveExpired(T0.AddSeconds(30));
+        Line(store, "Ream", "Ream won the need roll on 1 item(s): Rusty Mace with a roll of 12.", 6); // no loot line: could be an older corpse's
+        Line(store, "Ream", "--a Bone Chips was left on a ghoul's corpse.--", 300);
+        store.ResolveExpired(T0.AddSeconds(400));
 
         DropMobRow ghoul = store.Table("frostreaver", true).Single();
         Assert.Equal("a ghoul", ghoul.Mob);
         Assert.Equal(1, ghoul.Kills);
-        Assert.Equal(new[] { new DropItemRow("Battleworn Canteen", 1), new DropItemRow("Lucid Shard", 1) }, ghoul.Items);
-
-        // Two kinds of mob killed just before: it can't be told which one dropped it, so it isn't counted.
-        DropStore mixed = Store();
-        Line(mixed, "Ream", "A ghoul was slain by Stackprime!", 0);
-        Line(mixed, "Ream", "A skeleton was slain by Stackprime!", 1);
-        Line(mixed, "Ream", "You cannot choose to need or greed on Lucid Shard because you already have one and it is lore.", 3);
-        mixed.ResolveExpired(T0.AddSeconds(30));
-        Assert.Empty(mixed.Table("frostreaver", true));
+        Assert.Equal(new[] { "Battleworn Canteen", "Bone Chips" }, ghoul.Items.Select(i => i.Item).Order());
     }
 
     [Fact]
