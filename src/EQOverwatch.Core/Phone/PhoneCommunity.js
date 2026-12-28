@@ -19,7 +19,7 @@ function eqoCommunity(c) {
     ".eqc td{padding:6px 0 6px 4px;text-align:right;border-top:1px solid #2c313a;white-space:nowrap}.eqc th:first-child,.eqc td:first-child{text-align:left;padding-left:0}" +
     ".eqc tr.eqc-s{cursor:pointer}.eqc tr.eqc-x td{border-top:0;padding-top:0;text-align:left;white-space:normal;color:#8b949e;font-size:12px}</style>";
   h += '<div class="eqc"><div class="eqc-h">EQ Overwatch</div>';
-  h += row("Players", n(c.today) + " today · " + n(c.week) + " this week · " + n(c.ever) + " all time" + (c.new30 ? " · +" + n(c.new30) + " in the last 30 days" : ""));
+  h += row("Players", n(c.today) + " today · " + n(c.week) + " last 7 days · " + n(c.ever) + " all time" + (c.new30 ? " · +" + n(c.new30) + " in the last 30 days" : ""));
   h += row("Latest version", c.latest ? "v" + esc(c.latest) + " on " + day(c.latestDate) + (c.latestDownloads == null ? "" : " - Clients updated " + n(c.latestDownloads) + "/" + n(c.ever)) : "—");
   h += row("This week", n(c.weekKills) + " kills · " + n(c.weekRaids) + " raid bosses · " + n(c.weekNew) + " new players");
   h += row("Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " unique items · " + n(c.h) + " leveling hours · " + n(c.t) + " tasks");
@@ -83,5 +83,5 @@ function eqoCommunity(c) {
       }).join("") + "</table>";
   }
 
-  return h + '<div class="eqc-t" style="margin:14px 4px">Updated hourly; “All others” is every server with normal loot rules. Today is the last 24 hours.</div></div>';
+  return h + '<div class="eqc-t" style="margin:14px 4px">Updated hourly; “All others” is every server with normal loot rules. Today is the last 24 hours. This week and the Growth chart’s weeks start Monday at midnight Pacific.</div></div>';
 }

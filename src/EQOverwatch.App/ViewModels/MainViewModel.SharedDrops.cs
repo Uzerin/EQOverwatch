@@ -335,11 +335,11 @@ public sealed partial class MainViewModel
         return due > nowUtc ? due : nowUtc.AddHours(1);
     }
 
-    /// <summary>"Shared drops from 12 players, updated today 10:04 UTC. Your new drops are uploaded once a day (last: today 9:12 AM)."</summary>
+    /// <summary>"Shared drops from 12 players, updated today 2:04 AM. Your new drops are uploaded once a day (last: today 9:12 AM)."</summary>
     private string SharedDropsSummary(IReadOnlyList<string> servers, int uploaded, int read)
     {
         DropStore store = _pipeline.Drops;
-        DateTime nowUtc = DateTime.UtcNow;
+        DateTime today = DateTime.Today;
         var parts = new List<string>();
         if (UseSharedDrops)
         {
@@ -351,11 +351,11 @@ public sealed partial class MainViewModel
                 .FirstOrDefault();
             if (best is { } b)
             {
-                DateTime made = DateTimeOffset.FromUnixTimeSeconds(b.Info.Updated).UtcDateTime;
-                string when = made.Date == nowUtc.Date ? "today" : made.Date == nowUtc.Date.AddDays(-1) ? "yesterday"
+                DateTime made = DateTimeOffset.FromUnixTimeSeconds(b.Info.Updated).LocalDateTime;
+                string when = made.Date == today ? "today" : made.Date == today.AddDays(-1) ? "yesterday"
                     : made.ToString("MMM d", CultureInfo.InvariantCulture);
                 parts.Add($"Shared drops from {b.Info.Players:N0} player{(b.Info.Players == 1 ? string.Empty : "s")}, updated {when} " +
-                          $"{made.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC" + (read > 0 ? " (just downloaded)." : "."));
+                          made.ToString("h:mm tt", CultureInfo.CurrentCulture) + (read > 0 ? " (just downloaded)." : "."));
             }
             else
             {

@@ -12,6 +12,8 @@ public sealed class SharedCommunityTests
         Assert.Contains("function eqoCommunity(c)", PhoneViewPage.CommunityScript);
         Assert.Contains(PhoneViewPage.CommunityScript, PhoneViewPage.Html);
         Assert.DoesNotContain("/*COMMUNITY*/", PhoneViewPage.Html);
+        Assert.Contains("last 7 days · ", PhoneViewPage.CommunityScript); // the same words as the app's tab
+        Assert.Contains("start Monday at midnight Pacific", PhoneViewPage.CommunityScript);
         Assert.DoesNotContain("`", PhoneViewPage.CommunityScript); // pasted into the service page's template literal
         Assert.DoesNotContain("${", PhoneViewPage.CommunityScript);
 

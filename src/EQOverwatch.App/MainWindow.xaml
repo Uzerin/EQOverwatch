@@ -5216,7 +5216,7 @@
                                        ToolTip="Clients updated: players whose app last reported the latest version / players all time."/>
                             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CommunityLatestText}" Margin="0,2"/>
                             <TextBlock Grid.Row="2" Style="{StaticResource HintText}" Text="This week" Margin="0,2,24,2"
-                                       ToolTip="Since Monday 00:00 UTC, the same weeks as the Growth chart."/>
+                                       ToolTip="Since Monday at midnight Pacific, the same weeks as the Growth chart."/>
                             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CommunityWeekText}" Margin="0,2"/>
                             <TextBlock Grid.Row="3" Style="{StaticResource HintText}" Text="Shared data" Margin="0,2,24,2"/>
                             <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CommunityDataText}" Margin="0,2"/>

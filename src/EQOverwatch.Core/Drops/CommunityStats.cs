@@ -32,7 +32,7 @@ public sealed record CommunityStats(
 
     public int RaidKillsWeek { get; init; }
 
-    /// <summary>This week (since Monday 00:00 UTC): kills, raid bosses and new players.</summary>
+    /// <summary>This week (since Monday at midnight Pacific): kills, raid bosses and new players.</summary>
     public long WeekKills { get; init; }
 
     public int WeekRaids { get; init; }

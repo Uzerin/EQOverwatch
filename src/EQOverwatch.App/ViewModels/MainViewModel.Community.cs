@@ -56,7 +56,7 @@ public sealed partial class MainViewModel
     {
         CultureInfo c = CultureInfo.CurrentCulture;
         string N(long n) => n.ToString("N0", c);
-        CommunityPlayersText = $"{N(stats.PlayersToday)} today · {N(stats.PlayersWeek)} this week · {N(stats.PlayersEver)} all time"
+        CommunityPlayersText = $"{N(stats.PlayersToday)} today · {N(stats.PlayersWeek)} last 7 days · {N(stats.PlayersEver)} all time"
             + (stats.NewPlayers30 > 0 ? $" · +{N(stats.NewPlayers30)} in the last 30 days" : string.Empty);
         CommunityLatestText = stats.Latest.Length == 0 ? "—"
             : $"v{stats.Latest} on {CommunityStats.Day(stats.LatestDate)}"

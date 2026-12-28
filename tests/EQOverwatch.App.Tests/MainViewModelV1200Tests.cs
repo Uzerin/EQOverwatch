@@ -18,7 +18,7 @@ public partial class MainViewModelTests
             h.Vm.SetCommunity(new CommunityStats(7, 23, 61, "2026-10-03", 412580, 117204, 6310, 1284, 2140, 58, "1.19.2", "2026-12-12",
                 new[] { new CommunityServer("frostreaver", 4, 38, 301442, 91783, 5000, 842), new CommunityServer("others", 0, 5, 13660, 105, 40, 41) }));
 
-            Assert.Equal("7 today · 23 this week · 61 all time", h.Vm.CommunityPlayersText);
+            Assert.Equal("7 today · 23 last 7 days · 61 all time", h.Vm.CommunityPlayersText);
             Assert.Equal("v1.19.2 on Dec 12, 2026", h.Vm.CommunityLatestText);
             Assert.Equal(new[] { "Frostreaver", "All others" }, h.Vm.CommunityServers.Select(r => r.Server));
             Assert.Equal("301,442", h.Vm.CommunityServers[0].Kills);

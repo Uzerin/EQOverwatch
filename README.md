@@ -89,6 +89,9 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.33.5
+- Community tab weeks now start Monday at midnight Pacific
+
 ### 1.33.4
 - Leveling path stops at the server's level cap
 - Fixed a failed sync repeating every second

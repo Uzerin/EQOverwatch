@@ -99,6 +99,28 @@ function pacificDay(unix) {
     .format(unix * 1000);
 }
 
+const WEEK_SECONDS = 7 * 86400;
+const FIRST_MONDAY = 345600; // Monday, January 5, 1970 (weeks are numbered from it)
+const weekStarts = new Map();
+
+/** When a numbered week starts: its Monday at midnight Pacific (7 or 8 hours after midnight UTC). */
+function weekStart(week) {
+  let start = weekStarts.get(week);
+  if (start === undefined) {
+    const monday = FIRST_MONDAY + week * WEEK_SECONDS;
+    start = monday + (pacificDay(monday + 7 * 3600) === day(monday) ? 7 : 8) * 3600;
+    weekStarts.set(week, start);
+  }
+
+  return start;
+}
+
+/** The number of the week (Monday to Sunday, Pacific) a unix time is in. */
+function weekOf(unix) {
+  const week = Math.floor((unix - FIRST_MONDAY) / WEEK_SECONDS);
+  return unix < weekStart(week) ? week - 1 : week;
+}
+
 /** Seconds from a unix time to the next Pacific midnight (an upload refused today can come then). */
 function secondsToPacificMidnight(unix) {
   const today = pacificDay(unix);
@@ -249,8 +271,10 @@ async function eventCountsStep(env) {
   const now = Math.floor(Date.now() / 1000);
   const state = (await env.FILES.get(EVENT_COUNTS_KEY, "json").catch(() => null)) || { cells: null, weeks: {}, upto: 0, builtAt: 0, next: null };
   const top = (await env.DB.prepare("SELECT MAX(rowid) AS m FROM events").first())?.m || 0;
-  if (!state.next && (!state.cells || now - state.builtAt > EVENT_COUNTS_REBUILD)) {
-    state.next = { cells: new Array(168).fill(0), weeks: {}, upto: 0, started: now };
+  // Counts from before weeks were Pacific are worked out again at once (and kept until the new ones are through).
+  if (state.next && !state.next.pacific) state.next = null;
+  if (!state.next && (!state.cells || !state.pacific || now - state.builtAt > EVENT_COUNTS_REBUILD)) {
+    state.next = { cells: new Array(168).fill(0), weeks: {}, upto: 0, started: now, pacific: true };
   }
 
   const target = state.next || state;
@@ -259,20 +283,22 @@ async function eventCountsStep(env) {
   if (to > from) {
     const drop = [...DROP_SERVERS];
     const rows = (await env.DB.prepare(
-      `SELECT ((t / 86400 + 4) % 7) * 24 + (t % 86400) / 3600 AS h, (t - 345600) / ${7 * 86400} AS w, COUNT(*) AS n FROM events ` +
+      `SELECT ((t / 86400 + 4) % 7) * 24 + (t % 86400) / 3600 AS h, (t - ${FIRST_MONDAY}) / ${WEEK_SECONDS} AS w, COUNT(*) AS n FROM events ` +
       `WHERE rowid > ? AND rowid <= ? AND kind = 0 AND server IN ${inList(drop)} AND contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ` +
       `GROUP BY h, w`).bind(from, to, ...drop).all()).results || [];
     target.cells = target.cells || new Array(168).fill(0);
     for (const r of rows) {
       if (r.h >= 0 && r.h < 168) target.cells[r.h] += r.n;
-      target.weeks[r.w] = (target.weeks[r.w] || 0) + r.n;
+      // The hour and the UTC week say when it was; the week it counts in is the Pacific one.
+      const w = weekOf(FIRST_MONDAY + r.w * WEEK_SECONDS + ((r.h + 144) % 168) * 3600);
+      target.weeks[w] = (target.weeks[w] || 0) + r.n;
     }
     target.upto = to;
   }
 
   const slice = Boolean(state.next);
   if (state.next && state.next.upto >= top) {
-    Object.assign(state, { cells: state.next.cells, weeks: state.next.weeks, upto: state.next.upto, builtAt: state.next.started, next: null });
+    Object.assign(state, { cells: state.next.cells, weeks: state.next.weeks, upto: state.next.upto, builtAt: state.next.started, pacific: true, next: null });
   }
   await env.FILES.put(EVENT_COUNTS_KEY, JSON.stringify(state));
   return slice;
@@ -3509,16 +3535,16 @@ let lastCommunitySaved = 0;
 /** The Community counts, or the last good ones when working them out fails (an error used to show as all zeros). */
 /**
  * The weekly Community post to Discord (the COMMUNITY_WEBHOOK secret): Mondays at 17:00 UTC (9 AM Pacific), last week's numbers
- * (Monday to Sunday, UTC), once a week. Without the secret nothing is posted. The first run after the secret is saved posts once
+ * (Monday to Sunday, Pacific), once a week. Without the secret nothing is posted. The first run after the secret is saved posts once
  * as a test (the last full week), so the channel shows what it looks like.
  */
 async function weeklyPost(env, scheduledTime) {
   if (!env.COMMUNITY_WEBHOOK || !WEBHOOK.test(env.COMMUNITY_WEBHOOK)) return;
   const at = new Date(scheduledTime);
   const now = Math.floor(scheduledTime / 1000);
-  const WEEK = 7 * 86400;
-  const monday = 345600 + Math.floor((now - 345600) / WEEK) * WEEK;
-  const start = monday - WEEK;
+  const week = weekOf(now);
+  const monday = weekStart(week);
+  const start = weekStart(week - 1);
   const key = "weekly_post_" + day(start);
   const tested = await env.DB.prepare("SELECT value FROM meta WHERE key = 'weekly_post_test'").first();
   const due = at.getUTCDay() === 1 && at.getUTCHours() === 17;
@@ -3546,7 +3572,7 @@ async function weeklyPost(env, scheduledTime) {
   const newBefore = prev ? Math.max(0, prev.p - (prev2 ? prev2.p : 0)) : null;
   // Each week's active count is kept, so next week's post can show the change.
   const activeNow = active?.n || 0;
-  const activeBefore = await env.DB.prepare("SELECT value FROM meta WHERE key = ?").bind("weekly_active_" + day(start - WEEK)).first();
+  const activeBefore = await env.DB.prepare("SELECT value FROM meta WHERE key = ?").bind("weekly_active_" + day(weekStart(week - 2))).first();
   if (due) { // not from a test post, which runs mid-week and counts more than the week
     await env.DB.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
       .bind("weekly_active_" + day(start), String(activeNow)).run();
@@ -3615,15 +3641,13 @@ function updatedClients(rows, latest) {
 
 async function communityStats(env) {
   const now = Math.floor(Date.now() / 1000);
-  const today = day(now);
-  const week = day(now - (6 * 86400));
   const drop = [...DROP_SERVERS];
   const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
   // Player counts are worked out on every request, like the top bar's (v1/stats); the heavy totals are kept an hour.
   const [active, everyone, pingServers, totals, history, github, withoutServer, versions] = await Promise.all([
-    // "Today" is the last 24 hours, so the count doesn't start over at midnight UTC.
-    env.DB.prepare("SELECT SUM(last_seen >= ?) AS today, SUM(last_day >= ?) AS week FROM pings").bind(now - 86400, week).first(),
+    // "Today" is the last 24 hours and "week" the last 7 days, so the counts don't start over at midnight.
+    env.DB.prepare("SELECT SUM(last_seen >= ?) AS today, SUM(last_seen >= ?) AS week FROM pings").bind(now - 86400, now - WEEK_SECONDS).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT id) AS ever, (SELECT MIN(created) FROM installs) AS first FROM (SELECT id FROM pings ` +
       `UNION ALL SELECT id FROM uploads WHERE id NOT IN (${blocked}) UNION ALL SELECT id FROM leveling_uploads WHERE id NOT IN (${blocked}))`).first(),
     env.DB.prepare(`SELECT id, server, last_seen FROM ping_servers WHERE server IN ${inList(drop)} ` +
@@ -3631,7 +3655,7 @@ async function communityStats(env) {
       `UNION ALL SELECT id, server, 0 FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
       .bind(...drop, ...drop, ...drop).all(),
     cachedValue("community-totals-v4", 3600, () => communityTotals(env), env),
-    cachedValue("community-history-v4", 3600, () => communityHistory(env), env),
+    cachedValue("community-history-v5", 3600, () => communityHistory(env), env),
     releasesOrLast(env), // a new release shows within minutes
     lastDayWithoutServer(env, now - 86400),
     env.DB.prepare("SELECT version, COUNT(*) AS n FROM pings GROUP BY version").all(),
@@ -3657,7 +3681,7 @@ async function communityStats(env) {
     today: active?.today || 0,
     week: active?.week || 0,
     ever: everyone?.ever || 0,
-    since: everyone?.first ? day(everyone.first) : "",
+    since: everyone?.first ? pacificDay(everyone.first) : "",
     k: totals.k, d: totals.d, i: totals.i, h: totals.h, t: totals.t || 0,
     downloads: github.downloads, releases: github.releases, latest: github.latest, latestDate: github.latestDate,
     latestDownloads: updatedClients(versions.results, github.latest), // "Clients updated 2/92"; 1.33.1 reads it under this name
@@ -3710,23 +3734,22 @@ async function communityHistory(env) {
   const now = Math.floor(Date.now() / 1000);
   const drop = [...DROP_SERVERS];
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
-  const WEEK = 7 * 86400;
   const fight = "server || '|' || mob || '|' || (t / 900)";
-  // "This week" starts on Monday 00:00 UTC, the same weeks as the Growth chart.
-  const monday = 345600 + Math.floor((now - 345600) / WEEK) * WEEK;
+  // "This week" starts on Monday at midnight Pacific, the same weeks as the Growth chart.
+  const monday = weekStart(weekOf(now));
   const [raids, raidsWeek, raidsThisWeek, counts, firstSeen] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
       .bind(...drop).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND t >= ? AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
-      .bind(now - WEEK, ...drop).first(),
+      .bind(now - WEEK_SECONDS, ...drop).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT ${fight}) AS n FROM firsts WHERE killed = 1 AND t >= ? AND server IN ${inList(drop)} AND contributor NOT IN (${blocked})`)
       .bind(monday, ...drop).first(),
     // Kills by hour of the week and by week: counted a slice at a time by the 10-minute job (eventCountsStep). Counting all the events
     // here took about 5 seconds and kept the database too busy for other requests.
     env.FILES.get(EVENT_COUNTS_KEY, "json").catch(() => null),
-    // The same players as "all time" (daily count, drops or leveling shared), each from when it was first seen.
+    // The same players as "all time" (daily count, drops or leveling shared), each from when it was first seen (first_day is a Pacific day).
     env.DB.prepare(`SELECT id, MIN(f) AS f FROM (SELECT id, created AS f FROM installs WHERE blocked = 0 ` +
-      `UNION ALL SELECT id, CAST(strftime('%s', first_day) AS INTEGER) AS f FROM pings) ` +
+      `UNION ALL SELECT id, CAST(strftime('%s', first_day) AS INTEGER) + 28800 AS f FROM pings) ` +
       `WHERE id IN (SELECT id FROM pings UNION SELECT id FROM uploads WHERE id NOT IN (${blocked}) ` +
       `UNION SELECT id FROM leveling_uploads WHERE id NOT IN (${blocked})) GROUP BY id`).all(),
   ]);
@@ -3734,24 +3757,22 @@ async function communityHistory(env) {
   const cells = new Array(168).fill(0);
   (counts?.cells || []).forEach((n, h) => { if (h < 168) cells[h] = n; });
 
-  // Weeks start on Monday 00:00 UTC (the Unix epoch was a Thursday: 4 days back is a Monday).
-  const week = t => Math.floor((t - 345600) / WEEK);
   const firsts = (firstSeen.results || []).map(r => r.f).filter(f => f > 0).sort((a, b) => a - b);
   const kills = new Map(Object.entries(counts?.weeks || {}).map(([w, n]) => [Number(w), n]));
   const growth = [];
   if (firsts.length > 0) {
     let seen = 0;
-    for (let w = week(firsts[0]); w <= week(now); w++) {
-      const end = 345600 + (w + 1) * WEEK;
+    for (let w = weekOf(firsts[0]); w <= weekOf(now); w++) {
+      const end = weekStart(w + 1);
       while (seen < firsts.length && firsts[seen] < end) seen++;
-      growth.push({ w: day(345600 + w * WEEK), k: kills.get(w) || 0, p: seen });
+      growth.push({ w: day(weekStart(w)), k: kills.get(w) || 0, p: seen });
     }
   }
 
   return {
     raids: raids?.n || 0, raidsWeek: raidsWeek?.n || 0, heat: cells, growth,
     // This week (since Monday) and new players: counts that show the app is in use now, not only totals.
-    weekKills: kills.get(week(now)) || 0, weekRaids: raidsThisWeek?.n || 0,
+    weekKills: kills.get(weekOf(now)) || 0, weekRaids: raidsThisWeek?.n || 0,
     weekNew: firsts.filter(f => f >= monday).length, new30: firsts.filter(f => f >= now - 30 * 86400).length,
   };
 }
@@ -4128,7 +4149,7 @@ async function ping(request, env) {
     return json({ error: "Bad request." }, 400);
   }
 
-  const today = day(Math.floor(Date.now() / 1000));
+  const today = pacificDay(Math.floor(Date.now() / 1000));
   const known = await env.DB.prepare("SELECT 1 FROM pings WHERE id = ?").bind(id).first();
   if (!known) {
     const fresh = await env.DB.prepare("SELECT COUNT(*) AS n FROM pings WHERE first_day = ?").bind(today).first();
@@ -4268,17 +4289,17 @@ async function playersEver(env) {
 
 async function stats(env, withVersions) {
   const now = Math.floor(Date.now() / 1000);
-  const today = day(now);
-  const week = day(now - (6 * 86400));
-  const month = day(now - (29 * 86400));
+  const today = pacificDay(now);
+  const week = now - WEEK_SECONDS;
+  const month = now - (30 * 86400);
   const q = (sql, ...args) => env.DB.prepare(sql).bind(...args).first();
   const [active, sharers] = await Promise.all([
-    q("SELECT SUM(last_seen >= ?) AS today, SUM(last_day >= ?) AS week, SUM(last_day >= ?) AS month, " +
-      "SUM(first_day = ?) AS new_today, SUM(first_day >= ?) AS new_week, COUNT(*) AS ever FROM pings", now - 86400, week, month, today, week),
+    q("SELECT SUM(last_seen >= ?) AS today, SUM(last_seen >= ?) AS week, SUM(last_seen >= ?) AS month, " +
+      "SUM(first_day = ?) AS new_today, SUM(first_day >= ?) AS new_week, COUNT(*) AS ever FROM pings", now - 86400, week, month, today, pacificDay(week)),
     q("SELECT COUNT(DISTINCT id) AS n FROM uploads WHERE updated >= ?", now - (30 * 86400)),
   ]);
   const perServer = async since => ((await env.DB.prepare(
-    "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_day >= ? GROUP BY server ORDER BY n DESC, server").bind(since).all()).results || []);
+    "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_seen >= ? GROUP BY server ORDER BY n DESC, server").bind(since).all()).results || []);
   const serversLastDay = async () => {
     const rows = (await env.DB.prepare(
       "SELECT server AS s, COUNT(*) AS n FROM ping_servers WHERE last_seen >= ? GROUP BY server").bind(now - 86400).all()).results || [];
@@ -4308,7 +4329,7 @@ async function stats(env, withVersions) {
 
   if (withVersions) {
     const { results } = await env.DB.prepare(
-      "SELECT version, COUNT(*) AS players FROM pings WHERE last_day >= ? GROUP BY version ORDER BY players DESC").bind(month).all();
+      "SELECT version, COUNT(*) AS players FROM pings WHERE last_seen >= ? GROUP BY version ORDER BY players DESC").bind(month).all();
     result.versions30Days = results;
   }
 
