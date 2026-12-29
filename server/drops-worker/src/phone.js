@@ -270,7 +270,7 @@ ${COMMUNITY_JS}
     if (!server) return say("Open the link from EQ Overwatch (Settings, Sharing) to pick your server.");
     loadZones();
     if (text.length < 2 && zone.value) return dropsInZone(zone.value);
-    if (text.length < 2) return newThisWeek();
+    if (text.length < 2) return newestItems();
     var ticket = ++asked;
     say("Searching…");
     get("/v1/items/" + encodeURIComponent(server) + "?q=" + encodeURIComponent(text)).then(function (data) {
@@ -302,15 +302,31 @@ ${COMMUNITY_JS}
     }).catch(function () { if (ticket === asked) say("Couldn't reach EQ Overwatch. Check your connection.", true); });
   }
 
-  // Items first dropped on this server in the last 7 days.
-  function newThisWeek() {
+  // The mobs first killed on this server most recently; tap one for its drops.
+  function newestMobs() {
+    var ticket = ++asked;
+    say("Type two or more letters of a mob's name, or pick a zone. Tap a mob to see what it drops.");
+    get("/v1/newmobs/" + encodeURIComponent(server)).then(function (data) {
+      if (ticket !== asked || !(data.rows || []).length) return;
+      list.appendChild(el("div", "hd", data.rows.length + " most recent mobs"));
+      data.rows.forEach(function (r) {
+        var c = card(r.m, ["first seen " + ago(r.t) + " \u00b7 " + r.z]);
+        c.className = "card tap";
+        c.onclick = function () { mob = r; search(); };
+        list.appendChild(c);
+      });
+    }).catch(function () {});
+  }
+
+  // The items first dropped on this server most recently.
+  function newestItems() {
     var ticket = ++asked;
     say("Type two or more letters of an item name, or pick a zone. Shows which mobs dropped it in everyone's shared drops.");
     get("/v1/newitems/" + encodeURIComponent(server)).then(function (data) {
       if (ticket !== asked || !(data.rows || []).length) return;
-      list.appendChild(el("div", "hd", "New this week"));
+      list.appendChild(el("div", "hd", data.rows.length + " most recent items"));
       data.rows.forEach(function (r) {
-        var c = card(r.i, ["first seen " + when(r.t) + " \u00b7 " + (r.z || "Unknown zone") + (r.m ? " \u00b7 " + r.m : "")]);
+        var c = card(r.i, ["first seen " + ago(r.t) + " \u00b7 " + (r.z || "Unknown zone") + (r.m ? " \u00b7 " + r.m : "")]);
         c.className = "card tap";
         c.onclick = function () { q.value = r.i; zone.value = ""; search(); };
         list.appendChild(c);
@@ -372,7 +388,7 @@ ${COMMUNITY_JS}
   function searchMobs(text) {
     if (!server) return say("Open the link from EQ Overwatch (Settings, Sharing) to pick your server.");
     loadZones();
-    if (text.length < 2 && !zone.value) return say("Type two or more letters of a mob's name, or pick a zone. Tap a mob to see what it drops.");
+    if (text.length < 2 && !zone.value) return newestMobs();
     var ticket = ++asked;
     say("Searching…");
     get("/v1/mobsearch/" + encodeURIComponent(server) + "?q=" + encodeURIComponent(text) + "&z=" + encodeURIComponent(zone.value)).then(function (data) {

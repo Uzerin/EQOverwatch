@@ -464,7 +464,7 @@ async function route(request, env) {
     return itemSearch(env, parts[2].toLowerCase(), url.searchParams.get("q") || "");
   }
 
-  if (parts.length === 3 && method === "GET" && ["stats", "zones", "mobsearch", "mobdrops", "raids", "zonedrops", "newitems", "benchmarks"].includes(parts[1])) {
+  if (parts.length === 3 && method === "GET" && ["stats", "zones", "mobsearch", "mobdrops", "raids", "zonedrops", "newitems", "newmobs", "benchmarks"].includes(parts[1])) {
     const server = parts[2].toLowerCase();
     if (!knownServer(server)) return json({ error: "Bad server." }, 400);
     const p = url.searchParams;
@@ -473,7 +473,8 @@ async function route(request, env) {
     if (parts[1] === "mobsearch") return mobSearch(env, server, p.get("q") || "", p.get("z") || "");
     if (parts[1] === "mobdrops") return mobDrops(env, server, p.get("m") || "", p.get("z") || "");
     if (parts[1] === "zonedrops") return zoneDrops(env, server, p.get("z") || "");
-    if (parts[1] === "newitems") return cachedJson(`newitems3/${server}`, 21600, () => cachedValue(`newitems3-${server}`, 21600, () => newItems(env, server), env));
+    if (parts[1] === "newitems") return cachedJson(`newitems4/${server}`, 600, () => sharedValue(env, `newitems4-${server}`, 3600, () => newItems(env, server)));
+    if (parts[1] === "newmobs") return cachedJson(`newmobs/${server}`, 600, () => sharedValue(env, `newmobs-${server}`, 3600, () => newMobs(env, server)));
     if (parts[1] === "benchmarks") return cachedJson(`benchmarks/${server}`, 300, () => phoneBenchmarks(env, server));
     return cachedJson(`raids/${server}`, 300, () => phoneRaids(env, server));
   }
@@ -4060,14 +4061,37 @@ async function zoneDrops(env, server, zone) {
   return json({ rows: results || [] }, 200, { "Cache-Control": "public, max-age=600" });
 }
 
-/** Items first dropped on these servers in the last 7 days (newest first), with where. Worked out from the shared drops. */
+/**
+ * When each counted row of totals was first seen: one step in events_by_key per row. (Grouping the events themselves read every event of the
+ * servers, millions of rows for a pooled table.)
+ */
+const FIRST_SEEN = "(SELECT e.t FROM events e WHERE e.server = t.server AND e.kind = t.kind AND e.zone = t.zone AND e.mob = t.mob AND e.item = t.item " +
+  "AND e.contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ORDER BY e.t LIMIT 1)";
+
+/**
+ * The 20 items whose first drop on these servers is the most recent (by the time in game, newest first), with where. An item was first seen no
+ * later than the oldest last_seen of its rows, so only the 300 items with the newest one are looked up.
+ */
 async function newItems(env, server) {
-  const set = server === POOLED || server === RANDOM_POOL ? countedSet(server) : [server];
-  const since = Math.floor(Date.now() / 1000) - 7 * 86400;
-  const blocked = "SELECT id FROM installs WHERE blocked = 1";
+  const set = countedSet(server);
   const { results } = await env.DB.prepare(
-    `SELECT item AS i, MIN(t) AS t, zone AS z, mob AS m FROM events WHERE server IN ${inList(set)} AND kind = 1 AND item <> '' ` +
-    `AND contributor NOT IN (${blocked}) GROUP BY item HAVING MIN(t) >= ? ORDER BY t DESC LIMIT 10`).bind(...set, since).all();
+    `WITH c AS (SELECT item FROM totals WHERE server IN ${inList(set)} AND kind = 1 GROUP BY item ORDER BY MIN(last_seen) DESC LIMIT 300) ` +
+    `SELECT i, MIN(f) AS t, z, m FROM (SELECT t.item AS i, t.zone AS z, t.mob AS m, ${FIRST_SEEN} AS f FROM totals t ` +
+    `WHERE t.server IN ${inList(set)} AND t.kind = 1 AND ${REAL_ZONE} AND t.item IN (SELECT item FROM c)) ` +
+    "WHERE f > 0 GROUP BY i ORDER BY MIN(f) DESC LIMIT 20").bind(...set, ...set).all();
+  return { rows: results || [] };
+}
+
+// Old app versions took a monk stance for a zone.
+const REAL_ZONE = "t.zone NOT LIKE '%stance adequately'";
+
+/** The 20 mobs whose first kill on these servers is the most recent (newest first), pets left out; a name in two zones is two mobs, as in the search. */
+async function newMobs(env, server) {
+  const set = countedSet(server);
+  const { results } = await env.DB.prepare(
+    `SELECT m, z, MIN(f) AS t FROM (SELECT t.mob AS m, t.zone AS z, ${FIRST_SEEN} AS f FROM totals t ` +
+    `WHERE t.server IN ${inList(set)} AND t.kind = 0 AND t.item = '' AND t.zone <> '' AND ${REAL_ZONE} AND t.mob NOT LIKE '%\`s pet' AND t.mob NOT LIKE '%\`s warder') ` +
+    "WHERE f > 0 GROUP BY m, z ORDER BY MIN(f) DESC LIMIT 20").bind(...set).all();
   return { rows: results || [] };
 }
 
