@@ -136,6 +136,7 @@ public sealed partial class MainViewModel
         _namedKey = settings.LevelingKey ?? string.Empty;
         _levelingExpansions = new Dictionary<string, List<int>>(settings.LevelingExpansions ?? new(), StringComparer.OrdinalIgnoreCase);
         LevelingAa = settings.LevelingAa;
+        HasAdventurersPerk = settings.HasAdventurersPerk;
         UseSharedLeveling = settings.UseSharedLeveling;
         ShareMyLeveling = settings.ShareMyLeveling;
         ShareServerFirsts = settings.ShareServerFirsts;
@@ -171,6 +172,7 @@ public sealed partial class MainViewModel
 
         RequestSave();
         _nextLevelingUpload.Clear();
+        _nextExpUpload.Clear();
         _nextLevelingScan = DateTime.MinValue;
         if (value)
         {
@@ -385,6 +387,7 @@ public sealed partial class MainViewModel
                         await remover.DeleteAsync(server, AnonymousId, AnonymousKey);
                         _taskRewards.ForgetShared(server); // the task rewards and hot zones went with it: shared again
                         _hotZones.ForgetShared(server);
+                        _nextExpUpload.Remove(server);
                     }
                 }
 
@@ -401,6 +404,7 @@ public sealed partial class MainViewModel
                     _taskRewards.ForgetShared(server);
                     _hotZones.ForgetShared(server);
                     _nextLevelingUpload.Remove(server);
+                    _nextExpUpload.Remove(server);
                 }
             }
 
@@ -414,6 +418,7 @@ public sealed partial class MainViewModel
                 await DownloadAllLevelingAsync(service, nowUtc);
                 await SyncTaskRewardsAsync(service, servers, nowUtc);
                 await SyncHotZonesAsync(service, nowUtc);
+                await SyncExpLevelsAsync(service, nowUtc);
 
                 ReportSharing("Leveling", null);
             }
@@ -422,6 +427,7 @@ public sealed partial class MainViewModel
         {
             LevelingStatus = "Shared leveling: " + ex.Message;
             ReportSharing("Leveling", ex.Message, ex);
+            _nextExpUpload.Clear();
             _nextLevelingUpload.Clear(); // try again at the next scan rather than in a day
         }
         finally

@@ -54,6 +54,19 @@ public sealed class UsualExperienceEntry
     public double Percent { get; set; }
 }
 
+/// <summary>Saved form of <see cref="DayKill"/>.</summary>
+public sealed class DayKillEntry
+{
+    public string Key { get; set; } = string.Empty;
+    public int Level { get; set; }
+    public int MobLevel { get; set; }
+    public string Zone { get; set; } = string.Empty;
+    public int Group { get; set; }
+    public int Day { get; set; }
+    public int Kills { get; set; }
+    public double Percent { get; set; }
+}
+
 /// <summary>Saved form of the whole store.</summary>
 public sealed class MobExperienceFile
 {
@@ -71,6 +84,11 @@ public sealed class MobExperienceFile
     /// <summary>False in files from before 1.33.7, which don't have the zones and counted Lesson of the Devoted as over after a death: every
     /// log is read again once.</summary>
     public bool ByZone { get; set; }
+
+    /// <summary>What normal mobs of a known level gave, per day (from 1.34.0; older files' logs are read again once).</summary>
+    public List<DayKillEntry> Days { get; set; } = new();
+
+    public bool ByDay { get; set; }
 
     /// <summary>Where each character was and with whom, to go on after a restart.</summary>
     public List<KillSettingEntry> Settings { get; set; } = new();
@@ -306,7 +324,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         public DateTime LastUtc;
     }
 
-    private sealed record LiveRecord(int Level, string Mob, double Percent, DateTime Utc, KillLike? Like, string Zone, double Full);
+    private sealed record LiveRecord(int Level, string Mob, double Percent, DateTime Utc, KillLike? Like, string Zone, double Full, DayKill? Day = null);
 
     private readonly object _gate = new();
     private readonly Dictionary<string, Dictionary<(int Level, string Mob, string Zone), Row>> _rows = new(StringComparer.OrdinalIgnoreCase);
@@ -332,6 +350,8 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
     private readonly KillKinds _kinds = new();
     private readonly Dictionary<string, Dictionary<(int Level, KillLike Like), (int Kills, double Percent)>> _usual = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<DayKill, (int Kills, double Percent)>> _days = new(StringComparer.OrdinalIgnoreCase);
+    private long _daysVersion;
     private readonly HashSet<string> _usualScanned = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, KillSetting> _settings = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _settingSeen = new(StringComparer.OrdinalIgnoreCase);
@@ -366,6 +386,50 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         }
 
         return 0;
+    }
+
+    /// <summary>Where a kill counts for the experience by level, or null when its group's size isn't known or the cap hides its real amount.</summary>
+    private static DayKill? DayKillOf(KillLike? like, KillSetting setting, string mob, Gain gain, DateTime utc) =>
+        like is { Weak: false, Group: > 0 } known && gain.Percent < ExpByLevel.Cap
+            ? new DayKill(gain.Level, known.MobLevel, Maps.ZoneVersions.NameFor(setting.Zone, mob, known.MobLevel) ?? setting.Zone, known.Group, ExpByLevel.Day(utc))
+            : null;
+
+    private void AddDayLocked(string key, DayKill kill, double percent)
+    {
+        if (!_days.TryGetValue(key, out var days))
+        {
+            _days[key] = days = new();
+        }
+
+        (int Kills, double Percent) had = days.GetValueOrDefault(kill);
+        days[kill] = (had.Kills + 1, had.Percent + percent);
+        _daysVersion++;
+        _dirty = true;
+    }
+
+    /// <summary>Changes whenever <see cref="DayKills"/> does.</summary>
+    public long DaysVersion
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _daysVersion;
+            }
+        }
+    }
+
+    /// <summary>Every kill of a normal mob whose level and group size are known, summed per day (experience as the log shows it).</summary>
+    public IReadOnlyList<DayKillRow> DayKills()
+    {
+        lock (_gate)
+        {
+            return _days.SelectMany(c => c.Value.Select(d =>
+            {
+                int bar = c.Key.IndexOf('|');
+                return new DayKillRow(c.Key[..bar].ToLowerInvariant(), c.Key[(bar + 1)..], d.Key, d.Value.Kills, d.Value.Percent);
+            })).ToList();
+        }
     }
 
     /// <summary>What a kill would give in a full group. Raid experience is shared another way and stays as it is.</summary>
@@ -431,7 +495,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         row.LastUtc = entry.LastUtc > row.LastUtc ? entry.LastUtc : row.LastUtc;
                     }
 
-                    bool current = saved.MercenariesCounted && saved.ByZone;
+                    bool current = saved.MercenariesCounted && saved.ByZone && saved.ByDay;
                     foreach (UsualExperienceEntry entry in current ? saved.Usual ?? new List<UsualExperienceEntry>() : new List<UsualExperienceEntry>())
                     {
                         if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Kills > 0)
@@ -445,6 +509,20 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         }
                     }
 
+                    foreach (DayKillEntry entry in current ? saved.Days ?? new List<DayKillEntry>() : new List<DayKillEntry>())
+                    {
+                        if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Key.Contains('|') && entry.Kills > 0)
+                        {
+                            if (!_days.TryGetValue(entry.Key, out var days))
+                            {
+                                _days[entry.Key] = days = new();
+                            }
+
+                            days[new DayKill(entry.Level, entry.MobLevel, entry.Zone ?? string.Empty, entry.Group, entry.Day)] = (entry.Kills, entry.Percent);
+                        }
+                    }
+
+                    _daysVersion++;
                     foreach (KillSettingEntry entry in saved.Settings ?? new List<KillSettingEntry>())
                     {
                         if (!string.IsNullOrWhiteSpace(entry.Key))
@@ -545,6 +623,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                 matcher = new Matcher(LiveTolerance, (gain, killed) =>
                 {
                     KillLike? like = null;
+                    DayKill? day = null;
                     string zone = _settings[key].Zone;
                     double full = InFullGroup(gain, PartySizeLocked(key, characterName, server));
                     if (killed.Length > 0)
@@ -555,13 +634,23 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         {
                             CompareLocked(key, gain, known, markTold, told);
                             AddUsualLocked(key, gain.Level, known, gain.Percent);
+                            day = DayKillOf(known, _settings[key], killed, gain, gain.Time);
+                            if (day is not null && !_kinds.CountOnce(server, killed, gain.Time, gain.Level))
+                            {
+                                day = null;
+                            }
+
+                            if (day is { } counted)
+                            {
+                                AddDayLocked(key, counted, gain.Percent);
+                            }
                         }
                     }
 
                     AddLocked(key, gain.Level, killed, zone, gain.Percent, full, gain.Time);
                     if (_liveDuringScan.TryGetValue(key, out List<LiveRecord>? live))
                     {
-                        live.Add(new LiveRecord(gain.Level, killed, gain.Percent, gain.Time, like, zone, full));
+                        live.Add(new LiveRecord(gain.Level, killed, gain.Percent, gain.Time, like, zone, full, day));
                     }
 
                     _recorded = true;
@@ -832,12 +921,28 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                     bool updated = _scanned.Contains(key) && !_usualScanned.Contains(key);
                     _rows.Remove(key, out Dictionary<(int, string, string), Row>? old);
                     _usual.Remove(key);
+                    _days.Remove(key, out var oldDays);
+                    _daysVersion++;
+                    int firstDay = found.Select(f => ExpByLevel.Day(f.Utc)).DefaultIfEmpty(int.MaxValue).Min();
+                    foreach ((DayKill kill, (int kills, double percent)) in oldDays ?? new())
+                    {
+                        if (kill.Day < firstDay) // the log no longer goes back that far (old logs are moved to the archive)
+                        {
+                            (_days.TryGetValue(key, out var kept) ? kept : _days[key] = new())[kill] = (kills, percent);
+                        }
+                    }
+
                     void Keep(LiveRecord record)
                     {
                         AddLocked(key, record.Level, record.Mob, record.Zone, record.Percent, record.Full, record.Utc);
                         if (record is { Like: { } like, Level: > 0 })
                         {
                             AddUsualLocked(key, record.Level, like, record.Percent);
+                        }
+
+                        if (record is { Day: { } day, Level: > 0 })
+                        {
+                            AddDayLocked(key, day with { Level = record.Level }, record.Percent);
                         }
                     }
 
@@ -909,8 +1014,10 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             KillLike? like = mob.Length > 0
                 ? LikeOf(kinds.Kill(string.Empty, string.Empty, mob, gain.Time, out _, out _), setting, gain with { Level = Math.Max(1, gainLevel) },
                     setting.PartySize) : null;
-            found.Add(new LiveRecord(gainLevel, mob, gain.Percent, DateTime.SpecifyKind(gain.Time, DateTimeKind.Local).ToUniversalTime(), like,
-                setting.Zone, InFullGroup(gain, setting.PartySize)));
+            DateTime utc = DateTime.SpecifyKind(gain.Time, DateTimeKind.Local).ToUniversalTime();
+            DayKill? day = DayKillOf(like, setting, mob, gain, utc);
+            found.Add(new LiveRecord(gainLevel, mob, gain.Percent, utc, like, setting.Zone, InFullGroup(gain, setting.PartySize),
+                day is not null && kinds.CountOnce(string.Empty, mob, gain.Time, 0) ? day : null));
         });
 
         void LevelKnown(int levelBefore)
@@ -1264,6 +1371,8 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         {
             _rows.Clear();
             _usual.Clear();
+            _days.Clear();
+            _daysVersion++;
             _usualScanned.Clear();
             _personas.Clear();
             _scanned.Clear();
@@ -1288,7 +1397,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
             _dirty = false;
             path = _filePath;
-            var file = new MobExperienceFile { NoRewards = true, MercenariesCounted = true, ByZone = true, Scanned = _scanned.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList() };
+            var file = new MobExperienceFile { NoRewards = true, MercenariesCounted = true, ByZone = true, ByDay = true, Scanned = _scanned.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList() };
             foreach ((string key, Dictionary<(int Level, string Mob, string Zone), Row> rows) in _rows)
             {
                 int bar = key.IndexOf('|');
@@ -1316,6 +1425,18 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                     file.Usual.Add(new UsualExperienceEntry
                     {
                         Key = key, Level = level, MobLevel = like.MobLevel, Weak = like.Weak, Zone = like.Zone, Group = like.Group,
+                        Kills = kills, Percent = Math.Round(percent, 3),
+                    });
+                }
+            }
+
+            foreach ((string key, var days) in _days)
+            {
+                foreach ((DayKill kill, (int kills, double percent)) in days)
+                {
+                    file.Days.Add(new DayKillEntry
+                    {
+                        Key = key, Level = kill.Level, MobLevel = kill.MobLevel, Zone = kill.Zone, Group = kill.Group, Day = kill.Day,
                         Kills = kills, Percent = Math.Round(percent, 3),
                     });
                 }

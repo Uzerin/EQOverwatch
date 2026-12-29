@@ -477,3 +477,14 @@ CREATE TABLE IF NOT EXISTS hot_zones (
   done INTEGER NOT NULL,
   PRIMARY KEY (server, contributor, level, zone, seen, done)
 );
+
+-- Added in 1.34.0: what an install's normal kills gave by level, mob level and zone (no names), as one JSON list per server:
+-- [[zone, heat (0 not hot, 1 hot, 2 not known), level, mob level, kills, average percent], ...]. rated: the server's published rate is taken out.
+CREATE TABLE IF NOT EXISTS exp_levels (
+  server TEXT NOT NULL,
+  contributor TEXT NOT NULL,
+  rated INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  updated INTEGER NOT NULL,
+  PRIMARY KEY (server, contributor)
+);

@@ -172,6 +172,7 @@ public sealed class ZoneTracker : ITriggerLineSink
 
         name = name[..^1].Trim();
         if (name.IsEmpty || name.StartsWith("an area", StringComparison.OrdinalIgnoreCase) || name.StartsWith("a ", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(" stance adequately", StringComparison.OrdinalIgnoreCase) // a monk's drunken monkey style
             || name.StartsWith("an ", StringComparison.OrdinalIgnoreCase))
         {
             return null;

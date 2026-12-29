@@ -140,7 +140,7 @@ public sealed partial class DayAccumulator
         }
 
         if (message.StartsWith("You have entered ", StringComparison.Ordinal) && message[^1] == '.'
-            && !message.StartsWith("You have entered an area", StringComparison.Ordinal))
+            && Maps.ZoneTracker.ParseZone(message) is not null)
         {
             string zone = message["You have entered ".Length..^1];
             CloseStretch(time);

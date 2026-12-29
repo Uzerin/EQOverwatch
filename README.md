@@ -29,7 +29,7 @@ as many characters as you play, without touching the game.
 - Loot Buckets: which raid bosses and rare mobs share their loot on random loot servers, for every expansion, with levels, HP and every known item.
 
 **Leveling and TLP servers**
-- Leveling: the best zones for your level, ranked from every server's shared data, with Resource Hunter bonus zones first, and which hot zone is up at each level.
+- Leveling: the best zones for your level, ranked from every server's shared data, with Resource Hunter bonus zones first, which hot zone is up at each level, and exp per kill by your level, mob level and zone.
 - Plat Per Hour: the zones that earn the most outside raids, counting group splits for the whole group and loot you sold, next to the best rate other players have seen.
 - Resource Hunter: every zone's bonus today, its history and how big the bonus is, shared between players.
 - TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock. Dates you export with /calendar in game are used too.
@@ -89,41 +89,22 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
-### 1.33.7
-- Exp calculations to rank zones account for group size
-- Exp bonus check now counts mercenaries as group members
-- Resist alerts no longer count weapon procs
+### 1.34.0
+- Added an Exp by Level tab showing exp per kill by your level, mob level and zone
+- Exp can be compared across servers, with or without the server's exp bonus
+- Zone exp modifiers are worked out from everyone's kills
+- Monk stances are no longer mistaken for zones
+
+### 1.33.x
+- Game Updates has an Events tab showing in-game events, reminders and the achievements each character still needs
+- Exp calculations to rank zones account for group size, mercenaries included
 - Lesson of the Devoted is tracked correctly after a death
-- Best mobs shows full group exp from the selected zone only
-- Timers include AAs that lengthen specific spells and disciplines
-- AAs that change names with each rank are listed once
-
-### 1.33.6
-- Corrected how some drops were attributed to the wrong mob
-- Items left on a corpse now count as drops
-- Items named after a coin, like Gold Ring, now count as drops
-- Fixed some kills and drops being counted twice
-
-### 1.33.5
-- Community tab weeks now start Monday at midnight Pacific
-
-### 1.33.4
-- Leveling path stops at the server's level cap
-- Fixed a failed sync repeating every second
-
-### 1.33.3
-- Fixed News skipping some posts
-
-### 1.33.2
+- Resist alerts no longer count weapon procs, and timers include AAs that lengthen specific spells and disciplines
+- Corrected drops attributed to the wrong mob, items left on a corpse, and kills counted twice
 - Updates now install when you close the app (can be turned off in Settings, General)
 - Sharing service restricted to recent versions for data integrity
-- Corrected the Community tab's help text
-
-### 1.33.1
-- Updated Community tab
-
-### 1.33.0
-- Game Updates has an Events tab showing in-game events, reminders and the achievements each character still needs
+- Updated Community tab, with weeks starting Monday at midnight Pacific
+- Leveling path stops at the server's level cap
 
 ### 1.32.x
 - Loot has a Loot Buckets tab showing which raid bosses and rare mobs share loot on random loot servers

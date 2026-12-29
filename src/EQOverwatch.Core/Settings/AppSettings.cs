@@ -409,6 +409,9 @@ public sealed partial class AppSettings
     /// <summary>A pop-up when a server you play goes down or comes back up (Game Updates, Server Status).</summary>
     public bool ServerStatusAlerts { get; set; } = true;
 
+    /// <summary>Your account has the Adventurer's Perk (5% more experience): taken out on Exp by Level.</summary>
+    public bool HasAdventurersPerk { get; set; }
+
     /// <summary>The Leveling tab ranks by AA points instead of experience (the AA button).</summary>
     public bool LevelingAa { get; set; }
 

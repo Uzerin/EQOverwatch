@@ -559,6 +559,16 @@ async function route(request, env) {
       : json({ error: "That server isn't supported for shared data.", unsupported: true }, 403);
   }
 
+  if (parts[1] === "explevels" && parts.length === 3 && parts[2] === "all" && method === "GET") {
+    return expLevelsDownload(env, url.searchParams.get("skip") || "");
+  }
+
+  if (parts[1] === "explevels" && parts.length === 4 && method === "PUT" && ID.test(parts[3])) {
+    const server = parts[2].toLowerCase();
+    return DROP_SERVERS.has(server) ? expLevelsUpload(request, env, server, parts[3])
+      : json({ error: "That server isn't supported for shared data.", unsupported: true }, 403);
+  }
+
   if (parts[1] === "mobs" && parts.length >= 3) {
     const server = parts[2].toLowerCase();
     if (!SERVER.test(server)) {
@@ -1597,6 +1607,7 @@ async function takeDown(env, server, id) {
     env.DB.prepare("DELETE FROM firsts WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM ranking WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM hot_zones WHERE server = ? AND contributor = ?").bind(server, id),
+    env.DB.prepare("DELETE FROM exp_levels WHERE server = ? AND contributor = ?").bind(server, id),
     env.DB.prepare("DELETE FROM boss_marks WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM boss_timers WHERE contributor = ?").bind(id),
     env.DB.prepare("DELETE FROM leveling_extra WHERE server = ? AND contributor = ?").bind(server, id),
@@ -1767,6 +1778,7 @@ async function removeMine(request, env, server, id, kind) {
       env.DB.prepare("DELETE FROM task_rewards WHERE server = ? AND contributor = ?").bind(server, id),
       env.DB.prepare("DELETE FROM task_uploads WHERE server = ? AND id = ?").bind(server, id),
       env.DB.prepare("DELETE FROM hot_zones WHERE server = ? AND contributor = ?").bind(server, id),
+      env.DB.prepare("DELETE FROM exp_levels WHERE server = ? AND contributor = ?").bind(server, id),
     ]);
   } else if (kind === "mobs") {
     await env.DB.batch([
@@ -1918,6 +1930,57 @@ async function hotZonesDownload(env) {
     `WHERE server IN ${inList(set)} AND seen >= ? AND contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ` +
     "GROUP BY server, level, zone, done > 0, seen / 3600").bind(...set, Math.floor(Date.now() / 1000) - HOT_ZONE_DAYS * 86400).all();
   return { zones: result.results || [] };
+}
+
+const EXP_LEVELS_FORMAT = "EQOverwatchExpByLevel";
+const MAX_EXP_LEVELS = 6000;
+const MIN_SECONDS_BETWEEN_EXP_UPLOADS = 20 * 3600;
+
+/** What an install's normal kills gave by level, mob level and zone: one row an install and server, replaced once a day. */
+async function expLevelsUpload(request, env, server, id) {
+  const auth = await installFor(request, env, id);
+  if (auth.error) return auth.error;
+
+  const now = Math.floor(Date.now() / 1000);
+  const last = await env.DB.prepare("SELECT updated FROM exp_levels WHERE server = ? AND contributor = ?").bind(server, id).first();
+  if (last && now - last.updated < MIN_SECONDS_BETWEEN_EXP_UPLOADS) {
+    return json({ error: "Uploaded today already.", retryAfter: MIN_SECONDS_BETWEEN_EXP_UPLOADS - (now - last.updated) }, 429);
+  }
+
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  let file = null;
+  if (bytes.length >= 20 && bytes.length <= 262144 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    try {
+      file = JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+    } catch {
+      file = null;
+    }
+  }
+
+  if (!file || file.format !== EXP_LEVELS_FORMAT || !Array.isArray(file.rows) || file.rows.length > MAX_EXP_LEVELS) {
+    return json({ error: "That isn't an exp by level file." }, 400);
+  }
+
+  const level = (v) => Number.isInteger(v) && v >= 1 && v <= 200;
+  const rows = file.rows.filter((r) => Array.isArray(r) && r.length === 6 && typeof r[0] === "string" && /^[A-Za-z0-9'`,:() -]{3,64}$/.test(r[0])
+    && (r[1] === 0 || r[1] === 1 || r[1] === 2) && level(r[2]) && level(r[3]) && Number.isInteger(r[4]) && r[4] > 0 && r[4] < 1e6
+    && typeof r[5] === "number" && r[5] > 0 && r[5] < 100);
+  await env.DB.prepare(
+    "INSERT INTO exp_levels (server, contributor, rated, data, updated) VALUES (?, ?, ?, ?, ?) " +
+    "ON CONFLICT(server, contributor) DO UPDATE SET rated = excluded.rated, data = excluded.data, updated = excluded.updated")
+    .bind(server, id, file.rated === 1 ? 1 : 0, JSON.stringify(rows), now).run();
+  return json({ ok: true, rows: rows.length });
+}
+
+/** Everyone's exp by level but the asking install's, as { players: [{ v: server, r: rate known, rows }] }; players are not named or numbered. */
+async function expLevelsDownload(env, skip) {
+  const set = [...DROP_SERVERS];
+  const result = await env.DB.prepare(
+    `SELECT server, rated, data FROM exp_levels WHERE server IN ${inList(set)} AND contributor <> ? ` +
+    "AND contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ORDER BY updated DESC LIMIT 1000").bind(...set, skip).all();
+  // The rows are stored as checked JSON, so they are passed on as they are.
+  const players = (result.results || []).map((r) => `{"v":${JSON.stringify(r.server)},"r":${r.rated ? 1 : 0},"rows":${r.data}}`);
+  return new Response(`{"players":[${players.join(",")}]}`, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
 
 function count(v) {
@@ -4195,7 +4258,7 @@ async function ping(request, env) {
 
 // The tables of anonymous data and the column that says whose row it is. Server First, the ranking and phone items (with names) are not here.
 const ANONYMOUS_TABLES = [["leveling", "contributor"], ["leveling_extra", "contributor"], ["leveling_uploads", "id"], ["task_rewards", "contributor"],
-  ["task_uploads", "id"], ["hot_zones", "contributor"], ["boss_marks", "contributor"], ["boss_timers", "contributor"], ["mob_levels", "contributor"],
+  ["task_uploads", "id"], ["hot_zones", "contributor"], ["exp_levels", "contributor"], ["boss_marks", "contributor"], ["boss_timers", "contributor"], ["mob_levels", "contributor"],
   ["mob_resists", "contributor"], ["vendor_buys", "contributor"], ["spell_eras", "contributor"], ["mobs_uploads", "id"], ["zone_bonuses", "contributor"],
   ["bonus_sizes", "contributor"], ["gate_totals", "contributor"], ["plat_rates", "contributor"]];
 const MOVE_SLICE = 5000;

@@ -615,6 +615,14 @@ public interface ILevelingService
     /// <summary>The hot zones everyone shared, on every server.</summary>
     Task<IReadOnlyList<HotZoneSighting>> DownloadHotZonesAsync(CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<HotZoneSighting>>(Array.Empty<HotZoneSighting>());
+
+    /// <summary>Uploads what normal kills gave by level and zone (no names), replacing what was shared before. False when it's too soon.</summary>
+    Task<bool> UploadExpLevelsAsync(string server, string id, string key, IReadOnlyList<Experience.ExpCell> cells, CancellationToken cancellation = default) =>
+        Task.FromResult(true);
+
+    /// <summary>What everyone else's normal kills gave, on every server.</summary>
+    Task<IReadOnlyList<Experience.ExpCell>> DownloadExpLevelsAsync(string id, CancellationToken cancellation = default) =>
+        Task.FromResult<IReadOnlyList<Experience.ExpCell>>(Array.Empty<Experience.ExpCell>());
 }
 
 public sealed class HttpLevelingService : ILevelingService
@@ -715,6 +723,34 @@ public sealed class HttpLevelingService : ILevelingService
 
         await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
         return HotZones.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
+    }
+
+    public async Task<bool> UploadExpLevelsAsync(string server, string id, string key, IReadOnlyList<Experience.ExpCell> cells, CancellationToken cancellation = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(_base, $"v1/explevels/{Uri.EscapeDataString(server.ToLowerInvariant())}/{Uri.EscapeDataString(id)}"));
+        request.Headers.Add("X-Install-Key", key);
+        request.Content = new ByteArrayContent(Experience.ExpByLevel.Pack(cells));
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/gzip");
+        using HttpResponseMessage response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+
+        await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<Experience.ExpCell>> DownloadExpLevelsAsync(string id, CancellationToken cancellation = default)
+    {
+        using HttpResponseMessage response = await _http.GetAsync(new Uri(_base, $"v1/explevels/all?skip={Uri.EscapeDataString(id)}"), cancellation).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return Array.Empty<Experience.ExpCell>();
+        }
+
+        await ThrowIfFailed(response, cancellation).ConfigureAwait(false);
+        return Experience.ExpByLevel.Parse(await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false));
     }
 
     public async Task<SharedLeveling> DownloadAsync(string server, string id, CancellationToken cancellation = default)

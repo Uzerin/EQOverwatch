@@ -1990,6 +1990,7 @@ public sealed partial class MainViewModel : ObservableObject
         LevelingKey = _namedKey,
         LevelingExpansions = new Dictionary<string, List<int>>(_levelingExpansions, StringComparer.OrdinalIgnoreCase),
         LevelingAa = LevelingAa,
+        HasAdventurersPerk = HasAdventurersPerk,
         SharedDropsId = _sharedDropsId,
         SharedDropsKey = _sharedDropsKey,
         SharingDefaultsVersion = Core.Settings.AppSettings.CurrentSharingDefaults, // so switching sharing off stays off
