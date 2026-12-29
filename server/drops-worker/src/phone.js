@@ -306,7 +306,7 @@ ${COMMUNITY_JS}
   function newestMobs() {
     var ticket = ++asked;
     say("Type two or more letters of a mob's name, or pick a zone. Tap a mob to see what it drops.");
-    get("/v1/newmobs/" + encodeURIComponent(server)).then(function (data) {
+    get("/v1/newmobs/" + encodeURIComponent(server) + "?n=20").then(function (data) {
       if (ticket !== asked || !(data.rows || []).length) return;
       list.appendChild(el("div", "hd", data.rows.length + " most recent mobs"));
       data.rows.forEach(function (r) {
@@ -318,11 +318,11 @@ ${COMMUNITY_JS}
     }).catch(function () {});
   }
 
-  // The items first dropped on this server most recently.
+  // The items first dropped on this server most recently. (?n=20: browsers had kept the old list of 10 for up to 6 hours.)
   function newestItems() {
     var ticket = ++asked;
     say("Type two or more letters of an item name, or pick a zone. Shows which mobs dropped it in everyone's shared drops.");
-    get("/v1/newitems/" + encodeURIComponent(server)).then(function (data) {
+    get("/v1/newitems/" + encodeURIComponent(server) + "?n=20").then(function (data) {
       if (ticket !== asked || !(data.rows || []).length) return;
       list.appendChild(el("div", "hd", data.rows.length + " most recent items"));
       data.rows.forEach(function (r) {

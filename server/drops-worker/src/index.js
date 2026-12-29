@@ -473,8 +473,8 @@ async function route(request, env) {
     if (parts[1] === "mobsearch") return mobSearch(env, server, p.get("q") || "", p.get("z") || "");
     if (parts[1] === "mobdrops") return mobDrops(env, server, p.get("m") || "", p.get("z") || "");
     if (parts[1] === "zonedrops") return zoneDrops(env, server, p.get("z") || "");
-    if (parts[1] === "newitems") return cachedJson(`newitems4/${server}`, 600, () => sharedValue(env, `newitems4-${server}`, 3600, () => newItems(env, server)));
-    if (parts[1] === "newmobs") return cachedJson(`newmobs/${server}`, 600, () => sharedValue(env, `newmobs-${server}`, 3600, () => newMobs(env, server)));
+    if (parts[1] === "newitems") return cachedJson(`newitems4/${server}`, 600, () => sharedValue(env, `newitems4-${server}`, 3600, () => newItems(env, server), 7 * 86400));
+    if (parts[1] === "newmobs") return cachedJson(`newmobs/${server}`, 600, () => sharedValue(env, `newmobs-${server}`, 3600, () => newMobs(env, server), 7 * 86400));
     if (parts[1] === "benchmarks") return cachedJson(`benchmarks/${server}`, 300, () => phoneBenchmarks(env, server));
     return cachedJson(`raids/${server}`, 300, () => phoneRaids(env, server));
   }
@@ -3870,13 +3870,20 @@ async function cachedValue(name, seconds, make, env) {
 /**
  * A heavy value worked out once for every data center (the cache above is per data center, so each one worked it out on its own,
  * and those reads kept the database busy enough for other requests to fail): kept in KV until it is the given age.
+ * With <keep> (seconds), the last good value is used when working it out fails (a busy database), up to that age.
  */
-async function sharedValue(env, name, seconds, make) {
+async function sharedValue(env, name, seconds, make, keep = 0) {
   const now = Math.floor(Date.now() / 1000);
   const stored = await env.FILES.get(`value/${name}`, "json").catch(() => null);
   if (stored && typeof stored.at === "number" && now - stored.at < seconds) return stored.value;
-  const value = await make();
-  await env.FILES.put(`value/${name}`, JSON.stringify({ at: now, value }), { expirationTtl: Math.max(60, seconds * 2) }).catch(() => {});
+  let value;
+  try {
+    value = await make();
+  } catch (e) {
+    if (stored && typeof stored.at === "number" && now - stored.at < keep) return stored.value;
+    throw e;
+  }
+  await env.FILES.put(`value/${name}`, JSON.stringify({ at: now, value }), { expirationTtl: Math.max(60, seconds * 2, keep) }).catch(() => {});
   return value;
 }
 
