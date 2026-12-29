@@ -361,7 +361,7 @@ public sealed partial class MainViewModel
             }
 
             adjusted?.Add(s.Zone);
-            return s with { Xp = s.Xp * now / then };
+            return s with { Xp = s.Xp * now / then, Alone = s.Alone * now / then };
         }).ToList();
     }
 

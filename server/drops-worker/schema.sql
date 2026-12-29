@@ -150,6 +150,7 @@ CREATE TABLE IF NOT EXISTS leveling_extra (
   t INTEGER NOT NULL,
   copper INTEGER NOT NULL,
   aa INTEGER NOT NULL,
+  alone REAL NOT NULL DEFAULT 0, -- what the same kills would have given alone (0: not known), from 1.33.7
   PRIMARY KEY (server, contributor, t, zone, grp)
 );
 

@@ -36,6 +36,15 @@ public sealed class LevelingStore : ILogPositions
         /// <summary>True once stretches from before 1.30.3 were checked for Lesson of the Devoted.</summary>
         public bool LessonChecked { get; set; }
 
+        /// <summary>True once stretches from before 1.33.7, when a death ended Lesson of the Devoted, were checked for it.</summary>
+        public bool LessonDeathsChecked { get; set; }
+
+        /// <summary>True once stretches from before 1.33.7 were given what their kills would have given alone.</summary>
+        public bool SizesChecked { get; set; }
+
+        /// <summary>True once everything shared before the service took group sizes was sent again with them.</summary>
+        public bool SizesShared { get; set; }
+
         /// <summary>Servers whose shared leveling had boosted stretches: taken down and shared again.</summary>
         public List<string> Resend { get; set; } = new();
     }
@@ -75,6 +84,9 @@ public sealed class LevelingStore : ILogPositions
                             Stretches = (saved.Stretches ?? new()).Where(s => s?.Stretch?.Zone is not null && !string.IsNullOrEmpty(s.Server)).ToList(),
                             SharedThrough = new Dictionary<string, long>(saved.SharedThrough ?? new(), StringComparer.OrdinalIgnoreCase),
                             LessonChecked = saved.LessonChecked,
+                            LessonDeathsChecked = saved.LessonDeathsChecked,
+                            SizesChecked = saved.SizesChecked,
+                            SizesShared = saved.SizesShared,
                             Resend = saved.Resend ?? new(),
                         };
                         RemoveRepeats(_file);
@@ -196,7 +208,8 @@ public sealed class LevelingStore : ILogPositions
     }
 
     /// <summary>
-    /// Once: stretches read before 1.30.3 counted kills under Lesson of the Devoted at double experience. The logs that have it are read
+    /// Once: stretches read before 1.30.3 counted kills under Lesson of the Devoted at double experience, and those from before 1.33.7
+    /// did after a death. The logs that have it are read
     /// for their gains, and each stretch made from those is put at its normal experience. Returns the logs that have it.
     /// Call it before <see cref="Scan"/>.
     /// </summary>
@@ -206,14 +219,14 @@ public sealed class LevelingStore : ILogPositions
         lock (_gate)
         {
             file = _file;
-            if (file.LessonChecked)
+            if (file.LessonChecked && file.LessonDeathsChecked)
             {
                 return Array.Empty<string>();
             }
 
             if (file.Stretches.Count == 0 && file.Logs.Count == 0)
             {
-                file.LessonChecked = true; // everything will be read with the boost known
+                file.LessonChecked = file.LessonDeathsChecked = true; // everything will be read with the boost known
                 return Array.Empty<string>();
             }
         }
@@ -263,7 +276,7 @@ public sealed class LevelingStore : ILogPositions
 
         lock (_gate)
         {
-            file.LessonChecked = all;
+            file.LessonChecked = file.LessonDeathsChecked = all;
             Save();
         }
 
@@ -293,19 +306,138 @@ public sealed class LevelingStore : ILogPositions
 
                 var own = kind.Skip(first).Take(stretch.Kills).ToList();
                 double normal = own.Sum(g => g.Normal);
-                if (own.Count < stretch.Kills || Math.Abs(own.Sum(g => g.Xp) - stretch.Xp) > 0.001 || Math.Abs(normal - stretch.Xp) <= 0.001)
+                bool raw = !file.LessonChecked && Math.Abs(own.Sum(g => g.Xp) - stretch.Xp) <= 0.001;
+                if (own.Count < stretch.Kills || !(raw || Math.Abs(own.Sum(g => g.Before) - stretch.Xp) <= 0.001) || Math.Abs(normal - stretch.Xp) <= 0.001)
                 {
                     continue; // another character's stretch, or nothing in it was boosted
                 }
 
-                file.Stretches[s] = new ServerStretch(on, stretch with { Xp = Math.Round(normal, 4) });
+                file.Stretches[s] = new ServerStretch(on, stretch with { Xp = Math.Round(normal, 4), Alone = group ? Math.Round(own.Sum(g => g.Alone), 4) : 0 });
                 corrected.Add(s);
                 done.Add(stretch.Start);
-                if (stretch.Start <= file.SharedThrough.GetValueOrDefault(on) && !file.Resend.Contains(on, StringComparer.OrdinalIgnoreCase))
+                // What a death left doubled is put right there when everything is sent again with its group sizes (ShareSizes).
+                if (raw && stretch.Start <= file.SharedThrough.GetValueOrDefault(on) && !file.Resend.Contains(on, StringComparer.OrdinalIgnoreCase))
                 {
                     file.Resend.Add(on);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Once: stretches read before 1.33.7 don't have what their kills would have given alone. The logs are read for their gains and the
+    /// group at the time; nothing else about a stretch changes, and one whose log is gone counts as a full group.
+    /// Call it after <see cref="CorrectLessons"/> and before <see cref="Scan"/>. Returns how many stretches got it.
+    /// </summary>
+    public int AddGroupSizes(IEnumerable<(string Path, string Server)> logs)
+    {
+        SavedFile file;
+        lock (_gate)
+        {
+            file = _file;
+            if (file.SizesChecked)
+            {
+                return 0;
+            }
+        }
+
+        int added = 0;
+        bool all = true;
+        var sized = new HashSet<int>(); // boxed characters can have the same stretches: each log gives its own copy
+        if (file.Stretches.Count > 0 || file.Logs.Count > 0)
+        {
+            foreach ((string path, string server) in logs)
+            {
+                try
+                {
+                    long offset;
+                    lock (_gate)
+                    {
+                        offset = file.Logs.GetValueOrDefault(path)?.Offset ?? 0;
+                    }
+
+                    if (offset == 0 || !File.Exists(path))
+                    {
+                        continue;
+                    }
+
+                    using IDisposable reading = LogCutGate.Read(path);
+                    IReadOnlyList<Experience.LessonHistory.Gain> gains = Experience.LessonHistory.Gains(path);
+                    var group = Experience.KillSetting.FromLog(path, offset);
+                    lock (_gate)
+                    {
+                        if (file.Logs.TryGetValue(path, out LevelingScanState? state))
+                        {
+                            file.Logs[path] = state with { Group = group.Save(string.Empty, DateTime.MinValue) };
+                        }
+
+                        added += AddSizes(file, server, gains, sized);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    all = false; // looked at again next time
+                }
+            }
+        }
+
+        lock (_gate)
+        {
+            file.SizesChecked = all;
+            Save();
+        }
+
+        return added;
+    }
+
+    private static int AddSizes(SavedFile file, string server, IReadOnlyList<Experience.LessonHistory.Gain> gains, HashSet<int> sized)
+    {
+        int added = 0;
+        List<Experience.LessonHistory.Gain> party = gains.Where(g => g.Group).ToList();
+        var starts = new Dictionary<long, int>(); // the first gain of each second
+        for (int i = 0; i < party.Count; i++)
+        {
+            starts.TryAdd(new DateTimeOffset(DateTime.SpecifyKind(party[i].Time, DateTimeKind.Local)).ToUnixTimeSeconds(), i);
+        }
+
+        var done = new HashSet<long>();
+        for (int s = 0; s < file.Stretches.Count; s++)
+        {
+            (string on, LevelingStretch stretch) = file.Stretches[s];
+            if (!stretch.Group || stretch.Alone > 0 || stretch.Xp <= 0 || sized.Contains(s) || !on.Equals(server, StringComparison.OrdinalIgnoreCase)
+                || done.Contains(stretch.Start) || !starts.TryGetValue(stretch.Start, out int first))
+            {
+                continue;
+            }
+
+            var own = party.Skip(first).Take(stretch.Kills).ToList();
+            if (own.Count < stretch.Kills || Math.Abs(own.Sum(g => g.Normal) - stretch.Xp) > 0.001)
+            {
+                continue; // another character's stretch, or one with gains left out
+            }
+
+            file.Stretches[s] = new ServerStretch(on, stretch with { Alone = Math.Round(own.Sum(g => g.Alone), 4) });
+            sized.Add(s);
+            done.Add(stretch.Start);
+            added++;
+        }
+
+        return added;
+    }
+
+    /// <summary>Once the service takes group sizes: everything shared before is sent again with them (it is updated there, not added twice).</summary>
+    public void ShareSizes()
+    {
+        lock (_gate)
+        {
+            if (_file.SizesShared || !_file.SizesChecked)
+            {
+                return;
+            }
+
+            _file.SizesShared = true;
+            _file.SharedThrough.Clear();
+            Save();
         }
     }
 
@@ -450,7 +582,8 @@ public sealed class LevelingStore : ILogPositions
 }
 
 /// <summary>Everyone's shared leveling on one server: a row per player, zone, band and solo/group, plus every zone seen there.</summary>
-public sealed record SharedLeveling(IReadOnlyList<LevelingRow> Rows, IReadOnlyList<string> Zones, int Players);
+/// <param name="Sizes">True when the service takes what the kills would have given alone.</param>
+public sealed record SharedLeveling(IReadOnlyList<LevelingRow> Rows, IReadOnlyList<string> Zones, int Players, bool Sizes = false);
 
 /// <summary>The shared leveling service (the drops worker's /v1/leveling endpoints).</summary>
 public interface ILevelingService
@@ -505,7 +638,7 @@ public sealed class HttpLevelingService : ILevelingService
         {
             format = Format,
             version = 2, // 2: made under the power-leveling rule of 1.0.84 (the server refuses older files)
-            stretches = stretches.Select(s => new { z = s.Zone, l = s.Level, g = s.Group ? 1 : 0, s = s.Seconds, x = s.Xp, k = s.Kills, t = s.Start, c = s.Copper, a = s.Aa }),
+            stretches = stretches.Select(s => new { z = s.Zone, l = s.Level, g = s.Group ? 1 : 0, s = s.Seconds, x = s.Xp, k = s.Kills, t = s.Start, c = s.Copper, a = s.Aa, e = Math.Round(s.Alone, 4) }),
         });
         using var output = new MemoryStream();
         using (var gzip = new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true))
@@ -620,7 +753,8 @@ public sealed class HttpLevelingService : ILevelingService
                     r.TryGetProperty("c", out JsonElement c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0,
                     r.TryGetProperty("a", out JsonElement a) && a.ValueKind == JsonValueKind.Number ? a.GetInt32() : 0,
                     r.TryGetProperty("q", out JsonElement q) && q.ValueKind == JsonValueKind.Number && q.GetInt32() == 1,
-                    r.TryGetProperty("v", out JsonElement v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? string.Empty).ToLowerInvariant() : string.Empty));
+                    r.TryGetProperty("v", out JsonElement v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? string.Empty).ToLowerInvariant() : string.Empty,
+                    r.TryGetProperty("e", out JsonElement e) && e.ValueKind == JsonValueKind.Number ? e.GetDouble() : 0));
             }
         }
 
@@ -631,7 +765,8 @@ public sealed class HttpLevelingService : ILevelingService
         }
 
         int players = root.TryGetProperty("players", out JsonElement p) && p.TryGetInt32(out int n) ? n : 0;
-        return new SharedLeveling(rows.Where(r => r.Zone.Length > 0).ToList(), zones, players);
+        return new SharedLeveling(rows.Where(r => r.Zone.Length > 0).ToList(), zones, players,
+            root.TryGetProperty("sizes", out JsonElement sizes) && sizes.ValueKind == JsonValueKind.True);
     }
 
     private static async Task ThrowIfFailed(HttpResponseMessage response, CancellationToken cancellation)

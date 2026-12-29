@@ -37,32 +37,32 @@ public sealed class V1323Tests
     public void The_groups_of_servers_have_names(string key, string name) => Assert.Equal(name, ServerNames.Display(key));
 
     [Fact]
-    public void The_group_size_leaves_out_mercenaries_and_is_unknown_in_a_group_you_joined()
+    public void The_group_size_counts_mercenaries_and_is_unknown_in_a_group_you_joined()
     {
         var setting = new KillSetting();
         void Line(string text, int second) => setting.OnLine(text, T0.AddSeconds(second));
-        Assert.Equal(0, setting.Players);
+        Assert.Equal(0, setting.Size);
         Line("You have entered Crescent Reach.", 0);
         Line("You have joined the group.", 1);
         Line("You are now the leader of your group.", 1);
         Line("Mercalba has joined the group.", 1);
-        Assert.Equal(("Crescent Reach", 1), (setting.Zone, setting.Players));
+        Assert.Equal(("Crescent Reach", 2), (setting.Zone, setting.Size));
         Line("Brannoc has joined the group.", 60);
         Line("Mercbran has joined the group.", 60);
         Line("Corvin has joined the group.", 61);
-        Assert.Equal(3, setting.Players);
+        Assert.Equal(5, setting.Size);
         Line("Mercalba has left the group.", 70);
         Line("Mercalba has joined the group.", 80);
-        Assert.Equal(3, setting.Players);
-        Assert.Equal(3, KillSetting.From(setting.Save("x", T0), recent: true).Players);
-        Assert.Equal(0, KillSetting.From(setting.Save("x", T0), recent: false).Players);
+        Assert.Equal(5, setting.Size);
+        Assert.Equal(5, KillSetting.From(setting.Save("x", T0), recent: true).Size);
+        Assert.Equal(0, KillSetting.From(setting.Save("x", T0), recent: false).Size);
         Line("Corvin has left the group.", 90);
-        Assert.Equal(2, setting.Players);
+        Assert.Equal(4, setting.Size);
         Line("You have been removed from the group.", 100);
-        Assert.Equal(1, setting.Players);
+        Assert.Equal(1, setting.Size);
         Line("You have joined the group.", 101);
         Line("Dagna is now the leader of your group.", 130);
-        Assert.Equal(0, setting.Players);
+        Assert.Equal(0, setting.Size);
     }
 
     [Fact]
@@ -125,7 +125,8 @@ public sealed class V1323Tests
             store.SetStoragePath(path);
             Assert.False(store.IsScanned("Alba", "vaniki"));
             Assert.True(store.ScanLog(log, "Alba", "vaniki", 78));
-            Assert.Equal("a rat", Assert.Single(store.Rows("Alba", "vaniki")).Mob); // the table by mob stays as it was
+            Assert.Equal(new[] { ("a clockwork", 3), ("a rat", 9) }, // kills the log no longer has stay
+                store.Rows("Alba", "vaniki").Select(r => (r.Mob, r.Kills)).OrderBy(r => r.Mob, StringComparer.Ordinal));
 
             var again = new MobExperienceStore();
             again.SetStoragePath(path);

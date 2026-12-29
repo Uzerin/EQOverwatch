@@ -927,6 +927,11 @@ public sealed partial class ProgressStore : ITriggerLineSink
                         }
 
                         state.Personas = new Dictionary<string, PersonaState>(state.Personas, StringComparer.OrdinalIgnoreCase);
+                        foreach (PersonaState persona in state.Personas.Values)
+                        {
+                            JoinRenamedAas(persona);
+                        }
+
                         state.Timeline ??= new List<PersonaMark>();
                         _characters[key] = state;
                     }
@@ -1091,6 +1096,10 @@ public sealed partial class ProgressStore : ITriggerLineSink
 
         /// <summary>Alternate abilities the log showed learned, by name.</summary>
         public Dictionary<string, AaState>? Aas { get; set; }
+
+        /// <summary>The ability the log showed last.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? LastAa { get; set; }
     }
 
     public sealed class SkillState

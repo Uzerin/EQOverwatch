@@ -39,9 +39,9 @@ public class V1192Tests
     [Fact]
     public void The_data_column_says_what_a_zone_still_needs()
     {
-        Assert.Equal("Ranked", new ZoneRank("Befallen", 4, true, 100, 50, 3, 5.0).DataText);
-        Assert.Equal("2 of 3 players · 0.7 of 5 h", new ZoneRank("Befallen", 4, true, 100, 50, 2, 0.7).DataText);
-        Assert.Equal("1.3 of 5 h", new ZoneRank("Befallen", 4, true, 100, 50, 5, 1.3).DataText);
-        Assert.Equal("1 of 3 players", new ZoneRank("Befallen", 4, true, 100, 50, 1, 9).DataText);
+        Assert.Equal("Ranked", new ZoneRank("Befallen", 4, 100, 50, 3, 5.0).DataText);
+        Assert.Equal("2 of 3 players · 0.7 of 5 h", new ZoneRank("Befallen", 4, 100, 50, 2, 0.7).DataText);
+        Assert.Equal("1.3 of 5 h", new ZoneRank("Befallen", 4, 100, 50, 5, 1.3).DataText);
+        Assert.Equal("1 of 3 players", new ZoneRank("Befallen", 4, 100, 50, 1, 9).DataText);
     }
 }

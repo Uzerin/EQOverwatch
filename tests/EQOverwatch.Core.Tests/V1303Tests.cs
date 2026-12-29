@@ -97,8 +97,16 @@ public class V1303Tests
 
         var kept = new LessonClock(clock.State);
         Assert.Equal(TimeSpan.FromMinutes(10), kept.Left(T0.AddHours(5).AddMinutes(5)));
-        kept.Feed(T0.AddHours(5).AddMinutes(6), "You have been slain by a veteran!");
-        Assert.False(kept.Running);
+        kept.Feed(T0.AddHours(5).AddMinutes(6), "You have been slain by a veteran!"); // dead: it waits
+        Assert.Equal(TimeSpan.FromMinutes(9), kept.Left(T0.AddHours(5).AddMinutes(8)));
+        kept = new LessonClock(kept.State);
+        kept.Feed(T0.AddHours(5).AddMinutes(8), "You regain some experience from resurrection. (8.169%)");
+        Assert.Equal(TimeSpan.FromMinutes(5), kept.Left(T0.AddHours(5).AddMinutes(12)));
+        kept.Feed(T0.AddHours(5).AddMinutes(16).AddSeconds(50), LessonClock.FadeLine); // with its time nearly up the line is its own
+        Assert.Equal(TimeSpan.Zero, kept.Left(T0.AddHours(5).AddMinutes(16).AddSeconds(50)));
+        Assert.True(kept.IsOn(T0.AddHours(5).AddMinutes(17))); // 10 seconds after it a kill is still doubled, 11 after it isn't
+        Assert.False(kept.IsOn(T0.AddHours(5).AddMinutes(17).AddSeconds(1)));
+        kept.Feed(T0.AddHours(5).AddMinutes(17).AddSeconds(1), "You are thirsty.");
         Assert.Null(kept.State);
     }
 

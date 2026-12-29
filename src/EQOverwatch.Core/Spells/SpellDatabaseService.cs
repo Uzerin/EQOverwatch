@@ -77,8 +77,8 @@ public sealed class SpellDatabaseService
     private const int SplitRecastMs = 10;
     private const int SplitResistType = 29;
     private const int SplitResistAdjust = 78;
-    private const int SplitSpellGroup = 84;
-    private const int SplitSpellLine = 163;
+    private const int SplitSpellGroup = 132;
+    private const int SplitSpellLine = 164;
     private const int SplitIgnoresFocus = 122;
     private const int AbilityLevel = 254; // the files use 254 for "this class has it as an alternate ability"
 

@@ -100,7 +100,7 @@ public partial class MainViewModelTests
         h.Vm.SelectedLevelingServer = "teek";
         h.Vm.SelectedLevelingServer = "oakwynd";
         Assert.True(h.Vm.LevelingAa);
-        h.Vm.LevelingSolo = true;
+        h.Vm.LevelingExp = true;
         Assert.False(h.Vm.LevelingAa);
     }
 

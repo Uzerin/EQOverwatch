@@ -30,7 +30,7 @@ public partial class MainViewModelTests
         h.Vm.UseSharedLeveling = true;
         h.Vm.SetPooledLeveling(PooledSample(), DateTime.UtcNow);
         h.Vm.SelectedLevelingServer = "teek";
-        h.Vm.LevelingSolo = true;
+        h.Vm.LevelingExp = true;
         h.Vm.LevelingLevel = 54;
 
         Assert.Contains("bristle", h.Vm.LevelingServers);
@@ -54,7 +54,7 @@ public partial class MainViewModelTests
             new ResourceZoneBonus("Lake of Ill Omen", ResourceBonus.Experience, ResourceBonusSource.Shared, 2),
         });
         h.Vm.SelectedLevelingServer = "frostreaver";
-        h.Vm.LevelingSolo = true;
+        h.Vm.LevelingExp = true;
         h.Vm.LevelingLevel = 54;
 
         Assert.Equal(new[] { "Lake of Ill Omen", "Sebilis", "Kael Drakkel" }, h.Vm.LevelingZoneRows.Select(z => z.Zone));

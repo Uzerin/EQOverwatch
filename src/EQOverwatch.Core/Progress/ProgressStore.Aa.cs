@@ -54,15 +54,97 @@ public sealed partial class ProgressStore
         }
 
         persona.Aas ??= new Dictionary<string, AaState>(StringComparer.OrdinalIgnoreCase);
-        if (!persona.Aas.TryGetValue(name, out AaState? state))
+        StoreAa(persona, name, rank, cost, time);
+        return true;
+    }
+
+    // Abilities from item spells have another name at every few ranks ("Item: Lesser Expanding Mind I" is rank 1 and "Item: Expanding
+    // Mind XXII" rank 33 of the same one). Each row is one ability, its names without their numerals as the log showed them in turn.
+    private const string ItemAaPrefix = "Item: ";
+
+    private static readonly string[][] ItemAas =
+    {
+        new[] { "Lesser Expanding Mind", "Koadic's Expansive Mind", "Maelin's Meditation", "Reyfin's Racing Thoughts", "Salik's Expansive Mind", "Ellowind's Expansive Mind", "Expanding Mind" },
+        new[] { "Soul Energy", "Minor Ward", "Eternal Ward", "Chaotic Ward", "Unliving Ward", "Prismatic Ward" },
+        new[] { "Soul Clasp", "Aura of Eternity", "Aura of Taelosia", "Breath of Rikkukin", "Breath of Selay", "Soothing Puff of Breath", "Soothing Breath" },
+        new[] { "Hidden Power", "Primal Guard", "Taelosian Guard" },
+        new[] { "Savage Guard", "Furious Might", "Might of the Giants", "Might of Stone" },
+        new[] { "Lunar Whispers", "Koadic's Heightened Focus", "Maelin's Methodical Mind", "Reyfin's Random Musings", "Chaotic Enlightenment", "Knowledge of the Past" },
+        new[] { "Amplification", "Syncopation", "Resonance", "Harmonize" },
+        new[] { "Myrmidon's Skill", "Party Popper Nimbus" },
+        new[] { "Firefist", "Grim Aura" },
+    };
+
+    private static readonly Dictionary<string, string> ItemAaFamily = ItemAas
+        .SelectMany(names => names.Select(n => (Name: n, First: names[0])))
+        .ToDictionary(n => ItemAaPrefix + n.Name, n => ItemAaPrefix + n.First, StringComparer.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@" [IVXL]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex NumeralRegex();
+
+    /// <summary>What an ability is called whatever its rank or whether it is switched on: its own name for all but the renamed ones.</summary>
+    private static string AaIdentity(string name)
+    {
+        foreach (string state in new[] { ": Enabled", ": Disabled" })
         {
-            persona.Aas[name] = state = new AaState();
+            if (name.EndsWith(state, StringComparison.OrdinalIgnoreCase))
+            {
+                return name[..^state.Length];
+            }
         }
 
+        if (!name.StartsWith(ItemAaPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return name;
+        }
+
+        string bare = NumeralRegex().Replace(name, string.Empty);
+        return ItemAaFamily.GetValueOrDefault(bare, bare);
+    }
+
+    // One entry per ability, under the name of its highest rank.
+    private static void StoreAa(PersonaState persona, string name, int rank, int cost, long time)
+    {
+        Dictionary<string, AaState> aas = persona.Aas!;
+        string identity = AaIdentity(name);
+        string? had = aas.ContainsKey(name) ? name : aas.Keys.FirstOrDefault(k => AaIdentity(k).Equals(identity, StringComparison.OrdinalIgnoreCase));
+        if (had is null && rank > 1 && persona.LastAa is { } last && name.StartsWith(ItemAaPrefix, StringComparison.Ordinal)
+            && last.StartsWith(ItemAaPrefix, StringComparison.Ordinal) && !ItemAaFamily.ContainsKey(identity)
+            && aas.TryGetValue(last, out AaState? before) && before.Rank == rank - 1)
+        {
+            had = last; // an item ability not listed above: the line before it was its previous rank
+        }
+
+        AaState state = had is null ? new AaState() : aas[had];
+        string latest = had is null || rank >= state.Rank ? name : had;
+        if (had is not null && had != latest)
+        {
+            aas.Remove(had);
+        }
+
+        aas[latest] = state;
         state.Rank = Math.Max(state.Rank, rank);
         state.Points += cost;
         state.Time = Math.Max(state.Time, time);
-        return true;
+        persona.LastAa = latest;
+    }
+
+    /// <summary>Joins what versions before 1.33.7 saved as an ability of its own for every name.</summary>
+    private static void JoinRenamedAas(PersonaState persona)
+    {
+        if (persona.Aas is not { Count: > 0 } saved)
+        {
+            return;
+        }
+
+        persona.Aas = new Dictionary<string, AaState>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string name, AaState state) in saved.OrderBy(a => a.Value.Rank))
+        {
+            persona.LastAa = null; // only by name: rows next to each other here weren't in the log
+            StoreAa(persona, name, state.Rank, state.Points, state.Time);
+        }
+
+        persona.LastAa = null;
     }
 
     /// <summary>"Your Meditative Blanket feels alive with power." gives the item and the message ending, or null for any other line.</summary>

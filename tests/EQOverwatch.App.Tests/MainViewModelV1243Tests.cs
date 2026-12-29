@@ -27,12 +27,12 @@ public partial class MainViewModelTests
             Assert.True(h.Vm.LevelingAa, h.Vm.SelectedLevelingServer + "/" + h.Vm.LevelingLevel + "/" + h.Vm.SelectedToolsServer + "/" + i);
         }
 
-        h.Vm.LevelingGroupChoice = true; // the Group button
+        h.Vm.LevelingExp = true; // the Exp button
         for (int i = 5; i <= 8; i++)
         {
             h.Pipeline.Activity.OnLogLine(i % 2 == 1 ? "Borvik" : "Kaelith", "frostreaver", DateTime.UtcNow.AddSeconds(i));
             h.Vm.Refresh();
-            Assert.True(h.Vm.LevelingGroupChoice);
+            Assert.True(h.Vm.LevelingExp);
             Assert.False(h.Vm.LevelingAa);
         }
 

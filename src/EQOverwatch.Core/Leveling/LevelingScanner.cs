@@ -11,14 +11,20 @@ namespace EQOverwatch.Core.Leveling;
 /// bonus taken out; <see cref="Seconds"/> is the time spent earning it (gaps between gains, each counted up to five minutes);
 /// <see cref="Start"/> is the first gain in Unix seconds (UTC). No character names: these are what is shared.
 /// </summary>
-public sealed record LevelingStretch(string Zone, int Level, bool Group, double Seconds, double Xp, int Kills, long Start, long Copper = 0, int Aa = 0);
+/// <param name="Alone">What the same kills would have given alone, each by the size of the group then; 0 when that was never worked out.</param>
+public sealed record LevelingStretch(string Zone, int Level, bool Group, double Seconds, double Xp, int Kills, long Start, long Copper = 0, int Aa = 0,
+    double Alone = 0)
+{
+    /// <summary>The experience the same kills would have given alone; a group whose size isn't known counts as a full one.</summary>
+    public double XpAlone => Alone > 0 ? Alone : Group ? Xp * Experience.GroupShare.FullFactor : Xp;
+}
 
 /// <summary>A level the character reached (Unix seconds, UTC), for the level history chart.</summary>
 public sealed record LevelEvent(long Time, int Level);
 
 /// <summary>The scanner's place in one log, so the next scan carries on from it.</summary>
 public sealed record LevelingScanState(long Offset, string? Zone, int Level, int LegacyBonus, long TaintedUntil = 0,
-    Experience.LessonState? Lesson = null);
+    Experience.LessonState? Lesson = null, Experience.KillSettingEntry? Group = null);
 
 /// <summary>
 /// Reads a character's log into <see cref="LevelingStretch"/>es. Only experience lines that show a percentage count, and only once the
@@ -59,7 +65,7 @@ public sealed partial class LevelingScanner
     [GeneratedRegex(@"^You have lost a level! Welcome back to level (?<level>\d+)!?$", RegexOptions.CultureInvariant)]
     private static partial Regex LostLevelLine();
 
-    private readonly record struct Gain(DateTime Time, double Xp, bool Group);
+    private readonly record struct Gain(DateTime Time, double Xp, bool Group, double Alone);
 
     private const string AbilityPoint = "You have gained an ability point!";
 
@@ -81,6 +87,7 @@ public sealed partial class LevelingScanner
     private int _level;
     private int _legacy;
     private readonly Experience.LessonClock _lesson;
+    private readonly Experience.KillSetting _group;
 
     public LevelingScanner(LevelingScanState? state = null)
     {
@@ -88,6 +95,7 @@ public sealed partial class LevelingScanner
         _level = state?.Level ?? 0;
         _legacy = state?.LegacyBonus ?? 0;
         _lesson = new Experience.LessonClock(state?.Lesson);
+        _group = state?.Group is { } group ? Experience.KillSetting.From(group, recent: true) : new Experience.KillSetting();
         _taintedUntil = state is { TaintedUntil: > 0 } ? DateTimeOffset.FromUnixTimeSeconds(state.TaintedUntil).LocalDateTime : DateTime.MinValue;
     }
 
@@ -112,6 +120,9 @@ public sealed partial class LevelingScanner
 
     /// <summary>Lesson of the Devoted at the end of what was read, carried into the next scan of the log.</summary>
     public Experience.LessonState? Lesson => _lesson.State;
+
+    /// <summary>Who was in the group at the end of what was read, carried into the next scan of the log.</summary>
+    public Experience.KillSettingEntry? Group => _group.Touched || _group.Certain ? _group.Save(string.Empty, DateTime.MinValue) : null;
 
     /// <summary>Reads an experience line that shows a percentage (<paramref name="kind"/>: party, raid or empty for solo).</summary>
     public static bool TryGain(ReadOnlySpan<char> message, out double percent, out string kind)
@@ -151,6 +162,8 @@ public sealed partial class LevelingScanner
             _lesson.Feed(time, message);
         }
 
+        _group.OnLine(message, time);
+
         if (_pending.Count > 0 && time - _pending[0].Gains[^1].Time > BurstMargin)
         {
             FinishPending(time);
@@ -171,8 +184,9 @@ public sealed partial class LevelingScanner
 
             // No percentage: at the level cap, where kills give AA experience only. The kill and its time still count (for AA mode).
             double percent = xp.Groups["p"].Success ? double.Parse(xp.Groups["p"].Value, NumberStyles.Float, CultureInfo.InvariantCulture) : 0;
-            _gains.Add(new Gain(time, _lesson.Normal(percent / (1 + (_legacy / 100.0)), time), // doubled by Lesson of the Devoted: at its normal value
-                xp.Groups["kind"].Value == "party"));
+            double normal = _lesson.Normal(percent / (1 + (_legacy / 100.0)), time); // doubled by Lesson of the Devoted: at its normal value
+            bool party = xp.Groups["kind"].Value == "party";
+            _gains.Add(new Gain(time, normal, party, party ? normal * Experience.GroupShare.ToAlone(_group.PartySize) : normal));
             NoteBurst(time);
             return;
         }
@@ -323,6 +337,7 @@ public sealed partial class LevelingScanner
 
         double seconds = 0;
         double xp = 0;
+        double alone = 0;
         int kills = 0;
         for (int i = 0; i < gains.Count; i++)
         {
@@ -332,6 +347,7 @@ public sealed partial class LevelingScanner
             }
 
             xp += gains[i].Xp;
+            alone += gains[i].Alone;
             kills++;
             if (i > 0 && !burst[i - 1])
             {
@@ -345,7 +361,7 @@ public sealed partial class LevelingScanner
         }
 
         long start = new DateTimeOffset(DateTime.SpecifyKind(gains[0].Time, DateTimeKind.Local)).ToUnixTimeSeconds();
-        return new LevelingStretch(zone, level, group, Math.Round(seconds, 1), Math.Round(xp, 4), kills, start);
+        return new LevelingStretch(zone, level, group, Math.Round(seconds, 1), Math.Round(xp, 4), kills, start, Alone: Math.Round(alone, 4));
     }
 
     /// <summary>
@@ -428,7 +444,7 @@ public sealed partial class LevelingScanner
 
         // a last line without its newline is half-written: it is read next time
         IReadOnlyList<LevelingStretch> found = scanner.Finish();
-        return (found, new LevelingScanState(lineStart, scanner.Zone, scanner.Level, scanner.LegacyBonus, scanner.TaintedUntil, scanner.Lesson), scanner.TakeLevels());
+        return (found, new LevelingScanState(lineStart, scanner.Zone, scanner.Level, scanner.LegacyBonus, scanner.TaintedUntil, scanner.Lesson, scanner.Group), scanner.TakeLevels());
     }
 
     private static void Read(LevelingScanner scanner, string line)

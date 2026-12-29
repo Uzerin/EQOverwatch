@@ -409,10 +409,7 @@ public sealed partial class AppSettings
     /// <summary>A pop-up when a server you play goes down or comes back up (Game Updates, Server Status).</summary>
     public bool ServerStatusAlerts { get; set; } = true;
 
-    /// <summary>The Leveling tab ranks group zones (false: solo).</summary>
-    public bool LevelingGroup { get; set; } = true;
-
-    /// <summary>The Leveling tab ranks by AA points instead (the AA button).</summary>
+    /// <summary>The Leveling tab ranks by AA points instead of experience (the AA button).</summary>
     public bool LevelingAa { get; set; }
 
     /// <summary>

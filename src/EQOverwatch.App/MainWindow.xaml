@@ -3881,11 +3881,10 @@
                                             <ComboBox Width="140" ItemsSource="{Binding LevelingServers}" ItemTemplate="{StaticResource ServerNameTemplate}" SelectedItem="{Binding SelectedLevelingServer}" Tag="Leveling" SelectionChanged="ServerPicker_Changed" Margin="0,0,16,0"/>
                                             <TextBlock Text="Level" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                             <ComboBox Width="96" VerticalAlignment="Center" ItemsSource="{Binding LevelingBands}" SelectedItem="{Binding SelectedLevelingBand, Mode=TwoWay}" MaxDropDownHeight="360" Margin="0,0,16,0"/>
-                                            <RadioButton Content="Solo" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind"
-                                                         IsChecked="{Binding LevelingSolo}"/>
-                                            <RadioButton Content="Group" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind" IsChecked="{Binding LevelingGroupChoice}"/>
+                                            <RadioButton Content="Exp" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="LevelingKind" IsChecked="{Binding LevelingExp}"
+                                                         ToolTip="Ranks zones by experience per hour. Group play counts for what the kills would give alone, mercenaries included in the group's size."/>
                                             <RadioButton Content="AA" VerticalAlignment="Center" GroupName="LevelingKind" IsChecked="{Binding LevelingAa}"
-                                                         ToolTip="Ranks zones by AA points per hour, solo and group together."/>
+                                                         ToolTip="Ranks zones by AA points per hour."/>
                                         </StackPanel>
                                         <TextBlock Margin="0,-4,0,8" Text="{Binding LevelingFollowText}">
                                             <TextBlock.Style>
@@ -3950,7 +3949,7 @@
                                         <WrapPanel>
                                             <StackPanel Margin="0,0,24,0" VerticalAlignment="Top">
                                                 <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding LevelingScopeText}"
-                                                           ToolTip="Today's Resource Hunter experience and AA bonus zones come first, then the best zones. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order."/>
+                                                           ToolTip="Today's Resource Hunter experience and AA bonus zones come first, then the best zones. Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order, and group play counts for what the kills would give alone."/>
                                                 <DataGrid ItemsSource="{Binding LevelingZoneRows}" SelectedItem="{Binding SelectedLevelingZone, Mode=TwoWay}" HorizontalAlignment="Left"
                                                           AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single"
                                                           IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Margin="0,0,0,8">
@@ -4005,7 +4004,7 @@
                                                                 <DataGridTextColumn Header="Mob" Binding="{Binding Mob, Mode=OneWay}" Width="Auto"/>
                                                                 <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                                 <DataGridTextColumn Header="HP" Binding="{Binding Hp, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
-                                                                <DataGridTextColumn Header="XP/kill" Binding="{Binding XpPerKill, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                                <DataGridTextColumn Header="Full Group XP/kill" Binding="{Binding XpPerKill, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                                 <DataGridTextColumn Header="Your Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                             </DataGrid.Columns>
                                                         </DataGrid>
@@ -5985,7 +5984,7 @@
                                 <CheckBox Content="Buff didn't take hold" Margin="0,0,0,6" IsChecked="{Binding TakeHoldAlert}"
                                           ToolTip="Says which buff blocked yours, at most once a minute per spell."/>
                                 <CheckBox Content="Resist streak" Margin="0,0,0,6" IsChecked="{Binding ResistStreakAlert}"
-                                          ToolTip="Says when the same mob resisted one of your spells 3 times in a row."/>
+                                          ToolTip="Says when the same mob resisted a spell you cast 3 times in a row. Weapon procs don't count."/>
                                 <CheckBox Content="Feign death failed" Margin="0,0,0,6" IsChecked="{Binding FeignDeathAlert}"
                                           ToolTip="Says when one of your characters fell to the ground instead of feigning."/>
                                 <CheckBox Content="Root or mez broke" Margin="0,0,0,6" IsChecked="{Binding RootMezAlert}"

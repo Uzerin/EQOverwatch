@@ -13,7 +13,7 @@ public partial class MainViewModelTests
         h.Vm.UseSharedLeveling = true;
         var rows = new[] { 46, 126 }.Select(band => new LevelingRow("Kael Drakkel", band, false, "p1", 7200, 40, 100, Server: "bristle")).ToList();
         h.Vm.SetPooledLeveling(new SharedLeveling(rows, new[] { "Kael Drakkel" }, 1), DateTime.UtcNow);
-        h.Vm.LevelingSolo = true;
+        h.Vm.LevelingExp = true;
 
         int cap = TlpServers.Find("agnarr")!.LevelCap(TlpServers.Today(DateTime.UtcNow))!.Value; // stays at 65
         h.Vm.SelectedLevelingServer = "agnarr";
@@ -26,7 +26,7 @@ public partial class MainViewModelTests
         Assert.Equal("126–130", h.Vm.LevelingPathRows[^1].Levels);
 
         // Above the cap: the character's own range is still there.
-        Assert.Equal(new[] { 71 }, LevelingRanking.PathPooled(rows, 72, LevelingMode.Solo, null, 65).Select(p => p.Band));
+        Assert.Equal(new[] { 71 }, LevelingRanking.PathPooled(rows, 72, LevelingMode.Exp, null, 65).Select(p => p.Band));
     }
 
     [Fact]

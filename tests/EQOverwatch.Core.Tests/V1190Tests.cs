@@ -18,8 +18,8 @@ public class V1190Tests
     [Fact]
     public void A_server_s_experience_rate_does_not_change_the_order_or_the_score()
     {
-        var slow = LevelingRanking.RankPooled(Server("teek", 0.5), 51, LevelingMode.Solo);
-        var both = LevelingRanking.RankPooled(Server("teek", 0.5).Concat(Server("frostreaver", 2)), 51, LevelingMode.Solo);
+        var slow = LevelingRanking.RankPooled(Server("teek", 0.5), 51, LevelingMode.Exp);
+        var both = LevelingRanking.RankPooled(Server("teek", 0.5).Concat(Server("frostreaver", 2)), 51, LevelingMode.Exp);
 
         Assert.Equal(new[] { "Kael Drakkel", "Sebilis" }, both.Select(r => r.Zone));
         Assert.Equal(slow[0].XpPerHour, both[0].XpPerHour, 6);
@@ -32,11 +32,11 @@ public class V1190Tests
     public void Zones_of_closed_expansions_and_other_bands_are_left_out_but_still_set_the_typical_rate()
     {
         var rows = Server("teek", 1).Append(new LevelingRow("Kael Drakkel", 46, false, "p9", 7200, 500, 10, Server: "teek")).ToList();
-        var ranked = LevelingRanking.RankPooled(rows, 51, LevelingMode.Solo, zone => zone != "Kael Drakkel");
+        var ranked = LevelingRanking.RankPooled(rows, 51, LevelingMode.Exp, zone => zone != "Kael Drakkel");
 
         Assert.Equal("Sebilis", Assert.Single(ranked).Zone);
         Assert.Equal(66.667, ranked[0].XpPerHour, 2);
-        Assert.Equal("Kael Drakkel", LevelingRanking.PathPooled(rows, 54, LevelingMode.Solo)[0].Best?.Zone);
+        Assert.Equal("Kael Drakkel", LevelingRanking.PathPooled(rows, 54, LevelingMode.Exp)[0].Best?.Zone);
     }
 
     [Fact]

@@ -85,6 +85,19 @@ public static class ZoneVersions
     public static string? NameFor(string? zone, string mob, int level = 0) =>
         Find(zone) is { } twin && (IsNewer(twin, mob, level) == true || IsNewerRaw(twin, zone!)) ? twin.Newer : zone;
 
+    /// <summary>True when the game's zone line <paramref name="raw"/> can be for <paramref name="zone"/>, which may be a newer version's name.</summary>
+    public static bool CanBe(string raw, string zone)
+    {
+        if (raw.Length == 0 || zone.Length == 0)
+        {
+            return false;
+        }
+
+        ZoneTwin? twin = FindNewer(zone);
+        return Bare(raw).Equals(Bare(zone), StringComparison.OrdinalIgnoreCase)
+            || (twin is not null && Bare(raw).Equals(Bare(twin.NewerRaw.Length > 0 ? twin.NewerRaw : twin.Original), StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>True when the game's own spelling already says it is the newer version.</summary>
     public static bool IsNewerRaw(ZoneTwin twin, string zone) => twin.NewerRaw.Length > 0 && zone.Equals(twin.NewerRaw, StringComparison.OrdinalIgnoreCase);
 }

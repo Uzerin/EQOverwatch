@@ -75,19 +75,62 @@ public sealed class DayStatsAndSpellAlertTests : IDisposable
     public void Three_resists_in_a_row_on_one_mob_are_spoken_and_a_landing_starts_the_count_again()
     {
         SpellAlertService alerts = Alerts();
+        void Resisted(string mob, int second)
+        {
+            alerts.OnLine("Myriad", "You begin casting Lure of Ice.", T0.AddSeconds(second - 4));
+            alerts.OnLine("Myriad", $"{mob} resisted your Lure of Ice!", T0.AddSeconds(second));
+        }
 
-        alerts.OnLine("Myriad", "A deepspore mushroom resisted your Lure of Ice!", T0);
-        alerts.OnLine("Myriad", "A deepspore mushroom resisted your Lure of Ice!", T0.AddSeconds(6));
+        Resisted("A deepspore mushroom", 0);
+        Resisted("A deepspore mushroom", 6);
         alerts.OnLine("Myriad", "You begin casting Lure of Ice.", T0.AddSeconds(10));
         alerts.OnLine("Myriad", "A deepspore mushroom succumbs to the lure of ice.", T0.AddSeconds(14));
-        alerts.OnLine("Myriad", "A deepspore mushroom resisted your Lure of Ice!", T0.AddSeconds(20));
-        alerts.OnLine("Myriad", "A thought horror resisted your Lure of Ice!", T0.AddSeconds(21));
+        Resisted("A deepspore mushroom", 20);
+        Resisted("A thought horror", 25);
         Assert.Empty(_spoken);
 
-        alerts.OnLine("Myriad", "A deepspore mushroom resisted your Lure of Ice!", T0.AddSeconds(26));
-        alerts.OnLine("Myriad", "A deepspore mushroom resisted your Lure of Ice!", T0.AddSeconds(32));
+        Resisted("A deepspore mushroom", 30);
+        Resisted("A deepspore mushroom", 35);
 
         Assert.Equal(new[] { "Lure of Ice resisted 3 times" }, _spoken);
+    }
+
+    [Fact]
+    public void Procs_area_spells_other_mobs_of_the_name_and_old_resists_do_not_add_up()
+    {
+        SpellAlertService alerts = Alerts();
+        void Line(string text, double second) => alerts.OnLine("Myriad", text, T0.AddSeconds(second));
+        for (int i = 0; i < 6; i++)
+        {
+            Line("A steamwork trooper resisted your Crippling Snare!", i); // a weapon proc: never cast
+        }
+
+        Line("You begin casting Lure of Ice.", 10);
+        for (int i = 0; i < 4; i++)
+        {
+            Line("A steamwork trooper resisted your Lure of Ice!", 14); // one cast on several mobs of the name
+            Line("A steamwork trooper resisted your Crippling Snare!", 14);
+        }
+
+        void Cast(double second)
+        {
+            Line("You begin singing Selo's Chords.", second);
+            Line("a steamwork trooper resisted your Selo's Chords!", second + 3);
+        }
+
+        Cast(20);
+        Cast(24);
+        Line("A steamwork trooper was slain by Alba!", 28);
+        Cast(30); // the next trooper
+        Cast(34);
+        Line("You have slain a steamwork trooper!", 38);
+        Cast(40);
+        Cast(44);
+        Cast(80); // over 30 seconds later
+        Cast(84);
+        Assert.Empty(_spoken);
+        Cast(88);
+        Assert.Equal(new[] { "Selo's Chords resisted 3 times" }, _spoken);
     }
 
     [Fact]
@@ -126,6 +169,7 @@ public sealed class DayStatsAndSpellAlertTests : IDisposable
         alerts.OnLine("Ream", "Your Skin like Wood spell did not take hold. (Blocked by Ancient: Gift of Aegolism.)", T0);
         for (int i = 0; i < 3; i++)
         {
+            alerts.OnLine("Ream", "You begin casting Lure of Ice.", T0.AddSeconds(i));
             alerts.OnLine("Ream", "A deepspore mushroom resisted your Lure of Ice!", T0.AddSeconds(i));
         }
 

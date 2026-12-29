@@ -1675,15 +1675,26 @@ async function levelingUpload(request, env, server, id) {
   }
 
   for (const s of rows) s.z = zoneForLevel(s.z, s.l);
+  // A stretch sent again (1.33.7 sends all of them once more, with their group sizes) can have its zone's other name: it stays under the
+  // name it has here instead of being added twice.
+  const same = "server = ?1 AND contributor = ?2 AND t = ?9 AND grp = ?5 AND level = ?4 AND kills = ?8 AND ABS(seconds - ?6) < 0.06";
   const insert = env.DB.prepare(
-    "INSERT OR IGNORE INTO leveling (server, contributor, zone, level, grp, seconds, xp, kills, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    "INSERT OR IGNORE INTO leveling (server, contributor, zone, level, grp, seconds, xp, kills, t) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 " +
+    `WHERE NOT EXISTS (SELECT 1 FROM leveling WHERE ${same})`);
+  // Kills after a death were sent at double experience under Lesson of the Devoted before 1.33.7: the corrected amount is the lower one.
+  const lower = env.DB.prepare(`UPDATE leveling SET xp = ?7 WHERE ${same} AND xp > ?7 + 0.001`);
+  // Two boxed characters can share a row; the one that knew its group's size gives the smaller amount.
   const extra = env.DB.prepare(
-    "INSERT INTO leveling_extra (server, contributor, zone, grp, t, copper, aa) VALUES (?, ?, ?, ?, ?, ?, ?) " +
-    "ON CONFLICT(server, contributor, t, zone, grp) DO UPDATE SET copper = excluded.copper, aa = excluded.aa");
+    "INSERT INTO leveling_extra (server, contributor, zone, grp, t, copper, aa, alone) " +
+    `VALUES (?1, ?2, COALESCE((SELECT zone FROM leveling WHERE ${same} LIMIT 1), ?3), ?5, ?9, ?10, ?11, ?12) ` +
+    "ON CONFLICT(server, contributor, t, zone, grp) DO UPDATE SET copper = excluded.copper, aa = excluded.aa, " +
+    "alone = CASE WHEN excluded.alone <= 0 THEN alone WHEN alone <= 0 THEN excluded.alone ELSE MIN(alone, excluded.alone) END");
+  const alone = (s) => typeof s.e === "number" && s.e >= s.x - 0.01 && s.e <= s.x * (FULL_GROUP + 0.01) ? s.e : 0;
   for (let i = 0; i < rows.length; i += 50) {
     const part = rows.slice(i, i + 50);
     await env.DB.batch(part.map((s) => insert.bind(server, id, s.z, s.l, s.g, s.s, s.x, s.k, s.t))
-      .concat(part.map((s) => extra.bind(server, id, s.z, s.g, s.t, count(s.c), count(s.a)))));
+      .concat(part.map((s) => lower.bind(server, id, s.z, s.l, s.g, s.s, s.x, s.k, s.t)))
+      .concat(part.map((s) => extra.bind(server, id, s.z, s.l, s.g, s.s, s.x, s.k, s.t, count(s.c), count(s.a), alone(s)))));
   }
 
   await env.DB.batch([
@@ -1693,6 +1704,10 @@ async function levelingUpload(request, env, server, id) {
   return json({ ok: true, added: rows.length });
 }
 
+/** What a kill in a full group is multiplied by to get its experience alone (measured, as in the app); used when the size isn't known. */
+const FULL_GROUP = 0.537 / 0.206;
+const ALONE = `SUM(CASE WHEN COALESCE(e.alone, 0) > 0 THEN e.alone WHEN l.grp = 1 THEN l.xp * ${FULL_GROUP} ELSE l.xp END) AS e, `;
+
 /**
  * Everyone's leveling on a server, summed per player, zone, 5-level band and solo/group. Players are numbered for this answer only
  * (never named, and not the install id); the asking install's own rows are left out when it sends its id as skip.
@@ -1701,17 +1716,17 @@ async function levelingDownload(env, server, skip) {
   const band = `((level - 1) / ${BAND}) * ${BAND} + 1`;
   const result = await env.DB.prepare(
     `SELECT l.contributor, l.zone, ${band} AS b, l.grp, SUM(l.seconds) AS s, SUM(l.xp) AS x, SUM(l.kills) AS k, ` +
-    "SUM(COALESCE(e.copper, 0)) AS c, SUM(COALESCE(e.aa, 0)) AS a, (l.xp <= 0) AS q FROM leveling l LEFT JOIN leveling_extra e " +
+    ALONE + "SUM(COALESCE(e.copper, 0)) AS c, SUM(COALESCE(e.aa, 0)) AS a, (l.xp <= 0) AS q FROM leveling l LEFT JOIN leveling_extra e " +
     "ON e.server = l.server AND e.contributor = l.contributor AND e.t = l.t AND e.zone = l.zone AND e.grp = l.grp " +
     "WHERE l.server = ? AND l.contributor <> ? AND l.contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) " +
     "GROUP BY l.contributor, l.zone, b, l.grp, q").bind(server, ID.test(skip) ? skip : "").all();
   const numbers = new Map();
   const rows = (result.results || []).map((r) => {
     if (!numbers.has(r.contributor)) numbers.set(r.contributor, numbers.size + 1);
-    return { z: r.zone, b: r.b, g: r.grp, p: numbers.get(r.contributor), s: r.s, x: r.x, k: r.k, c: r.c, a: r.a, q: r.q ? 1 : 0 };
+    return { z: r.zone, b: r.b, g: r.grp, p: numbers.get(r.contributor), s: r.s, x: r.x, k: r.k, c: r.c, a: r.a, q: r.q ? 1 : 0, e: Math.round(r.e * 1e4) / 1e4 };
   });
   const zones = [...new Set(rows.map((r) => r.z))];
-  return json({ rows, zones, players: numbers.size }, 200, { "Cache-Control": "public, max-age=3600" });
+  return json({ rows, zones, players: numbers.size, sizes: true }, 200, { "Cache-Control": "public, max-age=3600" });
 }
 
 /**
@@ -1723,17 +1738,17 @@ async function levelingDownloadAll(env, skip) {
   const set = [...DROP_SERVERS];
   const result = await env.DB.prepare(
     `SELECT l.server, l.contributor, l.zone, ${band} AS b, l.grp, SUM(l.seconds) AS s, SUM(l.xp) AS x, SUM(l.kills) AS k, ` +
-    "SUM(COALESCE(e.copper, 0)) AS c, SUM(COALESCE(e.aa, 0)) AS a, (l.xp <= 0) AS q FROM leveling l LEFT JOIN leveling_extra e " +
+    ALONE + "SUM(COALESCE(e.copper, 0)) AS c, SUM(COALESCE(e.aa, 0)) AS a, (l.xp <= 0) AS q FROM leveling l LEFT JOIN leveling_extra e " +
     "ON e.server = l.server AND e.contributor = l.contributor AND e.t = l.t AND e.zone = l.zone AND e.grp = l.grp " +
     `WHERE l.server IN ${inList(set)} AND l.contributor <> ? AND l.contributor NOT IN (SELECT id FROM installs WHERE blocked = 1) ` +
     "GROUP BY l.server, l.contributor, l.zone, b, l.grp, q").bind(...set, ID.test(skip) ? skip : "").all();
   const numbers = new Map();
   const rows = (result.results || []).map((r) => {
     if (!numbers.has(r.contributor)) numbers.set(r.contributor, numbers.size + 1);
-    return { v: r.server, z: r.zone, b: r.b, g: r.grp, p: numbers.get(r.contributor), s: r.s, x: r.x, k: r.k, c: r.c, a: r.a, q: r.q ? 1 : 0 };
+    return { v: r.server, z: r.zone, b: r.b, g: r.grp, p: numbers.get(r.contributor), s: r.s, x: r.x, k: r.k, c: r.c, a: r.a, q: r.q ? 1 : 0, e: Math.round(r.e * 1e4) / 1e4 };
   });
   const zones = [...new Set(rows.map((r) => r.z))];
-  return json({ rows, zones, players: numbers.size }, 200, { "Cache-Control": "public, max-age=3600" });
+  return json({ rows, zones, players: numbers.size, sizes: true }, 200, { "Cache-Control": "public, max-age=3600" });
 }
 
 /** Takes down one kind of an install's shared data (leveling, mobs, ranking, marks or firsts) on a server. */

@@ -5,20 +5,24 @@ namespace EQOverwatch.Core.Leveling;
 /// <summary>One player's leveling in one zone and level band, solo or in a group (players are numbered, never named).</summary>
 /// <param name="AaOnly">True for time at the level cap, where kills give AA experience only (these rows count in AA mode only).</param>
 /// <param name="Server">The server the row is from ("" when not known: one server's rows).</param>
+/// <param name="Alone">What the same kills would have given alone; 0 when not known.</param>
 public sealed record LevelingRow(string Zone, int Band, bool Group, string Player, double Seconds, double Xp, int Kills, long Copper = 0, int Aa = 0, bool AaOnly = false,
-    string Server = "");
+    string Server = "", double Alone = 0)
+{
+    /// <summary>The experience the same kills would have given alone; a group whose size isn't known counts as a full one.</summary>
+    public double XpAlone => Alone > 0 ? Alone : Group ? Xp * Experience.GroupShare.FullFactor : Xp;
+}
 
-/// <summary>What the Leveling tab ranks by: level experience solo or in a group, or AA points (solo and group together).</summary>
+/// <summary>What the Leveling tab ranks by: level experience or AA points, solo and group play together.</summary>
 public enum LevelingMode
 {
-    Solo,
-    Group,
+    Exp,
     Aa,
 }
 
 /// <summary>A zone's standing in a level band: the median player's XP and kills per hour, and how much data it rests on.</summary>
 /// <param name="XpPerHour">Percent of a level per hour, or AA points per hour in AA mode.</param>
-public sealed record ZoneRank(string Zone, int Band, bool Group, double XpPerHour, double KillsPerHour, int Players, double Hours, double PlatPerHour = 0)
+public sealed record ZoneRank(string Zone, int Band, double XpPerHour, double KillsPerHour, int Players, double Hours, double PlatPerHour = 0)
 {
     /// <summary>True when there is enough data to rank the zone.</summary>
     public bool Enough => Players >= LevelingRanking.MinPlayers && Hours >= LevelingRanking.MinHours;
@@ -70,20 +74,16 @@ public static class LevelingRanking
         stretches
             .GroupBy(s => (Zone: s.Zone.ToLowerInvariant(), Band: BandOf(s.Level), s.Group, AaOnly: s.Xp <= 0))
             .Select(g => new LevelingRow(g.First().Zone, g.Key.Band, g.Key.Group, player, g.Sum(s => s.Seconds), g.Sum(s => s.Xp), g.Sum(s => s.Kills),
-                g.Sum(s => s.Copper), g.Sum(s => s.Aa), g.Key.AaOnly))
+                g.Sum(s => s.Copper), g.Sum(s => s.Aa), g.Key.AaOnly, Alone: g.Sum(s => s.XpAlone)))
             .ToList();
 
     /// <summary>
-    /// The zones of <paramref name="band"/> (solo or group), best first: zones with enough data before the rest, then by the median
-    /// player's XP per hour. <paramref name="allowed"/> leaves out zones of expansions the server does not have.
+    /// The zones of <paramref name="band"/>, best first: zones with enough data before the rest, then by the median player's XP per hour as
+    /// it was earned (AA points in AA mode). <paramref name="allowed"/> leaves out zones of expansions the server does not have.
     /// </summary>
-    public static IReadOnlyList<ZoneRank> Rank(IEnumerable<LevelingRow> rows, int band, bool group, Func<string, bool>? allowed = null) =>
-        Rank(rows, band, group ? LevelingMode.Group : LevelingMode.Solo, allowed);
-
-    /// <summary>The same for a <see cref="LevelingMode"/>; in AA mode solo and group count together and AA points replace experience.</summary>
     public static IReadOnlyList<ZoneRank> Rank(IEnumerable<LevelingRow> rows, int band, LevelingMode mode, Func<string, bool>? allowed = null) =>
         rows
-            .Where(r => r.Band == band && (mode == LevelingMode.Aa ? r.AaOnly : !r.AaOnly && r.Group == (mode == LevelingMode.Group))
+            .Where(r => r.Band == band && r.AaOnly == (mode == LevelingMode.Aa)
                         && r.Seconds > 0 && (allowed?.Invoke(r.Zone) ?? true))
             .GroupBy(r => r.Zone, StringComparer.OrdinalIgnoreCase)
             .Select(z =>
@@ -98,7 +98,7 @@ public static class LevelingRanking
                     counted = players; // too little time for anyone: still shown, as not enough data
                 }
 
-                return new ZoneRank(z.First().Zone, band, mode == LevelingMode.Group,
+                return new ZoneRank(z.First().Zone, band,
                     Median(counted.Select(p => p.Xp / p.Hours)), Median(counted.Select(p => p.Kills / p.Hours)),
                     players.Count, players.Sum(p => p.Hours), Median(counted.Select(p => p.Plat / p.Hours)));
             })
@@ -110,12 +110,13 @@ public static class LevelingRanking
     /// The zones of <paramref name="band"/> from every server's rows together, best first. Servers' experience rates, bonuses and gear
     /// differ, so each player's rate in a zone counts against their server's typical rate in the band (the median player's rate over all
     /// zones there): the zone's <see cref="ZoneRank.XpPerHour"/> is then the median player's percent of that typical rate, not XP.
+    /// Experience counts at what the kills would have given alone, so a zone hunted in larger groups isn't ranked lower for it.
     /// </summary>
     public static IReadOnlyList<ZoneRank> RankPooled(IEnumerable<LevelingRow> rows, int band, LevelingMode mode, Func<string, bool>? allowed = null)
     {
-        var inBand = rows.Where(r => r.Band == band && (mode == LevelingMode.Aa ? r.AaOnly : !r.AaOnly && r.Group == (mode == LevelingMode.Group))
+        var inBand = rows.Where(r => r.Band == band && r.AaOnly == (mode == LevelingMode.Aa)
                                      && r.Seconds > 0).ToList();
-        double Gain(LevelingRow r) => mode == LevelingMode.Aa ? r.Aa : r.Xp;
+        double Gain(LevelingRow r) => mode == LevelingMode.Aa ? r.Aa : r.XpAlone;
 
         // Each server's typical rate: the median of its players' rates over every zone of the band.
         var typical = inBand
@@ -140,7 +141,7 @@ public static class LevelingRanking
                     counted = players;
                 }
 
-                return new ZoneRank(z.First().Zone, band, mode == LevelingMode.Group, Median(counted.Select(p => p.Score)),
+                return new ZoneRank(z.First().Zone, band, Median(counted.Select(p => p.Score)),
                     Median(counted.Select(p => p.Kills / p.Hours)), players.Count, players.Sum(p => p.Hours), Median(counted.Select(p => p.Plat / p.Hours)));
             })
             .OrderByDescending(r => r.Enough)
@@ -153,7 +154,7 @@ public static class LevelingRanking
         int cap = int.MaxValue)
     {
         int first = BandOf(level);
-        int last = rows.Where(r => mode == LevelingMode.Aa ? r.AaOnly : !r.AaOnly && r.Group == (mode == LevelingMode.Group)).Select(r => r.Band).DefaultIfEmpty(first).Max();
+        int last = rows.Where(r => r.AaOnly == (mode == LevelingMode.Aa)).Select(r => r.Band).DefaultIfEmpty(first).Max();
         var path = new List<(int, ZoneRank?)>();
         for (int b = first; b <= Math.Max(first, Math.Min(last, cap)); b += BandSize)
         {
@@ -164,13 +165,10 @@ public static class LevelingRanking
     }
 
     /// <summary>The best ranked zone for each band from <paramref name="level"/>'s band up to the highest band with data (null: not enough data).</summary>
-    public static IReadOnlyList<(int Band, ZoneRank? Best)> Path(IReadOnlyCollection<LevelingRow> rows, int level, bool group, Func<string, bool>? allowed = null) =>
-        Path(rows, level, group ? LevelingMode.Group : LevelingMode.Solo, allowed);
-
     public static IReadOnlyList<(int Band, ZoneRank? Best)> Path(IReadOnlyCollection<LevelingRow> rows, int level, LevelingMode mode, Func<string, bool>? allowed = null)
     {
         int first = BandOf(level);
-        int last = rows.Where(r => mode == LevelingMode.Aa ? r.AaOnly : !r.AaOnly && r.Group == (mode == LevelingMode.Group)).Select(r => r.Band).DefaultIfEmpty(first).Max();
+        int last = rows.Where(r => r.AaOnly == (mode == LevelingMode.Aa)).Select(r => r.Band).DefaultIfEmpty(first).Max();
         var path = new List<(int, ZoneRank?)>();
         for (int band = first; band <= Math.Max(first, last); band += BandSize)
         {

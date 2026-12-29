@@ -111,16 +111,16 @@ public class Release78Tests
         Add("Skyshrine", 56, "a", 1, 30); Add("Skyshrine", 56, "b", 1, 30); Add("Skyshrine", 56, "c", 1, 30);     // 3 h: not enough
         Add("Sebilis", 51, "a", 3, 200); Add("Sebilis", 51, "b", 3, 200); Add("Sebilis", 51, "c", 3, 200);
 
-        IReadOnlyList<ZoneRank> ranked = LevelingRanking.Rank(rows, 56, true);
+        IReadOnlyList<ZoneRank> ranked = LevelingRanking.Rank(rows, 56, LevelingMode.Exp);
         Assert.Equal(new[] { "Chardok", "Kael Drakkel", "Skyshrine" }, ranked.Select(r => r.Zone));
         Assert.Equal((50.0, 3, 6.0, true), (ranked[0].XpPerHour, ranked[0].Players, ranked[0].Hours, ranked[0].Enough));
         Assert.False(ranked[1].Enough);
-        Assert.Empty(LevelingRanking.Rank(rows, 56, false)); // solo: none
+        Assert.Empty(LevelingRanking.Rank(rows, 56, LevelingMode.Aa)); // no AA play
 
-        var path = LevelingRanking.Path(rows, 53, true);
+        var path = LevelingRanking.Path(rows, 53, LevelingMode.Exp);
         Assert.Equal(new[] { (51, "Sebilis"), (56, "Chardok") }, path.Select(p => (p.Band, p.Best!.Zone)));
         Assert.Equal((51, 56, "51–55"), (LevelingRanking.BandOf(55), LevelingRanking.BandOf(56), LevelingRanking.BandText(51)));
-        Assert.Equal("Kael Drakkel", LevelingRanking.Rank(rows, 56, true, z => z != "Chardok").First().Zone);
+        Assert.Equal("Kael Drakkel", LevelingRanking.Rank(rows, 56, LevelingMode.Exp, z => z != "Chardok").First().Zone);
     }
 
     [Fact]

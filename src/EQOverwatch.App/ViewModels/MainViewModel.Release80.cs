@@ -32,7 +32,7 @@ public sealed partial class MainViewModel
 
     public ObservableCollection<BestMobView> LevelingBestMobs { get; } = new();
 
-    /// <summary>The Leveling tab ranks by AA points (solo and group together).</summary>
+    /// <summary>The Leveling tab ranks by AA points instead of experience.</summary>
     [ObservableProperty]
     private bool _levelingAa;
 
@@ -62,12 +62,11 @@ public sealed partial class MainViewModel
     /// <summary>The last mob stats upload or download (for tests).</summary>
     public Task MobStatsTask { get; private set; } = Task.CompletedTask;
 
-    private LevelingMode LevelingMode_ => LevelingAa ? LevelingMode.Aa : LevelingGroup ? LevelingMode.Group : LevelingMode.Solo;
+    private LevelingMode LevelingMode_ => LevelingAa ? LevelingMode.Aa : LevelingMode.Exp;
 
     partial void OnLevelingAaChanged(bool value)
     {
-        OnPropertyChanged(nameof(LevelingSolo));
-        OnPropertyChanged(nameof(LevelingGroupChoice));
+        OnPropertyChanged(nameof(LevelingExp));
         if (!_restoring)
         {
             RequestSave();
@@ -336,7 +335,7 @@ public sealed partial class MainViewModel
         // Your own rate on this server in the band: in the top zone when you have a quarter hour there, else over all your zones.
         int band = LevelingRanking.BandOf(LevelingLevel);
         var mine = LevelingRanking.Rows(ScaledStretches(server), "you")
-            .Where(r => r.Band == band && (mode == LevelingMode.Aa ? r.AaOnly : !r.AaOnly && r.Group == (mode == LevelingMode.Group)) && r.Seconds > 0).ToList();
+            .Where(r => r.Band == band && r.AaOnly == (mode == LevelingMode.Aa) && r.Seconds > 0).ToList();
         var inZone = mine.Where(r => zone is not null && r.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase)).ToList();
         bool useZone = inZone.Sum(r => r.Seconds) >= 900;
         var used = useZone ? inZone : mine;
@@ -418,7 +417,7 @@ public sealed partial class MainViewModel
 
     private static string HpText(long? hp) => hp is > 0 ? hp.Value.ToString("N0", CultureInfo.CurrentCulture) : "—";
 
-    /// <summary>The selected zone's mobs, most experience per kill near your level first.</summary>
+    /// <summary>The selected zone's mobs, most experience per kill near your level first: from your kills in that zone, as in a full group.</summary>
     private void ShowBestMobs()
     {
         LevelingBestMobs.Clear();
@@ -431,16 +430,16 @@ public sealed partial class MainViewModel
         string zone = zoneRow.Zone;
         Dictionary<string, (int Lo, int Hi)> levels = ZoneMobs(zone, KilledMobs());
 
-        // Experience per kill your characters on this server got at these levels.
+        // What your characters on this server got per kill in this zone at these levels, as in a full group.
         int band = LevelingRanking.BandOf(LevelingLevel);
         int middle = band + (LevelingRanking.BandSize / 2);
         var xp = new Dictionary<string, (double Total, int Kills)>(StringComparer.OrdinalIgnoreCase);
         foreach (WatchedLogConfig log in Logs.Where(l => string.Equals(l.ServerName, server, StringComparison.OrdinalIgnoreCase)))
         {
-            foreach (MobExperienceRow row in _pipeline.MobExperience.Rows(log.CharacterName, log.ServerName)
-                         .Where(r => LevelingRanking.BandOf(r.Level) == band && levels.ContainsKey(r.Mob)))
+            foreach (MobZoneExperienceRow row in _pipeline.MobExperience.ZoneRows(log.CharacterName, log.ServerName)
+                         .Where(r => LevelingRanking.BandOf(r.Level) == band && levels.ContainsKey(r.Mob) && Core.Maps.ZoneVersions.CanBe(r.Zone, zone)))
             {
-                xp[row.Mob] = xp.TryGetValue(row.Mob, out var had) ? (had.Total + row.TotalPercent, had.Kills + row.Kills) : (row.TotalPercent, row.Kills);
+                xp[row.Mob] = xp.TryGetValue(row.Mob, out var had) ? (had.Total + row.FullGroupPercent, had.Kills + row.Kills) : (row.FullGroupPercent, row.Kills);
             }
         }
 
@@ -469,8 +468,7 @@ public sealed partial class MainViewModel
             return "—";
         }
 
-        LevelingMode mode = row.PartyKills >= row.SoloKills ? LevelingMode.Group : LevelingMode.Solo;
-        ZoneRank? rank = LevelingRanking.Rank(LevelingRowsFor(log.ServerName.ToLowerInvariant()), LevelingRanking.BandOf(row.Level), mode)
+        ZoneRank? rank = LevelingRanking.Rank(LevelingRowsFor(log.ServerName.ToLowerInvariant()), LevelingRanking.BandOf(row.Level), LevelingMode.Exp)
             .FirstOrDefault(r => r.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase));
         return rank is null ? "—" : rank.XpPerHour.ToString("0.0", CultureInfo.CurrentCulture) + "%";
     }

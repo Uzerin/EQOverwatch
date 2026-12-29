@@ -98,9 +98,6 @@ public sealed partial class MainViewModel
     private int _levelingLevel = 1;
 
     [ObservableProperty]
-    private bool _levelingGroup = true;
-
-    [ObservableProperty]
     private bool _useSharedLeveling;
 
     [ObservableProperty]
@@ -138,7 +135,6 @@ public sealed partial class MainViewModel
         _namedId = settings.LevelingId ?? string.Empty;
         _namedKey = settings.LevelingKey ?? string.Empty;
         _levelingExpansions = new Dictionary<string, List<int>>(settings.LevelingExpansions ?? new(), StringComparer.OrdinalIgnoreCase);
-        LevelingGroup = settings.LevelingGroup;
         LevelingAa = settings.LevelingAa;
         UseSharedLeveling = settings.UseSharedLeveling;
         ShareMyLeveling = settings.ShareMyLeveling;
@@ -182,44 +178,17 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>The Solo button.</summary>
-    public bool LevelingSolo
+    /// <summary>The Exp button.</summary>
+    public bool LevelingExp
     {
-        get => !LevelingGroup && !LevelingAa;
+        get => !LevelingAa;
         set
         {
             if (value)
             {
                 LevelingAa = false;
-                LevelingGroup = false;
             }
         }
-    }
-
-    /// <summary>The Group button.</summary>
-    public bool LevelingGroupChoice
-    {
-        get => LevelingGroup && !LevelingAa;
-        set
-        {
-            if (value)
-            {
-                LevelingAa = false;
-                LevelingGroup = true;
-            }
-        }
-    }
-
-    partial void OnLevelingGroupChanged(bool value)
-    {
-        OnPropertyChanged(nameof(LevelingSolo));
-        OnPropertyChanged(nameof(LevelingGroupChoice));
-        if (!_restoring)
-        {
-            RequestSave();
-        }
-
-        ShowLeveling();
     }
 
     /// <summary>The level was picked by hand: it stays until the app closes.</summary>
@@ -394,22 +363,15 @@ public sealed partial class MainViewModel
         _levelingBusy = true;
         try
         {
-            IReadOnlyList<string> lessonLogs = Array.Empty<string>();
             if (LogsGrew(ref _levelingGrowth, logs.Count))
             {
                 await Task.Run(() =>
                 {
-                    lessonLogs = _leveling.CorrectLessons(logs);
+                    _leveling.CorrectLessons(logs);
+                    _leveling.AddGroupSizes(logs);
                     _leveling.Scan(logs, nowUtc);
                     ScanTaskRewards(logs);
                 }); // sharing and downloads below go on either way
-            }
-
-            if (lessonLogs.Count > 0 && _dataDirectory is not null)
-            {
-                // Experience by mob counted those kills double too: read again from their logs.
-                await WaitWhile(() => _mobExperienceScanning);
-                await ScanMobExperienceAsync(WatchedLogsForMobExperience().Where(l => lessonLogs.Contains(l.Path, StringComparer.OrdinalIgnoreCase)).ToList());
             }
 
             IEnumerable<string> servers = _leveling.Servers().Concat(_taskRewards.Servers()).Concat(logs.Select(l => l.Server.ToLowerInvariant())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -514,6 +476,10 @@ public sealed partial class MainViewModel
 
         _nextLevelingDownload[PooledKey] = nowUtc + LevelingDownloadEvery;
         SetPooledLeveling(await service.DownloadAllAsync(AnonymousId.Length > 0 ? AnonymousId : "none"), DateTime.UtcNow);
+        if (_pooledLeveling is { Sizes: true })
+        {
+            _leveling.ShareSizes(); // once: what was shared before goes up again with its group sizes
+        }
     }
 
     private const string PooledKey = "all";
@@ -649,7 +615,7 @@ public sealed partial class MainViewModel
             }
 
             // Zones you played in this band and mode are always listed, under the others when they are not ranked yet.
-            bool InMode(LevelingStretch st) => mode == LevelingMode.Aa ? st.Xp <= 0 && st.Aa > 0 : st.Xp > 0 && st.Group == (mode == LevelingMode.Group);
+            bool InMode(LevelingStretch st) => mode == LevelingMode.Aa ? st.Xp <= 0 && st.Aa > 0 : st.Xp > 0;
             var playedZones = mine.Where(st => LevelingRanking.BandOf(st.Level) == band && InMode(st)).Select(st => st.Zone).ToHashSet(StringComparer.OrdinalIgnoreCase);
             shown.AddRange(ranked.Where(r => playedZones.Contains(r.Zone) && !shown.Contains(r)));
 
@@ -698,7 +664,7 @@ public sealed partial class MainViewModel
                 : _pooledLeveling is null ? "Shared leveling: not downloaded yet."
                 : $"Shared leveling: {_pooledLeveling.Players.ToString(culture)} other player(s) on {servers_.ToString(culture)} server(s), from {AgoText(DateTime.UtcNow - _pooledLevelingAt)}.";
             LevelingStatus = $"Your logs: {mine.Count.ToString(culture)} stretches on {EQOverwatch.Core.Tlp.ServerNames.Display(server)} ({hours.ToString("0.0", culture)} h). {sharedText} " +
-                             $"Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order. " +
+                             $"Each player's rate counts against their own server's typical rate, so experience rates and bonuses don't change the order, and group play counts for what the kills would give alone. " +
                              $"A zone is ranked once {LevelingRanking.MinPlayers} players and {LevelingRanking.MinHours.ToString(culture)} hours are in.";
         }
         finally

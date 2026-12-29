@@ -41,7 +41,7 @@ public class Release80Tests
         IReadOnlyList<ZoneRank> aa = LevelingRanking.Rank(rows, 56, LevelingMode.Aa);
         Assert.Equal(("Kael Drakkel", 3.0, 200.0), (aa[0].Zone, aa[0].XpPerHour, aa[0].PlatPerHour));
         Assert.Equal(2, aa.Count); // solo and group together
-        Assert.Equal("Chardok", Assert.Single(LevelingRanking.Rank(rows, 56, LevelingMode.Solo)).Zone); // AA-only time is left out
+        Assert.Equal("Chardok", Assert.Single(LevelingRanking.Rank(rows, 56, LevelingMode.Exp)).Zone); // AA-only time is left out
         Assert.Equal(56, LevelingRanking.TopBand(rows));
 
         SharedLeveling shared = HttpLevelingService.Parse("{\"rows\":[{\"z\":\"Chardok\",\"b\":56,\"g\":1,\"p\":2,\"s\":7200,\"x\":90.5,\"k\":80,\"c\":500000,\"a\":3}],\"zones\":[],\"players\":1}");

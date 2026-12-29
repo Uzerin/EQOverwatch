@@ -22,7 +22,7 @@ public partial class MainViewModelTests
         h.Vm.UseSharedLeveling = true;
         h.Vm.SetPooledLeveling(new SharedLeveling(rows, rows.Select(r => r.Zone).Distinct().ToList(), 3), DateTime.UtcNow);
         h.Vm.SelectedLevelingServer = "teek";
-        h.Vm.LevelingSolo = true;
+        h.Vm.LevelingExp = true;
         h.Vm.LevelingLevel = 54;
 
         Assert.Equal(10, h.Vm.LevelingZoneRows.Count);

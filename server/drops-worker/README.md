@@ -9,7 +9,8 @@ work until an old backlog is first caught up.
 - **Versions:** shared data is only for the app's newest three minor versions (looked up from the releases once an hour); older apps get a
   403 that says to update. Deleting data, the counts, error reports, the phone pages, Raid Link and Discord posts work for every version.
 - **Shared leveling:** each install that opts in uploads, at most once a day per server, its leveling stretches: zone, level, solo
-  or group, time, experience (bonuses and power leveling taken out by the app) and kills. The app downloads them summed per player
+  or group, time, experience (bonuses and power leveling taken out by the app), what the same kills would have given alone (1.33.7,
+  worked out from the group's size) and kills. The app downloads them summed per player
   (players numbered per answer, not named), zone, 5-level band and solo/group, and ranks zones itself.
 - **Player count:** once a day the app sends its anonymous id and its version. Stored: the id, the version, the first and last day seen.
 - **Two ids (1.30.1):** everything anonymous and the player count share one random id; Server First, the class ranking, phone items and

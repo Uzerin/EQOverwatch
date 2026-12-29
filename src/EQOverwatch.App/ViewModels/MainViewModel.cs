@@ -1989,7 +1989,6 @@ public sealed partial class MainViewModel : ObservableObject
         LevelingId = _namedId,
         LevelingKey = _namedKey,
         LevelingExpansions = new Dictionary<string, List<int>>(_levelingExpansions, StringComparer.OrdinalIgnoreCase),
-        LevelingGroup = LevelingGroup,
         LevelingAa = LevelingAa,
         SharedDropsId = _sharedDropsId,
         SharedDropsKey = _sharedDropsKey,

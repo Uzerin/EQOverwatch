@@ -89,6 +89,15 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.33.7
+- Exp calculations to rank zones account for group size
+- Exp bonus check now counts mercenaries as group members
+- Resist alerts no longer count weapon procs
+- Lesson of the Devoted is tracked correctly after a death
+- Best mobs shows full group exp from the selected zone only
+- Timers include AAs that lengthen specific spells and disciplines
+- AAs that change names with each rank are listed once
+
 ### 1.33.6
 - Corrected how some drops were attributed to the wrong mob
 - Items left on a corpse now count as drops
