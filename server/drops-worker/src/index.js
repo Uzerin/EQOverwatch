@@ -324,8 +324,6 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(recordSiteBonuses(env));
     ctx.waitUntil(updateMinVersion(env).catch((err) => console.error("oldest version failed", String(err && err.stack || err))));
-    // One small piece of the heavy shared work per run, so the database is never busy long enough for requests to fail.
-    ctx.waitUntil(backgroundStep(env).catch((err) => console.error("background step failed", String(err && err.stack || err))));
     ctx.waitUntil(weeklyPost(env, event.scheduledTime).catch((err) => console.error("weekly post failed", String(err && err.stack || err))));
     // Mondays at 17:00 UTC (one run): fresh table statistics, so the database keeps picking the cheap way to run each query.
     const at = new Date(event.scheduledTime);
@@ -336,20 +334,30 @@ export default {
     if (at.getUTCHours() === 9 && at.getUTCMinutes() < 10) {
       ctx.waitUntil(buildLootBuckets(env, at).catch((err) => console.error("loot buckets failed", String(err && err.stack || err))));
     }
-    if (new Date(event.scheduledTime).getUTCHours() % 6 !== 4) {
-      const caught = await env.DB.prepare("SELECT value FROM meta WHERE key = 'caught_up'").first();
-      if (caught) {
-        // Between merges, new uploads are still counted every 10 minutes (search, Mobs and Zones read these counts), so nothing
-        // waits hours in a backlog; the app's merged files are still written at the merge hours. One small read when nothing waits.
-        const waiting = await env.DB.prepare("SELECT 1 AS x FROM dirty LIMIT 1").first();
-        if (waiting) ctx.waitUntil(recount(env, Date.now() + 25_000));
-        return;
-      }
-    }
 
-    ctx.waitUntil(merge(env, Date.now() + 25_000));
+    // The counts first, then one small piece of the heavy shared work, never both at once: together they overloaded the database and
+    // each kept the other from getting through.
+    ctx.waitUntil((async () => {
+      await countUploads(env, at).catch((err) => console.error("counting failed", String(err && err.stack || err)));
+      await backgroundStep(env).catch((err) => console.error("background step failed", String(err && err.stack || err)));
+    })());
   },
 };
+
+async function countUploads(env, at) {
+  if (at.getUTCHours() % 6 !== 4) {
+    const caught = await env.DB.prepare("SELECT value FROM meta WHERE key = 'caught_up'").first();
+    if (caught) {
+      // Between merges, new uploads are still counted every 10 minutes (search, Mobs and Zones read these counts), so nothing
+      // waits hours in a backlog; the app's merged files are still written at the merge hours. One small read when nothing waits.
+      const waiting = await env.DB.prepare("SELECT 1 AS x FROM dirty LIMIT 1").first();
+      if (waiting) await recount(env, Date.now() + 25_000);
+      return;
+    }
+  }
+
+  await merge(env, Date.now() + 25_000);
+}
 
 const MIN_VERSION_KEY = "state/min-version";
 const SHARED_MINORS = 3; // the newest three minor versions may share: with 1.33 out, 1.31 and newer
@@ -2001,6 +2009,7 @@ function count(v) {
 const MOBS_FORMAT = "EQOverwatchMobs";
 const LEGENDS_SERVERS = new Set(["erudin", "freeport", "halas", "neriak", "oggok", "paineel", "qeynos", "rivervale"]);
 const MOBS_CACHE_SECONDS = 6 * 3600;
+const KILLS_SLICE = 20000; // shared fights read at a time when the mob stats are worked out (about 0.06 seconds of database time)
 const REGEN_KILLS = 80; // the newest kills of each mob used for its regen
 
 /** One level range a mob and zone (a zone and its raid copy have the same name here). */
@@ -2615,23 +2624,42 @@ function poolLevels(rows) {
  */
 async function buildAllMobs(env) {
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
-  const killRows = (await env.DB.prepare(
-    `SELECT mob, t, seconds, damage, server, zone FROM mob_kills WHERE contributor NOT IN (${blocked}) ORDER BY mob, t DESC`).all()).results || [];
-  const byZone = new Map();
-  const bestBy = new Map(); // server -> mob key -> { mob, f, dps }
-  for (const k of killRows) {
-    const key = k.mob.toLowerCase();
-    const zkey = key + "|" + (k.zone || "").toLowerCase();
-    if (!byZone.has(zkey)) byZone.set(zkey, { mob: k.mob, zone: k.zone || null, kills: [] });
-    const z = byZone.get(zkey);
-    if (z.kills.length < REGEN_KILLS) z.kills.push(k);
-    if (k.seconds > 0) {
-      if (!bestBy.has(k.server)) bestBy.set(k.server, new Map());
-      const mobs = bestBy.get(k.server);
-      const dps = k.damage / k.seconds;
-      const m = mobs.get(key);
-      if (m) { m.f = Math.min(m.f, k.seconds); m.dps = Math.max(m.dps, dps); } else mobs.set(key, { mob: k.mob, f: k.seconds, dps });
+  const byZone = new Map(); // mob key and zone -> { mob, zone, kills: newest first, t: the newest }
+  const bestBy = new Map(); // server -> mob key -> { mob, f, dps, t }
+  const newestFirst = (a, b) => b.t - a.t || a.id - b.id;
+  // A slice of kills at a time, in the order they are stored: read and sorted in one go, a quarter million rows kept the database
+  // busy for six seconds and overloaded it.
+  const top = (await env.DB.prepare("SELECT MAX(rowid) AS m FROM mob_kills").first())?.m || 0;
+  for (let from = 0; from < top; from += KILLS_SLICE) {
+    const { results: slice } = await env.DB.prepare(
+      `SELECT rowid AS id, mob, t, seconds, damage, server, zone FROM mob_kills WHERE rowid > ? AND rowid <= ? AND contributor NOT IN (${blocked})`)
+      .bind(from, from + KILLS_SLICE).all();
+    for (const k of slice || []) {
+      const key = k.mob.toLowerCase();
+      const zkey = key + "|" + (k.zone || "").toLowerCase();
+      if (!byZone.has(zkey)) byZone.set(zkey, { kills: [] });
+      const z = byZone.get(zkey);
+      z.kills.push({ id: k.id, t: k.t, mob: k.mob, zone: k.zone, seconds: k.seconds, damage: k.damage });
+      if (z.kills.length >= REGEN_KILLS * 3) z.kills = z.kills.sort(newestFirst).slice(0, REGEN_KILLS);
+      if (k.seconds > 0) {
+        if (!bestBy.has(k.server)) bestBy.set(k.server, new Map());
+        const mobs = bestBy.get(k.server);
+        const dps = k.damage / k.seconds;
+        const m = mobs.get(key);
+        if (!m) mobs.set(key, { mob: k.mob, f: k.seconds, dps, t: k.t });
+        else {
+          m.f = Math.min(m.f, k.seconds);
+          m.dps = Math.max(m.dps, dps);
+          if (k.t >= m.t) { m.t = k.t; m.mob = k.mob; }
+        }
+      }
     }
+  }
+
+  for (const z of byZone.values()) {
+    z.kills = z.kills.sort(newestFirst).slice(0, REGEN_KILLS);
+    z.mob = z.kills[0].mob; // written the way its newest kill has it
+    z.zone = z.kills[0].zone || null;
   }
 
   const regen = [];
