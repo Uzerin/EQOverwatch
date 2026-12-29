@@ -32,6 +32,24 @@ export const ZONE_TWINS = [
 ].map(([original, newer, from, to, raw, mobs]) => ({ original, newer, from, to, raw, mobs: new Set(mobs) }));
 
 const bare = (zone) => zone.toLowerCase().replace(/^the /, "");
+
+// Zone names some game clients write differently; they are counted under the usual name.
+const ZONE_ALIASES = new Map([["the acrylia cavernss", "Acrylia Caverns"], ["the plane of health", "Plane of Health"]]);
+
+/** A zone's usual name: a raid copy ("EQ Players Raid 5 - The Temple of Veeshan") is its zone, a guild's own hall ("..., 200 Guild Way, Grand Guild Hall") is Guild Hall. */
+export function cleanZone(zone) {
+  if (typeof zone !== "string") return zone;
+  const name = zone.trim().replace(/^EQ Players Raid \d+ - (?=\S)/i, "");
+  if (/, \d+ Guild Way, .*Guild Hall$/i.test(name)) return "Guild Hall";
+  return ZONE_ALIASES.get(name.toLowerCase()) || name;
+}
+
+// Nothing is fought in these, so a kill "there" means the log missed the zone line of where it really was.
+const SAFE_ZONES = new Set(["guild hall", "guild lobby", "plane of knowledge", "bazaar", "nexus", "plane of tranquility"]);
+export const isSafeZone = (zone) => SAFE_ZONES.has(bare(cleanZone(String(zone || ""))));
+
+/** The zone a kill or drop is counted in: "" (not known) for a zone nothing is fought in. */
+export const fightZone = (zone) => (isSafeZone(zone) ? "" : cleanZone(zone));
 const BY_NAME = new Map(ZONE_TWINS.map((t) => [bare(t.original), t]));
 
 export const zoneTwin = (zone) => BY_NAME.get(bare(String(zone || ""))) || null;

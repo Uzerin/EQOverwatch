@@ -83,7 +83,7 @@
 import { PHONE_PAGE } from "./phone.js";
 import { ICON_PNG_BASE64 } from "./icon.js";
 import { MOB_EXPANSION, ZONE_EXPANSION } from "./expansions.js";
-import { ZONE_TWINS, isNewerName, levelsSay, splitVisits, twinMobs, zoneForLevel, zoneForRange, zoneTwin } from "./zones.js";
+import { ZONE_TWINS, cleanZone, fightZone, isNewerName, isSafeZone, levelsSay, splitVisits, twinMobs, zoneForLevel, zoneForRange, zoneTwin } from "./zones.js";
 import { buildLootBuckets } from "./buckets.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -1191,13 +1191,6 @@ async function unpack(bytes) {
  * Adds an install's kills and drops. A drop is kept only when the same upload has a kill of that mob up to two minutes before it.
  * Events the install already shared (the same mob, item and second) are not added twice, so an overlapping upload is harmless.
  */
-// Zone names some game clients write differently; their drops are counted under the usual name.
-const ZONE_ALIASES = new Map([["the acrylia cavernss", "Acrylia Caverns"], ["the plane of health", "Plane of Health"]]);
-
-function canonicalZone(zone) {
-  return ZONE_ALIASES.get(zone.toLowerCase()) || zone;
-}
-
 /**
  * Zones with an old and a newer version under one name (The Feerrott, Frontier Mountains...): puts one install's rows ({ zone, mob, t })
  * under the version they were in, from the mobs and their shared levels. Apps from 1.32.4 mostly send the right name already.
@@ -1236,6 +1229,7 @@ async function bestZones(env, server, mobs) {
     const top = new Map();
     for (const r of results || []) {
       const k = r.mob.toLowerCase();
+      if (isSafeZone(r.zone)) continue;
       if (!top.has(k) || r.count > top.get(k).count) top.set(k, r);
     }
     for (const [k, r] of top) best.set(k, r.zone);
@@ -1357,7 +1351,7 @@ function cleanItem(item) {
 async function ingest(env, server, contributor, file, replace = false) {
   const name = (list, index) => (Number.isInteger(index) && index >= 0 && index < list.length && typeof list[index] === "string"
     ? list[index].trim().slice(0, 120) : null);
-  const zones = (Array.isArray(file.Zones) ? file.Zones : []).map((z) => (typeof z === "string" ? canonicalZone(z.trim()) : z));
+  const zones = (Array.isArray(file.Zones) ? file.Zones : []).map((z) => (typeof z === "string" ? fightZone(z) : z));
   const mobs = Array.isArray(file.Mobs) ? file.Mobs : [];
   const items = Array.isArray(file.Items) ? file.Items : [];
 
@@ -1686,7 +1680,7 @@ async function levelingUpload(request, env, server, id) {
     ]);
   }
 
-  for (const s of rows) s.z = zoneForLevel(s.z, s.l);
+  for (const s of rows) s.z = zoneForLevel(cleanZone(s.z), s.l);
   // A stretch sent again (1.33.7 sends all of them once more, with their group sizes) can have its zone's other name: it stays under the
   // name it has here instead of being added twice.
   const same = "server = ?1 AND contributor = ?2 AND t = ?9 AND grp = ?5 AND level = ?4 AND kills = ?8 AND ABS(seconds - ?6) < 0.06";
@@ -1848,7 +1842,7 @@ async function tasksUpload(request, env, server, id) {
     && Number.isInteger(r.l) && r.l >= 1 && r.l <= 255 && typeof r.x === "number" && r.x >= 0 && r.x <= 1000
     && Number.isInteger(r.a) && r.a >= 0 && r.a <= 100 && Number.isInteger(r.t) && r.t >= LEVELING_OLDEST && r.t <= now + 86400);
 
-  for (const r of rows) r.z = zoneForLevel(r.z, r.l);
+  for (const r of rows) r.z = zoneForLevel(cleanZone(r.z), r.l);
   const insert = env.DB.prepare(
     "INSERT OR IGNORE INTO task_rewards (server, contributor, task, zone, level, xp, aa, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   for (let i = 0; i < rows.length; i += 50) {
@@ -1995,6 +1989,18 @@ const LEGENDS_SERVERS = new Set(["erudin", "freeport", "halas", "neriak", "oggok
 const MOBS_CACHE_SECONDS = 6 * 3600;
 const REGEN_KILLS = 80; // the newest kills of each mob used for its regen
 
+/** One level range a mob and zone (a zone and its raid copy have the same name here). */
+function mergeLevels(levels) {
+  const out = new Map();
+  for (const l of levels) {
+    const k = `${l.m.toLowerCase()}|${l.z.toLowerCase()}`;
+    const had = out.get(k);
+    if (had) out.set(k, { ...had, lo: Math.min(had.lo, l.lo), hi: Math.max(had.hi, l.hi), t: had.t ?? l.t });
+    else out.set(k, l);
+  }
+  return [...out.values()];
+}
+
 /** Adds an install's kills (new ones) and replaces its /con level ranges and resist counts. Once a day per server. */
 async function mobsUpload(request, env, server, id) {
   const key = request.headers.get("X-Install-Key") || "";
@@ -2045,9 +2051,10 @@ async function mobsUpload(request, env, server, id) {
   const earlier = await env.DB.prepare("SELECT DISTINCT mob FROM mob_kills WHERE contributor = ?").bind(id).all();
   const killedNames = new Set(kills.map((k) => k.m.toLowerCase()).concat((earlier.results || []).map((r) => String(r.mob).toLowerCase())));
   const mobName = (m) => killedNames.has(m.toLowerCase());
-  const levels = file.levels.filter((l) => l && text(l.m) && text(l.z) && Number.isInteger(l.lo) && Number.isInteger(l.hi)
+  const levels = mergeLevels(file.levels.filter((l) => l && text(l.m) && text(l.z) && Number.isInteger(l.lo) && Number.isInteger(l.hi)
     && l.lo >= 1 && l.hi <= 255 && l.lo <= l.hi && mobName(l.m))
-    .flatMap((l) => zoneForRange(l.z, l.m, l.lo, l.hi).map((part) => ({ ...l, ...part })));
+    .flatMap((l) => zoneForRange(cleanZone(l.z), l.m, l.lo, l.hi).map((part) => ({ ...l, ...part }))));
+  for (const k of kills) if (k.z) k.z = fightZone(k.z) || null;
   const placed = kills.filter((k) => k.z).map((k) => ({ kill: k, zone: k.z, mob: k.m, t: k.t }));
   await splitTwinZones(env, placed);
   for (const p of placed) p.kill.z = p.zone;
@@ -2419,7 +2426,7 @@ async function platUpload(request, env, server, id) {
 
   const rows = [];
   for (const z of zones) {
-    const name = z && typeof z.z === "string" ? z.z.trim() : "";
+    const name = z && typeof z.z === "string" ? cleanZone(z.z) : "";
     const rate = z && Number.isInteger(z.r) ? z.r : -1;
     const hours = z && typeof z.h === "number" ? z.h : -1;
     if (name.length === 0 || name.length > 64 || rate < 0 || rate > 100000 || hours < 0.5 || hours > 24) continue;
@@ -2918,6 +2925,7 @@ async function rankingUpload(request, env, server, id) {
   }
 
   const block = await blockedMobs(env);
+  for (const k of file.kills) if (k && typeof k.z === "string") k.z = cleanZone(k.z);
   const kills = file.kills.filter((k) =>
     k && NAME.test(k.n) && typeof k.c === "string" && k.c.length >= 1 && k.c.length <= 24
     && typeof k.m === "string" && k.m.length > 0 && k.m.length <= 64 && typeof k.z === "string" && k.z.length <= 64
