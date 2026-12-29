@@ -118,9 +118,9 @@ public sealed class V1336Tests : IDisposable
         Assert.True(store.ScanLog(Log("eqlog_Alba_teek.txt", "[Sun Nov 10 09:00:00 2024] You have entered Lair."), "Alba", "teek"));
 
         IReadOnlyList<DropMobRow> rows = store.Table("teek", false);
-        Assert.Equal(3, rows.Single(r => r.Zone == "Lair").Kills);
-        Assert.Equal(1, rows.Single(r => r.Zone == "Lair").Items.Single().Drops);
-        Assert.Equal(4, rows.Sum(r => r.Kills));
+        Assert.Equal(4, Assert.Single(rows).Kills); // since 1.34.1 the one only seen without a zone is listed where the mob is killed
+        Assert.Equal(1, rows[0].Items.Single(i => i.Item == "Rat Tail").Drops);
+        Assert.Equal("Lair", rows[0].Zone);
     }
 
     [Fact]

@@ -156,7 +156,7 @@ public static class FightCache
                 return null;
             }
 
-            List<EncounterSnapshot> fights = (envelope.Fights ?? new List<EncounterSnapshot>()).Select(f => WithSharedEmpties(WithValueLists(f))).ToList();
+            List<EncounterSnapshot> fights = (envelope.Fights ?? new List<EncounterSnapshot>()).Select(f => WithSharedEmpties(WithValueLists(WithUsualZone(f)))).ToList();
             return new FightCacheData(fights,
                 new Dictionary<string, LogMark>(envelope.Marks ?? new Dictionary<string, LogMark>(), StringComparer.OrdinalIgnoreCase),
                 new Dictionary<string, DateTime?>(envelope.Pending ?? new Dictionary<string, DateTime?>(), StringComparer.OrdinalIgnoreCase));
@@ -166,6 +166,10 @@ public static class FightCache
             return null;
         }
     }
+
+    /// <summary>The fight with its zone's usual name (saved as the log wrote it before 1.34.1).</summary>
+    private static EncounterSnapshot WithUsualZone(EncounterSnapshot fight) =>
+        fight.Zone is { Length: > 0 } zone && Maps.ZoneNames.Clean(zone) is var usual && usual != zone ? fight with { Zone = usual } : fight;
 
     /// <summary>The options fights are written with (worked-out properties left out), for other files that hold fights.</summary>
     public static JsonSerializerOptions JsonOptions => Options;

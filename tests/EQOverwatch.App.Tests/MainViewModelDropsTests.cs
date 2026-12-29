@@ -358,8 +358,8 @@ public partial class MainViewModelTests
         h.Vm.ShareMyDrops = false;
         h.Vm.ConfigureSharedDrops(service);
 
-        // Today's merge (UTC midnight, so it is "today" whenever the test runs): 10 kills by 5 other players.
-        long morning = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).ToUnixTimeSeconds();
+        // Today's merge (a minute ago): 10 kills by 5 other players.
+        long morning = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds();
         service.LastMerge = morning;
         service.Merged["frostreaver"] = (morning, 5, MergedFile(10));
 

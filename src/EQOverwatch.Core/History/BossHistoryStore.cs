@@ -112,7 +112,7 @@ public sealed class BossHistoryStore
                     List<BossFight>? saved = JsonSerializer.Deserialize<List<BossFight>>(File.ReadAllText(path));
                     foreach (BossFight fight in saved ?? new List<BossFight>())
                     {
-                        _fights[Key(fight)] = fight;
+                        _fights[Key(fight)] = fight with { Zone = KillZone(fight.Zone) };
                     }
 
                     if (RemoveMisfiled(_fights) > 0)
@@ -162,7 +162,7 @@ public sealed class BossHistoryStore
                     s.Participants.Count, s.DeathRows.Count, s.Killed,
                     string.IsNullOrWhiteSpace(character) ? null : character.Trim(),
                     !string.IsNullOrWhiteSpace(server) ? server.Trim() : string.IsNullOrWhiteSpace(s.Server) ? null : s.Server.Trim(),
-                    string.IsNullOrWhiteSpace(s.Zone) ? null : s.Zone.Trim());
+                    KillZone(s.Zone));
                 string key = Key(fight);
                 if (_fights.TryGetValue(key, out BossFight? same) && (same == fight || (fight.Zone is null && same.Zone is not null && same == fight with { Zone = same.Zone })))
                 {
@@ -296,9 +296,9 @@ public sealed class BossHistoryStore
         {
             foreach (KeyValuePair<string, BossFight> pair in _fights.Where(f => f.Value.Zone is null).ToList())
             {
-                if (zoneOf(pair.Value) is { Length: > 0 } zone)
+                if (KillZone(zoneOf(pair.Value)) is { } zone)
                 {
-                    _fights[pair.Key] = pair.Value with { Zone = zone.Trim() };
+                    _fights[pair.Key] = pair.Value with { Zone = zone };
                     filled++;
                 }
             }
@@ -316,6 +316,9 @@ public sealed class BossHistoryStore
 
         return filled;
     }
+
+    /// <summary>The zone a fight counts in: null when it isn't known, or nothing is fought there.</summary>
+    private static string? KillZone(string? zone) => Maps.ZoneNames.ForKill(zone) is { Length: > 0 } known ? known : null;
 
     /// <summary>Once every log's visits are known: fights in the newer version of a zone get its name. Returns how many did.</summary>
     public int SplitZones()

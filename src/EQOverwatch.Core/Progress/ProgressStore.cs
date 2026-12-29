@@ -248,7 +248,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
                 mob = char.ToLowerInvariant(mob[0]) + mob[1..]; // "A temple guard" as the corpse and con lines write it
             }
 
-            if (!_isPlayer(mob))
+            if (!_isPlayer(mob) && !Parsing.DeathLines.IsEmote(text) && !Parsing.DeathLines.IsPlayerDeath(text, time))
             {
                 kills[key] = (time, mob);
             }

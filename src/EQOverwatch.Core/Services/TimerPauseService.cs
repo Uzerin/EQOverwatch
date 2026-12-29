@@ -157,7 +157,7 @@ public sealed class TimerPauseService : ITriggerLineSink
         bool camp = message.SequenceEqual(CampLine);
         bool abandon = message.SequenceEqual(AbandonCampLine);
         bool slain = message.StartsWith(SlainPrefix, StringComparison.Ordinal);
-        string? zone = message.StartsWith(EnteredPrefix, StringComparison.Ordinal) ? ParseZone(message) : null;
+        string? zone = message.StartsWith(EnteredPrefix, StringComparison.Ordinal) ? Maps.ZoneTracker.ParseZone(message) : null;
 
         lock (_gate)
         {
@@ -289,29 +289,9 @@ public sealed class TimerPauseService : ITriggerLineSink
 
     private bool IsSafeZone(string zone) => _safeZones.Contains(NormalizeZone(zone));
 
-    /// <summary>The zone in "You have entered The Bazaar.", or null for lines that only look like one ("You have entered an area where levitation is prohibited.").</summary>
-    private static string? ParseZone(ReadOnlySpan<char> message)
-    {
-        ReadOnlySpan<char> name = message[EnteredPrefix.Length..].Trim();
-        if (name.IsEmpty || name[^1] != '.')
-        {
-            return null;
-        }
-
-        name = name[..^1].Trim();
-        if (name.IsEmpty || name.StartsWith("an area", StringComparison.OrdinalIgnoreCase) || name.StartsWith("a ", StringComparison.OrdinalIgnoreCase)
-            || name.EndsWith(" stance adequately", StringComparison.OrdinalIgnoreCase) // a monk's drunken monkey style
-            || name.StartsWith("an ", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        return name.ToString();
-    }
-
     private static string NormalizeZone(string zone)
     {
-        string text = zone.Trim();
+        string text = Maps.ZoneNames.Clean(zone);
         if (text.StartsWith("the ", StringComparison.OrdinalIgnoreCase))
         {
             text = text[4..].TrimStart();

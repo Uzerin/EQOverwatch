@@ -173,7 +173,9 @@ public sealed partial class TaskRewardScanner
             return;
         }
 
-        if (message.StartsWith("You have slain ", StringComparison.Ordinal) || message.Contains(" has been slain by ", StringComparison.Ordinal)
+        if (message.StartsWith("You have slain ", StringComparison.Ordinal)
+            || ((message.Contains(" was slain by ", StringComparison.Ordinal) || message.Contains(" has been slain by ", StringComparison.Ordinal))
+                && !Parsing.DeathLines.IsNoKill(message, DateTime.SpecifyKind(time, DateTimeKind.Local).ToUniversalTime()))
             || message.Contains("'s corpse says", StringComparison.Ordinal))
         {
             _kill = true;
@@ -310,7 +312,8 @@ public sealed class TaskRewardStore : ILogPositions
                     _file = new SavedFile
                     {
                         Logs = new Dictionary<string, TaskScanState>(saved.Logs ?? new(), StringComparer.OrdinalIgnoreCase),
-                        Rewards = (saved.Rewards ?? new()).Where(r => r?.Reward?.Task is not null && !string.IsNullOrEmpty(r.Server)).ToList(),
+                        Rewards = (saved.Rewards ?? new()).Where(r => r?.Reward?.Task is not null && !string.IsNullOrEmpty(r.Server))
+                            .Select(r => r.Reward.Zone is { } zone ? r with { Reward = r.Reward with { Zone = Maps.ZoneNames.Clean(zone) } } : r).ToList(),
                         SharedThrough = new Dictionary<string, long>(saved.SharedThrough ?? new(), StringComparer.OrdinalIgnoreCase),
                     };
                 }

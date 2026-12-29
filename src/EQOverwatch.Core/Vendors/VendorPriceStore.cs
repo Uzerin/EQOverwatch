@@ -568,6 +568,7 @@ public sealed partial class VendorPriceStore : ILogPositions
 
         foreach (SavedBuy b in _file.Buys)
         {
+            b.Z = b.Z is { } zone ? ZoneNames.Clean(zone) : null;
             _seen.Add(Key(b.S, b.I, b.V, b.T));
         }
 

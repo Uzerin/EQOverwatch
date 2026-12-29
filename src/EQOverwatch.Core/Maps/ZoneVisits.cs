@@ -130,15 +130,15 @@ public sealed class ZoneVisits : ITriggerLineSink, ILogPositions
 
     /// <summary>The name of the zone a log was in at <paramref name="logTime"/> (the log's own time), given the name the game wrote.</summary>
     public static string NameAt(string zone, DateTime logTime, string? character = null, string? server = null) =>
-        Shared.Name(zone, logTime, character, server);
+        Shared.Name(ZoneNames.Clean(zone), logTime, character, server); // a log's place saved before 1.34.1 can have the raw name
 
     /// <summary>The same for a UTC time.</summary>
     public static string NameAtUtc(string zone, DateTime utc, string? character = null, string? server = null) =>
-        ZoneVersions.Find(zone) is null ? zone : Shared.Name(zone, DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime(), character, server);
+        ZoneVersions.Find(zone = ZoneNames.Clean(zone)) is null ? zone : Shared.Name(zone, DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime(), character, server);
 
     /// <summary>The same for a Unix time in seconds.</summary>
     public static string NameAtUnix(string zone, long unix, string? character = null, string? server = null) =>
-        ZoneVersions.Find(zone) is null ? zone : NameAtUtc(zone, DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime, character, server);
+        ZoneVersions.Find(zone = ZoneNames.Clean(zone)) is null ? zone : NameAtUtc(zone, DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime, character, server);
 
     public string Name(string zone, DateTime logTime, string? character = null, string? server = null)
     {

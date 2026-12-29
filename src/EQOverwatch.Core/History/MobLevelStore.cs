@@ -81,7 +81,7 @@ public sealed class MobLevelStore
                                 continue;
                             }
 
-                            foreach (MobLevels part in Versions(entry with { Zone = NullIfEmpty(entry.Zone) }))
+                            foreach (MobLevels part in Versions(entry with { Zone = NullIfEmpty(Maps.ZoneNames.Clean(entry.Zone ?? string.Empty)) }))
                             {
                                 Dictionary<string, MobLevels> zones = Zones(entry.Mob);
                                 string key = ZoneKey(part.Zone);

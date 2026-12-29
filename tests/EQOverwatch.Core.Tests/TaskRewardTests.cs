@@ -48,6 +48,10 @@ public class TaskRewardTests
             "A harpy noble has been slain by Quillwick!",
             "+5",
             "Your task 'Roost, The Cliffs' has been updated.",
+            "You gain experience! (2.000%)",
+            "A harpy noble was slain by Quillwick!", // the wording since March 2026
+            "+5",
+            "Your task 'Roost, The Cliffs' has been updated.",
             "+1",
             "You gain experience! (3.000%)",
             "+5",

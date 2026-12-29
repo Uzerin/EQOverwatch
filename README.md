@@ -89,6 +89,12 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.34.1
+- Fixed identifying zones in certain circumstances
+- Cleaned up database when no zone was identified
+- Fixed issue misidentifying players and pets as mobs
+- Update to Resource Hunter service
+
 ### 1.34.0
 - Added an Exp by Level tab showing exp per kill by your level, mob level and zone
 - Exp can be compared across servers, with or without the server's exp bonus

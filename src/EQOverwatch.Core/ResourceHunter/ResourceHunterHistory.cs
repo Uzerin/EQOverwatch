@@ -222,7 +222,7 @@ public sealed partial class ResourceHunterStore
     {
         foreach (Entry e in _file.Entries)
         {
-            if (e.Server == server && e.Day == day && ResourceHunterText.ZoneKey(e.Zone) == key && ResourceHunterText.FromKey(e.Bonus) is { } logged)
+            if (e.Server == server && e.Day == day && ResourceHunterText.ZoneKey(e.Zone) == key && ResourceHunterText.FromKey(e.Bonus) is { } logged and not ResourceBonus.Unknown)
             {
                 return logged;
             }

@@ -103,6 +103,11 @@ public static partial class LootLineParser
     public static bool TryParseMobLine(ReadOnlySpan<char> message, out string mob)
     {
         mob = string.Empty;
+        if (Parsing.DeathLines.IsEmote(message))
+        {
+            return false;
+        }
+
         if (message.IndexOf("'s corpse ", StringComparison.Ordinal) > 0)
         {
             Match corpse = CorpseRegex().Match(message.ToString());

@@ -72,6 +72,7 @@ public static class LevelingRanking
     /// <summary>Your own stretches as rows, under the player name <paramref name="player"/>.</summary>
     public static IReadOnlyList<LevelingRow> Rows(IEnumerable<LevelingStretch> stretches, string player) =>
         stretches
+            .Where(s => !ZoneNames.IsNonCombat(s.Zone))
             .GroupBy(s => (Zone: s.Zone.ToLowerInvariant(), Band: BandOf(s.Level), s.Group, AaOnly: s.Xp <= 0))
             .Select(g => new LevelingRow(g.First().Zone, g.Key.Band, g.Key.Group, player, g.Sum(s => s.Seconds), g.Sum(s => s.Xp), g.Sum(s => s.Kills),
                 g.Sum(s => s.Copper), g.Sum(s => s.Aa), g.Key.AaOnly, Alone: g.Sum(s => s.XpAlone)))

@@ -48,6 +48,11 @@ public static partial class CombatLineParser
         }
 
         ReadOnlySpan<char> message = line.AsSpan(start);
+        if (DeathLines.IsEmote(message))
+        {
+            return false; // a player can type a combat line in an emote
+        }
+
         int length = line.Length - start;
         Match match;
 

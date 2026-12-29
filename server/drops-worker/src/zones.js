@@ -44,6 +44,17 @@ export function cleanZone(zone) {
   return ZONE_ALIASES.get(name.toLowerCase()) || name;
 }
 
+// Mobs the game has in one zone only, for kills whose log missed the zone line when no other kill of the mob has a zone (the app has the
+// same list, ZoneNames.cs).
+const ONLY_ZONE = new Map(Object.entries({
+  "The City of Guk": ["a heart spider", "a froglok gaz knight", "a froglok gaz shaman", "a froglok ton knight", "a froglok ton shaman", "a froglok vis shaman"],
+  "Lichen Creep": ["a mephit keyholder", "a mephit miner", "a mephit minion", "immature sporali"],
+  "Brell's Temple": ["arcane visage of brell serilis", "armored visage of brell serilis", "static field", "a fleshy creation", "a glinting creation",
+    "a metallic creation", "a polished creation", "a stalwart creation", "an incendiary creation"],
+  "Netherbian Lair": ["legionnaire anolami", "legionnaire maxos"],
+}).flatMap(([zone, mobs]) => mobs.map((mob) => [mob, zone])));
+export const onlyZoneOf = (mob) => ONLY_ZONE.get(String(mob).trim().toLowerCase());
+
 // Nothing is fought in these, so a kill "there" means the log missed the zone line of where it really was.
 const SAFE_ZONES = new Set(["guild hall", "guild lobby", "plane of knowledge", "bazaar", "nexus", "plane of tranquility"]);
 export const isSafeZone = (zone) => SAFE_ZONES.has(bare(cleanZone(String(zone || ""))));

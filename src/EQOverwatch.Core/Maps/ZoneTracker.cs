@@ -161,7 +161,7 @@ public sealed class ZoneTracker : ITriggerLineSink
         return span.Length > 0 && span[0] == '[' && close > 0 ? span[(close + 2)..] : span;
     }
 
-    /// <summary>The zone in "You have entered The Bazaar.", or null for lines that only look like one ("You have entered an area where levitation is prohibited.").</summary>
+    /// <summary>The zone (by its usual name, <see cref="ZoneNames.Clean"/>) in "You have entered The Bazaar.", or null for lines that only look like one ("You have entered an area where levitation is prohibited.").</summary>
     public static string? ParseZone(ReadOnlySpan<char> message)
     {
         ReadOnlySpan<char> name = message[EnteredPrefix.Length..].Trim();
@@ -178,7 +178,7 @@ public sealed class ZoneTracker : ITriggerLineSink
             return null;
         }
 
-        return name.ToString();
+        return ZoneNames.Clean(name.ToString());
     }
 
     /// <summary>The numbers in "Your Location is 1612.04, -1691.07, -80.71" (Y, X, Z).</summary>

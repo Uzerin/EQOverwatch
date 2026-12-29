@@ -21,7 +21,7 @@ public enum ResourceBonus
     Skill,
     Faction,
 
-    /// <summary>Listed by a website but not confirmed by anyone today (never stored or shared).</summary>
+    /// <summary>A bonus whose line has words this version does not know, or one listed by a website but not confirmed by anyone today (never shared).</summary>
     Unknown,
 }
 
@@ -63,7 +63,7 @@ public static class ResourceHunterText
         ("tradeskill", ResourceBonus.Skill), ("faction", ResourceBonus.Faction), ("unknown", ResourceBonus.Unknown),
     };
 
-    /// <summary>The bonus a "This land is saturated with unstable magic, ..." line hints at, or null for any other line.</summary>
+    /// <summary>The bonus a "This land is saturated with unstable magic, ..." line hints at (<see cref="ResourceBonus.Unknown"/> for words not known here), or null for any other line.</summary>
     public static ResourceBonus? Parse(ReadOnlySpan<char> message)
     {
         if (!message.StartsWith(LinePrefix, StringComparison.Ordinal))
@@ -80,7 +80,7 @@ public static class ResourceHunterText
             }
         }
 
-        return null;
+        return ResourceBonus.Unknown; // the Tribute bonuses of August 2026, and any added later
     }
 
     /// <summary>"experience", "aa", "loot", "coin", "rare", "respawn", "skill", "faction" or "none" (what the EQ Overwatch server stores).</summary>
@@ -476,7 +476,7 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink, ILogPosition
         string key = ResourceHunterText.ZoneKey(zone);
         string bonusKey = ResourceHunterText.Key(bonus);
         Entry? entry = _file.Entries.FirstOrDefault(e => e.Server == s && e.Day == day && ResourceHunterText.ZoneKey(e.Zone) == key);
-        if (entry is not null && entry.Bonus == bonusKey)
+        if (entry is not null && (entry.Bonus == bonusKey || bonus == ResourceBonus.Unknown))
         {
             return false;
         }
@@ -573,7 +573,7 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink, ILogPosition
         string day = ResourceHunterText.Day(nowUtc);
         lock (_gate)
         {
-            return _file.Entries.Where(e => e.Server == s && e.Day == day && !e.Shared && ResourceHunterText.FromKey(e.Bonus) is not null)
+            return _file.Entries.Where(e => e.Server == s && e.Day == day && !e.Shared && ResourceHunterText.FromKey(e.Bonus) is not (null or ResourceBonus.Unknown))
                 .Select(e => new ResourceFinding(e.Zone, ResourceHunterText.FromKey(e.Bonus)!.Value, e.Day)).ToList();
         }
     }
@@ -613,7 +613,13 @@ public sealed partial class ResourceHunterStore : ITriggerLineSink, ILogPosition
                 {
                     Logs = new Dictionary<string, long>(saved.Logs ?? new(), StringComparer.OrdinalIgnoreCase),
                     LogZones = new Dictionary<string, string>(saved.LogZones ?? new(), StringComparer.OrdinalIgnoreCase),
-                    Entries = saved.Entries ?? new(),
+                    Entries = (saved.Entries ?? new())
+                        .Select(e =>
+                        {
+                            e.Zone = ZoneNames.Clean(e.Zone ?? string.Empty);
+                            return e;
+                        })
+                        .DistinctBy(e => (e.Server, e.Day, ResourceHunterText.ZoneKey(e.Zone))).ToList(),
                     Days = saved.Days ?? new(),
                     Names = saved.Names ?? new(),
                     Levels = saved.Levels ?? new(),

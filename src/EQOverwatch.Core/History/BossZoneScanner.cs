@@ -40,8 +40,13 @@ public static class BossZoneScanner
                     ReadOnlySpan<char> message = line.AsSpan(start + 2);
                     if (message.StartsWith(Entered, StringComparison.Ordinal) && message.EndsWith(".", StringComparison.Ordinal))
                     {
-                        zone = message[Entered.Length..^1].ToString();
-                        if (Maps.ZoneVersions.Find(zone) is not null && Parsing.LogLineFormat.TryParseTimestamp(line, out DateTime entered))
+                        if (Maps.ZoneTracker.ParseZone(message) is not { } entry)
+                        {
+                            continue;
+                        }
+
+                        zone = Maps.ZoneNames.ForKill(entry) is { Length: > 0 } fought ? fought : null;
+                        if (zone is not null && Maps.ZoneVersions.Find(zone) is not null && Parsing.LogLineFormat.TryParseTimestamp(line, out DateTime entered))
                         {
                             zone = Maps.ZoneVisits.NameAt(zone, entered, character, server);
                         }

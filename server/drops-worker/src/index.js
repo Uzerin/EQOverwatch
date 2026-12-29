@@ -83,7 +83,7 @@
 import { PHONE_PAGE } from "./phone.js";
 import { ICON_PNG_BASE64 } from "./icon.js";
 import { MOB_EXPANSION, ZONE_EXPANSION } from "./expansions.js";
-import { ZONE_TWINS, cleanZone, fightZone, isNewerName, isSafeZone, levelsSay, splitVisits, twinMobs, zoneForLevel, zoneForRange, zoneTwin } from "./zones.js";
+import { ZONE_TWINS, cleanZone, fightZone, isNewerName, isSafeZone, levelsSay, onlyZoneOf, splitVisits, twinMobs, zoneForLevel, zoneForRange, zoneTwin } from "./zones.js";
 import { buildLootBuckets } from "./buckets.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -1234,18 +1234,30 @@ async function bestZones(env, server, mobs) {
     }
     for (const [k, r] of top) best.set(k, r.zone);
   }
+
+  for (const mob of mobs) {
+    if (!best.has(mob.toLowerCase()) && onlyZoneOf(mob)) best.set(mob.toLowerCase(), onlyZoneOf(mob));
+  }
   return best;
 }
 
-/** Players and pets reported by the app: their "kills" (a pet or a player dying) are not counted. */
+// ":~ Soandso" is an emote someone typed "slain by" in, not a mob.
+const isEmoteName = (mob) => mob.startsWith(":");
+const isPetName = (mob) => /^\S+[`']s (?:pet|warder)$/i.test(mob);
+
+/**
+ * Players and pets reported by the app: their "kills" (a pet or a player dying) are not counted. Nor are "Soandso`s pet" and
+ * "Soandso`s warder" unless one dropped something, nor names from emotes.
+ */
 async function leaveOutNotMobs(env, server, events) {
   const { results } = await env.DB.prepare("SELECT hash FROM not_mobs WHERE server = ?").bind(server).all();
-  if (!results || results.length === 0) return;
-  const reported = new Set(results.map((r) => r.hash));
+  const reported = new Set((results || []).map((r) => r.hash));
   const dropped = new Set(events.filter((e) => e.kind === 1).map((e) => e.mob.toLowerCase()));
   const skip = new Set();
-  for (const mob of new Set(events.filter((e) => e.kind === 0 && !e.mob.includes(" ")).map((e) => e.mob.toLowerCase()))) {
-    if (!dropped.has(mob) && reported.has(await sha256(mob))) skip.add(mob);
+  for (const mob of new Set(events.filter((e) => e.kind === 0).map((e) => e.mob.toLowerCase()))) {
+    if (isEmoteName(mob) || (!dropped.has(mob) && (isPetName(mob) || (reported.size > 0 && !mob.includes(" ") && reported.has(await sha256(mob)))))) {
+      skip.add(mob);
+    }
   }
 
   if (skip.size === 0) return;
@@ -1458,7 +1470,9 @@ async function ingest(env, server, contributor, file, replace = false) {
   const fresh = [];
   for (const e of events) {
     const k = sameKey(e);
-    const list = have.get(k);
+    let list = have.get(k);
+    // shared before without a zone, and since placed by the app: the merge places that row, so it is not added again
+    if (!replace && e.zone !== "" && !(list && list.length > 0)) list = have.get(eventKey({ ...e, zone: "" }));
     if (list && list.length > 0) {
       list.pop();
     } else {

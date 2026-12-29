@@ -140,9 +140,9 @@ public sealed partial class DayAccumulator
         }
 
         if (message.StartsWith("You have entered ", StringComparison.Ordinal) && message[^1] == '.'
-            && Maps.ZoneTracker.ParseZone(message) is not null)
+            && Maps.ZoneTracker.ParseZone(message) is { } entered)
         {
-            string zone = message["You have entered ".Length..^1];
+            string zone = entered;
             CloseStretch(time);
             if (!zone.Equals(_zone, StringComparison.OrdinalIgnoreCase))
             {
@@ -158,7 +158,7 @@ public sealed partial class DayAccumulator
 
         if (message[^1] == '!' && message.Contains(" slain ", StringComparison.Ordinal) && SlainRegex().Match(message) is { Success: true } slain)
         {
-            if (!Services.PlayerNameHeuristic.CouldBePlayer(slain.Groups["mob"].Value.Trim()))
+            if (!Parsing.DeathLines.IsEmote(message) && !Services.PlayerNameHeuristic.CouldBePlayer(slain.Groups["mob"].Value.Trim()))
             {
                 Kills++; // a mob died where this character could see it (players and pets dying are not kills)
             }

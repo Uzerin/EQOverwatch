@@ -97,7 +97,7 @@ public sealed partial class DropStore : ITriggerLineSink
     private static partial Regex LeftRegex();
 
     /// <summary>Goes up when the way logs are read changes, so every log is read again once.</summary>
-    private const int ReadRules = 7; // 7: no guessed drops, and items named after a coin count ("Gold Ring"), and items a player left on a corpse; 6: coin from corpses not split; 3: a player or pet slain by a mob is not a kill; 4: shared again with the 30-minute loot window (a corpse lasts 30 minutes); 5: no junk or "(via Personal Loot)" item names
+    private const int ReadRules = 8; // 8: a player's death or an emote is not a kill; 7: no guessed drops, and items named after a coin count ("Gold Ring"), and items a player left on a corpse; 6: coin from corpses not split; 3: a player or pet slain by a mob is not a kill; 4: shared again with the 30-minute loot window (a corpse lasts 30 minutes); 5: no junk or "(via Personal Loot)" item names
 
     /// <summary>"You receive 5 platinum, 1 gold and 7 silver from the corpse (with a bonus)." (coin nobody shared).</summary>
     [GeneratedRegex(@"^You receive (?<amount>.+?) from the corpse(?: \(with a bonus\))?\.$", RegexOptions.CultureInvariant)]
@@ -246,6 +246,17 @@ public sealed partial class DropStore : ITriggerLineSink
         if (text[^1] == '!' && KillRegex().Match(text) is { Success: true } kill)
         {
             string mob = kill.Groups["mob"].Value.Trim();
+            if (Parsing.DeathLines.IsEmote(text))
+            {
+                return;
+            }
+
+            if (Parsing.DeathLines.IsPlayerDeath(text, time))
+            {
+                state.Deaths?.Add((_names.Server(state.Server), _names.Mob(mob), time));
+                return;
+            }
+
             if (mob.Length == 0 || mob.Equals("You", StringComparison.OrdinalIgnoreCase) || mob.Contains("'s corpse", StringComparison.Ordinal)
                 || _isPlayer(mob) || IsDeathByMob(mob, kill.Groups["killer"].Value.Trim()))
             {
@@ -410,6 +421,23 @@ public sealed partial class DropStore : ITriggerLineSink
         _events.RemoveAll(e => e.Unchecked && times[(e.Server, e.Item)].Any(t => Math.Abs(t - e.Time) <= BunchSeconds));
     }
 
+    /// <summary>
+    /// Removes the kills an old version counted for the players' deaths in a log that was just read again. What was shared from such a
+    /// server is replaced by its next upload.
+    /// </summary>
+    private void RemoveDeaths(List<(int Server, int Mob, long Time)> deaths)
+    {
+        if (deaths.Count == 0)
+        {
+            return;
+        }
+
+        ILookup<(int, int), long> times = deaths.ToLookup(d => (d.Server, d.Mob), d => d.Time);
+        bool Wrong(Event e) => e.Kind != EventKind.Drop && e.Source == OwnSource && times[(e.Server, e.Mob)].Any(t => Math.Abs(t - e.Time) <= CoinKillSeconds);
+        _replaceUploads.UnionWith(_events.Where(Wrong).Select(e => e.Server).ToList());
+        _events.RemoveAll(Wrong);
+    }
+
     private static string CleanItem(string text) => CleanItem(text, out _);
 
     /// <summary>
@@ -546,12 +574,13 @@ public sealed partial class DropStore : ITriggerLineSink
 
         var found = new List<Event>();
         var guesses = new List<(int Server, int Item, long Time)>();
+        var deaths = new List<(int Server, int Mob, long Time)>();
         long last = 0;
         bool ok = false;
         try
         {
             ZoneVisits.Shared.Read(path); // which version of a zone each visit was to
-            var state = new LogState(character, server) { Guesses = guesses };
+            var state = new LogState(character, server) { Guesses = guesses, Deaths = deaths };
             string zone = string.Empty;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             if (since is { } start)
@@ -632,13 +661,17 @@ public sealed partial class DropStore : ITriggerLineSink
                     // history next time (reading a log again finds nothing new, so it changes nothing)
                     var known = new HashSet<(EventKind, int, int, int, int, long)>(
                         _events.Where(e => e.Source == OwnSource).Select(e => (e.Kind, e.Server, e.Zone, e.Mob, e.Item, e.Time / BunchSeconds)));
+                    int unzoned = _names.FindZone(string.Empty); // a log's kill without a zone is saved with the one it was given (PlaceZones)
+                    var placed = new HashSet<(EventKind, int, int, int, long)>(_events.Where(e => unzoned >= 0 && e.Source == OwnSource)
+                        .Select(e => (e.Kind, e.Server, e.Mob, e.Item, e.Time / BunchSeconds)));
                     foreach (int serverId in found.Select(e => e.Server).Distinct())
                     {
                         if (LastUploadLocked(serverId)?.Through is { } through
                             && found.Any(e => e.Server == serverId && e.Kind == EventKind.Drop && e.Time < through - UploadOverlapSeconds
                                               && !known.Contains((e.Kind, e.Server, e.Zone, e.Mob, e.Item, e.Time / BunchSeconds))
                                               && !known.Contains((e.Kind, e.Server, e.Zone, e.Mob, e.Item, e.Time / BunchSeconds - 1))
-                                              && !known.Contains((e.Kind, e.Server, e.Zone, e.Mob, e.Item, e.Time / BunchSeconds + 1))))
+                                              && !known.Contains((e.Kind, e.Server, e.Zone, e.Mob, e.Item, e.Time / BunchSeconds + 1))
+                                              && !(e.Zone == unzoned && placed.Contains((e.Kind, e.Server, e.Mob, e.Item, e.Time / BunchSeconds)))))
                         {
                             _uploadAll.Add(serverId);
                         }
@@ -646,6 +679,7 @@ public sealed partial class DropStore : ITriggerLineSink
 
                     _events.RemoveAll(e => e.Observer == observer && e.Source == OwnSource && e.Time >= from);
                     RemoveGuesses(guesses);
+                    RemoveDeaths(deaths);
                     _events.AddRange(found);
 
                     _events.AddRange((live ?? new List<Event>()).Where(e => e.Time > last + 1));
@@ -1113,6 +1147,7 @@ public sealed partial class DropStore : ITriggerLineSink
     {
         var own = _events.Where(e => e.Source == OwnSource).ToList();
         FindZones(own);
+        PlaceZones(own);
         var merged = new List<Event>(own.Count / 2);
         foreach (IGrouping<(EventKind, int, int, int, int), Event> group in own.GroupBy(e => (e.Kind, e.Server, e.Zone, e.Mob, e.Item)))
         {
@@ -1196,6 +1231,39 @@ public sealed partial class DropStore : ITriggerLineSink
             {
                 // a saved one was a second copy of what is saved with its zone: another observer, so the two are not added up
                 own[i] = e with { Zone = found.Zone, Observer = e.Observer == OwnObserver ? NoZoneObserver : e.Observer };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives kills and drops still without a zone (the log missed the zone line) the zone the mob is killed in most on that server, or its
+    /// zone when the game has it in one only. The drops service does the same.
+    /// </summary>
+    private void PlaceZones(List<Event> own)
+    {
+        int none = _names.FindZone(string.Empty);
+        var mobs = none < 0 ? new HashSet<(int Server, int Mob)>() : own.Where(e => e.Zone == none).Select(e => (e.Server, e.Mob)).ToHashSet();
+        if (mobs.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<(int Server, int Mob), int> usual = own.Where(e => e.Kind == EventKind.Kill && e.Zone != none && mobs.Contains((e.Server, e.Mob)))
+            .GroupBy(e => (e.Server, e.Mob))
+            .ToDictionary(g => g.Key, g => g.GroupBy(e => e.Zone).OrderByDescending(z => z.Count()).ThenBy(z => _names.ZoneName(z.Key), StringComparer.Ordinal).First().Key);
+        foreach ((int Server, int Mob) mob in mobs.Where(m => !usual.ContainsKey(m)))
+        {
+            if (ZoneNames.OnlyZoneOf(_names.MobName(mob.Mob)) is { } only)
+            {
+                usual[mob] = _names.Zone(only);
+            }
+        }
+
+        for (int i = 0; i < own.Count; i++)
+        {
+            if (own[i].Zone == none && usual.TryGetValue((own[i].Server, own[i].Mob), out int zone))
+            {
+                own[i] = own[i] with { Zone = zone };
             }
         }
     }
@@ -1638,7 +1706,7 @@ public sealed partial class DropStore : ITriggerLineSink
             _dirty = true; // every log is read again under the new rules
         }
 
-        bool reread = saved.ReadRules < ReadRules;
+        bool reread = saved.ReadRules < 7; // 8 replaces only the servers where it removes something (RemoveDeaths)
 
         // Saved indexes are into the file's own name lists.
         int[] servers = saved.Servers.Select(_names.Server).ToArray();
@@ -1667,6 +1735,13 @@ public sealed partial class DropStore : ITriggerLineSink
                 continue;
             }
 
+            if (e[6] == 0 && Parsing.DeathLines.IsEmote(saved.Mobs[(int)e[4]]))
+            {
+                _dirty = true; // "slain by" typed in an emote, before 1.34.1
+                _replaceUploads.Add(servers[e[2]]);
+                continue;
+            }
+
             var kind = (EventKind)e[0];
             if (kind is not (EventKind.Kill or EventKind.Drop or EventKind.Coin) || (kind == EventKind.Coin && (e[5] <= 0 || e[5] > int.MaxValue)))
             {
@@ -1685,6 +1760,14 @@ public sealed partial class DropStore : ITriggerLineSink
                 : ObserverFor((_sources[source].Shared ? SharedPrefix : "import:") + _sources[source].Tag);
             bool isUnchecked = kind == EventKind.Drop && source == OwnSource && (saved.ReadRules < 7 || (e.Length > 7 && e[7] == 1));
             _events.Add(new Event(kind, e[1], servers[e[2]], zones[e[3]], mobs[e[4]], item, observer, source, isUnchecked));
+        }
+
+        // Saved before 1.34.1: zones by their usual names, and kills without one where the mob is killed.
+        _dirty |= saved.Zones.Any(z => ZoneNames.ForKill(z) != z.Trim());
+        if (_names.FindZone(string.Empty) is >= 0 and var none && _events.Any(e => e.Source == OwnSource && e.Zone == none))
+        {
+            Compact();
+            _dirty = true;
         }
 
         foreach (SavedUpload u in saved.Uploads)
@@ -1856,6 +1939,9 @@ public sealed partial class DropStore : ITriggerLineSink
 
         /// <summary>Items rolled on or refused in the log being read: where an old version may have guessed the mob. Null for live lines.</summary>
         public List<(int Server, int Item, long Time)>? Guesses { get; init; }
+
+        /// <summary>Players' deaths in the log being read, which older versions counted as kills; null for live lines.</summary>
+        public List<(int Server, int Mob, long Time)>? Deaths { get; init; }
     }
 
     /// <summary>Server, zone, mob and item names, each kept once (compared without regard to capitals).</summary>
@@ -1875,9 +1961,10 @@ public sealed partial class DropStore : ITriggerLineSink
 
         public int FindServer(string name) => _servers.Find(name);
 
-        public int Zone(string name) => _zones.Index(name);
+        // By its usual name; a zone nothing is fought in is no zone.
+        public int Zone(string name) => _zones.Index(ZoneNames.ForKill(name));
 
-        public int FindZone(string name) => _zones.Find(name);
+        public int FindZone(string name) => _zones.Find(ZoneNames.ForKill(name));
 
         public int Mob(string name) => _mobs.Index(name, preferLower: true);
 

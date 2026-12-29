@@ -499,6 +499,11 @@ public sealed partial class PlatRateStore : ILogPositions
             }
 
             ReadOnlySpan<char> m = line[LogLineFormat.MessageOffset..];
+            if (Parsing.DeathLines.IsEmote(m))
+            {
+                return;
+            }
+
             _party.Observe(_character, m, time);
             if (_pendingSplit is { } pending && time - pending.Time > SplitKillWindow)
             {
@@ -754,7 +759,25 @@ public sealed partial class PlatRateStore : ILogPositions
         foreach (Bucket b in _file.Buckets)
         {
             b.Loot = new Dictionary<string, int>(b.Loot ?? new(), StringComparer.OrdinalIgnoreCase);
-            _index[string.Join('|', b.C, b.S, b.Z, b.D)] = b;
+            b.Z = Maps.ZoneNames.Clean(b.Z ?? string.Empty);
+        }
+
+        // A zone's two names on one day are one zone since 1.34.1.
+        foreach (IGrouping<string, Bucket> same in _file.Buckets.GroupBy(b => string.Join('|', b.C, b.S, b.Z, b.D)).ToList())
+        {
+            Bucket kept = same.First();
+            _index[same.Key] = kept;
+            foreach (Bucket b in same.Skip(1))
+            {
+                kept.Sec += b.Sec;
+                kept.Coin += b.Coin;
+                foreach ((string item, int count) in b.Loot)
+                {
+                    kept.Loot[item] = kept.Loot.GetValueOrDefault(item) + count;
+                }
+
+                _file.Buckets.Remove(b);
+            }
         }
 
         Changed();

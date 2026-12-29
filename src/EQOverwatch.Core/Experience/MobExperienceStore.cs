@@ -488,7 +488,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                             continue;
                         }
 
-                        Row row = RowFor(Key(entry.Character, entry.Server ?? string.Empty), entry.Level, entry.Mob ?? string.Empty, entry.Zone ?? string.Empty);
+                        Row row = RowFor(Key(entry.Character, entry.Server ?? string.Empty), entry.Level, entry.Mob ?? string.Empty, Maps.ZoneNames.ForKill(entry.Zone));
                         row.Kills += entry.Kills;
                         row.Percent += entry.Percent;
                         row.Full += entry.Full;
@@ -498,27 +498,33 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                     bool current = saved.MercenariesCounted && saved.ByZone && saved.ByDay;
                     foreach (UsualExperienceEntry entry in current ? saved.Usual ?? new List<UsualExperienceEntry>() : new List<UsualExperienceEntry>())
                     {
-                        if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Kills > 0)
+                        string zone = Maps.ZoneNames.ForKill(entry.Zone).ToLowerInvariant();
+                        if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Kills > 0 && zone.Length > 0)
                         {
                             if (!_usual.TryGetValue(entry.Key, out var usual))
                             {
                                 _usual[entry.Key] = usual = new();
                             }
 
-                            usual[(entry.Level, new KillLike(entry.MobLevel, entry.Weak, entry.Zone ?? string.Empty, entry.Group))] = (entry.Kills, entry.Percent);
+                            (int Level, KillLike) like = (entry.Level, new KillLike(entry.MobLevel, entry.Weak, zone, entry.Group));
+                            (int Kills, double Percent) had = usual.GetValueOrDefault(like); // a zone's two names are one zone since 1.34.1
+                            usual[like] = (had.Kills + entry.Kills, had.Percent + entry.Percent);
                         }
                     }
 
                     foreach (DayKillEntry entry in current ? saved.Days ?? new List<DayKillEntry>() : new List<DayKillEntry>())
                     {
-                        if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Key.Contains('|') && entry.Kills > 0)
+                        string zone = Maps.ZoneNames.ForKill(entry.Zone);
+                        if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Key.Contains('|') && entry.Kills > 0 && zone.Length > 0)
                         {
                             if (!_days.TryGetValue(entry.Key, out var days))
                             {
                                 _days[entry.Key] = days = new();
                             }
 
-                            days[new DayKill(entry.Level, entry.MobLevel, entry.Zone ?? string.Empty, entry.Group, entry.Day)] = (entry.Kills, entry.Percent);
+                            var kill = new DayKill(entry.Level, entry.MobLevel, zone, entry.Group, entry.Day);
+                            (int Kills, double Percent) had = days.GetValueOrDefault(kill);
+                            days[kill] = (had.Kills + entry.Kills, had.Percent + entry.Percent);
                         }
                     }
 
@@ -600,6 +606,11 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         }
 
         Line kind = Classify(message, out double percent, out string mob);
+        if (kind == Line.Kill && DeathLines.IsNoKill(message, receivedUtc))
+        {
+            kind = Line.Other;
+        }
+
         if (kind == Line.Gain && _lessonProbe?.Invoke(characterName, server, receivedUtc) == true)
         {
             percent /= LessonClock.Factor;
@@ -1183,6 +1194,12 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                 double value = 0;
                 string mob = string.Empty;
                 Line kind = who ? Line.Other : Classify(message, out value, out mob);
+                if (kind == Line.Kill && LogLineFormat.TryParseTimestamp(line, out DateTime died)
+                    && DeathLines.IsNoKill(message, DateTime.SpecifyKind(died, DateTimeKind.Local).ToUniversalTime()))
+                {
+                    kind = Line.Other;
+                }
+
                 if (kind == Line.Other && !who)
                 {
                     if (KillPace.IsTaskUpdate(message) && LogLineFormat.TryParseTimestamp(line, out DateTime updated))

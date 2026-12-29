@@ -81,7 +81,8 @@ public sealed class LevelingStore : ILogPositions
                             Version = FileVersion,
                             Levels = new Dictionary<string, List<LevelEvent>>(saved.Levels ?? new(), StringComparer.OrdinalIgnoreCase),
                             Logs = new Dictionary<string, LevelingScanState>(saved.Logs ?? new(), StringComparer.OrdinalIgnoreCase),
-                            Stretches = (saved.Stretches ?? new()).Where(s => s?.Stretch?.Zone is not null && !string.IsNullOrEmpty(s.Server)).ToList(),
+                            Stretches = (saved.Stretches ?? new()).Where(s => s?.Stretch?.Zone is not null && !string.IsNullOrEmpty(s.Server))
+                                .Select(s => s with { Stretch = s.Stretch with { Zone = Maps.ZoneNames.Clean(s.Stretch.Zone) } }).ToList(),
                             SharedThrough = new Dictionary<string, long>(saved.SharedThrough ?? new(), StringComparer.OrdinalIgnoreCase),
                             LessonChecked = saved.LessonChecked,
                             LessonDeathsChecked = saved.LessonDeathsChecked,

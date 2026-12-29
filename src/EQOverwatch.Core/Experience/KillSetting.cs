@@ -66,7 +66,7 @@ public sealed partial class KillSetting
         {
             if (ZoneTracker.ParseZone(message) is { Length: > 0 } zone)
             {
-                Zone = zone;
+                Zone = ZoneNames.ForKill(zone); // empty for a zone nothing is fought in
                 Touched = true;
             }
 
@@ -136,7 +136,7 @@ public sealed partial class KillSetting
     /// <summary>Goes on from a saved state; the group only when it was seen recently, as it may have changed since.</summary>
     public static KillSetting From(KillSettingEntry saved, bool recent)
     {
-        var setting = new KillSetting { Zone = saved.Zone ?? string.Empty, Certain = recent && saved.Certain };
+        var setting = new KillSetting { Zone = ZoneNames.ForKill(saved.Zone), Certain = recent && saved.Certain };
         if (recent)
         {
             setting._members.UnionWith(saved.Members ?? new List<string>());
