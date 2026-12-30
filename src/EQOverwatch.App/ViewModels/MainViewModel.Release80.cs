@@ -417,7 +417,13 @@ public sealed partial class MainViewModel
 
     private static string HpText(long? hp) => hp is > 0 ? hp.Value.ToString("N0", CultureInfo.CurrentCulture) : "—";
 
-    /// <summary>The selected zone's mobs, most experience per kill near your level first: from your kills in that zone, as in a full group.</summary>
+    /// <summary>How many mobs the best mobs table shows.</summary>
+    public const int BestMobCount = 20;
+
+    /// <summary>
+    /// The selected zone's mobs, least hit points for the experience first: from your kills in that zone near your level, as in a full
+    /// group. Then those whose hit points are not known by experience, then the rest, closest to your level first.
+    /// </summary>
     private void ShowBestMobs()
     {
         LevelingBestMobs.Clear();
@@ -433,25 +439,39 @@ public sealed partial class MainViewModel
         // What your characters on this server got per kill in this zone at these levels, as in a full group.
         int band = LevelingRanking.BandOf(LevelingLevel);
         int middle = band + (LevelingRanking.BandSize / 2);
-        var xp = new Dictionary<string, (double Total, int Kills)>(StringComparer.OrdinalIgnoreCase);
+        var kills = new Dictionary<string, List<MobZoneExperienceRow>>(StringComparer.OrdinalIgnoreCase);
         foreach (WatchedLogConfig log in Logs.Where(l => string.Equals(l.ServerName, server, StringComparison.OrdinalIgnoreCase)))
         {
             foreach (MobZoneExperienceRow row in _pipeline.MobExperience.ZoneRows(log.CharacterName, log.ServerName)
                          .Where(r => LevelingRanking.BandOf(r.Level) == band && levels.ContainsKey(r.Mob) && Core.Maps.ZoneVersions.CanBe(r.Zone, zone)))
             {
-                xp[row.Mob] = xp.TryGetValue(row.Mob, out var had) ? (had.Total + row.FullGroupPercent, had.Kills + row.Kills) : (row.FullGroupPercent, row.Kills);
+                if (!kills.TryGetValue(row.Mob, out List<MobZoneExperienceRow>? rows))
+                {
+                    kills[row.Mob] = rows = new List<MobZoneExperienceRow>();
+                }
+
+                rows.Add(row);
             }
         }
 
         CultureInfo culture = CultureInfo.CurrentCulture;
-        foreach ((string mob, (int lo, int hi)) in levels
-                     .OrderByDescending(p => xp.TryGetValue(p.Key, out var x) && x.Kills > 0 ? x.Total / x.Kills : -1)
-                     .ThenBy(p => Math.Abs(((p.Value.Lo + p.Value.Hi) / 2) - middle))
-                     .Take(5))
+        foreach (var row in levels
+                     .Select(p =>
+                     {
+                         List<MobZoneExperienceRow>? rows = kills.GetValueOrDefault(p.Key);
+                         double? xp = rows is null ? null : MobZoneExperienceRow.Median(rows);
+                         long? hp = RegenFor(p.Key, zone)?.HitPoints;
+                         return (Mob: p.Key, p.Value.Lo, p.Value.Hi, Xp: xp, Hp: hp, PerPercent: xp > 0 && hp > 0 ? hp.Value / xp.Value : (double?)null,
+                             Kills: rows?.Sum(r => r.Kills) ?? 0);
+                     })
+                     .OrderBy(m => m.PerPercent ?? double.MaxValue)
+                     .ThenByDescending(m => m.Xp ?? -1)
+                     .ThenBy(m => Math.Abs(((m.Lo + m.Hi) / 2) - middle))
+                     .Take(BestMobCount))
         {
-            bool known = xp.TryGetValue(mob, out var x) && x.Kills > 0;
-            LevelingBestMobs.Add(new BestMobView(mob, lo == hi ? lo.ToString(culture) : $"{lo.ToString(culture)}–{hi.ToString(culture)}",
-                known ? (x.Total / x.Kills).ToString("0.00", culture) + "%" : "—", known ? x.Kills : 0, HpText(RegenFor(mob, zone)?.HitPoints)));
+            LevelingBestMobs.Add(new BestMobView(row.Mob, row.Lo == row.Hi ? row.Lo.ToString(culture) : $"{row.Lo.ToString(culture)}–{row.Hi.ToString(culture)}",
+                row.Xp is { } xp ? xp.ToString("0.00", culture) + "%" : "—", row.Kills, HpText(row.Hp),
+                HpText(row.PerPercent is { } per ? (long)Math.Round(per) : null)));
         }
 
         LevelingBestMobsTitle = LevelingBestMobs.Count == 0

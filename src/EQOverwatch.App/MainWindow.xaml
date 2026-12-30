@@ -4005,6 +4005,13 @@
                                                                 <DataGridTextColumn Header="Levels" Binding="{Binding Levels, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                                 <DataGridTextColumn Header="HP" Binding="{Binding Hp, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                                 <DataGridTextColumn Header="Full Group XP/kill" Binding="{Binding XpPerKill, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
+                                                                <DataGridTextColumn Header="HP per 1% XP" Binding="{Binding HpPerPercent, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}">
+                                                                    <DataGridTextColumn.HeaderStyle>
+                                                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                                                            <Setter Property="ToolTip" Value="How much damage these mobs take for each 1% of a level. Lower is better."/>
+                                                                        </Style>
+                                                                    </DataGridTextColumn.HeaderStyle>
+                                                                </DataGridTextColumn>
                                                                 <DataGridTextColumn Header="Your Kills" Binding="{Binding Kills, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource NumericCell}"/>
                                                             </DataGrid.Columns>
                                                         </DataGrid>

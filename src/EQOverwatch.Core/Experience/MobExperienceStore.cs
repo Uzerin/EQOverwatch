@@ -18,7 +18,41 @@ public sealed record MobExperienceRow(int Level, string Mob, int Kills, double T
 
 /// <summary>What one mob gave one character at one level in one zone, as each kill would in a full group (raid kills as they were).</summary>
 /// <param name="Zone">The zone as the game's zone line writes it.</param>
-public sealed record MobZoneExperienceRow(int Level, string Mob, string Zone, int Kills, double FullGroupPercent);
+/// <param name="Values">How many kills gave each amount (see <see cref="Median"/>).</param>
+public sealed record MobZoneExperienceRow(int Level, string Mob, string Zone, int Kills, double FullGroupPercent, IReadOnlyList<(double Percent, int Kills)> Values)
+{
+    /// <summary>
+    /// The middle experience of the kills in <paramref name="rows"/> that gave any, or null when none did. Kills that gave none (at the
+    /// level cap, for one) say nothing about the mob, so they are left out.
+    /// </summary>
+    public static double? Median(IEnumerable<MobZoneExperienceRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        List<(double Percent, int Kills)> kills = rows.SelectMany(r => r.Values).Where(v => v is { Percent: > 0, Kills: > 0 }).OrderBy(v => v.Percent).ToList();
+        long count = kills.Sum(k => (long)k.Kills);
+        if (count == 0)
+        {
+            return null;
+        }
+
+        double At(long index)
+        {
+            foreach ((double percent, int number) in kills)
+            {
+                if (index < number)
+                {
+                    return percent;
+                }
+
+                index -= number;
+            }
+
+            return kills[^1].Percent;
+        }
+
+        return (At((count - 1) / 2) + At(count / 2)) / 2;
+    }
+}
 
 /// <summary>A character that has experience by mob, with the server of its log.</summary>
 public sealed record MobExperienceCharacter(string Character, string Server);
@@ -39,6 +73,10 @@ public sealed class MobExperienceEntry
 
     /// <summary>The same kills' experience had they been made in a full group.</summary>
     public double Full { get; set; }
+
+    /// <summary>What each of the kills gave in a full group: "1.98x3 2.01" is three kills of 1.98% and one of 2.01%.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? Each { get; set; }
 }
 
 /// <summary>Saved form of the usual experience of kills that are alike (for the bonus experience check only).</summary>
@@ -89,6 +127,9 @@ public sealed class MobExperienceFile
     public List<DayKillEntry> Days { get; set; } = new();
 
     public bool ByDay { get; set; }
+
+    /// <summary>False in files from before 1.34.2, which only have the kills' total: every log is read again once.</summary>
+    public bool ByKill { get; set; }
 
     /// <summary>Where each character was and with whom, to go on after a restart.</summary>
     public List<KillSettingEntry> Settings { get; set; } = new();
@@ -322,6 +363,68 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         public double Percent;
         public double Full;
         public DateTime LastUtc;
+
+        /// <summary>What each kill gave in a full group (three digits are plenty for a middle value) and how many gave it.</summary>
+        public List<(double Percent, int Kills)>? Each;
+
+        public void Count(double full, int kills)
+        {
+            double value = ThreeDigits(full);
+            Each ??= new List<(double, int)>(1);
+            int at = Each.FindIndex(e => e.Percent == value);
+            if (at < 0)
+            {
+                Each.Add((value, kills));
+            }
+            else
+            {
+                Each[at] = (value, Each[at].Kills + kills);
+            }
+        }
+
+        /// <summary>The kills by what they gave; those only known as a total (from before 1.34.2) each count as their average.</summary>
+        public IReadOnlyList<(double Percent, int Kills)> Values()
+        {
+            int unknown = Kills - (Each?.Sum(e => e.Kills) ?? 0);
+            double known = Each?.Sum(e => e.Percent * e.Kills) ?? 0;
+            double left = Full - known;
+            left = left <= (known * 0.005) + 0.0001 ? 0 : left; // no more than the rounding: they gave nothing
+            var values = new List<(double, int)>(Each ?? new());
+            if (unknown > 0)
+            {
+                values.Add((Math.Max(0, left) / unknown, unknown));
+            }
+
+            return values;
+        }
+
+        public string? SaveEach() => Each is null ? null : string.Join(' ', Each.Select(e =>
+            e.Percent.ToString("R", CultureInfo.InvariantCulture) + (e.Kills == 1 ? string.Empty : "x" + e.Kills.ToString(CultureInfo.InvariantCulture))));
+
+        public void LoadEach(string? saved)
+        {
+            foreach (string part in (saved ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] pair = part.Split('x');
+                int kills = 1;
+                if (double.TryParse(pair[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double percent) && double.IsFinite(percent)
+                    && (pair.Length == 1 || int.TryParse(pair[1], NumberStyles.None, CultureInfo.InvariantCulture, out kills)) && kills > 0)
+                {
+                    Count(percent, kills);
+                }
+            }
+        }
+
+        private static double ThreeDigits(double value)
+        {
+            if (value <= 0)
+            {
+                return 0;
+            }
+
+            int decimals = Math.Clamp(2 - (int)Math.Floor(Math.Log10(value)), 0, 15);
+            return Math.Round(value, decimals);
+        }
     }
 
     private sealed record LiveRecord(int Level, string Mob, double Percent, DateTime Utc, KillLike? Like, string Zone, double Full, DayKill? Day = null);
@@ -492,6 +595,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         row.Kills += entry.Kills;
                         row.Percent += entry.Percent;
                         row.Full += entry.Full;
+                        row.LoadEach(entry.Each);
                         row.LastUtc = entry.LastUtc > row.LastUtc ? entry.LastUtc : row.LastUtc;
                     }
 
@@ -538,7 +642,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         }
                     }
 
-                    _usualScanned.UnionWith(saved.NoRewards && current ? saved.UsualScanned ?? new List<string>() : new List<string>());
+                    _usualScanned.UnionWith(saved.NoRewards && current && saved.ByKill ? saved.UsualScanned ?? new List<string>() : new List<string>());
 
                     foreach (string key in saved.NoRewards ? saved.Scanned : new List<string>())
                     {
@@ -580,6 +684,11 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         row.Kills++;
         row.Percent += percent;
         row.Full += full;
+        if (mob.Length > 0 && zone.Length > 0)
+        {
+            row.Count(full, 1);
+        }
+
         if (utc > row.LastUtc)
         {
             row.LastUtc = utc;
@@ -857,12 +966,12 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             return !_rows.TryGetValue(Key(character, server), out Dictionary<(int Level, string Mob, string Zone), Row>? rows)
                 ? Array.Empty<MobZoneExperienceRow>()
                 : rows.Where(p => p.Key.Mob.Length > 0 && p.Key.Zone.Length > 0)
-                    .Select(p => new MobZoneExperienceRow(p.Key.Level, p.Value.Display, p.Key.Zone, p.Value.Kills, p.Value.Full)).ToList();
+                    .Select(p => new MobZoneExperienceRow(p.Key.Level, p.Value.Display, p.Key.Zone, p.Value.Kills, p.Value.Full, p.Value.Values())).ToList();
         }
     }
 
     /// <summary>
-    /// After an update's reread: kills the log no longer has stay in the table, without a zone. A mob is only looked at as a whole, as the
+    /// After an update's reread: kills the log no longer has stay in the table, in the zone they were known to be in. A mob is only looked at as a whole, as the
     /// level of a kill can be read differently from a log than live.
     /// </summary>
     private void KeepLostLocked(string key, Dictionary<(int Level, string Mob, string Zone), Row> old)
@@ -882,11 +991,22 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                     continue;
                 }
 
-                Row row = RowFor(key, level.Key, level.First().Value.Display, string.Empty);
-                row.Kills += gone;
-                row.Percent += level.Sum(p => p.Value.Percent) * gone / had;
-                row.LastUtc = level.Max(p => p.Value.LastUtc);
                 lost -= gone;
+                foreach (((int Level, string Mob, string Zone) id, Row before) in level.OrderByDescending(p => p.Key.Zone.Length > 0))
+                {
+                    int here = Math.Min(gone, before.Kills - found.Where(p => p.Key == id).Sum(p => p.Value.Kills));
+                    if (here <= 0)
+                    {
+                        continue;
+                    }
+
+                    Row row = RowFor(key, id.Level, before.Display, id.Zone);
+                    row.Kills += here;
+                    row.Percent += before.Percent * here / before.Kills;
+                    row.Full += before.Full * here / before.Kills;
+                    row.LastUtc = before.LastUtc > row.LastUtc ? before.LastUtc : row.LastUtc;
+                    gone -= here;
+                }
             }
         }
     }
@@ -1414,7 +1534,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
             _dirty = false;
             path = _filePath;
-            var file = new MobExperienceFile { NoRewards = true, MercenariesCounted = true, ByZone = true, ByDay = true, Scanned = _scanned.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList() };
+            var file = new MobExperienceFile { NoRewards = true, MercenariesCounted = true, ByZone = true, ByDay = true, ByKill = true, Scanned = _scanned.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList() };
             foreach ((string key, Dictionary<(int Level, string Mob, string Zone), Row> rows) in _rows)
             {
                 int bar = key.IndexOf('|');
@@ -1431,6 +1551,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         LastUtc = row.LastUtc,
                         Zone = zone,
                         Full = Math.Round(row.Full, 4),
+                        Each = row.SaveEach(),
                     });
                 }
             }

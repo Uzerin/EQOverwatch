@@ -16,7 +16,7 @@ public sealed record LevelingZoneView(string Zone, string Expansion, string XpPe
     bool Pinned = false, string MedianHp = "—");
 
 /// <summary>A mob in the selected zone: its levels and the experience per kill your characters got near your level.</summary>
-public sealed record BestMobView(string Mob, string Levels, string XpPerKill, int Kills, string Hp = "—");
+public sealed record BestMobView(string Mob, string Levels, string XpPerKill, int Kills, string Hp = "—", string HpPerPercent = "—");
 
 /// <summary>One level band of the leveling path.</summary>
 public sealed record LevelingPathView(string Levels, string Zone, string XpPerHour = "");

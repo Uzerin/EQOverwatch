@@ -89,6 +89,10 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.34.2
+- Best mobs in a zone shows the top 20, ranked by HP per 1% exp
+- Exp per kill is now the median, without kills that gave no exp
+
 ### 1.34.1
 - Fixed identifying zones in certain circumstances
 - Cleaned up database when no zone was identified
