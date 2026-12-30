@@ -12,13 +12,20 @@ function eqoCommunity(c) {
     b = keep(b);
     return '<div class="eqc-r"><span class="eqc-k">' + a + '</span><span class="eqc-v"' + (color ? ' style="color:' + color + '"' : "") + ">" + b + "</span></div>";
   };
+  // "Updated 2 hours ago", kept right while the page stays open.
+  var ago = function (at) {
+    var m = Math.floor((Date.now() / 1000 - at) / 60), of = function (v, u) { return "Updated " + v + " " + u + (v === 1 ? "" : "s") + " ago"; };
+    return m < 1 ? "Updated just now" : m < 60 ? of(m, "minute") : m < 1440 ? of(Math.floor(m / 60), "hour") : of(Math.floor(m / 1440), "day");
+  };
+  clearInterval(eqoCommunity.timer);
+  if (c.updated > 0) eqoCommunity.timer = setInterval(function () { var e = document.getElementById("eqc-ago"); if (e) e.textContent = ago(c.updated); }, 30000);
   var h = '<style>.eqc{font-size:14px}.eqc-h{font-size:16px;font-weight:600;margin:16px 4px 6px}.eqc-h small{font-size:12px;font-weight:400;color:#8b949e}' +
     ".eqc-r{display:flex;justify-content:space-between;gap:12px;padding:6px 4px;border-top:1px solid #2c313a}.eqc-r:first-of-type{border-top:0}" +
     ".eqc-k{color:#8b949e;white-space:nowrap}.eqc-v{text-align:right}.eqc-t{color:#8b949e;font-size:12px}" +
     ".eqc table{border-collapse:collapse;width:100%;font-size:13px}.eqc th{font-weight:400;color:#8b949e;font-size:11px;line-height:1.15;padding:3px 0 3px 4px;text-align:right;vertical-align:bottom}" +
     ".eqc td{padding:6px 0 6px 4px;text-align:right;border-top:1px solid #2c313a;white-space:nowrap}.eqc th:first-child,.eqc td:first-child{text-align:left;padding-left:0}" +
     ".eqc tr.eqc-s{cursor:pointer}.eqc tr.eqc-x td{border-top:0;padding-top:0;text-align:left;white-space:normal;color:#8b949e;font-size:12px}</style>";
-  h += '<div class="eqc"><div class="eqc-h">EQ Overwatch</div>';
+  h += '<div class="eqc"><div class="eqc-h">EQ Overwatch' + (c.updated > 0 ? ' <small id="eqc-ago">' + ago(c.updated) + "</small>" : "") + "</div>";
   h += row("Players", n(c.today) + " today · " + n(c.week) + " last 7 days · " + n(c.ever) + " all time" + (c.new30 ? " · +" + n(c.new30) + " in the last 30 days" : ""));
   h += row("Latest version", c.latest ? "v" + esc(c.latest) + " on " + day(c.latestDate) + (c.latestDownloads == null ? "" : " - Clients updated " + n(c.latestDownloads) + "/" + n(c.ever)) : "—");
   h += row("This week", n(c.weekKills) + " kills · " + n(c.weekRaids) + " raid bosses · " + n(c.weekNew) + " new players");

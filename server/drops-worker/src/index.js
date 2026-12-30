@@ -3769,12 +3769,26 @@ function updatedClients(rows, latest) {
 }
 
 async function communityStats(env) {
+  // Everything is counted in one pass, at most once an hour, so all the numbers are from the same time (<updated>). Only the latest
+  // release is newer: it shows within minutes.
+  const [{ versions, ...counts }, github] = await Promise.all([
+    sharedValue(env, "community-counts-v1", 3600, () => communityCounts(env)),
+    releasesOrLast(env),
+  ]);
+  return {
+    ...counts,
+    downloads: github.downloads, releases: github.releases, latest: github.latest, latestDate: github.latestDate,
+    latestDownloads: updatedClients(versions, github.latest), // "Clients updated 2/92"; 1.33.1 reads it under this name
+  };
+}
+
+/** Every Community number but the release, counted now. */
+async function communityCounts(env) {
   const now = Math.floor(Date.now() / 1000);
   const drop = [...DROP_SERVERS];
   const pool = s => (SPECIAL_LOOT.has(s) ? s : "others");
   const blocked = "SELECT id FROM installs WHERE blocked = 1";
-  // Player counts are worked out on every request, like the top bar's (v1/stats); the heavy totals are kept an hour.
-  const [active, everyone, pingServers, totals, history, github, withoutServer, versions] = await Promise.all([
+  const [active, everyone, pingServers, totals, history, withoutServer, versions] = await Promise.all([
     // "Today" is the last 24 hours and "week" the last 7 days, so the counts don't start over at midnight.
     env.DB.prepare("SELECT SUM(last_seen >= ?) AS today, SUM(last_seen >= ?) AS week FROM pings").bind(now - 86400, now - WEEK_SECONDS).first(),
     env.DB.prepare(`SELECT COUNT(DISTINCT id) AS ever, (SELECT MIN(created) FROM installs) AS first FROM (SELECT id FROM pings ` +
@@ -3783,9 +3797,8 @@ async function communityStats(env) {
       `UNION ALL SELECT id, server, 0 FROM uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked}) ` +
       `UNION ALL SELECT id, server, 0 FROM leveling_uploads WHERE server IN ${inList(drop)} AND id NOT IN (${blocked})`)
       .bind(...drop, ...drop, ...drop).all(),
-    cachedValue("community-totals-v4", 3600, () => communityTotals(env), env),
-    cachedValue("community-history-v5", 3600, () => communityHistory(env), env),
-    releasesOrLast(env), // a new release shows within minutes
+    communityTotals(env),
+    communityHistory(env),
     lastDayWithoutServer(env, now - 86400),
     env.DB.prepare("SELECT version, COUNT(*) AS n FROM pings GROUP BY version").all(),
   ]);
@@ -3811,9 +3824,9 @@ async function communityStats(env) {
     week: active?.week || 0,
     ever: everyone?.ever || 0,
     since: everyone?.first ? pacificDay(everyone.first) : "",
+    updated: now,
     k: totals.k, d: totals.d, i: totals.i, h: totals.h, t: totals.t || 0,
-    downloads: github.downloads, releases: github.releases, latest: github.latest, latestDate: github.latestDate,
-    latestDownloads: updatedClients(versions.results, github.latest), // "Clients updated 2/92"; 1.33.1 reads it under this name
+    versions: versions.results || [],
     copper: totals.copper || 0,
     raids: history.raids, raidsWeek: history.raidsWeek,
     weekKills: history.weekKills || 0, weekRaids: history.weekRaids || 0, weekNew: history.weekNew || 0, new30: history.new30 || 0,
@@ -3856,7 +3869,7 @@ async function communityTotals(env) {
 }
 
 /**
- * The Community page's history (kept six hours): raid boss kills shared for Server First (one per boss fight, however many shared it),
+ * The Community page's history (kept with the counts): raid boss kills shared for Server First (one per boss fight, however many shared it),
  * kills by hour of the week (168 counts, Sunday 0:00 UTC first) and, per week since the first install, kills shared and players all time.
  */
 async function communityHistory(env) {
