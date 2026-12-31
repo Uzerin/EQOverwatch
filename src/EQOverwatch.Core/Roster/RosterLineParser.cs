@@ -87,30 +87,39 @@ public static partial class RosterLineParser
         return false;
     }
 
-    private const string LevelUpPrefix = "You have gained a level! Welcome to level ";
-
     /// <summary>"You have gained a level! Welcome to level 126!" (the log owner levelled up).</summary>
-    private const string LevelLossPrefix = "You LOST a level! You are now level ";
+    public static bool TryParseLevelUp(ReadOnlySpan<char> message, out int level) =>
+        TryParseLevels(message, "You have gained ", "! Welcome to level ", out _, out level);
 
-    /// <summary>"You LOST a level! You are now level 55!" (after a death): the only line that lowers a level.</summary>
-    public static bool TryParseLevelLoss(ReadOnlySpan<char> message, out int level)
-    {
-        level = 0;
-        return message.Length > LevelLossPrefix.Length + 1 && message.StartsWith(LevelLossPrefix, StringComparison.Ordinal) && message[^1] == '!'
-               && int.TryParse(message[LevelLossPrefix.Length..^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out level)
-               && level is >= 1 and <= PlayerRoster.MaxLevel;
-    }
+    /// <summary>"You LOST a level! You are now level 55!" (after a death) or "You LOST 41 levels! You are now level 40!" (at the Priest of
+    /// Discord).</summary>
+    public static bool TryParseLevelLoss(ReadOnlySpan<char> message, out int level) => TryParseLevelLoss(message, out _, out level);
 
-    public static bool TryParseLevelUp(ReadOnlySpan<char> message, out int level)
+    /// <param name="lost">How many levels were lost.</param>
+    public static bool TryParseLevelLoss(ReadOnlySpan<char> message, out int lost, out int level) =>
+        TryParseLevels(message, "You LOST ", "! You are now level ", out lost, out level);
+
+    /// <summary>"[start]a level[middle]55!" or "[start]41 levels[middle]40!".</summary>
+    private static bool TryParseLevels(ReadOnlySpan<char> message, string start, string middle, out int count, out int level)
     {
-        level = 0;
-        if (message.Length < LevelUpPrefix.Length + 2 || !message.StartsWith(LevelUpPrefix, StringComparison.Ordinal) || message[^1] != '!')
+        count = level = 0;
+        if (message.Length < start.Length + middle.Length || message[^1] != '!' || !message.StartsWith(start, StringComparison.Ordinal))
         {
             return false;
         }
 
-        return int.TryParse(
-            message[LevelUpPrefix.Length..^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out level)
+        ReadOnlySpan<char> rest = message[start.Length..^1];
+        int at = rest.IndexOf(middle, StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return false;
+        }
+
+        System.Globalization.CultureInfo invariant = System.Globalization.CultureInfo.InvariantCulture;
+        ReadOnlySpan<char> howMany = rest[..at];
+        count = howMany.SequenceEqual("a level") ? 1
+            : howMany.EndsWith(" levels", StringComparison.Ordinal) && int.TryParse(howMany[..^7], System.Globalization.NumberStyles.None, invariant, out int several) ? several : 0;
+        return count > 0 && int.TryParse(rest[(at + middle.Length)..], System.Globalization.NumberStyles.None, invariant, out level)
             && level is >= 1 and <= PlayerRoster.MaxLevel;
     }
 

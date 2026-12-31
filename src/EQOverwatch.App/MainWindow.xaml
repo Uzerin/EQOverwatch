@@ -1214,7 +1214,7 @@
                             </DataGrid>
                             <StackPanel Grid.Row="2" Margin="0,8,0,0">
                                 <CheckBox Content="Learned boss timers" IsChecked="{Binding LearnedBossTimers}"
-                                          ToolTip="Counts down to each boss ability from your past kills (median time between casts and of the first cast). A boss needs 2 logged kills; your own rules above win for the same spell."/>
+                                          ToolTip="Raid bosses only: counts down to each boss ability from your past kills (median time between casts and of the first cast). A boss needs 2 logged kills; your own rules above win for the same spell."/>
                                 <TextBlock Style="{StaticResource HintText}" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding LearnedBossStatus}"/>
                             </StackPanel>
                         </Grid>

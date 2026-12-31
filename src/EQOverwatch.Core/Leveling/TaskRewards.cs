@@ -72,6 +72,7 @@ public sealed partial class TaskRewardScanner
     private bool _kill;
     private bool _groupGain;
     private bool _replay;
+    private bool _levelUp;
 
     public TaskRewardScanner(TaskScanState? state = null)
     {
@@ -129,7 +130,9 @@ public sealed partial class TaskRewardScanner
             _gained = true;
             if (xp.Groups["p"].Success)
             {
-                _xp += double.Parse(xp.Groups["p"].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+                double shown = double.Parse(xp.Groups["p"].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+                _xp += _levelUp ? Experience.LevelUpExp.AtOldLevel(shown, _level) ?? shown : shown; // a level-up's is a percent of the new level
+                _levelUp = false;
             }
 
             return;
@@ -167,9 +170,16 @@ public sealed partial class TaskRewardScanner
 
             if (level.Success && int.TryParse(level.Groups["level"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int n))
             {
+                _levelUp = n == _level + 1 && message.StartsWith("You have gained a level!", StringComparison.Ordinal);
                 _level = n;
             }
 
+            return;
+        }
+
+        if (Roster.RosterLineParser.TryParseLevelLoss(message, out int lowered))
+        {
+            _level = lowered;
             return;
         }
 
@@ -205,6 +215,7 @@ public sealed partial class TaskRewardScanner
         _kill = false;
         _groupGain = false;
         _replay = false;
+        _levelUp = false;
     }
 
     /// <summary>Ends the second in progress and returns every reward found so far (and forgets them).</summary>
@@ -349,6 +360,18 @@ public sealed class TaskRewardStore : ILogPositions
         }
 
         return moved;
+    }
+
+    /// <summary>A log's level where its last scan stopped, put right (see <see cref="LevelingStore.CorrectLevels"/>).</summary>
+    public void SetLevel(string path, int level)
+    {
+        lock (_gate)
+        {
+            if (_file.Logs.TryGetValue(path, out TaskScanState? state) && state.Level != level)
+            {
+                _file.Logs[path] = state with { Level = level };
+            }
+        }
     }
 
     /// <summary>Reads what is new in each log and keeps the rewards found. Returns how many were found.</summary>

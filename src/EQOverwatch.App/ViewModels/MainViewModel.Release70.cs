@@ -138,15 +138,15 @@ public sealed partial class MainViewModel
     private bool _learnedBossTimers = true;
 
     [ObservableProperty]
-    private string _learnedBossStatus = "Timings are learned from each boss's killed fights; a boss needs 2 logged kills.";
+    private string _learnedBossStatus = "Timings are learned from each raid boss's killed fights; a boss needs 2 logged kills. Other mobs show none.";
 
     partial void OnLearnedBossTimersChanged(bool value) => SaveUnlessRestoring();
 
     // Per live fight: the last boss cast already counted from, and whether the first-cast bars were started.
     private readonly Dictionary<int, (DateTime LastCast, bool FirstsStarted)> _learnedFights = new();
 
-    /// <summary>Starts a bar to each learned ability of the boss being fought: from the fight's start for its first cast, then from each cast.</summary>
-    internal void RunLearnedBossTimers(DateTime nowUtc)
+    /// <summary>Starts a bar to each learned ability of the raid boss being fought: from the fight's start for its first cast, then from each cast.</summary>
+    public void RunLearnedBossTimers(DateTime nowUtc)
     {
         if (!LearnedBossTimers)
         {
@@ -168,6 +168,11 @@ public sealed partial class MainViewModel
         DateTime nowLocal = _clock();
         foreach (EncounterSnapshot fight in active)
         {
+            if (!IsRaidBoss(fight.TargetName, fight.Zone))
+            {
+                continue; // other mobs are learned too, so one marked as a raid boss later has its timers at once
+            }
+
             IReadOnlyList<LearnedAbility> abilities = _pipeline.BossAbilities.For(fight.TargetName);
             if (abilities.Count == 0)
             {

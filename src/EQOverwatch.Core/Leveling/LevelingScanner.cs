@@ -23,8 +23,9 @@ public sealed record LevelingStretch(string Zone, int Level, bool Group, double 
 public sealed record LevelEvent(long Time, int Level);
 
 /// <summary>The scanner's place in one log, so the next scan carries on from it.</summary>
+/// <param name="LoweredFrom">The level had before levels were lost (a death, or the Priest of Discord), 0 once it is passed.</param>
 public sealed record LevelingScanState(long Offset, string? Zone, int Level, int LegacyBonus, long TaintedUntil = 0,
-    Experience.LessonState? Lesson = null, Experience.KillSettingEntry? Group = null);
+    Experience.LessonState? Lesson = null, Experience.KillSettingEntry? Group = null, int LoweredFrom = 0);
 
 /// <summary>
 /// Reads a character's log into <see cref="LevelingStretch"/>es. Only experience lines that show a percentage count, and only once the
@@ -85,6 +86,7 @@ public sealed partial class LevelingScanner
     private int _groupAa;
     private string? _zone;
     private int _level;
+    private int _loweredFrom;
     private int _legacy;
     private readonly Experience.LessonClock _lesson;
     private readonly Experience.KillSetting _group;
@@ -93,6 +95,7 @@ public sealed partial class LevelingScanner
     {
         _zone = state?.Zone;
         _level = state?.Level ?? 0;
+        _loweredFrom = state?.LoweredFrom ?? 0;
         _legacy = state?.LegacyBonus ?? 0;
         _lesson = new Experience.LessonClock(state?.Lesson);
         _group = state?.Group is { } group ? Experience.KillSetting.From(group, recent: true) : new Experience.KillSetting();
@@ -116,6 +119,7 @@ public sealed partial class LevelingScanner
 
     public string? Zone => _zone;
     public int Level => _level;
+    public int LoweredFrom => _loweredFrom;
     public int LegacyBonus => _legacy;
 
     /// <summary>Lesson of the Devoted at the end of what was read, carried into the next scan of the log.</summary>
@@ -184,7 +188,13 @@ public sealed partial class LevelingScanner
 
             // No percentage: at the level cap, where kills give AA experience only. The kill and its time still count (for AA mode).
             double percent = xp.Groups["p"].Success ? double.Parse(xp.Groups["p"].Value, NumberStyles.Float, CultureInfo.InvariantCulture) : 0;
-            double normal = _lesson.Normal(percent / (1 + (_legacy / 100.0)), time); // doubled by Lesson of the Devoted: at its normal value
+            // Boosted by Lesson of the Devoted or a potion: at its normal value. Time under a boost that isn't known is no part of a stretch.
+            if (_lesson.Normal(percent / (1 + (_legacy / 100.0)), time) is not { } normal)
+            {
+                Flush();
+                return;
+            }
+
             bool party = xp.Groups["kind"].Value == "party";
             _gains.Add(new Gain(time, normal, party, party ? normal * Experience.GroupShare.ToAlone(_group.PartySize) : normal));
             NoteBurst(time);
@@ -214,7 +224,11 @@ public sealed partial class LevelingScanner
             {
                 Flush();
                 _level = n;
-                _levels.Add(new LevelEvent(new DateTimeOffset(DateTime.SpecifyKind(time, DateTimeKind.Local)).ToUnixTimeSeconds(), n));
+                if (n > _loweredFrom) // getting back a level that was lost is no new level
+                {
+                    _loweredFrom = 0;
+                    _levels.Add(new LevelEvent(new DateTimeOffset(DateTime.SpecifyKind(time, DateTimeKind.Local)).ToUnixTimeSeconds(), n));
+                }
             }
             else if (message.StartsWith(AbilityPoint, StringComparison.Ordinal) && _gains.Count > 0)
             {
@@ -228,6 +242,14 @@ public sealed partial class LevelingScanner
                 }
             }
 
+            return;
+        }
+
+        if (Roster.RosterLineParser.TryParseLevelLoss(message, out int lost, out int lowered))
+        {
+            Flush();
+            _loweredFrom = Math.Max(_loweredFrom, lowered + lost);
+            _level = lowered;
             return;
         }
 
@@ -444,7 +466,7 @@ public sealed partial class LevelingScanner
 
         // a last line without its newline is half-written: it is read next time
         IReadOnlyList<LevelingStretch> found = scanner.Finish();
-        return (found, new LevelingScanState(lineStart, scanner.Zone, scanner.Level, scanner.LegacyBonus, scanner.TaintedUntil, scanner.Lesson, scanner.Group), scanner.TakeLevels());
+        return (found, new LevelingScanState(lineStart, scanner.Zone, scanner.Level, scanner.LegacyBonus, scanner.TaintedUntil, scanner.Lesson, scanner.Group, scanner.LoweredFrom), scanner.TakeLevels());
     }
 
     private static void Read(LevelingScanner scanner, string line)

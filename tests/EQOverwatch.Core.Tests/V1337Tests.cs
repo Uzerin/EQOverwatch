@@ -353,7 +353,7 @@ public class V1337Tests
             var store = new MobExperienceStore();
             store.SetStoragePath(path);
             Assert.False(store.IsScanned("Alba", "vaniki"));
-            File.WriteAllText(path, "{\"MercenariesCounted\":true,\"ByZone\":true,\"ByDay\":true,\"ByKill\":true," + saved);
+            File.WriteAllText(path, "{\"MercenariesCounted\":true,\"ByZone\":true,\"ByDay\":true,\"ByKill\":true,\"LevelsAndPotions\":true,\"LevelUps\":true," + saved);
             store = new MobExperienceStore();
             store.SetStoragePath(path);
             Assert.True(store.IsScanned("Alba", "vaniki"));

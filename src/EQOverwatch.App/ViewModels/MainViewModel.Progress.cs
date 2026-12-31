@@ -104,9 +104,28 @@ public sealed partial class MainViewModel
             {
                 _ = ReadProgressHistoryAsync(unread);
             }
+
+            FollowRecentLevels();
         }
 
         RebuildTells();
+    }
+
+    /// <summary>
+    /// The level a character's own log showed in the last few days is its level, also when it is lower than the known one (changed at the
+    /// Priest of Discord). An older one says little: the character may have levelled where the log didn't see it.
+    /// </summary>
+    private void FollowRecentLevels()
+    {
+        foreach (WatchedLogConfig log in Logs)
+        {
+            if (LogFileName.TryParse(log.FilePath, out string character, out string server)
+                && _pipeline.Progress.Personas(character, server).FirstOrDefault(p => p.IsCurrent) is { Level: > 0 } now
+                && DateTime.UtcNow - now.LevelUtc < TimeSpan.FromDays(3))
+            {
+                _pipeline.Roster.LearnPlayer(character, null, now.Level, server, ownLevel: true);
+            }
+        }
     }
 
     /// <summary>Reads each log once for skill-ups, combines, faction and tells.</summary>
@@ -159,6 +178,7 @@ public sealed partial class MainViewModel
             }
         }
 
+        FollowRecentLevels();
         _ = Task.Run(() =>
         {
             _pipeline.Progress.Flush();

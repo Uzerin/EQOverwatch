@@ -131,6 +131,13 @@ public sealed class MobExperienceFile
     /// <summary>False in files from before 1.34.2, which only have the kills' total: every log is read again once.</summary>
     public bool ByKill { get; set; }
 
+    /// <summary>False in files from before 1.34.3, which missed most lost levels and counted kills with an experience potion's bonus: every
+    /// log is read again once.</summary>
+    public bool LevelsAndPotions { get; set; }
+
+    /// <summary>False in files from before 1.34.3, which counted a level-up's kill as a percent of the old level: every log is read again once.</summary>
+    public bool LevelUps { get; set; }
+
     /// <summary>Where each character was and with whom, to go on after a restart.</summary>
     public List<KillSettingEntry> Settings { get; set; } = new();
 
@@ -248,7 +255,13 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         public Matcher(TimeSpan tolerance, Action<Gain, string> record)
         {
             _tolerance = tolerance;
-            _record = record;
+            _record = (gain, mob) =>
+            {
+                if (!double.IsNaN(gain.Percent)) // a level-up's kill whose worth isn't known
+                {
+                    record(gain, mob);
+                }
+            };
         }
 
         public void Expire(DateTime time)
@@ -327,6 +340,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             if (_levelUpFrom > 0 && _line - _levelUpLine <= LineWindow && (time - _levelUpTime).Duration() <= _tolerance)
             {
                 level = _levelUpFrom;
+                percent = LevelUpExp.AtOldLevel(percent, level + 1) ?? double.NaN; // shown as a percent of the new level
             }
 
             _levelUpFrom = 0;
@@ -446,10 +460,11 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
     /// <summary>Where a live gain looks up the character's level: (name, server) to level, 0 when not known.</summary>
     public void SetLevelProvider(Func<string, string, int> levelProvider) => _levelProvider = levelProvider;
 
-    private Func<string, string, DateTime, bool>? _lessonProbe;
+    private Func<string, string, DateTime, double>? _boostProbe;
 
-    /// <summary>Says whether Lesson of the Devoted is on a live character: its kills are kept at their normal experience.</summary>
-    public void SetLessonProbe(Func<string, string, DateTime, bool> lessonProbe) => _lessonProbe = lessonProbe;
+    /// <summary>Says what Lesson of the Devoted or a potion multiplies a live character's experience by (0: not known): its kills are kept at
+    /// their normal experience, or left out.</summary>
+    public void SetBoostProbe(Func<string, string, DateTime, double> boostProbe) => _boostProbe = boostProbe;
 
     private readonly KillKinds _kinds = new();
     private readonly Dictionary<string, Dictionary<(int Level, KillLike Like), (int Kills, double Percent)>> _usual = new(StringComparer.OrdinalIgnoreCase);
@@ -489,6 +504,27 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         }
 
         return 0;
+    }
+
+    private readonly List<(string Server, string Key, string Character, string Mob, DateTime Time)> _partyKills = new();
+
+    /// <summary>Your characters that get party experience for the same kill are in one group.</summary>
+    private void GroupedLocked(string key, string server, string character, string mob, Gain gain)
+    {
+        if (mob.Length == 0 || gain.Plain || gain.Raid)
+        {
+            return;
+        }
+
+        _partyKills.RemoveAll(k => (gain.Time - k.Time).Duration() > LiveTolerance);
+        foreach (var other in _partyKills.Where(k => k.Key != key && k.Server.Equals(server, StringComparison.OrdinalIgnoreCase)
+            && k.Mob.Equals(mob, StringComparison.OrdinalIgnoreCase) && _settings[k.Key].Zone == _settings[key].Zone))
+        {
+            _settings[key].SeenWith(other.Character);
+            _settings[other.Key].SeenWith(character);
+        }
+
+        _partyKills.Add((server, key, character, mob, gain.Time));
     }
 
     /// <summary>Where a kill counts for the experience by level, or null when its group's size isn't known or the cap hides its real amount.</summary>
@@ -642,7 +678,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         }
                     }
 
-                    _usualScanned.UnionWith(saved.NoRewards && current && saved.ByKill ? saved.UsualScanned ?? new List<string>() : new List<string>());
+                    _usualScanned.UnionWith(saved.NoRewards && current && saved.ByKill && saved.LevelsAndPotions && saved.LevelUps ? saved.UsualScanned ?? new List<string>() : new List<string>());
 
                     foreach (string key in saved.NoRewards ? saved.Scanned : new List<string>())
                     {
@@ -720,9 +756,16 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             kind = Line.Other;
         }
 
-        if (kind == Line.Gain && _lessonProbe?.Invoke(characterName, server, receivedUtc) == true)
+        if (kind == Line.Gain && _boostProbe?.Invoke(characterName, server, receivedUtc) is { } boost)
         {
-            percent /= LessonClock.Factor;
+            if (boost > 0)
+            {
+                percent /= boost;
+            }
+            else
+            {
+                kind = Line.Other;
+            }
         }
 
         bool changed;
@@ -745,6 +788,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                     KillLike? like = null;
                     DayKill? day = null;
                     string zone = _settings[key].Zone;
+                    GroupedLocked(key, server, characterName, killed, gain);
                     double full = InFullGroup(gain, PartySizeLocked(key, characterName, server));
                     if (killed.Length > 0)
                     {
@@ -785,6 +829,14 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                     if (_personas.TryGetValue(key, out PersonaState? leveled) && leveled.Switched)
                     {
                         leveled.Levels[leveled.Current] = NewLevel(message);
+                    }
+
+                    break;
+                case Line.LevelLoss:
+                    matcher.Other(receivedUtc);
+                    if (_personas.TryGetValue(key, out PersonaState? lowered) && lowered.Switched)
+                    {
+                        lowered.Levels[lowered.Current] = (int)percent;
                     }
 
                     break;
@@ -860,6 +912,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         Gain,
         Kill,
         LevelUp,
+        LevelLoss,
     }
 
     private static bool IsPlain(ReadOnlySpan<char> message) =>
@@ -888,6 +941,12 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
             }
 
             return Line.Other;
+        }
+
+        if (Roster.RosterLineParser.TryParseLevelLoss(message, out int lowered))
+        {
+            percent = lowered; // the level it is now
+            return Line.LevelLoss;
         }
 
         if (message.StartsWith("You gain", StringComparison.Ordinal) && message.Contains("experience", StringComparison.Ordinal))
@@ -1347,8 +1406,22 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
                         matcher.LevelUp(before, time);
                         level = NewLevel(message);
                         break;
+                    case Line.LevelLoss:
+                        matcher.Resolve(); // a kill still waiting was made at the old level
+                        matcher.Other(time);
+                        LevelKnown(level > 0 ? level : LostFrom(message));
+                        level = (int)value;
+                        break;
                     case Line.Gain:
-                        matcher.OnGain(lesson.Normal(value, time), level, time, IsPlain(message), IsRaid(message));
+                        if (lesson.Normal(value, time) is { } normal)
+                        {
+                            matcher.OnGain(normal, level, time, IsPlain(message), IsRaid(message));
+                        }
+                        else
+                        {
+                            matcher.Other(time);
+                        }
+
                         break;
                     case Line.Kill:
                         matcher.OnKill(mob, time);
@@ -1501,6 +1574,10 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
         return match.Success && int.TryParse(match.Groups["level"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int level) ? level : 0;
     }
 
+    /// <summary>The level a "You LOST 41 levels!" line was lowered from.</summary>
+    private static int LostFrom(ReadOnlySpan<char> message) =>
+        Roster.RosterLineParser.TryParseLevelLoss(message, out int lost, out int level) ? level + lost : 0;
+
     /// <summary>Forgets every row (and which logs were read).</summary>
     public void Clear()
     {
@@ -1534,7 +1611,7 @@ public sealed partial class MobExperienceStore : ITriggerLineSink
 
             _dirty = false;
             path = _filePath;
-            var file = new MobExperienceFile { NoRewards = true, MercenariesCounted = true, ByZone = true, ByDay = true, ByKill = true, Scanned = _scanned.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList() };
+            var file = new MobExperienceFile { NoRewards = true, MercenariesCounted = true, ByZone = true, ByDay = true, ByKill = true, LevelsAndPotions = true, LevelUps = true, Scanned = _scanned.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList() };
             foreach ((string key, Dictionary<(int Level, string Mob, string Zone), Row> rows) in _rows)
             {
                 int bar = key.IndexOf('|');

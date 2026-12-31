@@ -25,7 +25,8 @@ public sealed record TradeskillProgress(string Recipe, int Made, int Failed, Dat
 public sealed record FactionProgress(string Faction, int Session, long AllTime, int Hits, int UsualHit, string ComesFrom, int Limit, DateTime LastUtc);
 
 /// <summary>One class persona of a character: its class name ("Cleric", or empty when not known yet) and level (0 when not seen).</summary>
-public sealed record PersonaInfo(string Persona, int Level, bool IsCurrent);
+/// <param name="LevelUtc">When the log last showed the level.</param>
+public sealed record PersonaInfo(string Persona, int Level, bool IsCurrent, DateTime LevelUtc = default);
 
 /// <summary>A character flag the log announced, with when it came.</summary>
 public sealed record CharacterFlag(string Text, DateTime Utc);
@@ -72,7 +73,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
     [GeneratedRegex(@"^You (?:successfully loaded|loaded only part of) your (?<persona>.+?) equipment set\.", RegexOptions.CultureInvariant)]
     private static partial Regex SetLoadedRegex();
 
-    [GeneratedRegex(@"Welcome to level (?<level>\d+)!$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:Welcome to level|^You LOST .+ You are now level) (?<level>\d+)!$", RegexOptions.CultureInvariant)]
     private static partial Regex LevelUpRegex();
 
     [GeneratedRegex(@"^\[(?<level>\d+) (?<class>[^\]]+)\] (?<name>[A-Za-z]+) ", RegexOptions.CultureInvariant)]
@@ -122,6 +123,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
         message.StartsWith("You have become better at ", StringComparison.Ordinal)
         || message.Contains(" equipment set", StringComparison.Ordinal)
         || message.Contains("Welcome to level ", StringComparison.Ordinal)
+        || message.StartsWith("You LOST ", StringComparison.Ordinal)
         || (message.Length > 6 && message[0] == '[' && char.IsAsciiDigit(message[1]))
         || message.StartsWith("Your faction standing with ", StringComparison.Ordinal)
         || message.StartsWith("You have fashioned the items", StringComparison.Ordinal)
@@ -683,7 +685,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
             }
 
             return state.Personas
-                .Select(p => new PersonaInfo(p.Key, p.Value.Level, p.Key.Equals(state.Current, StringComparison.OrdinalIgnoreCase)))
+                .Select(p => new PersonaInfo(p.Key, p.Value.Level, p.Key.Equals(state.Current, StringComparison.OrdinalIgnoreCase), LogHistoryReader.FromUnix(p.Value.LevelTime)))
                 .OrderBy(p => p.Persona.Length == 0 ? 1 : 0)
                 .ThenBy(p => p.Persona, StringComparer.OrdinalIgnoreCase)
                 .ToList();

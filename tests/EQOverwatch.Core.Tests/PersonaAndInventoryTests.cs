@@ -42,7 +42,7 @@ public sealed class PersonaAndInventoryTests : IDisposable
 
         Assert.Equal(
             new[] { new PersonaInfo("Bard", 41, true), new PersonaInfo("Cleric", 0, false) },
-            store.Personas("Ream", "frostreaver"));
+            store.Personas("Ream", "frostreaver").Select(p => p with { LevelUtc = default }));
         Assert.Equal("Bard", store.CurrentPersona("Ream", "frostreaver"));
         Assert.Equal("Meditate", store.Skills("Ream", "frostreaver", T0, "Cleric").Single().Skill);
         Assert.Equal("Singing", store.Skills("Ream", "frostreaver", T0).Single().Skill); // the current persona

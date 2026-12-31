@@ -35,7 +35,7 @@ public partial class MainViewModelTests
         Assert.Equal(choice, h.Vm.SelectedMobExperienceCharacter);
         Assert.Equal(new[] { "All", "25", "24" }, h.Vm.MobExperienceLevels);
         Assert.Equal(
-            new[] { ("25", "a ghoul", 1, "6.000%"), ("", "(unknown mob)", 1, "1.000%"), ("24", "a werebat", 2, "10.000%"), ("", "a ghoul", 1, "2.500%") },
+            new[] { ("25", "a ghoul", 1, "6.000%"), ("", "(unknown mob)", 1, "1.000%"), ("24", "a werebat", 2, "10.000%"), ("", "a ghoul", 1, "2.717%") },
             h.Vm.MobExperienceRows.Select(r => (r.Level, r.Mob, r.Kills, r.AveragePercent)).ToArray());
 
         h.Vm.SelectedMobExperienceLevel = "24";

@@ -371,6 +371,11 @@ public sealed partial class MainViewModel
                 {
                     _leveling.CorrectLessons(logs);
                     _leveling.AddGroupSizes(logs);
+                    foreach ((string path, int level) in _leveling.CorrectLevels(logs, nowUtc))
+                    {
+                        _taskRewards.SetLevel(path, level);
+                    }
+
                     _leveling.Scan(logs, nowUtc);
                     ScanTaskRewards(logs);
                 }); // sharing and downloads below go on either way

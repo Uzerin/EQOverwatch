@@ -38,8 +38,20 @@ public sealed partial class KillSetting
     /// <summary>The players and mercenaries in the group, you included; 0 when it isn't certain.</summary>
     public int Size => Certain ? 1 + _members.Count : 0;
 
-    /// <summary>The size a party kill was shared by: 0 when it isn't certain, or when nobody else is known to be in the group.</summary>
-    public int PartySize => Size >= 2 ? Size : 0;
+    /// <summary>The size a party kill was shared by: 0 when it isn't certain, or when nobody else is known to be in the group.
+    /// With enough known members it is a full group, whoever else is in it.</summary>
+    public int PartySize => Size >= 2 ? Size : _members.Count + 1 is >= GroupShare.Full and <= MostMembers ? _members.Count + 1 : 0;
+
+    private const int MostMembers = 6;
+
+    /// <summary>One of your characters got the experience of the same kill: it is in this group, whoever joined first.</summary>
+    public void SeenWith(string name)
+    {
+        if (!Certain)
+        {
+            _members.Add(name);
+        }
+    }
 
     /// <summary>True when <paramref name="name"/> is in this group (and it isn't their own log).</summary>
     public bool Has(string name) => _members.Contains(name);

@@ -92,7 +92,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
         Songs.SetLevelProvider((name, server) => Roster.GetLevel(name, server));
         MobExperience.SetLevelProvider((name, server) => Roster.GetLevel(name, server));
         LessonTracker lessons = Lessons;
-        MobExperience.SetLessonProbe(lessons.IsOn);
+        MobExperience.SetBoostProbe(lessons.Boost);
         Resists.SetOwnCharacterProbe(IsMonitoredCharacter);
         Resists.SetPlayerProbe(name => IsMonitoredCharacter(name) || Roster.IsVerifiedPlayer(name));
         ZoneTracker zones = Zones;

@@ -37,7 +37,15 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
         public int Raid;
         public int Solo;
         public int Levels;
+
+        /// <summary>The level and progress had before levels were lost, 0 when none were.</summary>
+        public int HeldLevel;
+        public double? HeldProgress;
         public DateTime LastGainUtc;
+
+        /// <summary>A level just gained, whose kill's experience line comes next, and the progress into the level before it.</summary>
+        public DateTime? LevelUpUtc;
+        public double? BeforeLevelUp;
     }
 
     private readonly object _gate = new();
@@ -276,18 +284,40 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
 
         if (message[^1] == '!' && message.Contains("Welcome to level ", StringComparison.Ordinal))
         {
-            Match level = LevelLine().Match(message.ToString());
+            string text = message.ToString();
+            Match level = LevelLine().Match(text);
             if (level.Success && int.TryParse(level.Groups["level"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int newLevel))
             {
                 Update(characterName, s =>
                 {
-                    s.Levels += s.Level > 0 && newLevel > s.Level ? newLevel - s.Level : 1;
+                    bool several = !text.Contains(" a level!", StringComparison.Ordinal); // back up at the Priest of Discord
+                    bool held = newLevel == s.HeldLevel;
+                    s.LevelUpUtc = several || held ? null : receivedUtc;
+                    s.BeforeLevelUp = s.Progress;
+                    int from = Math.Max(s.Level, s.HeldLevel); // getting lost levels back counts for nothing
+                    s.Levels += from > 0 ? Math.Max(s.HeldLevel > 0 ? 0 : 1, newLevel - from) : 1;
+                    s.Progress = held ? s.HeldProgress : several ? null : 0;
+                    s.HeldLevel = newLevel >= s.HeldLevel ? 0 : s.HeldLevel;
                     s.Level = newLevel;
-                    s.Progress = 0;
                     return true;
                 }, receivedUtc);
             }
 
+            return;
+        }
+
+        if (Roster.RosterLineParser.TryParseLevelLoss(message, out int lost, out int lowered))
+        {
+            Update(characterName, s =>
+            {
+                if (lost > 1 && s.HeldLevel == 0)
+                {
+                    (s.HeldLevel, s.HeldProgress) = (lowered + lost, s.Level == lowered + lost ? s.Progress : null);
+                }
+
+                (s.Level, s.Progress, s.LevelUpUtc) = (lowered, lost > 1 ? LevelUpExp.PriestProgress : null, null);
+                return true;
+            }, receivedUtc);
             return;
         }
 
@@ -309,6 +339,18 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
         Update(characterName, s =>
         {
             s.Kills++;
+            double worth = percent;
+            double? progress = s.Progress + percent;
+            if (s.LevelUpUtc is { } up)
+            {
+                s.LevelUpUtc = null;
+                if ((receivedUtc - up).Duration() <= LevelUpExp.Window)
+                {
+                    worth = LevelUpExp.AtOldLevel(percent, s.Level) ?? percent;
+                    progress = LevelUpExp.Progress(s.BeforeLevelUp, percent, s.Level);
+                }
+            }
+
             if (kind == "party")
             {
                 s.Party++;
@@ -326,15 +368,12 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
             if (!where.Pace.IsReward(receivedUtc, kind) && where.Pace.Gain(receivedUtc, kind) is { } seconds)
             {
                 ZoneRate rate = where.Rate(where.Zone ?? string.Empty); // the first gain in a zone only starts the clock
-                rate.Xp += percent;
+                rate.Xp += worth;
                 rate.Seconds += seconds;
             }
 
-            s.Xp += percent;
-            if (s.Progress is not null)
-            {
-                s.Progress = Math.Min(100, s.Progress.Value + percent);
-            }
+            s.Xp += worth;
+            s.Progress = progress is { } into ? Math.Min(100, into) : null;
 
             return true;
         }, receivedUtc);
@@ -455,6 +494,8 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
 
             int level = 0;
             double progress = 0;
+            double? before = null;
+            DateTime? levelUp = null;
             while (reader.ReadLine() is { } line)
             {
                 if (line.Length <= LogLineFormat.MessageOffset)
@@ -474,16 +515,29 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
                     Match match = LevelLine().Match(message.ToString());
                     if (match.Success && int.TryParse(match.Groups["level"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int newLevel))
                     {
-                        level = newLevel;
+                        bool several = !message.Contains(" a level!", StringComparison.Ordinal); // back up at the Priest of Discord: not known how far in
+                        before = level > 0 ? progress : null;
+                        levelUp = !several && LogLineFormat.TryParseTimestamp(line, out DateTime at) ? at : null;
+                        level = several ? 0 : newLevel;
                         progress = 0;
                     }
+                }
+                else if (Roster.RosterLineParser.TryParseLevelLoss(message, out int lost, out int lowered))
+                {
+                    level = lost > 1 ? lowered : 0; // how far into the lower level a death leads isn't known
+                    progress = LevelUpExp.PriestProgress;
+                    levelUp = null;
                 }
                 else if (level > 0 && message.Contains("experience", StringComparison.Ordinal))
                 {
                     Match xp = XpLine().Match(message.ToString());
                     if (xp.Success && xp.Groups["p"].Success)
                     {
-                        progress = Math.Min(100, progress + double.Parse(xp.Groups["p"].ValueSpan, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture));
+                        double percent = double.Parse(xp.Groups["p"].ValueSpan, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+                        progress = levelUp is { } up && LogLineFormat.TryParseTimestamp(line, out DateTime now) && (now - up).Duration() <= LevelUpExp.Window
+                            ? LevelUpExp.Progress(before, percent, level)
+                            : Math.Min(100, progress + percent);
+                        levelUp = null;
                     }
                 }
             }

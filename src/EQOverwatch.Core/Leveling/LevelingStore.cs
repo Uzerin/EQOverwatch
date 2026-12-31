@@ -39,8 +39,14 @@ public sealed class LevelingStore : ILogPositions
         /// <summary>True once stretches from before 1.33.7, when a death ended Lesson of the Devoted, were checked for it.</summary>
         public bool LessonDeathsChecked { get; set; }
 
+        /// <summary>True once stretches from before 1.34.3, which had the bonus of experience potions in them, were checked for it.</summary>
+        public bool PotionsChecked { get; set; }
+
         /// <summary>True once stretches from before 1.33.7 were given what their kills would have given alone.</summary>
         public bool SizesChecked { get; set; }
+
+        /// <summary>True once stretches from before 1.34.3, which missed most lost levels, were checked for them.</summary>
+        public bool LevelsChecked { get; set; }
 
         /// <summary>True once everything shared before the service took group sizes was sent again with them.</summary>
         public bool SizesShared { get; set; }
@@ -86,7 +92,9 @@ public sealed class LevelingStore : ILogPositions
                             SharedThrough = new Dictionary<string, long>(saved.SharedThrough ?? new(), StringComparer.OrdinalIgnoreCase),
                             LessonChecked = saved.LessonChecked,
                             LessonDeathsChecked = saved.LessonDeathsChecked,
+                            PotionsChecked = saved.PotionsChecked,
                             SizesChecked = saved.SizesChecked,
+                            LevelsChecked = saved.LevelsChecked,
                             SizesShared = saved.SizesShared,
                             Resend = saved.Resend ?? new(),
                         };
@@ -210,7 +218,7 @@ public sealed class LevelingStore : ILogPositions
 
     /// <summary>
     /// Once: stretches read before 1.30.3 counted kills under Lesson of the Devoted at double experience, and those from before 1.33.7
-    /// did after a death. The logs that have it are read
+    /// did after a death; those from before 1.34.3 have the bonus of experience potions in them. The logs that have either are read
     /// for their gains, and each stretch made from those is put at its normal experience. Returns the logs that have it.
     /// Call it before <see cref="Scan"/>.
     /// </summary>
@@ -220,14 +228,14 @@ public sealed class LevelingStore : ILogPositions
         lock (_gate)
         {
             file = _file;
-            if (file.LessonChecked && file.LessonDeathsChecked)
+            if (file.LessonChecked && file.LessonDeathsChecked && file.PotionsChecked)
             {
                 return Array.Empty<string>();
             }
 
             if (file.Stretches.Count == 0 && file.Logs.Count == 0)
             {
-                file.LessonChecked = file.LessonDeathsChecked = true; // everything will be read with the boost known
+                file.LessonChecked = file.LessonDeathsChecked = file.PotionsChecked = true; // everything will be read with the boost known
                 return Array.Empty<string>();
             }
         }
@@ -245,7 +253,7 @@ public sealed class LevelingStore : ILogPositions
                 }
 
                 using IDisposable reading = LogCutGate.Read(path);
-                if (!Experience.LessonHistory.Used(path))
+                if (!((!file.LessonChecked || !file.LessonDeathsChecked) && Experience.LessonHistory.Used(path)) && !Experience.LessonHistory.PotionUsed(path))
                 {
                     continue;
                 }
@@ -278,6 +286,8 @@ public sealed class LevelingStore : ILogPositions
         lock (_gate)
         {
             file.LessonChecked = file.LessonDeathsChecked = all;
+            file.PotionsChecked = all;
+            file.Stretches.RemoveAll(s => s.Stretch.Kills == 0); // every kill in it had a boost that isn't known
             Save();
         }
 
@@ -306,18 +316,31 @@ public sealed class LevelingStore : ILogPositions
                 }
 
                 var own = kind.Skip(first).Take(stretch.Kills).ToList();
+                double withPotion = own.Sum(g => g.WithPotion);
                 double normal = own.Sum(g => g.Normal);
+                bool potion = !file.PotionsChecked && Math.Abs(withPotion - stretch.Xp) <= 0.001 && Math.Abs(withPotion - normal) > 0.001;
                 bool raw = !file.LessonChecked && Math.Abs(own.Sum(g => g.Xp) - stretch.Xp) <= 0.001;
-                if (own.Count < stretch.Kills || !(raw || Math.Abs(own.Sum(g => g.Before) - stretch.Xp) <= 0.001) || Math.Abs(normal - stretch.Xp) <= 0.001)
+                if (own.Count < stretch.Kills || !(raw || potion || Math.Abs(own.Sum(g => g.Before) - stretch.Xp) <= 0.001) || Math.Abs(normal - stretch.Xp) <= 0.001)
                 {
                     continue; // another character's stretch, or nothing in it was boosted
                 }
 
-                file.Stretches[s] = new ServerStretch(on, stretch with { Xp = Math.Round(normal, 4), Alone = group ? Math.Round(own.Sum(g => g.Alone), 4) : 0 });
+                // Kills whose boost isn't known go, with their share of the time.
+                int clear = own.Count(g => !g.Unclear);
+                double share = clear / (double)own.Count;
+                file.Stretches[s] = new ServerStretch(on, stretch with
+                {
+                    Xp = Math.Round(normal, 4),
+                    Alone = group ? Math.Round(own.Sum(g => g.Alone), 4) : 0,
+                    Kills = clear,
+                    Seconds = clear == own.Count ? stretch.Seconds : Math.Round(stretch.Seconds * share, 1),
+                    Copper = clear == own.Count ? stretch.Copper : (long)(stretch.Copper * share),
+                    Aa = clear == own.Count ? stretch.Aa : (int)(stretch.Aa * share),
+                });
                 corrected.Add(s);
                 done.Add(stretch.Start);
                 // What a death left doubled is put right there when everything is sent again with its group sizes (ShareSizes).
-                if (raw && stretch.Start <= file.SharedThrough.GetValueOrDefault(on) && !file.Resend.Contains(on, StringComparer.OrdinalIgnoreCase))
+                if ((raw || potion) && stretch.Start <= file.SharedThrough.GetValueOrDefault(on) && !file.Resend.Contains(on, StringComparer.OrdinalIgnoreCase))
                 {
                     file.Resend.Add(on);
                 }
@@ -424,6 +447,143 @@ public sealed class LevelingStore : ILogPositions
         }
 
         return added;
+    }
+
+    /// <summary>
+    /// Once: up to 1.34.2 a level lowered at the Priest of Discord ("You LOST 41 levels!") or by a death was missed, so what followed
+    /// counted at the old level. The end of each log played in the last <see cref="LevelsBack"/> is read for them; stretches that were shared
+    /// already are shared again. Call it before <see cref="Scan"/>. Returns the logs whose level now is another one, with that level.
+    /// </summary>
+    public IReadOnlyList<(string Path, int Level)> CorrectLevels(IEnumerable<(string Path, string Server)> logs, DateTime nowUtc)
+    {
+        SavedFile file;
+        lock (_gate)
+        {
+            file = _file;
+            if (file.LevelsChecked)
+            {
+                return Array.Empty<(string, int)>();
+            }
+        }
+
+        var changed = new List<(string, int)>();
+        var corrected = new HashSet<int>(); // boxed characters can have the same stretches: each log corrects its own copy
+        bool all = true;
+        foreach ((string path, string server) in logs)
+        {
+            try
+            {
+                long offset;
+                lock (_gate)
+                {
+                    offset = file.Logs.GetValueOrDefault(path)?.Offset ?? 0;
+                }
+
+                if (offset == 0 || !File.Exists(path) || nowUtc - File.GetLastWriteTimeUtc(path) > LevelsBack)
+                {
+                    continue;
+                }
+
+                using IDisposable reading = LogCutGate.Read(path);
+                (List<(long Time, int Was, int Level)> gains, int level, int from) = LoweredGains(path, offset);
+                if (level == 0)
+                {
+                    continue;
+                }
+
+                lock (_gate)
+                {
+                    if (file.Logs.TryGetValue(path, out LevelingScanState? state) && state.Level != level)
+                    {
+                        file.Logs[path] = state with { Level = level, LoweredFrom = from };
+                        changed.Add((path, level));
+                    }
+
+                    var at = new Dictionary<long, (int Was, int Level)>();
+                    foreach ((long time, int was, int now) in gains)
+                    {
+                        at.TryAdd(time, (was, now));
+                    }
+
+                    var done = new HashSet<long>();
+                    for (int s = 0; s < file.Stretches.Count; s++)
+                    {
+                        (string on, LevelingStretch stretch) = file.Stretches[s];
+                        if (!corrected.Contains(s) && on.Equals(server, StringComparison.OrdinalIgnoreCase) && at.TryGetValue(stretch.Start, out var levels)
+                            && stretch.Level == levels.Was && levels.Was != levels.Level && done.Add(stretch.Start))
+                        {
+                            file.Stretches[s] = new ServerStretch(on, stretch with { Level = levels.Level });
+                            corrected.Add(s);
+                            if (stretch.Start <= file.SharedThrough.GetValueOrDefault(on) && !file.Resend.Contains(on, StringComparer.OrdinalIgnoreCase))
+                            {
+                                file.Resend.Add(on);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                all = false; // looked at again next time
+            }
+        }
+
+        lock (_gate)
+        {
+            file.LevelsChecked = all;
+            Save();
+        }
+
+        return changed;
+    }
+
+    /// <summary>How long ago a log was last written for <see cref="CorrectLevels"/> to read it.</summary>
+    public static readonly TimeSpan LevelsBack = TimeSpan.FromDays(60);
+
+    /// <summary>The experience gained after levels were lost, with the level it was counted at before 1.34.3 and the right one; then the
+    /// level at <paramref name="end"/> bytes and the one it was lowered from (both 0 when no level was lost).</summary>
+    private static (List<(long Time, int Was, int Level)> Gains, int Level, int From) LoweredGains(string path, long end, long maxBytes = 32L * 1024 * 1024)
+    {
+        var gains = new List<(long, int, int)>();
+        int was = 0, level = 0, from = 0;
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        long stop = Math.Min(end, stream.Length);
+        long position = Math.Max(0, stop - maxBytes);
+        stream.Position = position;
+        using var reader = new StreamReader(stream, System.Text.Encoding.Latin1, detectEncodingFromByteOrderMarks: false, bufferSize: 1 << 16);
+        if (position > 0)
+        {
+            position += (reader.ReadLine()?.Length ?? 0) + 2; // part of a line
+        }
+
+        while (position < stop && reader.ReadLine() is { } line)
+        {
+            position += line.Length + 2;
+            if (line.Length <= Parsing.LogLineFormat.MessageOffset + 4 || line[Parsing.LogLineFormat.MessageOffset] != 'Y')
+            {
+                continue;
+            }
+
+            ReadOnlySpan<char> message = line.AsSpan(Parsing.LogLineFormat.MessageOffset);
+            if (Roster.RosterLineParser.TryParseLevelLoss(message, out int lost, out int lowered))
+            {
+                was = was == 0 ? lowered + lost : was;
+                from = Math.Max(from, lowered + lost);
+                level = lowered;
+            }
+            else if (level > 0 && Roster.RosterLineParser.TryParseLevelUp(message, out int gained))
+            {
+                was = level = gained; // both readings agree again
+                from = gained > from ? 0 : from;
+            }
+            else if (level > 0 && message.StartsWith("You gain", StringComparison.Ordinal) && message.Contains("experience", StringComparison.Ordinal)
+                && Parsing.LogLineFormat.TryParseTimestamp(line, out DateTime time))
+            {
+                gains.Add((new DateTimeOffset(DateTime.SpecifyKind(time, DateTimeKind.Local)).ToUnixTimeSeconds(), was, level));
+            }
+        }
+
+        return (gains, level, from);
     }
 
     /// <summary>Once the service takes group sizes: everything shared before is sent again with them (it is updated there, not added twice).</summary>

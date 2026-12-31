@@ -83,9 +83,9 @@ public class V1303Tests
         Assert.False(clock.Running);
         clock.Feed(T0, LessonClock.LandedLine);
         Assert.Equal(TimeSpan.FromMinutes(20), clock.Left(T0.AddMinutes(10)));
-        Assert.Equal(0.4, clock.Normal(0.8, T0.AddMinutes(10)), 6);
-        Assert.Equal(0.8, clock.Normal(0.8, T0.AddMinutes(31)), 6);
-        Assert.Equal(0.4, clock.Normal(0.8, T0.AddMinutes(30).AddSeconds(12)), 6); // the last seconds still count
+        Assert.Equal(0.4, clock.Normal(0.8, T0.AddMinutes(10))!.Value, 6);
+        Assert.Equal(0.8, clock.Normal(0.8, T0.AddMinutes(31))!.Value, 6);
+        Assert.Equal(0.4, clock.Normal(0.8, T0.AddMinutes(30).AddSeconds(12))!.Value, 6); // the last seconds still count
         Assert.Equal(TimeSpan.Zero, clock.Left(T0.AddMinutes(30).AddSeconds(12)));
 
         clock.Feed(T0.AddMinutes(10), "You have entered The Plane of Knowledge.");
@@ -164,7 +164,7 @@ public class V1303Tests
         var live = new MobExperienceStore();
         var lessons = new LessonTracker();
         live.SetLevelProvider((_, _) => 76);
-        live.SetLessonProbe(lessons.IsOn);
+        live.SetBoostProbe(lessons.Boost);
         lessons.OnLine("Quillwick", "vaniki", LessonClock.LandedLine, T0);
         live.OnLine("Quillwick", "vaniki", "You gain party experience! (0.800%)", T0.AddMinutes(1));
         live.OnLine("Quillwick", "vaniki", "A veteran was slain by Quillwick!", T0.AddMinutes(1));

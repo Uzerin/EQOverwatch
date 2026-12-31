@@ -241,12 +241,13 @@ public sealed class PlayerRoster : ITriggerLineSink
     }
 
     /// <summary>Remembers a player (and their class and level when given). Returns true when something changed.</summary>
-    public bool LearnPlayer(string name, string? className = null, int level = 0, string? server = null, DateTime? classAt = null)
+    /// <param name="ownLevel">True when the level is from the character's own log as it is now: it may be lower than the known one.</param>
+    public bool LearnPlayer(string name, string? className = null, int level = 0, string? server = null, DateTime? classAt = null, bool ownLevel = false)
     {
         bool changed;
         lock (_gate)
         {
-            changed = LearnPlayerLocked(name, className, level, server, classAt: classAt);
+            changed = LearnPlayerLocked(name, className, level, server, lostLevel: ownLevel, classAt: classAt);
         }
 
         if (changed)
@@ -556,6 +557,14 @@ public sealed class PlayerRoster : ITriggerLineSink
 
     void ITriggerLineSink.OnLine(string characterName, string serverName, ReadOnlySpan<char> message, DateTime receivedUtc)
     {
+        // Your own live /who shows the level you have now, also when it is lower.
+        if (message.Length > 0 && message[0] == '[' && RosterLineParser.TryParse(message, out RosterObservation own)
+            && own.Kind != RosterObservationKind.Pet && own.Level > 0 && own.Name.Equals(characterName, StringComparison.OrdinalIgnoreCase))
+        {
+            LearnPlayer(own.Name, own.Class, own.Level, serverName, receivedUtc, ownLevel: true);
+            return;
+        }
+
         if (Observe(message, serverName, receivedUtc))
         {
             return;
@@ -567,16 +576,7 @@ public sealed class PlayerRoster : ITriggerLineSink
         }
         else if (RosterLineParser.TryParseLevelLoss(message, out int lowered))
         {
-            bool changed;
-            lock (_gate)
-            {
-                changed = LearnPlayerLocked(characterName, null, lowered, serverName, lostLevel: true);
-            }
-
-            if (changed)
-            {
-                Changed?.Invoke();
-            }
+            LearnPlayer(characterName, null, lowered, serverName, ownLevel: true);
         }
     }
 
@@ -864,7 +864,7 @@ public sealed class PlayerRoster : ITriggerLineSink
         return false;
     }
 
-    /// <param name="lostLevel">True only for "You LOST a level!": the one line that may lower a known level.</param>
+    /// <param name="lostLevel">True only for the character's own "You LOST a level!" or /who: nothing else may lower a known level.</param>
     private bool LearnPlayerLocked(string? name, string? className, int level, string? server, long seen = 0, DateTime? day = null, bool lostLevel = false,
         DateTime? classAt = null)
     {
@@ -882,7 +882,7 @@ public sealed class PlayerRoster : ITriggerLineSink
         if (_players.TryGetValue(key, out PlayerInfo existing))
         {
             // A sighting without a class or level never wipes what is known, and levels only go up (old dings and /who lines are read
-            // again, in any order, when logs are reloaded) unless the character lost a level after a death.
+            // again, in any order, when logs are reloaded) unless the character's own log says it is lower now.
             int kept = level > 0 && (lostLevel || level > existing.Level) ? level : existing.Level;
             // A dated class goes into the history and the newest one is shown (logs are read again in any order, and a character can
             // change class); an undated one only stands in while nothing dated is known.

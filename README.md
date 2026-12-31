@@ -89,6 +89,13 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.34.3
+- Fixed level not updating after changing it at the Priest of Discord
+- Group size is recognized when your own characters are grouped
+- Exp potions no longer inflate exp rates
+- Learned boss timers only show for raid bosses
+- Fixed exp counted for the kill that gains a level
+
 ### 1.34.2
 - Best mobs in a zone shows the top 20, ranked by HP per 1% exp
 - Exp per kill is now the median, without kills that gave no exp

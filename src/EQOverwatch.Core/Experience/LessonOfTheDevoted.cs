@@ -9,14 +9,14 @@ namespace EQOverwatch.Core.Experience;
 
 /// <summary>A <see cref="LessonClock"/> as it is kept between scans: seconds left, the time that was counted to (ticks) and whether it was stopped
 /// in a safe zone or by a death.</summary>
-public sealed record LessonState(double Left, long At, bool Safe, bool Dead = false);
+public sealed record LessonState(double Left, long At, bool Safe, bool Dead = false, PotionState? Potion = null);
 
 /// <summary>
 /// Follows Lesson of the Devoted on one character: the veteran reward that doubles kill experience for 30 minutes. It starts with
 /// "Your thoughts quicken." (no other spell says just that) and ends 30 minutes later. The game doesn't count
 /// it down in safe zones, while logged out or while the character is dead, and a death doesn't end it. Its fade line ("Your mind returns to
 /// normal.") is shared with many mana buffs, so it only counts when the time is nearly up.
-/// Task rewards are not doubled. Not thread-safe.
+/// Task rewards are not doubled. Experience potions are followed too (<see cref="PotionClock"/>). Not thread-safe.
 /// </summary>
 public sealed class LessonClock
 {
@@ -45,6 +45,7 @@ public sealed class LessonClock
     private DateTime _at;
     private bool _safe;
     private bool _dead;
+    private readonly PotionClock _potion;
 
     /// <summary>Set for the rule used before 1.33.7 (a death ended it, 15 seconds of grace), to find what was counted with it.</summary>
     private bool _endsAtDeath;
@@ -53,6 +54,7 @@ public sealed class LessonClock
 
     public LessonClock(LessonState? state = null)
     {
+        _potion = new PotionClock(state?.Potion);
         if (state is not null)
         {
             _left = TimeSpan.FromSeconds(state.Left);
@@ -63,14 +65,15 @@ public sealed class LessonClock
     }
 
     /// <summary>What to keep for the next scan, or null when there is nothing to remember.</summary>
-    public LessonState? State => _left > TimeSpan.Zero || _safe ? new LessonState(_left.TotalSeconds, _at.Ticks, _safe, _dead) : null;
+    public LessonState? State => _left > TimeSpan.Zero || _safe || _potion.Running
+        ? new LessonState(_left.TotalSeconds, _at.Ticks, _safe, _dead, _potion.State) : null;
 
     /// <summary>True while some of it was left at the last line fed.</summary>
     public bool Running => _left > TimeSpan.Zero;
 
     /// <summary>True when <see cref="Feed"/> has to see the line (every line while it runs, else only a few kinds).</summary>
     public bool Wants(ReadOnlySpan<char> message) =>
-        Running || message.SequenceEqual(LandedLine) || message.StartsWith(EnteredPrefix, StringComparison.Ordinal);
+        Running || message.SequenceEqual(LandedLine) || message.StartsWith(EnteredPrefix, StringComparison.Ordinal) || _potion.Wants(message);
 
     /// <summary>How much is left at <paramref name="time"/>.</summary>
     public TimeSpan Left(DateTime time)
@@ -89,11 +92,25 @@ public sealed class LessonClock
         return left > TimeSpan.Zero ? left : TimeSpan.Zero;
     }
 
-    /// <summary>A kill's experience without the boost.</summary>
-    public double Normal(double percent, DateTime time) => IsOn(time) ? percent / Factor : percent;
+    /// <summary>
+    /// What a kill's experience is multiplied by: 1 normally, 2 with Lesson of the Devoted, 1.1 to 1.75 with a potion. 0 when that isn't
+    /// known (a potion whose use the log doesn't show, or both at once), so the kill has to be left out.
+    /// </summary>
+    public double Boost(DateTime time)
+    {
+        double potion = _potion.Factor(time);
+        return !IsOn(time) ? potion : potion == 1 ? Factor : 0;
+    }
+
+    /// <summary>A kill's experience without the boost, or null when the boost isn't known.</summary>
+    public double? Normal(double percent, DateTime time) => Boost(time) is > 0 and var boost ? percent / boost : null;
+
+    /// <summary>A kill's experience without Lesson of the Devoted, a potion's bonus still in it.</summary>
+    internal double LessonOnly(double percent, DateTime time) => IsOn(time) ? percent / Factor : percent;
 
     public void Feed(DateTime time, ReadOnlySpan<char> message)
     {
+        _potion.Feed(time, message);
         if (Running)
         {
             if (!message.SequenceEqual(LoginLine)) // the time before a login was spent logged out
@@ -102,7 +119,7 @@ public sealed class LessonClock
             }
 
             _at = time > _at ? time : _at;
-            if (message.StartsWith("You have been slain by ", StringComparison.Ordinal) || message.SequenceEqual("You died."))
+            if (IsOwnDeath(message))
             {
                 _dead = true;
                 _left = _endsAtDeath ? TimeSpan.Zero : _left;
@@ -129,8 +146,11 @@ public sealed class LessonClock
         }
     }
 
+    internal static bool IsOwnDeath(ReadOnlySpan<char> message) =>
+        message.StartsWith("You have been slain by ", StringComparison.Ordinal) || message.SequenceEqual("You died.");
+
     // A respawn, a resurrection, or something only a living character does.
-    private static bool BackAlive(ReadOnlySpan<char> message) =>
+    internal static bool BackAlive(ReadOnlySpan<char> message) =>
         message.StartsWith(EnteredPrefix, StringComparison.Ordinal)
         || message.StartsWith("You regain some experience from resurrection.", StringComparison.Ordinal)
         || message.StartsWith("You are being resurrected", StringComparison.Ordinal)
@@ -139,7 +159,8 @@ public sealed class LessonClock
         || message.StartsWith("You activate ", StringComparison.Ordinal);
 
     /// <summary>The same clock with its times in UTC (for one read from a log's local times).</summary>
-    public LessonClock ToUtc() => new(State is { } s ? s with { At = Utc(new DateTime(s.At)).Ticks } : null);
+    public LessonClock ToUtc() => new(State is { } s
+        ? s with { At = Utc(new DateTime(s.At)).Ticks, Potion = s.Potion is { } p ? p with { At = Utc(new DateTime(p.At)).Ticks } : null } : null);
 
     private static DateTime Utc(DateTime local) => local == default ? local : DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime();
 
@@ -236,6 +257,15 @@ public sealed class LessonTracker : ITriggerLineSink
         }
     }
 
+    /// <summary>What a character's kills are multiplied by (<see cref="LessonClock.Boost"/>).</summary>
+    public double Boost(string character, string server, DateTime utc)
+    {
+        lock (_gate)
+        {
+            return _clocks.TryGetValue(Key(character, server), out LessonClock? clock) ? clock.Boost(utc) : 1;
+        }
+    }
+
     /// <summary>How much is left on a character (zero: not on).</summary>
     public TimeSpan Left(string character, string server, DateTime nowUtc)
     {
@@ -246,20 +276,25 @@ public sealed class LessonTracker : ITriggerLineSink
     }
 }
 
-/// <summary>Finds past uses of Lesson of the Devoted in a log, its archived months included.</summary>
+/// <summary>Finds past uses of Lesson of the Devoted and of experience potions in a log, its archived months included.</summary>
 public static class LessonHistory
 {
     /// <summary>One experience line that shows a percentage: as logged and without the boost, both without the legacy bonus.</summary>
     /// <param name="Alone">What the kill would give alone (<see cref="GroupShare"/>), without the boost.</param>
     /// <param name="Before">The normal amount as counted before 1.33.7, when a death ended the boost.</param>
-    public sealed record Gain(DateTime Time, double Xp, double Normal, bool Group, double Alone, double Before);
+    /// <param name="WithPotion">The amount as counted before 1.34.3, with a potion's bonus in it.</param>
+    /// <param name="Unclear">True when the boost isn't known; <paramref name="Normal"/> is then 0.</param>
+    public sealed record Gain(DateTime Time, double Xp, double Normal, bool Group, double Alone, double Before, double WithPotion, bool Unclear);
 
     /// <summary>True when a log or one of its archived months has the landing line. Throws like opening the log does.</summary>
-    public static bool Used(string path) => Drops.ArchiveLogs.WithMonths(path).Any(Contains);
+    public static bool Used(string path) => Drops.ArchiveLogs.WithMonths(path).Any(f => Contains(f, LessonClock.LandedLine));
 
-    private static bool Contains(string file)
+    /// <summary>The same for an experience potion.</summary>
+    public static bool PotionUsed(string path) => Drops.ArchiveLogs.WithMonths(path).Any(f => Contains(f, PotionClock.LandedLine));
+
+    private static bool Contains(string file, string landed)
     {
-        byte[] wanted = Encoding.ASCII.GetBytes("] " + LessonClock.LandedLine);
+        byte[] wanted = Encoding.ASCII.GetBytes("] " + landed);
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
         var buffer = new byte[1 << 20];
         int kept = 0;
@@ -317,10 +352,11 @@ public static class LessonHistory
                      && LogLineFormat.TryParseTimestamp(line, out DateTime time))
             {
                 double xp = percent / (1 + (legacy / 100.0));
-                double normal = clock.Normal(xp, time);
+                double? known = clock.Normal(xp, time);
+                double normal = known ?? 0;
                 bool party = kind == "party";
                 gains.Add(new Gain(time, xp, normal, party, party ? normal * GroupShare.ToAlone(setting.PartySize) : normal,
-                    before.Normal(xp, time)));
+                    before.LessonOnly(xp, time), clock.LessonOnly(xp, time), known is null));
             }
         }
 

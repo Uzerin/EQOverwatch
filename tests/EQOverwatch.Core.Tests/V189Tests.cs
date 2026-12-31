@@ -54,7 +54,7 @@ public class V189Tests
         sink.OnLine("Plethora", "frostreaver", "[60 Warder (Ranger)] Plethora (Half Elf) <No Guks Given> ZONE: Vex Thal (vexthal)  ", T0);
         sink.OnLine("Plethora", "frostreaver", "You have gained a level! Welcome to level 15!", T0); // an old ding read again
         Assert.Equal(60, roster.GetLevel("Plethora", "frostreaver"));
-        sink.OnLine("Plethora", "frostreaver", "[15 Ranger] Plethora (Half Elf) <No Guks Given>", T0); // an old /who read again
+        sink.OnLine("Jannder", "frostreaver", "[15 Ranger] Plethora (Half Elf) <No Guks Given>", T0); // another character's /who
         Assert.Equal(60, roster.GetLevel("Plethora", "frostreaver"));
         Assert.Equal("Ranger", roster.GetClass("Plethora", "frostreaver"));
 
@@ -63,6 +63,8 @@ public class V189Tests
         sink.OnLine("Plethora", "frostreaver", "You have gained a level! Welcome to level 60!", T0);
         Assert.Equal(60, roster.GetLevel("Plethora", "frostreaver"));
         Assert.False(RosterLineParser.TryParseLevelLoss("You LOST a level!", out _));
+        sink.OnLine("Plethora", "frostreaver", "[15 Ranger] Plethora (Half Elf) <No Guks Given>", T0); // its own live /who shows the level now
+        Assert.Equal(15, roster.GetLevel("Plethora", "frostreaver"));
     }
 
     [Fact]

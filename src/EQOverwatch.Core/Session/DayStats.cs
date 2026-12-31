@@ -113,6 +113,8 @@ public sealed partial class DayAccumulator
         _zone = _ledger.Zone;
     }
 
+    private (DateTime Time, int Level)? _levelUp;
+
     public string Character { get; }
 
     public double PlayedSeconds { get; private set; }
@@ -166,16 +168,27 @@ public sealed partial class DayAccumulator
             return;
         }
 
+        if (message.StartsWith("You have gained a level!", StringComparison.Ordinal) && Roster.RosterLineParser.TryParseLevelUp(message, out int reached))
+        {
+            _levelUp = (time, reached);
+        }
+
         if (message.StartsWith("You gain", StringComparison.Ordinal) && XpRegex().Match(message) is { Success: true } xp)
         {
             if (xp.Groups["p"].Success && double.TryParse(xp.Groups["p"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double p))
             {
+                if (_levelUp is { } up && (time - up.Time).Duration() <= Experience.LevelUpExp.Window)
+                {
+                    p = Experience.LevelUpExp.AtOldLevel(p, up.Level) ?? p; // shown as a percent of the new level
+                }
+
+                _levelUp = null;
                 XpPercent += p;
                 string kind = xp.Groups["kind"].Value;
-                if (!_pace.IsReward(time, kind))
+                if (!_pace.IsReward(time, kind) && _lesson.Normal(p, time) is { } normal)
                 {
                     (double zx, int zg, double zs) = _zoneXp.GetValueOrDefault(_zone);
-                    _zoneXp[_zone] = (zx + _lesson.Normal(p, time), zg + 1, zs + (_pace.Gain(time, kind) ?? 0));
+                    _zoneXp[_zone] = (zx + normal, zg + 1, zs + (_pace.Gain(time, kind) ?? 0));
                 }
             }
 
