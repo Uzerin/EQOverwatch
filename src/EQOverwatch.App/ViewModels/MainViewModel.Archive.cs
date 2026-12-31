@@ -44,6 +44,7 @@ public sealed partial class MainViewModel
     private long _bossLiveVersion = -1;
     private long _bossHistoricalVersion = -1;
     private DateTime _lastBossHistoryCheck;
+    private DateTime _lastBossHistoryRebuild;
     private volatile bool _bossHistoryDirty = true;
     private volatile bool _mobTypesDirty;
     private readonly List<OverlayProfile> _overlayProfiles = new();
@@ -99,8 +100,10 @@ public sealed partial class MainViewModel
             ShowMobTypes();
         }
 
-        if (_bossHistoryDirty)
+        DateTime utc = DateTime.UtcNow;
+        if (_bossHistoryDirty && utc - _lastBossHistoryRebuild >= TableRefreshEvery)
         {
+            _lastBossHistoryRebuild = utc;
             _bossHistoryDirty = false;
             RebuildBossHistory();
         }

@@ -51,7 +51,6 @@ public sealed partial class MainViewModel
 
     private DateTime _lastResistFlush;
     private long _resistVersionShown = -1;
-    private long _experienceVersionShown = -1;
     private DateTime _lastExperienceRefresh;
     private int _shareAllPage;
     private CancellationTokenSource? _searchCancel;
@@ -143,9 +142,8 @@ public sealed partial class MainViewModel
         }
 
         bool hold = HoldTables; // while history loads, only Encounter DPS and the overlays stay live
-        if (!hold && (_pipeline.Experience.Version != _experienceVersionShown || nowUtc - _lastExperienceRefresh >= TimeSpan.FromSeconds(5)))
+        if (!hold && nowUtc - _lastExperienceRefresh >= TableRefreshEvery)
         {
-            _experienceVersionShown = _pipeline.Experience.Version;
             _lastExperienceRefresh = nowUtc;
             RebuildExperience(nowUtc);
         }
@@ -157,6 +155,7 @@ public sealed partial class MainViewModel
         RefreshPhoneItems(nowUtc);
         RefreshPhoneView(nowUtc);
         RefreshBossRecheck();
+        RefreshEarlierPets();
         RefreshLootBuckets(nowUtc);
         RefreshHistorySightings();
         RefreshNamedDeletes(nowUtc);

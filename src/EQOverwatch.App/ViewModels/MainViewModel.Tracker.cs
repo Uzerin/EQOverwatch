@@ -298,7 +298,8 @@ public sealed partial class MainViewModel
     // ─────────────────────── raid triggers: boss drop-down ───────────────────────
 
     private List<KnownMobOption> _knownMobs = new();
-    private long _mobLiveVersion = -1;
+    private IReadOnlyList<EncounterSnapshot>? _mobLiveCompleted;
+    private DateTime _lastKnownMobs;
     private long _mobHistoricalVersion = -1;
 
     /// <summary>Mobs matching what is typed in the boss box, most recently fought first.</summary>
@@ -308,19 +309,55 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string _raidMobHint = "Leave blank to match any boss.";
 
-    partial void OnRaidMobNameChanged(string value) => UpdateMobSuggestions();
+    partial void OnRaidMobNameChanged(string value)
+    {
+        if (!_settingMobSuggestions)
+        {
+            UpdateMobSuggestions();
+        }
+    }
 
-    /// <summary>Rebuilds the list of fought mobs when the live or the imported encounters changed.</summary>
+    /// <summary>True while the boss box has the keyboard or its list is open: the list is left alone until then.</summary>
+    public bool RaidMobBoxInUse { get; set; }
+
+    private bool _settingMobSuggestions;
+
+    /// <summary>
+    /// Swaps the drop-down's list and keeps the name in the box: the box empties itself when the mob picked in it leaves the list.
+    /// </summary>
+    private void SetMobSuggestions(IReadOnlyList<KnownMobOption> list)
+    {
+        string name = RaidMobName;
+        _settingMobSuggestions = true;
+        try
+        {
+            MobSuggestions = list;
+            RaidMobName = name;
+        }
+        finally
+        {
+            _settingMobSuggestions = false;
+        }
+    }
+
+    /// <summary>Rebuilds the list of fought mobs when a fight ended or older fights came in (not while one is in progress).</summary>
     private void UpdateKnownMobs()
     {
         DpsSnapshot live = _pipeline.LiveDps.Snapshot;
         DpsSnapshot historical = _pipeline.HistoricalDps.Snapshot;
-        if (live.Version == _mobLiveVersion && historical.Version == _mobHistoricalVersion)
+        if (RaidMobBoxInUse || (ReferenceEquals(live.Completed, _mobLiveCompleted) && historical.Version == _mobHistoricalVersion))
         {
             return;
         }
 
-        _mobLiveVersion = live.Version;
+        DateTime utc = DateTime.UtcNow;
+        if (utc - _lastKnownMobs < TableRefreshEvery)
+        {
+            return;
+        }
+
+        _lastKnownMobs = utc;
+        _mobLiveCompleted = live.Completed;
         _mobHistoricalVersion = historical.Version;
         DateTime today = _clock().Date;
 
@@ -334,8 +371,7 @@ public sealed partial class MainViewModel
                 m.Name, $"{m.Fights} fight{(m.Fights == 1 ? string.Empty : "s")} · {DescribeAge(today, m.Last)}", m.Fights))
             .ToList();
 
-        MobSuggestions = Array.Empty<KnownMobOption>(); // so the filter below is not skipped as "unchanged"
-        UpdateMobSuggestions();
+        UpdateMobSuggestions(rebuilt: true);
     }
 
     private static string DescribeAge(DateTime today, DateTime last)
@@ -344,7 +380,7 @@ public sealed partial class MainViewModel
         return days <= 0 ? "today" : days == 1 ? "yesterday" : $"{days} days ago";
     }
 
-    private void UpdateMobSuggestions()
+    private void UpdateMobSuggestions(bool rebuilt = false)
     {
         string term = RaidMobName?.Trim() ?? string.Empty;
         KnownMobOption? exact = _knownMobs.FirstOrDefault(m => m.Name.Equals(term, StringComparison.OrdinalIgnoreCase));
@@ -358,14 +394,14 @@ public sealed partial class MainViewModel
                 : "New name: used as typed. The timer runs when a matching log line names this mob or you are fighting it.";
 
         // Picking an entry puts its name into the box; keep the list as it is then.
-        if (exact is not null && MobSuggestions.Any(m => m.Name.Equals(term, StringComparison.OrdinalIgnoreCase)))
+        if (!rebuilt && exact is not null && MobSuggestions.Any(m => m.Name.Equals(term, StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }
 
-        MobSuggestions = _knownMobs
+        SetMobSuggestions(_knownMobs
             .Where(m => term.Length == 0 || m.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
             .Take(MaxSuggestions)
-            .ToList();
+            .ToList());
     }
 }

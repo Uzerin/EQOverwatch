@@ -426,8 +426,15 @@ public sealed class PlayerRoster : ITriggerLineSink
         return changed;
     }
 
+    /// <summary>A pet was linked to a (new) owner: pet, owner, server and when the line was written (null: now). Raised on the reading thread.</summary>
+    public event Action<string, string, string, DateTime?>? PetLearned;
+
     /// <summary>Links a pet to its owner, who becomes a verified player on the same server. Returns true when something changed.</summary>
-    public bool LearnPet(string pet, string owner, string? server = null)
+    /// <param name="pet">The pet's name.</param>
+    /// <param name="owner">Its owner.</param>
+    /// <param name="server">The server of the log that said so.</param>
+    /// <param name="at">When the line was written (null: now).</param>
+    public bool LearnPet(string pet, string owner, string? server = null, DateTime? at = null)
     {
         bool changed;
         lock (_gate)
@@ -437,6 +444,7 @@ public sealed class PlayerRoster : ITriggerLineSink
 
         if (changed)
         {
+            PetLearned?.Invoke(pet.Trim(), owner.Trim(), Clean(server), at);
             Changed?.Invoke();
         }
 
@@ -547,7 +555,7 @@ public sealed class PlayerRoster : ITriggerLineSink
         }
 
         return observation.Kind == RosterObservationKind.Pet
-            ? LearnPet(observation.Name, observation.Owner, server)
+            ? LearnPet(observation.Name, observation.Owner, server, at)
             : LearnPlayer(observation.Name, observation.Class, observation.Level, server, at);
     }
 

@@ -20,6 +20,10 @@ public sealed partial class MainViewModel
         {
             RefreshCharacterTools();
         }
+        else if (SelectedMainTab == LootTab && SelectedLootTab == DropTableTab)
+        {
+            ShowNewestDrops();
+        }
         else if (SelectedMainTab == MapsMainTab && _maps is not null)
         {
             _maps.ReloadIfChanged();

@@ -47,9 +47,13 @@ public sealed partial class MobCardOverlayViewModel : ObservableObject
         Spells = card.SpellRows;
         HasCard = true;
         _hideAtUtc = _utcNow().AddSeconds(ShowSeconds);
+        Shown?.Invoke();
     }
 
-    /// <summary>Call every second: hides the card once its time is up.</summary>
+    /// <summary>A card was just shown: the window starts its ten seconds over.</summary>
+    public event Action? Shown;
+
+    /// <summary>Hides the card once its time is up.</summary>
     public void Tick()
     {
         if (HasCard && _utcNow() >= _hideAtUtc)

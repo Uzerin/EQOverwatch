@@ -5,16 +5,17 @@ using EQOverwatch.Core;
 
 namespace EQOverwatch.App.Overlays;
 
-/// <summary>Flash alerts and countdown bars for one category (Buffs, Debuffs, Songs, Raid Triggers or CH Chain). Refreshed every 50ms.</summary>
+/// <summary>Flash alerts and countdown bars for one category (Buffs, Debuffs, Songs, Raid Triggers or CH Chain). Refreshed every half second.</summary>
 public partial class TimerOverlayWindow : OverlayWindowBase
 {
-    public static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(50);
+    public static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>How often an overlay with no alerts or bars looks for new ones.</summary>
-    public static readonly TimeSpan IdleInterval = TimeSpan.FromMilliseconds(200);
+    /// <summary>How often a locked overlay looks whether Ctrl is held (nothing is drawn for it).</summary>
+    private static readonly TimeSpan CtrlInterval = TimeSpan.FromMilliseconds(200);
 
     private readonly TimerOverlayViewModel _viewModel;
     private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _ctrlTimer;
 
     public TimerOverlayWindow(TimerOverlayViewModel viewModel, OverlayKind kind)
         : this(viewModel, kind.Title())
@@ -33,24 +34,21 @@ public partial class TimerOverlayWindow : OverlayWindowBase
         DataContext = viewModel;
 
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = RefreshInterval };
-        _timer.Tick += (_, _) =>
-        {
-            _viewModel.Tick();
-            PeekWhileCtrl();
-            // Nothing to show: look five times a second instead of twenty, so an empty overlay costs next to nothing.
-            TimeSpan want = _viewModel.Alerts.Count + _viewModel.Bars.Count > 0 ? RefreshInterval : IdleInterval;
-            if (_timer.Interval != want)
-            {
-                _timer.Interval = want;
-            }
-        };
+        _timer.Tick += (_, _) => _viewModel.Tick();
+        _ctrlTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = CtrlInterval };
+        _ctrlTimer.Tick += (_, _) => PeekWhileCtrl();
 
         Loaded += (_, _) =>
         {
             _viewModel.Tick();
             _timer.Start();
+            _ctrlTimer.Start();
         };
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) =>
+        {
+            _timer.Stop();
+            _ctrlTimer.Stop();
+        };
     }
 
     private bool _peeking;

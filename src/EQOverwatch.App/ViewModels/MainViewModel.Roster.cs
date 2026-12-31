@@ -62,6 +62,7 @@ public sealed partial class MainViewModel
     }
 
     private DateTime _rosterForgotten;
+    private DateTime _lastRosterDrain;
 
     /// <summary>Players and pets are kept for good (they used to be forgotten after 60 days unseen).</summary>
     private void ForgetUnseenPlayers() => _rosterForgotten = DateTime.Now;
@@ -69,10 +70,13 @@ public sealed partial class MainViewModel
     /// <summary>Called from <see cref="Refresh"/> on the UI thread.</summary>
     private void DrainRosterChanges()
     {
-        if (Interlocked.Exchange(ref _rosterDirty, 0) == 0)
+        DateTime now = DateTime.UtcNow;
+        if (now - _lastRosterDrain < TableRefreshEvery || Interlocked.Exchange(ref _rosterDirty, 0) == 0)
         {
             return;
         }
+
+        _lastRosterDrain = now;
 
         if (DateTime.Now - _rosterForgotten > TimeSpan.FromHours(1))
         {

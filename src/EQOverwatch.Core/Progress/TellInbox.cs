@@ -39,6 +39,9 @@ public sealed partial class TellInbox : ITriggerLineSink
 
     public long Version => Interlocked.Read(ref _version);
 
+    /// <summary>Raised after every change, on the thread that made it (possibly while it is still locked: only hand it on).</summary>
+    public event Action? Updated;
+
     /// <summary>Days tells are kept; 0 keeps them for good.</summary>
     public int KeepDays
     {
@@ -252,6 +255,7 @@ public sealed partial class TellInbox : ITriggerLineSink
         }
 
         Interlocked.Increment(ref _version);
+        Updated?.Invoke();
     }
 
     public void Flush()
@@ -307,6 +311,7 @@ public sealed partial class TellInbox : ITriggerLineSink
     {
         _dirty = true;
         Interlocked.Increment(ref _version);
+        Updated?.Invoke();
     }
 
     private static bool Same(Tell t, string character, string server) =>

@@ -523,6 +523,14 @@ public partial class MainWindow : Window
     /// <summary>Remembers that the next text change in a search box comes from the keyboard, not from picking an item.</summary>
     private void SearchCombo_UserInput(object sender, EventArgs e) => _userTyping = true;
 
+    /// <summary>While the raid trigger's boss box is used, its list isn't rebuilt under the user.</summary>
+    private void RaidMobBox_InUseChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+        _viewModel.RaidMobBoxInUse = sender is ComboBox { IsKeyboardFocusWithin: true } or ComboBox { IsDropDownOpen: true };
+
+    private void RaidMobBox_Opened(object? sender, EventArgs e) => _viewModel.RaidMobBoxInUse = true;
+
+    private void RaidMobBox_Closed(object? sender, EventArgs e) => _viewModel.RaidMobBoxInUse = sender is ComboBox { IsKeyboardFocusWithin: true };
+
     /// <summary>Opens the match list while the user types (but not when a pick puts text into the box).</summary>
     private void SearchCombo_TextChanged(object sender, TextChangedEventArgs e)
     {

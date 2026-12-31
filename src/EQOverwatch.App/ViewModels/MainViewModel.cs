@@ -110,6 +110,7 @@ public sealed partial class MainViewModel : ObservableObject
         PendingSharedTriggers.CollectionChanged += (_, _) => OnPendingSharedChanged();
         _pipeline.SharedTriggers.Offered += OnSharedOffered;
         _pipeline.Roster.Changed += OnRosterChanged;
+        _pipeline.Roster.PetLearned += OnPetLearned;
 
         Restore(settings);
         HookDiscord();
@@ -881,6 +882,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ─────────────────────────── refresh ───────────────────────────
 
+    /// <summary>The tables (Encounter DPS, Loot, Experience, ...) are filled again at most this often; triggers, alerts and timers don't wait.</summary>
+    public TimeSpan TableRefreshEvery { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>A fight that just ended shows this soon.</summary>
+    private static readonly TimeSpan FinishedFightEvery = TimeSpan.FromSeconds(1);
+
+    private DateTime _lastEncounterSync;
+    private IReadOnlyList<EncounterSnapshot>? _lastLiveCompleted;
+
     /// <summary>Call from a UI timer (about 4 times a second). Cheap when nothing changed.</summary>
     public void Refresh()
     {
@@ -919,6 +929,17 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        // A fight in progress is shown again every few seconds; one that ended (or came in from the history) almost at once.
+        bool finished = !ReferenceEquals(live.Completed, _lastLiveCompleted) || imported.Version != _lastHistoricalVersion;
+        TimeSpan wait = finished && TableRefreshEvery > FinishedFightEvery ? FinishedFightEvery : TableRefreshEvery;
+        DateTime syncNow = DateTime.UtcNow;
+        if (syncNow - _lastEncounterSync < wait)
+        {
+            return;
+        }
+
+        _lastEncounterSync = syncNow;
+        _lastLiveCompleted = live.Completed;
         bool importChanged = imported.Version != _lastHistoricalVersion;
         _lastLiveVersion = live.Version;
         _lastHistoricalVersion = imported.Version;
@@ -1195,7 +1216,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             PlaceRow(Participants, i, ranked[i].Name, r => r.Name, name => ranked.Skip(i + 1).Any(p => p.Name == name), () => new ParticipantRowViewModel());
             Participants[i].Update(i + 1, ranked[i], topDealt, encounter.DurationSeconds);
-            Participants[i].Benchmark = combined ? string.Empty : BenchmarkBadge(encounter, ranked[i]);
+            Participants[i].Benchmark = combined ? string.Empty : BenchmarkBadge(encounter, ranked[i], ranked);
         }
 
         IReadOnlyList<DamageTakenSnapshot> taken = encounter.TakenRows;
@@ -2126,6 +2147,7 @@ public sealed partial class MainViewModel : ObservableObject
         _overlays.PlacementChanged -= OnPlacementChanged;
         _pipeline.SharedTriggers.Offered -= OnSharedOffered;
         _pipeline.Roster.Changed -= OnRosterChanged;
+        _pipeline.Roster.PetLearned -= OnPetLearned;
         foreach (WatchedLogConfig log in _subscribedLogs)
         {
             log.PropertyChanged -= OnLogPropertyChanged;

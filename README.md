@@ -89,6 +89,13 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.34.4
+- Encounter DPS updates every 5 seconds during a fight, overlays every 0.5 seconds, and other tables less often
+- The Drop Table updates only when loot is looted or left on a corpse
+- The boss name for a raid trigger no longer empties during a fight
+- Class Rank no longer shows several players of the same class as #1 right after a kill
+- Identifying a pet also moves its damage under its owner in earlier fights
+
 ### 1.34.3
 - Fixed level not updating after changing it at the Priest of Discord
 - Group size is recognized when your own characters are grouped

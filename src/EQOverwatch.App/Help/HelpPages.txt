@@ -100,7 +100,7 @@ Type the ability, its duration and cooldown, whose use to show and the overlays 
 # Encounter DPS
 ## Encounter DPS
 ### Fights
-Every fight from your logs is listed on the left. A fight ends after a set number of seconds with no combat (Settings, General). Filter by date or mob name; Ctrl-click or Shift-click several fights to see them as one. Type shows if the mob is Weak, Rare, a Raid Mob or a Raid Boss, like the Mob Card; it is blank for a normal mob and for one nobody has /conned in that zone.
+Every fight from your logs is listed on the left. A fight in progress updates every 5 seconds. A fight ends after a set number of seconds with no combat (Settings, General). Filter by date or mob name; Ctrl-click or Shift-click several fights to see them as one. Type shows if the mob is Weak, Rare, a Raid Mob or a Raid Boss, like the Mob Card; it is blank for a normal mob and for one nobody has /conned in that zone.
 ### The damage table
 Each player's damage, DPS, scaled DPS (over the whole fight), max hit, crits and hit rate, with class ranks. Pet damage counts under its owner when that is on (Raid, Players & Pets).
 ### Slow %
@@ -165,7 +165,7 @@ Send loot list sends the last list linked to raid chat; Send unlooted sends what
 
 ## Drop Table
 ### What it shows
-For each mob: how many were killed and what it dropped, how often. By Item turns it around: which mobs drop an item.
+For each mob: how many were killed and what it dropped, how often. By Item turns it around: which mobs drop an item. The table updates when an item is looted or left on a corpse, when you open it and when shared drops arrive; kills in between are counted then.
 ### Servers
 Normal Loot Servers and Random Loot Servers are each counted together. Vaniki, Lethar and Fangbreaker have special loot, so each has its own entry with only its own rates; grey items or mobs have dropped or been seen on other servers, but not there yet.
 ### Old and new zones
@@ -226,7 +226,7 @@ The first kill of each raid boss on your server and the guilds behind them, from
 ### Players
 Everyone your characters have seen: level, class and guild. Classes come from /who, raid and guild dumps and persona switches; each change is dated, so a player who changes class shows the new class on later fights and the old one on earlier fights.
 ### Pets
-To link a pet to its owner, target the pet and type /pet leader. Count a pet's damage under its owner merges pet damage into the owner's row.
+To link a pet to its owner, target the pet and type /pet leader. Count a pet's damage under its owner merges pet damage into the owner's row. Earlier fights on that server are corrected too, when the owner was in the fight or it was in the 12 hours before; a fight in progress is corrected once it ends. Charmed mobs are left out.
 
 ## Guild
 ### Guild

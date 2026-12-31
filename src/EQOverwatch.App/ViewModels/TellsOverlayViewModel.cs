@@ -5,7 +5,25 @@ using EQOverwatch.Core.Progress;
 namespace EQOverwatch.App.ViewModels;
 
 /// <summary>One unanswered tell on the Tells overlay.</summary>
-public sealed record TellOverlayRow(string To, string From, string Text, string Ago);
+public sealed partial class TellOverlayRow : ObservableObject
+{
+    public TellOverlayRow(string to, string from, string text, DateTime utc)
+    {
+        (To, From, Text, Utc) = (to, from, text, utc);
+    }
+
+    public string To { get; }
+
+    public string From { get; }
+
+    public string Text { get; }
+
+    public DateTime Utc { get; }
+
+    /// <summary>"now", "2m": the only part of a row that changes while it waits.</summary>
+    [ObservableProperty]
+    private string _ago = string.Empty;
+}
 
 /// <summary>One open dynamic zone on the Tells overlay: "Vex Thal 4:55:12", red under 15 minutes.</summary>
 public sealed record DzOverlayRow(string Zone, string Remaining, bool Ending, string Members);
@@ -25,7 +43,6 @@ public sealed partial class TellsOverlayViewModel : ObservableObject
     private long _version = -1;
     private long _noticeVersion = -1;
     private int _noticeCount;
-    private DateTime _lastBuild;
 
     public TellsOverlayViewModel(TellInbox inbox, Func<DateTime>? utcNow = null, OverlayNoticeFeed? notices = null, DynamicZoneTracker? zones = null)
     {
@@ -33,6 +50,57 @@ public sealed partial class TellsOverlayViewModel : ObservableObject
         _inbox = inbox ?? throw new ArgumentNullException(nameof(inbox));
         _notices = notices;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
+    }
+
+    /// <summary>Calls <paramref name="handler"/> when a tell, roll, linkdead notice or dynamic zone comes or goes (on any thread).</summary>
+    public void Watch(Action handler)
+    {
+        _inbox.Updated += handler;
+        if (_notices is not null)
+        {
+            _notices.Updated += handler;
+        }
+
+        if (_zones is not null)
+        {
+            _zones.Updated += handler;
+        }
+    }
+
+    public void Unwatch(Action handler)
+    {
+        _inbox.Updated -= handler;
+        if (_notices is not null)
+        {
+            _notices.Updated -= handler;
+        }
+
+        if (_zones is not null)
+        {
+            _zones.Updated -= handler;
+        }
+    }
+
+    /// <summary>
+    /// When to <see cref="Tick"/> again with nothing new: in a second while a dynamic zone counts down, when the next notice goes away,
+    /// in a minute while a tell waits (its age), or null: not until something happens.
+    /// </summary>
+    public TimeSpan? NextTick()
+    {
+        if (ZoneRows.Count > 0)
+        {
+            return TimeSpan.FromSeconds(1);
+        }
+
+        TimeSpan? next = Rows.Count > 0 ? TimeSpan.FromMinutes(1) : null;
+        if (RecentNotices.Count > 0)
+        {
+            TimeSpan ends = RecentNotices.Min(n => n.Ends) - _utcNow() + TimeSpan.FromMilliseconds(50);
+            ends = ends < TimeSpan.FromMilliseconds(50) ? TimeSpan.FromMilliseconds(50) : ends;
+            next = next is { } n && n < ends ? n : ends;
+        }
+
+        return next;
     }
 
     /// <summary>Rolls and linkdead players from the last 30 seconds, newest first.</summary>
@@ -53,7 +121,7 @@ public sealed partial class TellsOverlayViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasUnanswered;
 
-    /// <summary>Rebuilds when the inbox changed, and every 30 seconds so "2m" ages.</summary>
+    /// <summary>Rebuilds the tells when the inbox changed; otherwise only their ages move on.</summary>
     public void Tick()
     {
         DateTime now = _utcNow();
@@ -79,17 +147,26 @@ public sealed partial class TellsOverlayViewModel : ObservableObject
             }
         }
 
-        if (_inbox.Version == _version && now - _lastBuild < TimeSpan.FromSeconds(30))
+        if (_inbox.Version == _version)
         {
+            Age(now);
             return;
         }
 
         _version = _inbox.Version;
-        _lastBuild = now;
         List<TellEntry> waiting = _inbox.All().Where(t => t.IsUnanswered).ToList();
         CountText = waiting.Count == 0 ? string.Empty : $"{waiting.Count} unanswered";
         HasUnanswered = waiting.Count > 0;
-        Rows = waiting.Take(MaxRows).Select(t => new TellOverlayRow(t.Character, t.From, t.Text, Ago(now - t.Utc))).ToList();
+        Rows = waiting.Take(MaxRows).Select(t => new TellOverlayRow(t.Character, t.From, t.Text, t.Utc)).ToList();
+        Age(now);
+    }
+
+    private void Age(DateTime now)
+    {
+        foreach (TellOverlayRow row in Rows)
+        {
+            row.Ago = Ago(now - row.Utc);
+        }
     }
 
     /// <summary>"4:55:12".</summary>

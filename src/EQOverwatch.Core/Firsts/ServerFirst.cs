@@ -53,7 +53,12 @@ public sealed record ClassBenchmark(string Mob, string Class, int Fights, IReadO
     IReadOnlyList<double>? TopDps = null)
 {
     /// <summary>1 to 10 when <paramref name="dps"/> is among this class's 10 best shared fights on this boss, otherwise 0.</summary>
-    public int TopRank(double dps)
+    /// <param name="dps">The player's DPS over the whole fight.</param>
+    /// <param name="sameFight">
+    /// The others of the class in the same fight. Right after a kill the shared fights don't hold it yet, so those who did better
+    /// are counted too, unless they are already among the best.
+    /// </param>
+    public int TopRank(double dps, IReadOnlyList<double>? sameFight = null)
     {
         IReadOnlyList<double> top = TopDps ?? Array.Empty<double>();
         if (top.Count == 0 || dps <= 0 || (top.Count >= 10 && dps < top[9] - 0.05))
@@ -61,7 +66,21 @@ public sealed record ClassBenchmark(string Mob, string Class, int Fights, IReadO
             return 0;
         }
 
-        int rank = top.Count(v => v > dps + 0.05) + 1; // the fight itself may be among them (rounded to 0.1)
+        List<double> better = top.Where(v => v > dps + 0.05).ToList(); // the fight itself may be among them (rounded to 0.1)
+        int rank = better.Count + 1;
+        foreach (double other in (sameFight ?? Array.Empty<double>()).Where(o => o > dps + 0.05))
+        {
+            int shared = better.FindIndex(v => Math.Abs(v - other) <= 0.051);
+            if (shared >= 0)
+            {
+                better.RemoveAt(shared); // already counted
+            }
+            else
+            {
+                rank++;
+            }
+        }
+
         return rank <= 10 ? rank : 0;
     }
 
@@ -93,9 +112,9 @@ public sealed record ClassBenchmark(string Mob, string Class, int Fights, IReadO
     }
 
     /// <summary>"#1 WAR" to "#10 WAR" for the 10 best, else "Top 10% WAR", "Top 25% WAR", "Top 50% WAR", or empty.</summary>
-    public string Badge(double dps)
+    public string Badge(double dps, IReadOnlyList<double>? sameFight = null)
     {
-        if (TopRank(dps) is > 0 and int rank)
+        if (TopRank(dps, sameFight) is > 0 and int rank)
         {
             return "#" + rank.ToString(CultureInfo.InvariantCulture) + " " + Class;
         }

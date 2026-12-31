@@ -4,7 +4,7 @@ using EQOverwatch.App.ViewModels;
 
 namespace EQOverwatch.App.Overlays;
 
-/// <summary>Your characters' unanswered tells. Refreshed every second from the tell inbox.</summary>
+/// <summary>Your characters' unanswered tells. Refreshed when a tell comes or is answered.</summary>
 public partial class TellsOverlayWindow : OverlayWindowBase
 {
     private readonly DispatcherTimer _timer;
@@ -14,13 +14,29 @@ public partial class TellsOverlayWindow : OverlayWindowBase
         InitializeComponent();
         OverlayName = OverlayKind.Tells.Title();
         DataContext = viewModel;
-        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
-        _timer.Tick += (_, _) => viewModel.Tick();
+        _timer = new DispatcherTimer(DispatcherPriority.Background);
+        void Show()
+        {
+            _timer.Stop();
+            viewModel.Tick();
+            if (viewModel.NextTick() is { } next)
+            {
+                _timer.Interval = next;
+                _timer.Start();
+            }
+        }
+
+        void Changed() => Dispatcher.BeginInvoke(DispatcherPriority.Background, Show);
+        _timer.Tick += (_, _) => Show();
         Loaded += (_, _) =>
         {
-            viewModel.Tick();
-            _timer.Start();
+            viewModel.Watch(Changed);
+            Show();
         };
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) =>
+        {
+            viewModel.Unwatch(Changed);
+            _timer.Stop();
+        };
     }
 }

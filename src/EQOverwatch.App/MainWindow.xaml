@@ -990,6 +990,7 @@
                                                       ToolTip="Pick a mob you have fought, or type a new name. Leave empty to match any boss."
                                                       ItemsSource="{Binding MobSuggestions}" TextSearch.TextPath="Name"
                                                       Text="{Binding RaidMobName, UpdateSourceTrigger=PropertyChanged}"
+                                                      IsKeyboardFocusWithinChanged="RaidMobBox_InUseChanged" DropDownOpened="RaidMobBox_Opened" DropDownClosed="RaidMobBox_Closed"
                                                       TextBoxBase.TextChanged="SearchCombo_TextChanged"
                                                       PreviewTextInput="SearchCombo_UserInput" PreviewKeyDown="SearchCombo_UserInput">
                                                 <ComboBox.ItemTemplate>

@@ -135,6 +135,12 @@ public sealed partial class DropStore : ITriggerLineSink
     /// <summary>Goes up whenever the table changes.</summary>
     public long Version => Interlocked.Read(ref _version);
 
+    private long _lootVersion;
+
+    /// <summary>Like <see cref="Version"/>, but live kills and coin alone don't count: it goes up when an item is looted or left on a corpse
+    /// (and when logs or shared drops are read in). The Drop Table is rebuilt by it.</summary>
+    public long LootVersion => Interlocked.Read(ref _lootVersion);
+
     /// <summary>The name this install's drops go out under in files it exports: random, and changeable; never a character name.</summary>
     public string Tag
     {
@@ -201,9 +207,10 @@ public sealed partial class DropStore : ITriggerLineSink
             List<Event> into = _liveDuringScan.TryGetValue(key, out List<Event>? held) ? held : _events;
             int before = into.Count;
             Read(state, message, ToUnix(receivedUtc), zone, ObserverFor(key), into);
-            if (into.Count != before && ReferenceEquals(into, _events))
+            bool loot = message.StartsWith("--", StringComparison.Ordinal); // looted or left; one that was left and then looted keeps the count
+            if (ReferenceEquals(into, _events) && (loot || into.Count != before))
             {
-                Changed();
+                Changed(loot);
             }
         }
     }
@@ -225,7 +232,7 @@ public sealed partial class DropStore : ITriggerLineSink
 
             if (_events.Count != before)
             {
-                Changed();
+                Changed(loot: false);
             }
         }
     }
@@ -1685,6 +1692,7 @@ public sealed partial class DropStore : ITriggerLineSink
         }
 
         Interlocked.Increment(ref _version);
+        Interlocked.Increment(ref _lootVersion);
     }
 
     private void Load(StoreFile saved)
@@ -1877,10 +1885,14 @@ public sealed partial class DropStore : ITriggerLineSink
         }
     }
 
-    private void Changed()
+    private void Changed(bool loot = true)
     {
         _dirty = true;
         Interlocked.Increment(ref _version);
+        if (loot)
+        {
+            Interlocked.Increment(ref _lootVersion);
+        }
     }
 
     private int ObserverFor(string key)

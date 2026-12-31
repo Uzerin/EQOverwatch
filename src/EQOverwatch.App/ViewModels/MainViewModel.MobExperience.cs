@@ -23,6 +23,7 @@ public sealed partial class MainViewModel
 {
     private const string AllLevels = "All";
     private static readonly TimeSpan MobExperienceFlushEvery = TimeSpan.FromSeconds(10);
+    private DateTime _lastMobExperienceRebuild;
 
     private long _mobExperienceVersionShown = -1;
     private DateTime _lastMobExperienceFlush;
@@ -154,8 +155,9 @@ public sealed partial class MainViewModel
             _pipeline.MobExperience.Flush();
         }
 
-        if (_pipeline.MobExperience.Version != _mobExperienceVersionShown)
+        if (_pipeline.MobExperience.Version != _mobExperienceVersionShown && nowUtc - _lastMobExperienceRebuild >= TableRefreshEvery)
         {
+            _lastMobExperienceRebuild = nowUtc;
             RebuildMobExperience(levelsToo: true);
         }
     }

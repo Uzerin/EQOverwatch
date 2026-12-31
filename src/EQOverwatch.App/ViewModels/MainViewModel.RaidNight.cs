@@ -87,6 +87,7 @@ public sealed partial class MainViewModel
 
     private readonly RaidRosterStore _raidRoster;
     private volatile bool _lootDirty = true;
+    private DateTime _lastLootRebuild;
     private bool _toolsDirty = true;
     private DateTime _lastAttendanceScan;
 
@@ -107,8 +108,10 @@ public sealed partial class MainViewModel
         RefreshSyncStatus();
         RefreshArchive();
 
-        if (_lootDirty && !HoldTables)
+        DateTime utc = DateTime.UtcNow;
+        if (_lootDirty && !HoldTables && utc - _lastLootRebuild >= TableRefreshEvery)
         {
+            _lastLootRebuild = utc;
             _lootDirty = false;
             RebuildLoot();
         }

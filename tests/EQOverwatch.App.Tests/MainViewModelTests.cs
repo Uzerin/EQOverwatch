@@ -218,6 +218,7 @@ public partial class MainViewModelTests
             Pipeline = new CompanionPipeline(TimeSpan.FromSeconds(settings.EncounterTimeoutSeconds));
             Vm = new MainViewModel(Pipeline, Service, settings, Overlays, Audio, Dialogs, Theme, Clipboard, () => Now, Updates, url => OpenedUrls.Add(url), CharacterPresenter, CharacterStore, bossHistory: BossHistory, dataDirectory: savesData ? _dir : null)
             {
+                TableRefreshEvery = TimeSpan.Zero, // every Refresh() shows what changed
                 ReloadOnStart = false, // tests start the background reload themselves, so it never races the test
             };
         }

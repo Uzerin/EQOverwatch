@@ -25,6 +25,9 @@ public sealed class OverlayNoticeFeed
 
     public long Version => Interlocked.Read(ref _version);
 
+    /// <summary>Raised after every change, on the thread that made it (possibly while it is still locked: only hand it on).</summary>
+    public event Action? Updated;
+
     /// <summary>Adds a notice unless the same text came in the last few seconds; returns whether it was added.</summary>
     public bool Add(string kind, string text, DateTime utc)
     {
@@ -40,6 +43,7 @@ public sealed class OverlayNoticeFeed
         }
 
         Interlocked.Increment(ref _version);
+        Updated?.Invoke();
         return true;
     }
 
@@ -76,6 +80,7 @@ public sealed class OverlayNoticeFeed
         if (changed)
         {
             Interlocked.Increment(ref _version);
+            Updated?.Invoke();
         }
     }
 }

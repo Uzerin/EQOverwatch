@@ -27,7 +27,7 @@ public sealed partial class MainViewModel
 {
     public const string AllDropZones = "All zones";
     private static readonly TimeSpan DropsFlushEvery = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan DropsRebuildEvery = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan DropsRebuildEvery = TimeSpan.FromSeconds(5);
 
     private long _dropsVersionShown = -1;
     private DateTime _lastDropsFlush;
@@ -302,6 +302,17 @@ public sealed partial class MainViewModel
         }
     }
 
+    private long _dropsKillsShown = -1;
+
+    /// <summary>The Drop Table was opened: it catches up with the kills counted since it was last filled.</summary>
+    private void ShowNewestDrops()
+    {
+        if (!HoldTables && _pipeline.Drops.Version != _dropsKillsShown)
+        {
+            RebuildDrops(tableToo: true);
+        }
+    }
+
     private void RefreshDrops(DateTime nowUtc)
     {
         _pipeline.Drops.ResolveExpired(nowUtc);
@@ -317,7 +328,7 @@ public sealed partial class MainViewModel
         PruneOldFights(nowUtc);
         RefreshFightHistory(nowUtc);
         UpdateHistoryLoad(nowUtc);
-        if (!HoldTables && _pipeline.Drops.Version != _dropsVersionShown && nowUtc - _lastDropsRebuild >= DropsRebuildEvery)
+        if (!HoldTables && _pipeline.Drops.LootVersion != _dropsVersionShown && nowUtc - _lastDropsRebuild >= DropsRebuildEvery)
         {
             RebuildDrops(tableToo: true);
         }
@@ -335,7 +346,8 @@ public sealed partial class MainViewModel
         try
         {
             DropStore store = _pipeline.Drops;
-            _dropsVersionShown = store.Version;
+            _dropsVersionShown = store.LootVersion;
+            _dropsKillsShown = store.Version;
             _lastDropsRebuild = DateTime.UtcNow;
 
             List<string> all = store.Servers().ToList();

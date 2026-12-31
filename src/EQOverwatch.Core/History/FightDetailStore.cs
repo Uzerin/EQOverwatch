@@ -44,14 +44,7 @@ public sealed class FightDetailStore
             if (!File.Exists(path))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                string temp = path + ".tmp";
-                using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
-                using (var gzip = new GZipStream(file, CompressionLevel.Optimal))
-                {
-                    JsonSerializer.Serialize(gzip, full, FightCache.JsonOptions);
-                }
-
-                File.Move(temp, path, overwrite: true);
+                Write(path, full);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -60,6 +53,36 @@ public sealed class FightDetailStore
         }
 
         return FightCache.Summarize(full) with { DetailsSaved = true };
+    }
+
+    /// <summary>Writes a corrected full fight over its saved detail. Does nothing when no detail is kept for it.</summary>
+    public void Rewrite(EncounterSnapshot full)
+    {
+        ArgumentNullException.ThrowIfNull(full);
+        string path = PathOf(full);
+        try
+        {
+            if (File.Exists(path))
+            {
+                Write(path, full);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the old detail stays
+        }
+    }
+
+    private static void Write(string path, EncounterSnapshot full)
+    {
+        string temp = path + ".tmp";
+        using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        using (var gzip = new GZipStream(file, CompressionLevel.Optimal))
+        {
+            JsonSerializer.Serialize(gzip, full, FightCache.JsonOptions);
+        }
+
+        File.Move(temp, path, overwrite: true);
     }
 
     /// <summary>The full fight saved for this summary, or null (no file, or it can't be read).</summary>

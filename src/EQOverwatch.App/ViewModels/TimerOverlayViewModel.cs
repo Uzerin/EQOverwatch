@@ -172,7 +172,7 @@ public sealed class TimerOverlayViewModel : ObservableObject
     /// <summary>Soonest-expiring bar first.</summary>
     public ObservableCollection<TimerBarViewModel> Bars { get; } = new();
 
-    /// <summary>Call from the overlay's 50ms dispatcher timer.</summary>
+    /// <summary>Call from the overlay's dispatcher timer (every half second).</summary>
     public void Tick()
     {
         DateTime now = _utcNow();

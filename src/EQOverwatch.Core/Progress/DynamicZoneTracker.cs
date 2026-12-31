@@ -33,6 +33,9 @@ public sealed partial class DynamicZoneTracker : ITriggerLineSink
 
     public long Version => Interlocked.Read(ref _version);
 
+    /// <summary>Raised after every change, on the thread that made it (possibly while it is still locked: only hand it on).</summary>
+    public event Action? Updated;
+
     [GeneratedRegex(@"^(?<who>[A-Za-z]+) has been added to (?<zone>.+)\.$")]
     private static partial Regex AddedRegex();
 
@@ -150,6 +153,7 @@ public sealed partial class DynamicZoneTracker : ITriggerLineSink
     private void Changed()
     {
         Interlocked.Increment(ref _version);
+        Updated?.Invoke();
         if (_path is null)
         {
             return;

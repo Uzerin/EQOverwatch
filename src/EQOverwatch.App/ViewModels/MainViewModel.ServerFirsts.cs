@@ -340,6 +340,7 @@ public sealed partial class MainViewModel
 
         ShowServerFirsts_();
         UpdateShareSummaries();
+        RefreshParticipants(); // the open fight's Class Rank follows the new figures
     }
 
     /// <summary>The firsts of a server (empty before they are downloaded).</summary>
@@ -391,7 +392,11 @@ public sealed partial class MainViewModel
         return badge.EndsWith(" " + player.Class, StringComparison.Ordinal) ? badge[..^(player.Class.Length + 1)] : badge;
     }
 
-    public string BenchmarkBadge(EncounterSnapshot fight, ParticipantSnapshot player)
+    public string BenchmarkBadge(EncounterSnapshot fight, ParticipantSnapshot player) =>
+        BenchmarkBadge(fight, player, fight.Participants.Any(p => p.Class.Length > 0) ? fight.Participants : fight.WithClassesAt(ClassLabelAt).Participants);
+
+    /// <summary>The same, given everyone in the fight with their classes.</summary>
+    private string BenchmarkBadge(EncounterSnapshot fight, ParticipantSnapshot player, IReadOnlyList<ParticipantSnapshot> everyone)
     {
         if (string.IsNullOrEmpty(player.Class) || player.TotalDamage <= 0)
         {
@@ -400,7 +405,9 @@ public sealed partial class MainViewModel
 
         ClassBenchmark? bench = FirstsOn(fight.Server).Benchmark(fight.TargetName, player.Class);
         // Shared fights are measured over the whole fight (damage ÷ fight length), so this one is too: SDPS, not the player's own active time.
-        return bench is { Fights: >= 5 } ? bench.Badge(player.ScaledDps) : string.Empty;
+        return bench is { Fights: >= 5 }
+            ? bench.Badge(player.ScaledDps, everyone.Where(p => p.Class == player.Class && p.Name != player.Name).Select(p => p.ScaledDps).ToList())
+            : string.Empty;
     }
 
     private void ShowServerFirsts_()
