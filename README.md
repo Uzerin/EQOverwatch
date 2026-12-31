@@ -89,6 +89,10 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.34.5
+- Reverted change to overlay update speed
+- Right-click a tell to mark it as read
+
 ### 1.34.4
 - Encounter DPS updates every 5 seconds during a fight, overlays every 0.5 seconds, and other tables less often
 - The Drop Table updates only when loot is looted or left on a corpse

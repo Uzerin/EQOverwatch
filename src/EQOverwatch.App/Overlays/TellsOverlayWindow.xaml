@@ -93,8 +93,10 @@
                 <ItemsControl ItemsSource="{Binding Rows}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Margin="0,0,0,2" Padding="6,2" CornerRadius="3" Background="{DynamicResource RowBackdropBrush}">
-                                <DockPanel LastChildFill="True">
+                            <Border Margin="0,0,0,2" Padding="6,2" CornerRadius="3" Background="{DynamicResource RowBackdropBrush}"
+                                    MouseRightButtonUp="OnTellRightClick">
+                                <!-- Not quite clear: a fully clear spot lets the click through to the game. -->
+                                <DockPanel LastChildFill="True" Background="#01000000">
                                     <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource OverlaySmallTextStyle}" Text="{Binding Ago}"/>
                                     <TextBlock TextTrimming="CharacterEllipsis" Style="{StaticResource OverlayTextStyle}">
                                         <Run Text="{Binding To, Mode=OneWay}"/><Run Text=" ← "/><Run FontWeight="SemiBold" Text="{Binding From, Mode=OneWay}"/><Run Text=": "/><Run Text="{Binding Text, Mode=OneWay}"/>

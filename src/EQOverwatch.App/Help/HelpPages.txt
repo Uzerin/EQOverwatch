@@ -302,7 +302,7 @@ Open a layer, then drag labels, or click the map to add one. Save layer writes i
 ### Chat
 Every chat channel your characters saw, with a tab per channel. Search finds messages and speakers in every channel.
 ### Tells
-Your tells on the server picked at the top, with unanswered ones marked. Mark all read clears them.
+Your tells on the server picked at the top, with unanswered ones marked. Right-click a tell to mark it as read, here or on the Tells overlay (also while overlays are locked). Mark all read clears them all.
 
 ## Log Search
 ### Log Search

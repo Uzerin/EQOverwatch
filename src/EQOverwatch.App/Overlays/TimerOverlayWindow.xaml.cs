@@ -5,10 +5,10 @@ using EQOverwatch.Core;
 
 namespace EQOverwatch.App.Overlays;
 
-/// <summary>Flash alerts and countdown bars for one category (Buffs, Debuffs, Songs, Raid Triggers or CH Chain). Refreshed every half second.</summary>
+/// <summary>Flash alerts and countdown bars for one category (Buffs, Debuffs, Songs, Raid Triggers or CH Chain). Refreshed ten times a second.</summary>
 public partial class TimerOverlayWindow : OverlayWindowBase
 {
-    public static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(500);
+    public static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(100);
 
     /// <summary>How often a locked overlay looks whether Ctrl is held (nothing is drawn for it).</summary>
     private static readonly TimeSpan CtrlInterval = TimeSpan.FromMilliseconds(200);

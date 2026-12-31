@@ -523,6 +523,15 @@ public partial class MainWindow : Window
     /// <summary>Remembers that the next text change in a search box comes from the keyboard, not from picking an item.</summary>
     private void SearchCombo_UserInput(object sender, EventArgs e) => _userTyping = true;
 
+    /// <summary>A right-click on an unanswered tell marks it read.</summary>
+    private void TellRow_MarkRead(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is DataGridRow { DataContext: ViewModels.TellRowView row })
+        {
+            _viewModel.MarkTellRead(row);
+        }
+    }
+
     /// <summary>While the raid trigger's boss box is used, its list isn't rebuilt under the user.</summary>
     private void RaidMobBox_InUseChanged(object sender, DependencyPropertyChangedEventArgs e) =>
         _viewModel.RaidMobBoxInUse = sender is ComboBox { IsKeyboardFocusWithin: true } or ComboBox { IsDropDownOpen: true };

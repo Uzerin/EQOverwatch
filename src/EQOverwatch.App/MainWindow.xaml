@@ -4939,9 +4939,11 @@
                                       IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled">
                                 <DataGrid.RowStyle>
                                     <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                        <EventSetter Event="MouseRightButtonUp" Handler="TellRow_MarkRead"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsUnanswered}" Value="True">
                                                 <Setter Property="FontWeight" Value="SemiBold"/>
+                                                <Setter Property="ToolTip" Value="Right-click to mark as read"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>

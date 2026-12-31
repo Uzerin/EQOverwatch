@@ -7,18 +7,20 @@ namespace EQOverwatch.App.ViewModels;
 /// <summary>One unanswered tell on the Tells overlay.</summary>
 public sealed partial class TellOverlayRow : ObservableObject
 {
-    public TellOverlayRow(string to, string from, string text, DateTime utc)
+    public TellOverlayRow(TellEntry tell)
     {
-        (To, From, Text, Utc) = (to, from, text, utc);
+        Tell = tell;
     }
 
-    public string To { get; }
+    public TellEntry Tell { get; }
 
-    public string From { get; }
+    public string To => Tell.Character;
 
-    public string Text { get; }
+    public string From => Tell.From;
 
-    public DateTime Utc { get; }
+    public string Text => Tell.Text;
+
+    public DateTime Utc => Tell.Utc;
 
     /// <summary>"now", "2m": the only part of a row that changes while it waits.</summary>
     [ObservableProperty]
@@ -157,8 +159,19 @@ public sealed partial class TellsOverlayViewModel : ObservableObject
         List<TellEntry> waiting = _inbox.All().Where(t => t.IsUnanswered).ToList();
         CountText = waiting.Count == 0 ? string.Empty : $"{waiting.Count} unanswered";
         HasUnanswered = waiting.Count > 0;
-        Rows = waiting.Take(MaxRows).Select(t => new TellOverlayRow(t.Character, t.From, t.Text, t.Utc)).ToList();
+        Rows = waiting.Take(MaxRows).Select(t => new TellOverlayRow(t)).ToList();
         Age(now);
+    }
+
+    /// <summary>A tell was right-clicked: it leaves the overlay and no longer counts as unanswered.</summary>
+    public void MarkRead(TellOverlayRow row)
+    {
+        if (_inbox.MarkRead(row.Tell))
+        {
+            _ = Task.Run(_inbox.Flush);
+        }
+
+        Tick();
     }
 
     private void Age(DateTime now)

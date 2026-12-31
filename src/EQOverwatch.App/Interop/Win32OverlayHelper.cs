@@ -21,9 +21,10 @@ public static class Win32OverlayHelper
     /// Applies (or removes) click-through on <paramref name="window"/>. Always sets WS_EX_LAYERED and WS_EX_TOOLWINDOW.
     /// When click-through is on it also sets WS_EX_TRANSPARENT and WS_EX_NOACTIVATE so the overlay can never steal focus
     /// from the game; turning it off clears both so the window can be moved and resized.
+    /// With <paramref name="neverActivate"/> the window takes clicks without taking the focus from the game.
     /// Creates the native window handle if the window has not been shown yet.
     /// </summary>
-    public static void SetClickThrough(Window window, bool isClickThrough)
+    public static void SetClickThrough(Window window, bool isClickThrough, bool neverActivate = false)
     {
         ArgumentNullException.ThrowIfNull(window);
 
@@ -38,6 +39,7 @@ public static class Win32OverlayHelper
         else
         {
             style &= ~(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
+            style |= neverActivate ? WS_EX_NOACTIVATE : 0;
         }
 
         SetExStyle(hwnd, style);
@@ -69,6 +71,22 @@ public static class Win32OverlayHelper
 
     /// <summary>True while either Ctrl key is held (read from the keyboard itself, so it works while the game has focus).</summary>
     public static bool IsCtrlDown() => (GetAsyncKeyState(0x11) & 0x8000) != 0;
+
+    /// <summary>True while the left or right mouse button is held, in any program.</summary>
+    public static bool IsMouseButtonDown() => ((GetAsyncKeyState(0x01) | GetAsyncKeyState(0x02)) & 0x8000) != 0;
+
+    /// <summary>Where the mouse is on the screen, in pixels (also over other programs), or null.</summary>
+    public static Point? CursorPosition() => GetCursorPos(out NativePoint p) ? new Point(p.X, p.Y) : null;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out NativePoint point);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);

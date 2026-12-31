@@ -139,6 +139,25 @@ public sealed partial class TellInbox : ITriggerLineSink
         }
     }
 
+    /// <summary>Marks one tell as seen, so it no longer counts as unanswered. False when it already was, or is no longer kept.</summary>
+    public bool MarkRead(TellEntry tell)
+    {
+        ArgumentNullException.ThrowIfNull(tell);
+        long time = LogHistoryReader.ToUnix(tell.Utc);
+        lock (_gate)
+        {
+            if (_tells.FirstOrDefault(t => !t.Read && !t.Answered && t.Time == time && Same(t, tell.Character, tell.Server)
+                                           && t.From == tell.From && t.Text == tell.Text) is not { } found)
+            {
+                return false;
+            }
+
+            found.Read = true;
+            Changed();
+            return true;
+        }
+    }
+
     /// <summary>Marks every tell (or only those <paramref name="on"/> a server) as seen, so none counts as unanswered.</summary>
     public void MarkAllRead(string? on = null)
     {

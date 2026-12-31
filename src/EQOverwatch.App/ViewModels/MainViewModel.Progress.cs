@@ -12,7 +12,11 @@ using EQOverwatch.Core.Progress;
 namespace EQOverwatch.App.ViewModels;
 
 /// <summary>A tell on the Tells tab.</summary>
-public sealed record TellRowView(string When, string To, string From, string Message, string Answered, bool IsUnanswered);
+public sealed record TellRowView(string When, string To, string From, string Message, string Answered, bool IsUnanswered)
+{
+    /// <summary>The tell itself, to mark it read.</summary>
+    public TellEntry? Tell { get; init; }
+}
 
 // Skills, tradeskills and faction (shown in each character's window) and the Tells tab, all read from the logs.
 public sealed partial class MainViewModel
@@ -80,6 +84,16 @@ public sealed partial class MainViewModel
         _pipeline.TellInbox.MarkAllRead(ToolsServerFilter);
         _ = Task.Run(_pipeline.TellInbox.Flush);
         RebuildTells();
+    }
+
+    /// <summary>A tell was right-clicked on the Tells tab.</summary>
+    public void MarkTellRead(TellRowView row)
+    {
+        if (row.Tell is { IsUnanswered: true } tell && _pipeline.TellInbox.MarkRead(tell))
+        {
+            _ = Task.Run(_pipeline.TellInbox.Flush);
+            RebuildTells();
+        }
     }
 
     /// <summary>Loads the saved numbers and reads the history of every watched log not read before.</summary>
@@ -259,7 +273,7 @@ public sealed partial class MainViewModel
                 string when = local.Date == today
                     ? local.ToString("t", CultureInfo.CurrentCulture)
                     : local.ToString("MMM d, t", CultureInfo.CurrentCulture);
-                return new TellRowView(when, label(t), t.From, t.Text, t.Answered ? "Yes" : string.Empty, t.IsUnanswered);
+                return new TellRowView(when, label(t), t.From, t.Text, t.Answered ? "Yes" : string.Empty, t.IsUnanswered) { Tell = t };
             })
             .ToList();
     }
