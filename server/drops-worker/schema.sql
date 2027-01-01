@@ -488,3 +488,95 @@ CREATE TABLE IF NOT EXISTS exp_levels (
   updated INTEGER NOT NULL,
   PRIMARY KEY (server, contributor)
 );
+
+-- The ZEM Checklist kills of the admin's own characters (written and read with the admin key only), as one JSON list an install:
+-- [[server, character number, zone, heat (0 not hot, 1 hot), level, mob level, kills, average percent, rate known], ...].
+CREATE TABLE IF NOT EXISTS zem_kills (
+  contributor TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated INTEGER NOT NULL
+);
+
+-- Guild DKP (src/dkp.js). Not tied to any sharing id: a guild is reached with its invite code, and each app by its own key for that guild
+-- (only the key's hash is kept). settings: { share, interval, values: [{ x expansion, f from, d DKP per tick }], ranks: { rank: role }, leaderRank }.
+CREATE TABLE IF NOT EXISTS dkp_guilds (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  server TEXT NOT NULL,
+  test INTEGER NOT NULL DEFAULT 0,
+  settings TEXT NOT NULL,
+  leader_change TEXT NOT NULL DEFAULT '',   -- { adds, drops, ranks, by, who, at } while a leader change waits
+  full INTEGER NOT NULL DEFAULT 0,          -- members in the last complete guild dump
+  due INTEGER NOT NULL DEFAULT 0,           -- when something waiting happens by itself
+  rev INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL
+);
+
+-- One row for the change each guild is at: two changes at the same moment can't take the same number.
+CREATE TABLE IF NOT EXISTS dkp_revs (
+  guild TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  PRIMARY KEY (guild, rev)
+) WITHOUT ROWID;
+
+-- Every character of the guild's roster, with its DKP. state: here, missing (from a complete dump) or left.
+CREATE TABLE IF NOT EXISTS dkp_chars (
+  guild TEXT NOT NULL,
+  name TEXT NOT NULL,
+  shown TEXT NOT NULL,
+  level INTEGER NOT NULL DEFAULT 0,
+  class TEXT NOT NULL DEFAULT '',
+  rank TEXT NOT NULL DEFAULT '',
+  alt INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  main TEXT NOT NULL DEFAULT '',
+  main_by TEXT NOT NULL DEFAULT '',         -- note, or leader (never changed by a dump)
+  player TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'here',
+  balance REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (guild, name)
+) WITHOUT ROWID;
+
+-- The apps that joined or asked to. An empty key: a player who is in asks for more characters.
+CREATE TABLE IF NOT EXISTS dkp_joins (
+  guild TEXT NOT NULL,
+  id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  player TEXT NOT NULL DEFAULT '',
+  names TEXT NOT NULL,
+  status TEXT NOT NULL,                     -- waiting, active or declined
+  asked INTEGER NOT NULL,
+  approved TEXT NOT NULL DEFAULT '',        -- { by, at } once an officer approved a returning leader
+  PRIMARY KEY (guild, id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS dkp_joins_key ON dkp_joins (guild, key);
+
+CREATE TABLE IF NOT EXISTS dkp_ticks (
+  guild TEXT NOT NULL,
+  id INTEGER NOT NULL,
+  t INTEGER NOT NULL,
+  dkp REAL NOT NULL,
+  by TEXT NOT NULL,
+  names TEXT NOT NULL,
+  undone INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (guild, id)
+) WITHOUT ROWID;
+
+-- Every DKP change; nothing is ever taken out. kind: tick, item, adjust, import, undo, or without a name: guild (a note), award and delete (one line for a whole tick).
+CREATE TABLE IF NOT EXISTS dkp_entries (
+  id INTEGER PRIMARY KEY,
+  guild TEXT NOT NULL,
+  t INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  change REAL NOT NULL,
+  reason TEXT NOT NULL,
+  by TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  item TEXT NOT NULL DEFAULT '',
+  tick INTEGER NOT NULL DEFAULT 0,
+  undone INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS dkp_entries_name ON dkp_entries (guild, name);
+CREATE INDEX IF NOT EXISTS dkp_entries_kind ON dkp_entries (guild, kind, t);
+CREATE INDEX IF NOT EXISTS dkp_entries_log ON dkp_entries (guild, id) WHERE tick = 0 OR name = ''; -- the shared history: a tick is one line

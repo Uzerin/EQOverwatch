@@ -1864,6 +1864,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void RefreshEdition();
 
+    partial void OnEditionFilesWritten(IReadOnlyList<(string Character, string FileName)> written);
+
     partial void OnEditionOverlaysChanged();
 
     private AppSettings BuildCoreSettings() => new()

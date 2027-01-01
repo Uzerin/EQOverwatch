@@ -53,6 +53,7 @@
 //   DELETE /v1/hooks/{key}?id=I          forget it (X-Install-Key)
 //   POST   /v1/hooks/{key}/post          a post for that key's webhook (JSON, or multipart "payload" + "image" for a kill picture); the
 //                                        worker writes the message and posts each event once however many raiders send it
+//   *      /v1/dkp/...                   Guild DKP, behind a guild's invite code and the key an app gets by joining (see dkp.js)
 //   GET    /items                        the phone page: search shared drops, and your own items with your private phone link
 //   GET    /v1/items                     the servers with shared drops { servers: [...] }
 //   GET    /v1/items/{server}?q=T        drops of the first 50 items whose name contains T: { rows: [{ i, m, z, d, k }] } (d drops in k kills)
@@ -85,6 +86,7 @@ import { ICON_PNG_BASE64 } from "./icon.js";
 import { MOB_EXPANSION, ZONE_EXPANSION } from "./expansions.js";
 import { ZONE_TWINS, cleanZone, fightZone, isNewerName, isSafeZone, levelsSay, onlyZoneOf, splitVisits, twinMobs, zoneForLevel, zoneForRange, zoneTwin } from "./zones.js";
 import { buildLootBuckets } from "./buckets.js";
+import { dkp } from "./dkp.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_UNPACKED = 64 * 1024 * 1024;
@@ -361,7 +363,7 @@ async function countUploads(env, at) {
 
 const MIN_VERSION_KEY = "state/min-version";
 const SHARED_MINORS = 3; // the newest three minor versions may share: with 1.33 out, 1.31 and newer
-const OPEN_TO_ALL = new Set(["ping", "ids", "errors", "community", "sharing", "stats", "phone", "itemfocus", "hooks", "raidlink", "admin"]);
+const OPEN_TO_ALL = new Set(["ping", "ids", "errors", "community", "sharing", "stats", "phone", "itemfocus", "hooks", "raidlink", "dkp", "admin"]);
 let minVersion = { value: null, until: 0 };
 
 /**
@@ -707,6 +709,10 @@ async function route(request, env) {
     if (parts.length === 4 && parts[3] === "post" && method === "POST") return hookPost(request, env, key);
   }
 
+  if (parts[1] === "dkp" && parts.length >= 3) {
+    return dkp(request, env, parts, url);
+  }
+
   if (parts[1] === "raidlink" && parts.length === 3 && method === "POST") {
     if (!RAID_ROOM.test(parts[2])) return json({ error: "That isn't a raid link." }, 400);
     return raidLink(request, env, parts[2]);
@@ -755,6 +761,14 @@ async function route(request, env) {
 
     if (parts.length === 3 && (parts[2] === "blocked" || parts[2] === "locked") && (method === "POST" || method === "DELETE")) {
       return adminBlock(request, env, parts[2], method === "POST");
+    }
+
+    if (parts.length === 3 && parts[2] === "zem" && method === "GET") {
+      return zemDownload(env, url.searchParams.get("skip") || "");
+    }
+
+    if (parts.length === 4 && parts[2] === "zem" && method === "PUT" && ID.test(parts[3])) {
+      return zemUpload(request, env, parts[3]);
     }
 
     if (parts.length === 4 && parts[2] === "unblock" && method === "POST") {
@@ -1998,6 +2012,44 @@ async function expLevelsDownload(env, skip) {
   // The rows are stored as checked JSON, so they are passed on as they are.
   const players = (result.results || []).map((r) => `{"v":${JSON.stringify(r.server)},"r":${r.rated ? 1 : 0},"rows":${r.data}}`);
   return new Response(`{"players":[${players.join(",")}]}`, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+}
+
+const ZEM_FORMAT = "EQOverwatchZem";
+
+/** The ZEM Checklist's kills of the admin's own characters, one row an install, replaced each time. Only reached with the admin key. */
+async function zemUpload(request, env, id) {
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  let file = null;
+  if (bytes.length >= 20 && bytes.length <= 262144 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    try {
+      file = JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+    } catch {
+      file = null;
+    }
+  }
+
+  if (!file || file.format !== ZEM_FORMAT || !Array.isArray(file.rows) || file.rows.length > MAX_EXP_LEVELS) {
+    return json({ error: "That isn't a ZEM file." }, 400);
+  }
+
+  // [server, character (a number), zone, heat (0 not hot, 1 hot), level, mob level, kills, average percent, server's rate known]
+  const level = (v) => Number.isInteger(v) && v >= 1 && v <= 200;
+  const rows = file.rows.filter((r) => Array.isArray(r) && r.length === 9 && typeof r[0] === "string" && /^[a-z0-9_-]{2,40}$/.test(r[0])
+    && Number.isInteger(r[1]) && r[1] >= 1 && r[1] <= MAX_EXP_LEVELS && typeof r[2] === "string" && r[2].length >= 3 && r[2].length <= 80
+    && (r[3] === 0 || r[3] === 1) && level(r[4]) && level(r[5]) && Number.isInteger(r[6]) && r[6] > 0 && r[6] < 1e6
+    && typeof r[7] === "number" && r[7] > 0 && r[7] < 100 && (r[8] === 0 || r[8] === 1));
+  await env.DB.prepare(
+    "INSERT INTO zem_kills (contributor, data, updated) VALUES (?, ?, ?) " +
+    "ON CONFLICT(contributor) DO UPDATE SET data = excluded.data, updated = excluded.updated")
+    .bind(id, JSON.stringify(rows), Math.floor(Date.now() / 1000)).run();
+  return json({ ok: true, rows: rows.length });
+}
+
+/** The checklist kills of the admin's other installs, as { installs: [rows, ...] }. */
+async function zemDownload(env, skip) {
+  const result = await env.DB.prepare("SELECT data FROM zem_kills WHERE contributor <> ? ORDER BY updated DESC LIMIT 20").bind(skip).all();
+  return new Response(`{"installs":[${(result.results || []).map((r) => r.data).join(",")}]}`,
+    { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
 
 function count(v) {

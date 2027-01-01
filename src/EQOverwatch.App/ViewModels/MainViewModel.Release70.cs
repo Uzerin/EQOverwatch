@@ -59,6 +59,7 @@ public sealed partial class MainViewModel
             return;
         }
 
+        OnEditionFilesWritten(written);
         bool characters = false, raids = false;
         var refreshed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach ((string _, string fileName) in written)
