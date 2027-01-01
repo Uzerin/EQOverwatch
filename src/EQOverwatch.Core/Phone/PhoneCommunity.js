@@ -5,6 +5,8 @@ function eqoCommunity(c) {
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (x) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[x]; }); };
   var n = function (v) { return Number(v || 0).toLocaleString("en-US"); };
   var day = function (s) { var d = new Date(s + "T00:00:00Z"); return isNaN(d) ? esc(s) : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }); };
+  // A week's first day: 12/21/26.
+  var short = function (s) { var p = String(s).split("-"); return p.length === 3 ? +p[1] + "/" + +p[2] + "/" + p[0].slice(2) : esc(s); };
   var label = function (s) { return s === "others" ? "All others" : s.charAt(0).toUpperCase() + s.slice(1); };
   // A number stays on the same line as the words after it ("4,701 leveling hours" never splits).
   var keep = function (s) { return String(s).replace(/(\d) /g, "$1\u00a0").replace(/(\d\u00a0[a-z]+) (?=[a-z])/g, "$1\u00a0"); };
@@ -28,17 +30,17 @@ function eqoCommunity(c) {
   h += '<div class="eqc"><div class="eqc-h">EQ Overwatch' + (c.updated > 0 ? ' <small id="eqc-ago">' + ago(c.updated) + "</small>" : "") + "</div>";
   h += row("Players", n(c.today) + " today · " + n(c.week) + " last 7 days · " + n(c.ever) + " all time" + (c.new30 ? " · +" + n(c.new30) + " in the last 30 days" : ""));
   h += row("Latest version", c.latest ? "v" + esc(c.latest) + " on " + day(c.latestDate) + (c.latestDownloads == null ? "" : " - Clients updated " + n(c.latestDownloads) + "/" + n(c.ever)) : "—");
-  h += row("This week", n(c.weekKills) + " kills · " + n(c.weekRaids) + " raid bosses · " + n(c.weekNew) + " new players");
+  var g = c.growth || [];
+  h += row("This week" + (g.length ? " (" + short(g[g.length - 1].w) + ")" : ""), n(c.weekKills) + " kills · " + n(c.weekRaids) + " raid bosses · " + n(c.weekNew) + " new players");
   h += row("Shared data", n(c.k) + " kills · " + n(c.d) + " drops · " + n(c.i) + " unique items · " + n(c.h) + " leveling hours · " + n(c.t) + " tasks");
   h += row("Platinum looted", n(Math.floor((c.copper || 0) / 1000)) + " pp all time", "#e3b341");
   h += row("Raid bosses killed", n(c.raids) + " all time · " + n(c.raidsWeek) + " last 7 days");
   h += row("Overwatch birthday", "Oct 27, 2026"); // the first release (also in MainWindow.xaml)
 
-  var g = c.growth || [];
   if (g.length > 1) {
     var nice = function (v) { if (v <= 1) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))), st = [1, 2, 2.5, 5, 10]; for (var i = 0; i < st.length; i++) if (st[i] * p >= v - 1e-9) return st[i] * p; return 10 * p; };
     var cmp = function (v) { return v >= 1e6 ? +(v / 1e6).toFixed(1) + "M" : v >= 1e3 ? +(v / 1e3).toFixed(1) + "k" : String(+v.toFixed(1)); };
-    var L = 32, R = 32, W = 340, H = 104, T = 6, cw = W - L - R, ch = H - T - 4, bw = cw / g.length, mk = 0, mp = 0;
+    var L = 32, R = 32, W = 340, H = 116, T = 6, cw = W - L - R, ch = 94, bw = cw / g.length, mk = 0, mp = 0;
     g.forEach(function (w) { mk = Math.max(mk, w.k || 0); mp = Math.max(mp, w.p || 0); });
     mk = nice(mk); mp = nice(mp);
     var svg = '<svg viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block">';
@@ -51,11 +53,12 @@ function eqoCommunity(c) {
     g.forEach(function (w, i) {
       var bh = Math.max(1, (w.k || 0) / mk * ch);
       svg += '<rect x="' + (L + i * bw + 1) + '" y="' + (T + ch - bh) + '" width="' + Math.max(1, bw - 2) + '" height="' + bh + '" rx="2" fill="#6c63ff" fill-opacity="0.6"><title>' +
-        day(w.w) + ": " + n(w.k) + " kills, " + n(w.p) + " players</title></rect>";
+        "Week of " + short(w.w) + ": " + n(w.k) + " kills, " + n(w.p) + " players</title></rect>";
+      // Dates that don't fit under every bar stand under every second or third one, always under the newest.
+      if ((g.length - 1 - i) % Math.ceil(38 / bw) === 0) svg += '<text x="' + (L + i * bw + bw / 2).toFixed(1) + '" y="' + (T + ch + 12) + '" text-anchor="middle" font-size="9" fill="#8b949e">' + short(w.w) + "</text>";
     });
     svg += '<polyline fill="none" stroke="#7fd17f" stroke-width="2" points="' + g.map(function (w, i) { return (L + i * bw + bw / 2).toFixed(1) + "," + (T + ch - (w.p || 0) / mp * ch).toFixed(1); }).join(" ") + '"/></svg>';
-    h += '<div class="eqc-h">Growth</div><div class="eqc-t" style="margin:0 4px 4px"><span style="color:#a9a3ff">■</span> Kills per week (left) <span style="color:#7fd17f">— Players all time (right)</span></div>' + svg +
-      '<div class="eqc-t" style="display:flex;justify-content:space-between;margin:2px ' + Math.round(R / W * 100) + "% 0 " + Math.round(L / W * 100) + '%"><span>' + day(g[0].w) + "</span><span>" + day(g[g.length - 1].w) + "</span></div>";
+    h += '<div class="eqc-h">Growth</div><div class="eqc-t" style="margin:0 4px 4px"><span style="color:#a9a3ff">■</span> Kills per week (left) <span style="color:#7fd17f">— Players all time (right)</span></div>' + svg;
   }
 
   var heat = c.heat || [];
