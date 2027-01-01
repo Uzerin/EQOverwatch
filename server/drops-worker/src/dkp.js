@@ -3,7 +3,8 @@
 // Not tied to any sharing id: joining gives an app a random key for that one guild (X-Dkp-Key; only its hash is kept). What someone may do
 // comes from the guild rank of the character they act as (X-Dkp-As), and every rule is checked here, never only in the app.
 //
-//   POST   /v1/dkp/create                { name, server, as, names, members, test, values } a new guild from its leader's guild dump
+//   POST   /v1/dkp/create                { name, server, as, names, members, test, values, ranks } a new guild from its leader's guild dump; ticks and bids start
+//                                        once another member confirmed who leads it
 //   POST   /v1/dkp/join                  { code, names } asks to join with the invite code; with look: true only says which guild it is and who is on its roster
 //   GET    /v1/dkp/{guild}[?have=R]      everything a member may see; { same: true } when nothing changed since R
 //   GET    /v1/dkp/{guild}/history?name= a player's DKP changes, newest first
@@ -12,7 +13,9 @@
 //   POST   /v1/dkp/{guild}/{action}      see ACTIONS
 
 const DAY = 86400;
-const WAIT = DAY; // how long a leader change waits for an objection
+const WAIT = DAY; // how long a returning leader one officer approved waits for an objection
+const CONFIRMS = 1; // other members who have to confirm a new guild's leaders, or a new guild leader
+const CLEAR = 3; // members who moved together before a renamed rank keeps its role by itself
 const HEX = /^[0-9a-f]{20}$/;
 const KEY = /^[A-Za-z0-9_-]{32,64}$/;
 const NAME = /^[A-Za-z]{2,20}$/;
@@ -95,6 +98,7 @@ export async function dkp(request, env, parts, url) {
         await settle(c);
         if (c.mine.status !== "active") throw new Refused("Your guild leader hasn't approved you yet.", 403);
         if (roles && !roles.includes(c.role)) throw new Refused(c.as ? `${c.as.shown} isn't allowed to do that.` : "You aren't allowed to do that.", 403);
+        if (UNCONFIRMED.has(parts[3]) && c.guild.change?.fresh) throw new Refused("Another member has to confirm the guild's leaders first.", 409);
         return (await run(c, body)) || { ok: true };
       }));
     }
@@ -144,8 +148,12 @@ async function fill(env, guild, mine, request) {
   const rows = (await env.DB.prepare("SELECT * FROM dkp_chars WHERE guild = ?").bind(guild.id).all()).results;
   const c = { env, guild, mine, chars: new Map(rows.map((r) => [r.name, r])), batch: [], wanted: low(request.headers.get("X-Dkp-As")) };
   act(c);
+  c.roles = leaders(c);
   return c;
 }
+
+/** Who leads, and who may do what: when this changes, the members' confirmations start over. */
+const leaders = (c) => [...c.chars.values()].map((m) => [m.name, roleOf(c.guild, m)]).filter(([, r]) => r !== "member").sort().join();
 
 /** Which character they act as, and what its rank may do. Without one (or with someone else's): a plain member. */
 function act(c) {
@@ -155,9 +163,12 @@ function act(c) {
 }
 
 function roleOf(guild, char) {
+  if (char.name === guild.settings.leader) return "leader";
   if (char.state !== "here") return "member";
-  if (char.rank === guild.settings.leaderRank) return "leader";
-  const role = guild.settings.ranks[char.rank];
+  const s = guild.settings;
+  // Promoted to the leader's rank: until the change is confirmed, the role before it stays.
+  if (s.keep && char.rank === s.leaderRank && s.ranks[char.rank] === "member" && Object.hasOwn(s.keep, char.name)) return s.keep[char.name];
+  const role = Object.hasOwn(s.ranks, char.rank) ? s.ranks[char.rank] : "member";
   return role === "officer" || role === "raid" ? role : "member";
 }
 
@@ -186,6 +197,11 @@ function dkpOf(c, char) {
 async function save(c) {
   const g = c.guild;
   const rev = g.rev + 1;
+  if (g.change?.fresh && c.roles !== undefined && leaders(c) !== c.roles) {
+    Object.assign(g.change, { n: g.change.n + 1, yes: [], no: [] });
+    c.roles = leaders(c);
+  }
+
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT INTO dkp_revs (guild, rev) VALUES (?, ?)").bind(g.id, rev),
     c.env.DB.prepare("DELETE FROM dkp_revs WHERE guild = ? AND rev < ?").bind(g.id, rev),
@@ -207,9 +223,9 @@ function addEntries(c, changes, { t = now(), reason, kind, item = "", tick = 0 }
 }
 
 /** A line in the guild's own history (leader changes, approvals, settings). For a tick (kind award or delete) it stands for everyone who got it. */
-function note(c, reason, { kind = "guild", change = 0, tick = 0 } = {}) {
+function note(c, reason, { kind = "guild", change = 0, tick = 0, by = c.as ? c.as.shown : "" } = {}) {
   c.batch.push(c.env.DB.prepare("INSERT INTO dkp_entries (guild, t, name, change, reason, by, kind, item, tick) VALUES (?, ?, '', ?, ?, ?, ?, '', ?)")
-    .bind(c.guild.id, now(), change, reason.slice(0, 1000), c.as ? c.as.shown : "", kind, tick));
+    .bind(c.guild.id, now(), change, reason.slice(0, 1000), by, kind, tick));
 }
 
 function putChars(c, rows) {
@@ -293,12 +309,12 @@ export function linkMains(chars) {
 }
 
 function applyDump(c, dump, fromOfficer) {
+  const s = c.guild.settings;
   const here = [...c.chars.values()].filter((m) => m.state !== "left");
   const problem = dumpProblem(dump, Math.max(here.length, 0), here.filter((m) => m.alt).length);
-  const lead = c.guild.settings.leaderRank;
+  const was = new Map(here.map((m) => [m.name, m.rank]));
+  const held = new Set(was.values());
   const touched = new Map();
-  const adds = [];
-  const drops = [];
   let added = 0;
   for (const m of dump.values()) {
     let old = c.chars.get(m.name);
@@ -308,14 +324,9 @@ function applyDump(c, dump, fromOfficer) {
       added++;
     }
 
-    let rank = m.rank;
-    if ((rank === lead) !== (old.rank === lead)) {
-      (rank === lead ? adds : drops).push(m.name);
-      if (rank === lead) c.promoted = { ...(c.promoted || {}), [m.name]: m.rank };
-      else c.demoted = { ...(c.demoted || {}), [m.name]: m.rank };
-      rank = old.rank;
-    }
-
+    // A rank nobody had before may be a renamed one. Only a dump that lists everyone can tell, so until then they keep the rank they had.
+    const rank = problem && old.rank && !held.has(m.rank) ? old.rank : m.rank;
+    if (rank === s.leaderRank && old.rank && old.rank !== rank && m.name !== s.leader) s.keep = { ...(s.keep || {}), [m.name]: roleOf(c.guild, old) };
     if (old.shown !== m.shown || old.level !== m.level || old.class !== m.class || old.rank !== rank || old.alt !== m.alt || old.note !== m.note || old.state !== "here") {
       Object.assign(old, { shown: m.shown, level: m.level, class: m.class, rank, alt: m.alt, note: m.note, state: "here" });
       touched.set(old.name, old);
@@ -328,73 +339,141 @@ function applyDump(c, dump, fromOfficer) {
     for (const m of here) {
       if (dump.has(m.name) || m.test) continue;
       missing++;
-      if (m.rank === lead) drops.push(m.name);
-      else if (m.state !== "missing" && !(c.guild.test && m.player === "made-up")) touched.set(m.name, Object.assign(m, { state: "missing" }));
+      if (m.state !== "missing" && !(c.guild.test && m.player === "made-up")) touched.set(m.name, Object.assign(m, { state: "missing" }));
     }
+
+    renamedRanks(c, dump, was, held);
+    for (const m of dump.values()) if (!Object.hasOwn(s.ranks, m.rank)) s.ranks[m.rank] = "member";
   }
 
-  for (const r of new Set([...dump.values()].map((m) => m.rank))) if (!Object.hasOwn(c.guild.settings.ranks, r) && r !== lead) c.guild.settings.ranks[r] = "member";
   for (const m of linkMains(c.chars)) touched.set(m.name, m);
   putChars(c, [...touched.values()]);
-
-  let leader = "";
-  if (adds.length || (drops.length && here.some((m) => m.rank === lead && !drops.includes(m.name)))) {
-    if (!fromOfficer) leader = "The guild leader changed in this dump. Only an officer's guild dump can change the leader.";
-    else leader = proposeLeader(c, adds, drops, c.demoted || {});
-  }
-
-  return { members: dump.size, added, changed: touched.size, missing, problem, leader };
+  return { members: dump.size, added, changed: touched.size, missing, problem, leader: leaderInDump(c, fromOfficer) };
 }
 
-/** An officer's dump shows other leaders: it waits a day, or happens at once when a second officer's dump says the same. */
-function proposeLeader(c, adds, drops, ranks) {
-  const g = c.guild;
-  const same = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
-  const names = (list) => list.map((n) => c.chars.get(n).shown).join(", ");
-  const old = g.change;
-  if (old && same(old.adds, adds) && same(old.drops, drops)) {
-    if (!old.by.includes(c.mine.player)) {
-      old.by.push(c.mine.player);
-      g.due = now();
-      return applyLeader(c) ? `${names(adds) || "The new leader"} leads the guild now: two officers' dumps agree.` : "Two officers' dumps agree. The change happens once the new leader has joined with the invite code.";
-    }
-
-    return "The leader change is still waiting.";
+/**
+ * Ranks can be renamed in the game. When a rank is gone and its members all have the same brand-new one, it is that rank under a new name and keeps
+ * its role. What isn't clear (few members, several names, names that swapped) acts as Member until the guild leader says which it is.
+ */
+function renamedRanks(c, dump, was, held) {
+  const s = c.guild.settings;
+  const role = (r) => (Object.hasOwn(s.ranks, r) ? s.ranks[r] : "member");
+  const now = new Set([...dump.values()].map((m) => m.rank));
+  const moves = new Map();
+  for (const [name, old] of was) {
+    const m = dump.get(name);
+    if (!m || !old) continue;
+    const to = moves.get(old) || new Map();
+    to.set(m.rank, (to.get(m.rank) || 0) + 1);
+    moves.set(old, to);
   }
 
-  g.change = { adds, drops, ranks, by: [c.mine.player], who: c.as.shown, at: now() + WAIT };
-  g.due = nextDue(c, g.change.at);
-  note(c, `Guild dump shows a leader change: ${adds.length ? `${names(adds)} leads` : ""}${adds.length && drops.length ? ", " : ""}${drops.length ? `${names(drops)} no longer does` : ""}`);
-  return "The leader change happens in 24 hours, or as soon as a second officer's dump agrees.";
+  const asks = (s.asks || []).filter((a) => now.has(a.now));
+  const ask = (old, name, count, keep) => {
+    if (asks.some((a) => a.now === name)) return;
+    asks.push({ old, now: name, count, role: role(old), was: keep });
+    s.ranks[name] = "member";
+    note(c, `Guild rank ${old} may be called ${name} now. ${name} acts as Member until the guild leader says so`);
+  };
+
+  const fresh = new Map(); // brand-new name -> the gone ranks whose members have it
+  for (const [old, to] of moves) {
+    const total = [...to.values()].reduce((a, b) => a + b, 0);
+    for (const [name, count] of to) {
+      if (name === old) continue;
+      if (!held.has(name)) {
+        if (!now.has(old)) fresh.set(name, [...(fresh.get(name) || []), { old, count, all: to.size === 1 }]);
+      } else if (count >= CLEAR && count * 2 > total && role(name) !== "member" && role(name) !== role(old)) ask(old, name, count, role(name));
+    }
+  }
+
+  const lead = c.chars.get(s.leader);
+  if (fresh.has(lead.rank) && was.get(lead.name) === s.leaderRank && !now.has(s.leaderRank)) {
+    note(c, `Guild rank ${s.leaderRank} is called ${lead.rank} now. Still the guild leader's rank`);
+    s.leaderRank = lead.rank;
+  }
+
+  for (const [name, from] of fresh) {
+    const roles = new Set(from.map((f) => role(f.old)));
+    const count = from.reduce((n, f) => n + f.count, 0);
+    const first = [...from].sort((a, b) => (role(a.old) === "member") - (role(b.old) === "member") || b.count - a.count)[0];
+    if (roles.size === 1 && roles.has(role(name))) continue; // new ranks are members anyway
+    if (roles.size === 1 && count >= CLEAR && from.every((f) => f.all)) {
+      s.ranks[name] = role(first.old);
+      note(c, `Guild rank ${from.map((f) => f.old).join(" and ")} is called ${name} now. Still acts as ${ROLE_NAMES[s.ranks[name]]}`);
+      for (const f of from) delete s.ranks[f.old];
+    } else ask(first.old, name, first.count, role(name));
+  }
+
+  if (asks.length) s.asks = asks;
+  else delete s.asks;
+}
+
+/** The leader left the guild or has another rank: an officer's dump starts the change, an officer names who leads now, and another member confirms. */
+function leaderInDump(c, fromOfficer) {
+  const g = c.guild;
+  const lead = c.chars.get(g.settings.leader);
+  if (lead.state === "here" && lead.rank === g.settings.leaderRank) {
+    if (g.change && !g.change.fresh && !g.change.to && fromOfficer) g.change = null;
+    return "";
+  }
+
+  if (g.change) return g.change.fresh ? "" : "The guild leader change is waiting on the DKP tab.";
+  if (!fromOfficer) return "The guild leader changed in this dump. Only an officer's guild dump can change the leader.";
+  startChange(c);
+  return "The guild leader changed in this dump. Name the new guild leader on the DKP tab; another member confirms it.";
+}
+
+function startChange(c) {
+  const lead = c.chars.get(c.guild.settings.leader);
+  const left = lead.state !== "here";
+  c.guild.change = { n: 1, from: lead.name, left, to: "", by: "", who: c.as.shown, yes: [], no: [] };
+  note(c, `Guild dump shows a leader change: ${lead.shown} ${left ? "isn't in the guild any more" : `is ${lead.rank || "without a rank"} now`}`);
+}
+
+/** Why this player can't confirm, or the character they confirm as: someone else than the leader, on the roster with a main of their own. */
+function confirmer(c) {
+  const change = c.guild.change;
+  const lead = c.chars.get(change.fresh ? c.guild.settings.leader : change.to);
+  if (!lead) return { no: "An officer has to name the new guild leader first." };
+  const side = lead.main || lead.name;
+  if (lead.player === c.mine.player || (change.by && change.by === c.mine.player)) return { no: change.fresh ? "Another member has to confirm you." : "Another member has to confirm this." };
+  const own = [...c.chars.values()].filter((m) => m.player === c.mine.player && m.state === "here");
+  const good = own.filter((m) => (m.main || m.name) !== side && (!m.alt || m.main));
+  return good.length ? { as: good.includes(c.as) ? c.as : good.find((m) => !m.alt) || good[0] } : { no: "Only a member whose main is in the guild can confirm." };
+}
+
+/** Counts a player's answer, and does what enough members confirmed. */
+function confirm(c, as, ok, player) {
+  const change = c.guild.change;
+  const to = c.chars.get(change.to);
+  if (to && (!to.player || to.state !== "here")) throw new Refused(`${to.shown} isn't in the guild's DKP any more.`);
+  for (const k of ["yes", "no"]) change[k] = change[k].filter((v) => v.p !== player);
+  change[ok ? "yes" : "no"].push({ p: player, n: as });
+  const lead = c.chars.get(change.fresh ? c.guild.settings.leader : change.to);
+  const what = change.fresh ? "the guild's leaders" : `${lead.shown} as the guild leader`;
+  note(c, ok ? `Confirmed ${what}` : `Said ${change.fresh ? "the guild's leaders aren't right" : `${lead.shown} isn't the guild leader`}`, { by: as });
+  if (change.yes.length < CONFIRMS) return;
+  if (change.fresh) note(c, "The guild's leaders are confirmed: ticks and bidding can start", { by: "" });
+  else {
+    c.guild.settings.leader = lead.name;
+    c.guild.settings.leaderRank = lead.rank;
+    delete c.guild.settings.keep;
+    if (lead.name !== change.from) c.guild.code = newCode();
+    note(c, `${lead.shown} is the guild leader now`, { by: "" });
+  }
+
+  c.guild.change = null;
+  act(c);
 }
 
 const nextDue = (c, at) => (c.guild.due && c.guild.due > now() ? Math.min(c.guild.due, at) : at);
 
-/** Makes the waiting leader change, when someone who leads the guild afterwards has joined. */
-function applyLeader(c) {
-  const g = c.guild;
-  const { adds, drops, ranks } = g.change;
-  const lead = g.settings.leaderRank;
-  const after = [...c.chars.values()].filter((m) => (m.rank === lead && !drops.includes(m.name)) || adds.includes(m.name));
-  if (!after.some((m) => m.player && m.state !== "left")) return false;
-  const rows = [];
-  for (const n of adds) if (c.chars.has(n)) rows.push(Object.assign(c.chars.get(n), { rank: lead, state: "here" }));
-  for (const n of drops) if (c.chars.has(n)) rows.push(Object.assign(c.chars.get(n), ranks[n] ? { rank: ranks[n] } : { rank: "", state: "missing" }));
-  putChars(c, rows);
-  if (drops.length) g.code = newCode();
-  note(c, `Guild leader changed: ${after.map((m) => m.shown).join(", ")} (from ${g.change.who}'s guild dump)`);
-  g.change = null;
-  act(c);
-  return true;
-}
-
-/** Does what was waiting for its day to pass: a leader change, or a returning leader one officer approved. */
+/** Does what was waiting for its day to pass: a returning leader one officer approved. */
 async function settle(c) {
   const g = c.guild;
   if (!g.due || g.due > now()) return;
   g.due = 0;
-  if (g.change && g.change.at <= now() && !applyLeader(c)) g.due = now() + 3600; // the new leader hasn't joined yet
-  else if (g.change) g.due = g.change.at;
   const waiting = (await c.env.DB.prepare("SELECT * FROM dkp_joins WHERE guild = ? AND status = 'waiting' AND approved <> ''").bind(g.id).all()).results;
   for (const j of waiting) {
     const at = JSON.parse(j.approved).at;
@@ -448,15 +527,14 @@ async function create(env, keyHash, body) {
   const dump = readMembers(body.members);
   const as = dump.get(low(body.as));
   if (!as) throw new Refused("Your character isn't in the guild dump.");
-  if (!as.rank) throw new Refused("The guild dump shows no rank for your character.");
   const today = await env.DB.prepare("SELECT COUNT(*) AS n FROM dkp_guilds WHERE created > ?").bind(now() - DAY).first();
   if (today.n >= MAX_GUILDS_PER_DAY) throw new Refused("Too many new guilds today. Try again tomorrow.", 429);
 
   const ranks = {};
-  for (const r of new Set([...dump.values()].map((m) => m.rank))) if (r !== as.rank) ranks[r] = /raid\s*lead/i.test(r) ? "raid" : /officer/i.test(r) ? "officer" : "member";
+  for (const r of new Set([...dump.values()].map((m) => m.rank))) ranks[r] = body.ranks && Object.hasOwn(body.ranks, r) && ROLES.slice(1).includes(body.ranks[r]) ? body.ranks[r] : "member";
   const player = newId();
-  const guild = { id: newId(), code: newCode(), name, server, test: body.test ? 1 : 0, rev: 0, full: 0, due: 0, change: null,
-    settings: { share: true, interval: 60, values: readValues(body.values || []), ranks, leaderRank: as.rank } };
+  const guild = { id: newId(), code: newCode(), name, server, test: body.test ? 1 : 0, rev: 0, full: 0, due: 0, change: body.test ? null : { fresh: true, n: 1, yes: [], no: [] },
+    settings: { share: true, interval: 60, values: readValues(body.values || []), ranks, leader: as.name, leaderRank: as.rank } };
   const c = { env, guild, chars: new Map(), batch: [], mine: { id: player, player, status: "active" }, as: null };
   const problem = dumpProblem(dump, 0, 0);
   const own = new Set([low(body.as), ...nameList(body.names)]);
@@ -469,7 +547,7 @@ async function create(env, keyHash, body) {
   linkMains(c.chars);
   if (guild.test) madeUp(c);
   putChars(c, [...c.chars.values()]);
-  note(c, guild.test ? "Test guild created" : "Guild created");
+  note(c, guild.test ? "Test guild created. A made-up member confirmed its leaders" : "Guild created. Another member has to confirm its leaders");
   await save(c);
   return { id: guild.id, problem };
 }
@@ -553,12 +631,24 @@ async function state(env, id, keyHash, request, have) {
       return { i: x.id, t: x.t, d: x.dkp, by: x.by, c: names.length, n: i < 40 ? names.map(shown) : [], z: i < 40 ? JSON.parse(x.idle).map(shown) : [], u: !!x.undone };
     }),
     items: items.map((x) => ({ i: x.id, t: x.t, n: shown(x.name), d: -x.change, item: x.item, by: x.by, u: !!x.undone })),
-    change: guild.change ? { adds: guild.change.adds.map(shown), drops: guild.change.drops.map(shown), who: guild.change.who, at: guild.change.at } : null,
+    change: guild.change ? changeFor(c) : null,
     code: leads ? guild.code : "",
     waiting: officer ? waiting.map((w) => ({ i: w.id, n: JSON.parse(w.names).map(shown), t: w.asked, more: !!w.player, at: w.approved ? JSON.parse(w.approved).at : 0,
-      pc: JSON.parse(w.names).some((n) => c.chars.get(n)?.player), lead: JSON.parse(w.names).some((n) => c.chars.get(n)?.rank === guild.settings.leaderRank) })) : [],
+      pc: JSON.parse(w.names).some((n) => c.chars.get(n)?.player), lead: JSON.parse(w.names).some((n) => returns(c, n)) })) : [],
   };
 }
+
+/** What members have to confirm, as one of them sees it. */
+function changeFor(c) {
+  const { fresh, n, from, left, to, who, yes, no } = c.guild.change;
+  const shown = (x) => (c.chars.get(x) || { shown: "" }).shown;
+  const mine = (v) => v.p === c.mine.player;
+  return { new: !!fresh, n, from: shown(from), left: !!left, to: shown(fresh ? c.guild.settings.leader : to), who: who || "", no: no.map((v) => v.n),
+    can: !!confirmer(c).as, said: yes.some(mine) ? "yes" : no.some(mine) ? "no" : "" };
+}
+
+/** A guild leader on another PC, or who may be named as the new one: officers can let them in. */
+const returns = (c, name) => name === c.guild.settings.leader || (!!c.guild.change && !c.guild.change.fresh && c.chars.get(name)?.rank === c.guild.settings.leaderRank);
 
 /** How many of these ticks (of the last 90 days) each main was there for: in the last 30 days, and in all of them. */
 function attended(c, counted, t) {
@@ -688,6 +778,9 @@ const rollOne = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 10000
 const LEADER = ["leader"];
 const OFFICER = ["leader", "officer"];
 const RAID = ["leader", "officer", "raid"];
+
+const ROLE_NAMES = { officer: "Officer", raid: "Raid Leader", member: "Member" };
+const UNCONFIRMED = new Set(["tick", "item", "list", "open", "bid"]); // not before someone confirmed who leads the guild
 
 const ACTIONS = {
   // A raid leader checked the linked items: they wait for their code to be said in raid chat.
@@ -929,9 +1022,10 @@ const ACTIONS = {
 
     if (body.ranks && typeof body.ranks === "object") {
       for (const [rank, role] of Object.entries(body.ranks)) {
-        if (!Object.hasOwn(s.ranks, rank) || !ROLES.slice(1).includes(role)) continue; // the leader's rank can't be given away here
-        if (s.ranks[rank] !== role) said.push(`${rank}: ${role === "raid" ? "raid leader" : role}`);
+        if (!Object.hasOwn(s.ranks, rank) || !ROLES.slice(1).includes(role) || s.ranks[rank] === role) continue;
+        said.push(`${rank}: ${role === "raid" ? "raid leader" : role}`);
         s.ranks[rank] = role;
+        if (s.asks) s.asks = s.asks.filter((a) => a.now !== rank);
       }
     }
 
@@ -939,6 +1033,18 @@ const ACTIONS = {
       note(c, `Settings changed: ${said.join(", ")}`);
       await save(c);
     }
+  }],
+
+  // A rank that may have been renamed: the same one keeps what it may do, another one is a member (or what it was).
+  rank: [LEADER, async (c, body) => {
+    const s = c.guild.settings;
+    const ask = (s.asks || []).find((a) => a.now === body.name);
+    if (!ask || typeof body.same !== "boolean") throw new Refused("That was answered already.", 404);
+    s.asks = s.asks.filter((a) => a !== ask);
+    s.ranks[ask.now] = body.same ? ask.role : ask.was;
+    const acts = `${ask.now} acts as ${ROLE_NAMES[s.ranks[ask.now]]}`;
+    note(c, body.same ? `Guild rank ${ask.old} is called ${ask.now} now. ${acts}` : `Guild rank ${ask.now} isn't ${ask.old} under a new name. ${acts}`);
+    await save(c);
   }],
 
   link: [LEADER, async (c, body) => {
@@ -966,7 +1072,7 @@ const ACTIONS = {
   }],
 
   left: [LEADER, async (c, body) => {
-    const rows = nameList(body.names, MAX_MEMBERS).map((n) => c.chars.get(n)).filter((m) => m && m.state === "missing");
+    const rows = nameList(body.names, MAX_MEMBERS).map((n) => c.chars.get(n)).filter((m) => m && m.state === "missing" && m.name !== c.guild.settings.leader);
     for (const m of rows) Object.assign(m, body.keep ? { state: "here" } : { state: "left", player: "" });
     if (!rows.length) return { ok: true };
     putChars(c, rows);
@@ -980,10 +1086,31 @@ const ACTIONS = {
     return { ok: true, ...result };
   }],
 
-  stopchange: [["leader", "officer"], async (c) => {
-    if (!c.guild.change) return;
+  stopchange: [OFFICER, async (c) => {
+    if (!c.guild.change || c.guild.change.fresh) return;
     c.guild.change = null;
     note(c, "Leader change stopped");
+    await save(c);
+  }],
+
+  newleader: [OFFICER, async (c, body) => {
+    const g = c.guild;
+    if (!g.change || g.change.fresh) throw new Refused("No leader change is waiting.", 404);
+    const to = c.chars.get(low(body.name));
+    if (!to || to.state !== "here") throw new Refused("That character isn't in the guild.");
+    if (!to.player) throw new Refused(`${to.shown} has to join with the invite code first.`);
+    Object.assign(g.change, { n: g.change.n + 1, to: to.name, by: c.mine.player, who: c.as.shown, yes: [], no: [] });
+    note(c, `Named ${to.shown} as the guild leader. Another member has to confirm`);
+    await save(c);
+  }],
+
+  // n: which question was on the screen, so nobody confirms roles that changed a moment before.
+  confirm: [null, async (c, body) => {
+    if (!c.guild.change || typeof body.ok !== "boolean") throw new Refused("That was confirmed already.", 404);
+    const { as, no } = confirmer(c);
+    if (!as) throw new Refused(no, 403);
+    if (body.n !== c.guild.change.n) throw new Refused("The roles changed just now. Look at them again.", 409);
+    confirm(c, as.shown, body.ok, c.mine.player);
     await save(c);
   }],
 
@@ -1000,7 +1127,7 @@ const ACTIONS = {
 
     if (c.role === "officer") {
       // An officer can let a guild leader back in, never at once on their own: a second officer, or a day without an objection.
-      const leads = JSON.parse(j.names).some((n) => c.chars.get(n)?.rank === c.guild.settings.leaderRank);
+      const leads = JSON.parse(j.names).some((n) => returns(c, n));
       if (!leads) throw new Refused("Only the guild leader can approve players.", 403);
       const a = j.approved ? JSON.parse(j.approved) : { by: [], at: now() + WAIT };
       if (!a.by.includes(c.mine.player)) a.by.push(c.mine.player);
@@ -1042,8 +1169,7 @@ const ACTIONS = {
 
   leave: [null, async (c) => {
     const rows = [...c.chars.values()].filter((m) => m.player === c.mine.player);
-    const leads = (m) => roleOf(c.guild, m) === "leader";
-    if (rows.some(leads) && ![...c.chars.values()].some((m) => m.player && m.player !== c.mine.player && leads(m))) throw new Refused("You are the only guild leader here. An officer's guild dump has to show the new leader first.");
+    if (rows.some((m) => roleOf(c.guild, m) === "leader")) throw new Refused("You are the guild leader here. An officer's guild dump has to show the new leader first.");
     drop(c, c.mine.player, rows);
     await save(c);
   }],
@@ -1059,22 +1185,24 @@ const ACTIONS = {
       .concat(c.env.DB.prepare("DELETE FROM dkp_guilds WHERE id = ?").bind(c.guild.id)));
   }],
 
-  // Test guilds only: what otherwise needs a real leader change or a day's wait.
+  // Test guilds only: what otherwise needs a real leader change and other members.
   pretend: [LEADER, async (c, body) => {
     const to = c.chars.get(low(body.name));
+    const lead = c.chars.get(c.guild.settings.leader);
     if (!c.guild.test) throw new Refused("That works only in a test guild.", 403);
-    if (!to || to.player !== c.mine.player || to.rank === c.guild.settings.leaderRank) throw new Refused("Pick another of your own characters.");
-    const drops = [...c.chars.values()].filter((m) => m.rank === c.guild.settings.leaderRank).map((m) => m.name);
-    proposeLeader(c, [to.name], drops, Object.fromEntries(drops.map((n) => [n, to.rank])));
+    if (!to || to.player !== c.mine.player || to === lead) throw new Refused("Pick another of your own characters.");
+    [to.rank, lead.rank] = [c.guild.settings.leaderRank, to.rank];
+    putChars(c, [to, lead]);
+    startChange(c);
     await save(c);
   }],
 
-  skipwait: [null, async (c) => {
+  pretendconfirm: [null, async (c) => {
     if (!c.guild.test) throw new Refused("That works only in a test guild.", 403);
-    if (!c.guild.change) throw new Refused("Nothing is waiting.");
-    c.guild.change.at = now();
-    c.guild.due = now();
-    await settle(c);
+    if (!c.guild.change || !c.guild.change.to) throw new Refused("Name the new guild leader first.");
+    const some = [...c.chars.values()].filter((m) => m.player === "made-up" && !m.alt).slice(0, CONFIRMS);
+    for (const m of some) if (c.guild.change) confirm(c, m.shown, true, `made-up ${m.name}`);
+    await save(c);
   }],
 };
 

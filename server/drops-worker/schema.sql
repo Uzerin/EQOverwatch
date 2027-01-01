@@ -506,7 +506,7 @@ CREATE TABLE IF NOT EXISTS dkp_guilds (
   server TEXT NOT NULL,
   test INTEGER NOT NULL DEFAULT 0,
   settings TEXT NOT NULL,
-  leader_change TEXT NOT NULL DEFAULT '',   -- { adds, drops, ranks, by, who, at } while a leader change waits
+  leader_change TEXT NOT NULL DEFAULT '',   -- { fresh, n, from, left, to, by, who, yes, no } while another member has to confirm who leads the guild
   full INTEGER NOT NULL DEFAULT 0,          -- members in the last complete guild dump
   due INTEGER NOT NULL DEFAULT 0,           -- when something waiting happens by itself
   rev INTEGER NOT NULL DEFAULT 0,
