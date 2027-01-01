@@ -580,3 +580,32 @@ CREATE TABLE IF NOT EXISTS dkp_entries (
 CREATE INDEX IF NOT EXISTS dkp_entries_name ON dkp_entries (guild, name);
 CREATE INDEX IF NOT EXISTS dkp_entries_kind ON dkp_entries (guild, kind, t);
 CREATE INDEX IF NOT EXISTS dkp_entries_log ON dkp_entries (guild, id) WHERE tick = 0 OR name = ''; -- the shared history: a tick is one line
+
+-- Items up for bids. state: ready (approved, waiting for its code in raid chat), open, done or cancelled. won: [{ name, bid, dkp }].
+CREATE TABLE IF NOT EXISTS dkp_auctions (
+  guild TEXT NOT NULL,
+  id INTEGER NOT NULL,
+  code TEXT NOT NULL,
+  item TEXT NOT NULL,
+  copies INTEGER NOT NULL,
+  secs INTEGER NOT NULL,
+  least REAL NOT NULL,
+  by TEXT NOT NULL,
+  made INTEGER NOT NULL,
+  ends INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  won TEXT NOT NULL,
+  PRIMARY KEY (guild, id)
+) WITHOUT ROWID;
+
+-- One bid per player and item. roll decides between equal bids with equal attendance.
+CREATE TABLE IF NOT EXISTS dkp_bids (
+  guild TEXT NOT NULL,
+  auction INTEGER NOT NULL,
+  player TEXT NOT NULL,
+  name TEXT NOT NULL,
+  dkp REAL NOT NULL,
+  roll INTEGER NOT NULL,
+  t INTEGER NOT NULL,
+  PRIMARY KEY (guild, auction, player)
+) WITHOUT ROWID;

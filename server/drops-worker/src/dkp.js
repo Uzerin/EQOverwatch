@@ -8,6 +8,7 @@
 //   GET    /v1/dkp/{guild}[?have=R]      everything a member may see; { same: true } when nothing changed since R
 //   GET    /v1/dkp/{guild}/history?name= a player's DKP changes, newest first
 //   GET    /v1/dkp/{guild}/log[?before=I] every change for every member, newest first: ticks, items, corrections, imports, settings
+//   GET    /v1/dkp/{guild}/bids          the items up for bids, and your own bids; nobody's bids are shown to anyone before the time is up
 //   POST   /v1/dkp/{guild}/{action}      see ACTIONS
 
 const DAY = 86400;
@@ -23,6 +24,8 @@ const MAX_BODY = 2 * 1024 * 1024;
 const MAX_GUILDS_PER_DAY = 100;
 const MAX_WAITING = 200;
 const SAME_DUMP = 120; // raid dumps this close together are one tick
+const BID_TIME = 120; // seconds, until the guild leader sets another time
+const CODE_WAITS = 3600; // approved items wait this long for their code to be said in raid chat
 
 class Refused extends Error {
   constructor(message, status = 400) {
@@ -63,6 +66,12 @@ export async function dkp(request, env, parts, url) {
       if (parts.length === 3) return reply(await retry(() => state(env, parts[2], keyHash, request, Number(url.searchParams.get("have") || 0))));
       if (parts.length === 4 && parts[3] === "history") return reply(await history(env, parts[2], keyHash, request, url.searchParams.get("name")));
       if (parts.length === 4 && parts[3] === "log") return reply(await log(env, parts[2], keyHash, request, Number(url.searchParams.get("before") || 0)));
+      if (parts.length === 4 && parts[3] === "bids") {
+        const c = await load(env, parts[2], keyHash, request);
+        if (c.mine.status !== "active") throw new Refused("Your guild leader hasn't approved you yet.", 403);
+        return reply(await bidding(c));
+      }
+
       throw new Refused("Not found.", 404);
     }
 
@@ -415,6 +424,7 @@ function readValues(list) {
     x: number(v && v.x, 0, 200, "The expansion"),
     f: Math.floor(number(v.f, 0, 1e11, "The start date")),
     d: v.d === null || v.d === undefined ? null : number(v.d, 0, 100000, "The DKP per tick"),
+    m: v.m === null || v.m === undefined ? null : number(v.m, 0, 100000, "The minimum bid"),
   }));
   return out.sort((a, b) => a.f - b.f || a.x - b.x);
 }
@@ -516,16 +526,7 @@ async function state(env, id, keyHash, request, have) {
 
   const counted = ticks.filter((x) => !x.undone);
   const month = counted.filter((x) => x.t > t - 30 * DAY).length;
-  const at = new Map();
-  for (const x of counted) {
-    const mains = new Set(JSON.parse(x.names).map((n) => c.chars.get(n)).filter(Boolean).map((m) => m.main || m.name));
-    for (const m of mains) {
-      const a = at.get(m) || [0, 0];
-      if (x.t > t - 30 * DAY) a[0]++;
-      a[1]++;
-      at.set(m, a);
-    }
-  }
+  const at = attended(c, counted, t);
 
   const sums = new Map();
   for (const m of c.chars.values()) sums.set(m.main || m.name, money((sums.get(m.main || m.name) || 0) + m.balance));
@@ -554,6 +555,22 @@ async function state(env, id, keyHash, request, have) {
   };
 }
 
+/** How many of these ticks (of the last 90 days) each main was there for: in the last 30 days, and in all of them. */
+function attended(c, counted, t) {
+  const at = new Map();
+  for (const x of counted) {
+    const mains = new Set(JSON.parse(x.names).map((n) => c.chars.get(n)).filter(Boolean).map((m) => m.main || m.name));
+    for (const m of mains) {
+      const a = at.get(m) || [0, 0];
+      if (x.t > t - 30 * DAY) a[0]++;
+      a[1]++;
+      at.set(m, a);
+    }
+  }
+
+  return at;
+}
+
 async function history(env, id, keyHash, request, name) {
   const c = await load(env, id, keyHash, request);
   if (c.mine.status !== "active") throw new Refused("Your guild leader hasn't approved you yet.", 403);
@@ -574,8 +591,92 @@ async function log(env, id, keyHash, request, before) {
   const rows = (await env.DB.prepare("SELECT e.id, e.t, e.name, e.change, e.reason, e.by, e.kind, e.item, e.undone, k.t AS at, k.names FROM dkp_entries e LEFT JOIN dkp_ticks k ON e.tick > 0 AND k.guild = e.guild AND k.id = e.tick " +
     "WHERE e.guild = ? AND e.id < ? AND (e.tick = 0 OR e.name = '') ORDER BY e.id DESC LIMIT ?").bind(id, before > 0 ? before : Number.MAX_SAFE_INTEGER, LOG_PAGE + 1).all()).results;
   const shown = (n) => (c.chars.get(n) || { shown: n }).shown;
-  return { more: rows.length > LOG_PAGE, rows: rows.slice(0, LOG_PAGE).map((r) => ({ i: r.id, t: r.t, n: r.name ? shown(r.name) : "", d: r.change, r: r.reason, by: r.by, k: r.kind, at: r.at || 0, w: r.names ? JSON.parse(r.names).map(shown) : [], u: !!r.undone })) };
+  return { more: rows.length > LOG_PAGE, rows: rows.slice(0, LOG_PAGE).map((r) => ({ i: r.id, t: r.t, n: r.name ? shown(r.name) : "", d: r.change, r: r.reason, by: r.by, k: r.kind, at: r.at || 0, w: r.kind === "bids" ? JSON.parse(r.item) : r.names ? JSON.parse(r.names).map(shown) : [], u: !!r.undone })) };
 }
+
+// ---- bidding -------------------------------------------------------------------------------------------------------------------------
+
+/** What a sole bidder pays and the least anyone can bid: the newest expansion's by then that has one, else 1. */
+export function minimumBid(values, t) {
+  let least = 1;
+  for (const v of values) if (v.f <= t && v.m !== null && v.m !== undefined) least = v.m;
+  return least;
+}
+
+/**
+ * Who wins and for how much. Bids above what the bidder has now don't count. Equal bids: who came to more ticks in 30 days, then in 90, then
+ * the roll each bid got when it was made. Everyone pays one more than the best bid that lost, never more than their own; without one, the minimum.
+ */
+export function decide(c, auction, bids, at) {
+  const rate = (b, i) => (at.get(c.chars.get(b.name).main || b.name) || [0, 0])[i];
+  const seen = new Set();
+  const good = bids.filter((b) => {
+    const char = c.chars.get(b.name);
+    return char && char.state !== "left" && char.player && b.dkp <= dkpOf(c, char);
+  }).sort((a, b) => b.dkp - a.dkp || rate(b, 0) - rate(a, 0) || rate(b, 1) - rate(a, 1) || b.roll - a.roll).filter((b) => {
+    const who = account(c, c.chars.get(b.name)).name;
+    return !seen.has(who) && seen.add(who);
+  });
+  const lost = good[auction.copies];
+  return good.slice(0, auction.copies).map((b) => ({ name: b.name, bid: b.dkp, dkp: lost ? money(Math.max(auction.least, Math.min(b.dkp, lost.dkp + 1))) : auction.least }));
+}
+
+async function ticksFor(c, t) {
+  const rows = (await c.env.DB.prepare("SELECT t, names FROM dkp_ticks WHERE guild = ? AND t > ? AND undone = 0").bind(c.guild.id, t - 90 * DAY).all()).results;
+  return attended(c, rows, t);
+}
+
+/** The items up for bids, those waiting to be awarded, and those of the last 12 hours. */
+async function bidding(c) {
+  const t = now();
+  const id = c.guild.id;
+  const [auctions, bids] = (await c.env.DB.batch([
+    c.env.DB.prepare("SELECT * FROM dkp_auctions WHERE guild = ? AND state <> 'ready' AND (state = 'open' OR ends > ?) ORDER BY id").bind(id, t - DAY / 2),
+    c.env.DB.prepare("SELECT b.* FROM dkp_bids b JOIN dkp_auctions a ON a.guild = b.guild AND a.id = b.auction WHERE b.guild = ? AND a.state = 'open'").bind(id),
+  ])).map((r) => r.results);
+  const raid = RAID.includes(c.role);
+  const over = (a) => a.state === "open" && a.ends <= t;
+  const at = raid && auctions.some(over) ? await ticksFor(c, t) : new Map();
+  const shown = (n) => (c.chars.get(n) || { shown: n }).shown;
+  return {
+    now: t, secs: c.guild.settings.bid || BID_TIME, least: minimumBid(c.guild.settings.values, t),
+    dkp: Object.fromEntries([...c.chars.values()].filter((m) => m.player && m.player === c.mine.player).map((m) => [m.shown, dkpOf(c, m)])),
+    items: auctions.map((a) => {
+      const all = bids.filter((b) => b.auction === a.id);
+      const mine = all.find((b) => b.player === c.mine.player);
+      const won = a.state === "done" ? JSON.parse(a.won) : raid && over(a) ? decide(c, a, all, at) : [];
+      return { i: a.id, n: a.item, c: a.copies, e: a.ends, m: a.least, by: a.by, s: a.state, b: raid ? all.length : 0,
+        mine: mine ? { n: shown(mine.name), d: mine.dkp, low: mine.dkp > dkpOf(c, c.chars.get(mine.name) || { balance: 0, name: mine.name }) } : null, w: won.map((w) => ({ n: shown(w.name), d: w.dkp })) };
+    }),
+  };
+}
+
+async function auctionOf(c, body, over) {
+  const a = await c.env.DB.prepare("SELECT * FROM dkp_auctions WHERE guild = ? AND id = ?").bind(c.guild.id, Number(body.id) || 0).first();
+  if (!a || a.state !== "open") throw new Refused("That item isn't up for bids any more.", 404);
+  if (over && a.ends > now()) throw new Refused("The time isn't up yet.");
+  if (over === false && a.ends <= now()) throw new Refused("The time is up already.");
+  return a;
+}
+
+const bidsOn = async (c, a) => (await c.env.DB.prepare("SELECT * FROM dkp_bids WHERE guild = ? AND auction = ?").bind(c.guild.id, a.id).all()).results;
+const mark = (c, a, state, won = []) => c.batch.push(c.env.DB.prepare("UPDATE dkp_auctions SET state = ?, won = ?, ends = MIN(ends, ?) WHERE guild = ? AND id = ?").bind(state, JSON.stringify(won), now(), c.guild.id, a.id));
+
+/** In a test guild some of the made-up raiders bid too. */
+async function pretendBids(c, auctions) {
+  const some = [...c.chars.values()].filter((m) => m.player === "made-up" && m.state === "here");
+  for (const a of auctions) {
+    for (const m of some.filter((x) => dkpOf(c, x) >= a.least).sort(() => Math.random() - 0.5).slice(0, 4)) {
+      c.batch.push(c.env.DB.prepare("INSERT OR REPLACE INTO dkp_bids (guild, auction, player, name, dkp, roll, t) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(c.guild.id, a.id, `made-up ${m.name}`, m.name, Math.floor(a.least + Math.random() * (dkpOf(c, m) - a.least)), rollOne(), now()));
+    }
+  }
+
+  if (c.batch.length) await c.env.DB.batch(c.batch);
+  c.batch = [];
+}
+
+const rollOne = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 1000000);
 
 // ---- what members can do -------------------------------------------------------------------------------------------------------------
 
@@ -584,6 +685,97 @@ const OFFICER = ["leader", "officer"];
 const RAID = ["leader", "officer", "raid"];
 
 const ACTIONS = {
+  // A raid leader checked the linked items: they wait for their code to be said in raid chat.
+  list: [RAID, async (c, body) => {
+    const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({ n: text(i && i.n, 100), c: Math.floor(number(i.c, 1, 20, "The copies")), s: Math.floor(number(i.s, 30, DAY, "The bid time in seconds")) })).filter((i) => i.n);
+    if (!items.length || items.length > 60) throw new Refused("List between 1 and 60 items.");
+    const t = now();
+    const code = random(5, CODE_LETTERS);
+    const least = minimumBid(c.guild.settings.values, t);
+    const db = c.env.DB;
+    await db.batch([
+      db.prepare("DELETE FROM dkp_bids WHERE guild = ? AND t < ?").bind(c.guild.id, t - 14 * DAY),
+      db.prepare("DELETE FROM dkp_auctions WHERE guild = ?1 AND ((state = 'ready' AND (by = ?2 OR made < ?3)) OR (state <> 'ready' AND ends < ?4))").bind(c.guild.id, c.as.shown, t - CODE_WAITS, t - 14 * DAY),
+      db.prepare("INSERT INTO dkp_auctions (guild, id, code, item, copies, secs, least, by, made, ends, state, won) " +
+        "SELECT ?1, (SELECT COALESCE(MAX(id), 0) FROM dkp_auctions WHERE guild = ?1) + key + ?7, ?2, json_extract(value, '$.n'), json_extract(value, '$.c'), json_extract(value, '$.s'), ?3, ?4, ?5, 0, 'ready', '' FROM json_each(?6)")
+        .bind(c.guild.id, code, least, c.as.shown, t, JSON.stringify(items), 1),
+    ]);
+    return { ok: true, code };
+  }],
+
+  // The code was said in raid chat: the first app that heard it starts the time, and everyone gets the items.
+  open: [null, async (c, body) => {
+    const t = now();
+    const code = text(body.code, 10).toUpperCase();
+    const db = c.env.DB;
+    const started = (await db.prepare("UPDATE dkp_auctions SET state = 'open', ends = ?1 + secs WHERE guild = ?2 AND code = ?3 AND state = 'ready' AND made > ?4 RETURNING id, least").bind(t, c.guild.id, code, t - CODE_WAITS).all()).results;
+    if (!started.length && !(await db.prepare("SELECT 1 FROM dkp_auctions WHERE guild = ? AND code = ? AND state <> 'ready' LIMIT 1").bind(c.guild.id, code).first())) throw new Refused("No items are waiting for that code.", 404);
+    if (started.length && c.guild.test) await pretendBids(c, started);
+    return bidding(c);
+  }],
+
+  bid: [null, async (c, body) => {
+    const char = c.chars.get(low(body.name));
+    if (!char || !char.player || char.player !== c.mine.player || char.state === "left") throw new Refused("Pick one of your own characters in the guild.");
+    const a = await auctionOf(c, body, false);
+    const dkp = number(body.dkp, 0, 1e6, "The bid");
+    const db = c.env.DB;
+    if (dkp === 0 && body.none) {
+      await db.prepare("DELETE FROM dkp_bids WHERE guild = ? AND auction = ? AND player = ?").bind(c.guild.id, a.id, c.mine.player).run();
+      return bidding(c);
+    }
+
+    if (dkp < a.least) throw new Refused(`The minimum bid is ${a.least} DKP.`);
+    if (dkp > dkpOf(c, char)) throw new Refused(`${char.shown} has only ${dkpOf(c, char)} DKP.`);
+    const done = await db.prepare("INSERT INTO dkp_bids (guild, auction, player, name, dkp, roll, t) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM dkp_auctions WHERE guild = ?1 AND id = ?2 AND state = 'open' AND ends > ?7) " +
+      "ON CONFLICT(guild, auction, player) DO UPDATE SET name = excluded.name, dkp = excluded.dkp, t = excluded.t").bind(c.guild.id, a.id, c.mine.player, char.name, dkp, rollOne(), now()).run();
+    if (!done.meta.changes) throw new Refused("The time is up already.");
+    return bidding(c);
+  }],
+
+  // Only while the time runs: once it is up the raid leader sees who won, and can't reopen it.
+  addtime: [RAID, async (c, body) => {
+    const a = await auctionOf(c, body, false);
+    await c.env.DB.prepare("UPDATE dkp_auctions SET ends = ends + ? WHERE guild = ? AND id = ? AND state = 'open' AND ends > ?").bind(Math.floor(number(body.s, 30, DAY, "The time")), c.guild.id, a.id, now()).run();
+    return bidding(c);
+  }],
+
+  closebids: [RAID, async (c, body) => {
+    const a = await auctionOf(c, body, false);
+    c.batch.push(c.env.DB.prepare("UPDATE dkp_auctions SET ends = ? WHERE guild = ? AND id = ?").bind(now(), c.guild.id, a.id));
+    note(c, `Bidding for ${a.item} closed early`);
+    await save(c);
+    return bidding(c);
+  }],
+
+  cancelbids: [RAID, async (c, body) => {
+    const a = await auctionOf(c, body);
+    const bids = await bidsOn(c, a);
+    mark(c, a, "cancelled");
+    note(c, `Bidding for ${a.item} cancelled${a.ends <= now() ? " after the time was up" : ""} (${bids.length} ${bids.length === 1 ? "bid" : "bids"})`);
+    await save(c);
+    return bidding(c);
+  }],
+
+  award: [RAID, async (c, body) => {
+    const a = await auctionOf(c, body, true);
+    const bids = await bidsOn(c, a);
+    const won = decide(c, a, bids, await ticksFor(c, now()));
+    const saw = nameList(body.w);
+    if (won.length !== saw.length || won.some((w) => !saw.includes(w.name))) throw new Refused("The winner changed because someone's DKP changed. Check it and award again.", 409);
+    const win = new Map(won.map((w) => [w.name, w]));
+    const lines = bids.sort((x, y) => y.dkp - x.dkp || y.roll - x.roll).map((b) => {
+      const char = c.chars.get(b.name);
+      return `${char ? char.shown : b.name} ${b.dkp}${win.has(b.name) ? ` (won for ${win.get(b.name).dkp})` : char && b.dkp > dkpOf(c, char) ? " (not counted: more than their DKP)" : ""}`;
+    });
+    if (won.length) addEntries(c, won.map((w) => [w.name, -w.dkp]), { reason: `Won ${a.item}`, kind: "item", item: a.item });
+    c.batch.push(c.env.DB.prepare("INSERT INTO dkp_entries (guild, t, name, change, reason, by, kind, item, tick) VALUES (?, ?, '', 0, ?, ?, 'bids', ?, 0)").bind(c.guild.id, now(), a.item, c.as.shown, JSON.stringify(lines)));
+    mark(c, a, "done", won);
+    await save(c);
+    for (const w of won) c.chars.get(w.name).balance = money(c.chars.get(w.name).balance - w.dkp);
+    return bidding(c);
+  }],
+
   tick: [OFFICER, async (c, body) => {
     const t = Math.floor(number(body.t, 0, 1e11, "The time"));
     if (t > now() + 600 || t < now() - 14 * DAY) throw new Refused("That raid dump is too old.");
@@ -690,6 +882,12 @@ const ACTIONS = {
       s.interval = interval;
     }
 
+    if (body.bid !== undefined) {
+      const bid = Math.floor(number(body.bid, 30, DAY, "The bid time in seconds"));
+      if (bid !== (s.bid || BID_TIME)) said.push(`bid time ${bid % 60 ? `${bid} seconds` : `${bid / 60} ${bid === 60 ? "minute" : "minutes"}`}`);
+      s.bid = bid;
+    }
+
     if (body.values !== undefined) {
       const values = readValues(body.values);
       // {x:2} stands for the expansion's name, which the app knows.
@@ -700,6 +898,7 @@ const ACTIONS = {
         if (!was) said.push(`{x:${v.x}} added at ${worth(v.d)} DKP per tick from ${day(v.f)}`);
         else {
           if ((was.d ?? null) !== (v.d ?? null)) said.push(`{x:${v.x}} DKP per tick from ${worth(was.d)} to ${worth(v.d)}`);
+          if ((was.m ?? null) !== v.m) said.push(`{x:${v.x}} minimum bid from ${worth(was.m)} to ${worth(v.m)}`);
           if (was.f !== v.f) said.push(`{x:${v.x}} start from ${day(was.f)} to ${day(v.f)}`);
         }
       }
@@ -825,7 +1024,7 @@ const ACTIONS = {
   }],
 
   delete: [LEADER, async (c) => {
-    await c.env.DB.batch(["dkp_chars", "dkp_joins", "dkp_ticks", "dkp_entries", "dkp_revs"].map((t) => c.env.DB.prepare(`DELETE FROM ${t} WHERE guild = ?`).bind(c.guild.id))
+    await c.env.DB.batch(["dkp_chars", "dkp_joins", "dkp_ticks", "dkp_entries", "dkp_revs", "dkp_auctions", "dkp_bids"].map((t) => c.env.DB.prepare(`DELETE FROM ${t} WHERE guild = ?`).bind(c.guild.id))
       .concat(c.env.DB.prepare("DELETE FROM dkp_guilds WHERE id = ?").bind(c.guild.id)));
   }],
 
