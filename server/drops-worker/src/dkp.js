@@ -166,6 +166,11 @@ function account(c, char) {
   return c.guild.settings.share ? c.chars.get(char.main || char.name) || char : char;
 }
 
+/** Whether a character earns DKP from ticks: what the leader ticked, else mains do and alts don't. */
+function earns(char) {
+  return char.earn === 1 || char.earn === 0 ? char.earn === 1 : !char.alt && !char.main;
+}
+
 function groupOf(c, char) {
   const main = char.main || char.name;
   return [...c.chars.values()].filter((x) => (x.main || x.name) === main);
@@ -209,13 +214,13 @@ function note(c, reason, { kind = "guild", change = 0, tick = 0 } = {}) {
 
 function putChars(c, rows) {
   if (!rows.length) return;
-  const list = rows.map((r) => ({ n: r.name, s: r.shown, l: r.level, c: r.class, r: r.rank, a: r.alt, o: r.note, m: r.main, b: r.main_by, p: r.player || "", e: r.state }));
+  const list = rows.map((r) => ({ n: r.name, s: r.shown, l: r.level, c: r.class, r: r.rank, a: r.alt, o: r.note, m: r.main, b: r.main_by, p: r.player || "", e: r.state, g: r.earn ?? null }));
   for (let i = 0; i < list.length; i += 1000) {
-    c.batch.push(c.env.DB.prepare("INSERT INTO dkp_chars (guild, name, shown, level, class, rank, alt, note, main, main_by, player, state, balance) " +
+    c.batch.push(c.env.DB.prepare("INSERT INTO dkp_chars (guild, name, shown, level, class, rank, alt, note, main, main_by, player, state, balance, earn) " +
       "SELECT ?1, json_extract(value, '$.n'), json_extract(value, '$.s'), json_extract(value, '$.l'), json_extract(value, '$.c'), json_extract(value, '$.r'), json_extract(value, '$.a'), " +
-      "json_extract(value, '$.o'), json_extract(value, '$.m'), json_extract(value, '$.b'), json_extract(value, '$.p'), json_extract(value, '$.e'), 0 FROM json_each(?2) WHERE true " +
+      "json_extract(value, '$.o'), json_extract(value, '$.m'), json_extract(value, '$.b'), json_extract(value, '$.p'), json_extract(value, '$.e'), 0, json_extract(value, '$.g') FROM json_each(?2) WHERE true " +
       "ON CONFLICT(guild, name) DO UPDATE SET shown = excluded.shown, level = excluded.level, class = excluded.class, rank = excluded.rank, alt = excluded.alt, note = excluded.note, " +
-      "main = excluded.main, main_by = excluded.main_by, player = excluded.player, state = excluded.state").bind(c.guild.id, JSON.stringify(list.slice(i, i + 1000))));
+      "main = excluded.main, main_by = excluded.main_by, player = excluded.player, state = excluded.state, earn = excluded.earn").bind(c.guild.id, JSON.stringify(list.slice(i, i + 1000))));
   }
 }
 
@@ -519,7 +524,7 @@ async function state(env, id, keyHash, request, have) {
 
   const t = now();
   const [ticks, items, waiting] = (await env.DB.batch([
-    env.DB.prepare("SELECT id, t, dkp, by, names, undone FROM dkp_ticks WHERE guild = ? AND t > ? ORDER BY t DESC").bind(id, t - 90 * DAY),
+    env.DB.prepare("SELECT id, t, dkp, by, names, undone, idle FROM dkp_ticks WHERE guild = ? AND t > ? ORDER BY t DESC").bind(id, t - 90 * DAY),
     env.DB.prepare("SELECT id, t, name, change, item, by, undone FROM dkp_entries WHERE guild = ? AND kind = 'item' ORDER BY t DESC, id DESC LIMIT 1000").bind(id),
     env.DB.prepare("SELECT id, player, names, asked, approved FROM dkp_joins WHERE guild = ? AND status = 'waiting' ORDER BY asked").bind(id),
   ])).map((r) => r.results);
@@ -535,7 +540,7 @@ async function state(env, id, keyHash, request, have) {
     const main = m.main || m.name;
     const a = at.get(main) || [0, 0];
     return { n: m.shown, l: m.level, c: m.class, r: m.rank, a: !!m.alt, o: m.note, m: m.main ? (c.chars.get(m.main) || { shown: "" }).shown : "", b: m.main_by === "leader", d: guild.settings.share ? sums.get(main) : m.balance,
-      x: percent(a[0], month), y: percent(a[1], counted.length), j: !!m.player, e: m.state, me: !!m.player && m.player === c.mine.player, role: roleOf(guild, m) };
+      x: percent(a[0], month), y: percent(a[1], counted.length), j: !!m.player, g: earns(m), e: m.state, me: !!m.player && m.player === c.mine.player, role: roleOf(guild, m) };
   });
   const leads = [...c.chars.values()].some((m) => m.player === c.mine.player && roleOf(guild, m) === "leader");
   const officer = leads || [...c.chars.values()].some((m) => m.player === c.mine.player && roleOf(guild, m) === "officer");
@@ -545,7 +550,7 @@ async function state(env, id, keyHash, request, have) {
     settings: guild.settings, members,
     ticks: ticks.map((x, i) => {
       const names = JSON.parse(x.names);
-      return { i: x.id, t: x.t, d: x.dkp, by: x.by, c: names.length, n: i < 40 ? names.map(shown) : [], u: !!x.undone };
+      return { i: x.id, t: x.t, d: x.dkp, by: x.by, c: names.length, n: i < 40 ? names.map(shown) : [], z: i < 40 ? JSON.parse(x.idle).map(shown) : [], u: !!x.undone };
     }),
     items: items.map((x) => ({ i: x.id, t: x.t, n: shown(x.name), d: -x.change, item: x.item, by: x.by, u: !!x.undone })),
     change: guild.change ? { adds: guild.change.adds.map(shown), drops: guild.change.drops.map(shown), who: guild.change.who, at: guild.change.at } : null,
@@ -588,10 +593,10 @@ const LOG_PAGE = 200;
 async function log(env, id, keyHash, request, before) {
   const c = await load(env, id, keyHash, request);
   if (c.mine.status !== "active") throw new Refused("Your guild leader hasn't approved you yet.", 403);
-  const rows = (await env.DB.prepare("SELECT e.id, e.t, e.name, e.change, e.reason, e.by, e.kind, e.item, e.undone, k.t AS at, k.names FROM dkp_entries e LEFT JOIN dkp_ticks k ON e.tick > 0 AND k.guild = e.guild AND k.id = e.tick " +
+  const rows = (await env.DB.prepare("SELECT e.id, e.t, e.name, e.change, e.reason, e.by, e.kind, e.item, e.undone, k.t AS at, k.names, k.idle FROM dkp_entries e LEFT JOIN dkp_ticks k ON e.tick > 0 AND k.guild = e.guild AND k.id = e.tick " +
     "WHERE e.guild = ? AND e.id < ? AND (e.tick = 0 OR e.name = '') ORDER BY e.id DESC LIMIT ?").bind(id, before > 0 ? before : Number.MAX_SAFE_INTEGER, LOG_PAGE + 1).all()).results;
   const shown = (n) => (c.chars.get(n) || { shown: n }).shown;
-  return { more: rows.length > LOG_PAGE, rows: rows.slice(0, LOG_PAGE).map((r) => ({ i: r.id, t: r.t, n: r.name ? shown(r.name) : "", d: r.change, r: r.reason, by: r.by, k: r.kind, at: r.at || 0, w: r.kind === "bids" ? JSON.parse(r.item) : r.names ? JSON.parse(r.names).map(shown) : [], u: !!r.undone })) };
+  return { more: rows.length > LOG_PAGE, rows: rows.slice(0, LOG_PAGE).map((r) => ({ i: r.id, t: r.t, n: r.name ? shown(r.name) : "", d: r.change, r: r.reason, by: r.by, k: r.kind, at: r.at || 0, w: r.kind === "bids" ? JSON.parse(r.item) : r.names ? JSON.parse(r.names).map(shown) : [], z: r.idle ? JSON.parse(r.idle).map(shown) : [], u: !!r.undone })) };
 }
 
 // ---- bidding -------------------------------------------------------------------------------------------------------------------------
@@ -612,7 +617,7 @@ export function decide(c, auction, bids, at) {
   const seen = new Set();
   const good = bids.filter((b) => {
     const char = c.chars.get(b.name);
-    return char && char.state !== "left" && char.player && b.dkp <= dkpOf(c, char);
+    return !b.gone && char && char.state !== "left" && char.player && b.dkp <= dkpOf(c, char);
   }).sort((a, b) => b.dkp - a.dkp || rate(b, 0) - rate(a, 0) || rate(b, 1) - rate(a, 1) || b.roll - a.roll).filter((b) => {
     const who = account(c, c.chars.get(b.name)).name;
     return !seen.has(who) && seen.add(who);
@@ -632,7 +637,7 @@ async function bidding(c) {
   const id = c.guild.id;
   const [auctions, bids] = (await c.env.DB.batch([
     c.env.DB.prepare("SELECT * FROM dkp_auctions WHERE guild = ? AND state <> 'ready' AND (state = 'open' OR ends > ?) ORDER BY id").bind(id, t - DAY / 2),
-    c.env.DB.prepare("SELECT b.* FROM dkp_bids b JOIN dkp_auctions a ON a.guild = b.guild AND a.id = b.auction WHERE b.guild = ? AND a.state = 'open'").bind(id),
+    c.env.DB.prepare("SELECT b.* FROM dkp_bids b JOIN dkp_auctions a ON a.guild = b.guild AND a.id = b.auction WHERE b.guild = ? AND (a.state = 'open' OR (b.gone <> '' AND a.ends > ?))").bind(id, t - DAY / 2),
   ])).map((r) => r.results);
   const raid = RAID.includes(c.role);
   const over = (a) => a.state === "open" && a.ends <= t;
@@ -643,10 +648,10 @@ async function bidding(c) {
     dkp: Object.fromEntries([...c.chars.values()].filter((m) => m.player && m.player === c.mine.player).map((m) => [m.shown, dkpOf(c, m)])),
     items: auctions.map((a) => {
       const all = bids.filter((b) => b.auction === a.id);
-      const mine = all.find((b) => b.player === c.mine.player);
+      const mine = all.find((b) => b.player === c.mine.player && (a.state === "open" || b.gone));
       const won = a.state === "done" ? JSON.parse(a.won) : raid && over(a) ? decide(c, a, all, at) : [];
-      return { i: a.id, n: a.item, c: a.copies, e: a.ends, m: a.least, by: a.by, s: a.state, b: raid ? all.length : 0,
-        mine: mine ? { n: shown(mine.name), d: mine.dkp, low: mine.dkp > dkpOf(c, c.chars.get(mine.name) || { balance: 0, name: mine.name }) } : null, w: won.map((w) => ({ n: shown(w.name), d: w.dkp })) };
+      return { i: a.id, n: a.item, c: a.copies, e: a.ends, m: a.least, by: a.by, s: a.state, b: raid ? all.filter((b) => !b.gone).length : 0,
+        mine: mine ? { n: shown(mine.name), d: mine.dkp, low: mine.dkp > dkpOf(c, c.chars.get(mine.name) || { balance: 0, name: mine.name }), gone: mine.gone } : null, w: won.map((w) => ({ n: shown(w.name), d: w.dkp })) };
     }),
   };
 }
@@ -757,6 +762,19 @@ const ACTIONS = {
     return bidding(c);
   }],
 
+  // The time is up and the winner has the item already, say: the next bidder gets it, as if this bid was never made. The history tells everyone.
+  dropbid: [OFFICER, async (c, body) => {
+    const a = await auctionOf(c, body, true);
+    const bids = await bidsOn(c, a);
+    const name = low(body.name);
+    if (!decide(c, a, bids, await ticksFor(c, now())).some((w) => w.name === name)) throw new Refused("That bid isn't winning any more. Check the item again.", 409);
+    const bid = bids.find((b) => b.name === name && !b.gone);
+    c.batch.push(c.env.DB.prepare("UPDATE dkp_bids SET gone = ? WHERE guild = ? AND auction = ? AND player = ?").bind(c.as.shown, c.guild.id, a.id, bid.player));
+    note(c, `Deleted ${c.chars.get(name).shown}'s bid of ${bid.dkp} on ${a.item}`);
+    await save(c);
+    return bidding(c);
+  }],
+
   award: [RAID, async (c, body) => {
     const a = await auctionOf(c, body, true);
     const bids = await bidsOn(c, a);
@@ -766,7 +784,7 @@ const ACTIONS = {
     const win = new Map(won.map((w) => [w.name, w]));
     const lines = bids.sort((x, y) => y.dkp - x.dkp || y.roll - x.roll).map((b) => {
       const char = c.chars.get(b.name);
-      return `${char ? char.shown : b.name} ${b.dkp}${win.has(b.name) ? ` (won for ${win.get(b.name).dkp})` : char && b.dkp > dkpOf(c, char) ? " (not counted: more than their DKP)" : ""}`;
+      return `${char ? char.shown : b.name} ${b.dkp}${b.gone ? ` (deleted by ${b.gone})` : win.has(b.name) ? ` (won for ${win.get(b.name).dkp})` : char && b.dkp > dkpOf(c, char) ? " (not counted: more than their DKP)" : ""}`;
     });
     if (won.length) addEntries(c, won.map((w) => [w.name, -w.dkp]), { reason: `Won ${a.item}`, kind: "item", item: a.item });
     c.batch.push(c.env.DB.prepare("INSERT INTO dkp_entries (guild, t, name, change, reason, by, kind, item, tick) VALUES (?, ?, '', 0, ?, ?, 'bids', ?, 0)").bind(c.guild.id, now(), a.item, c.as.shown, JSON.stringify(lines)));
@@ -792,13 +810,15 @@ const ACTIONS = {
     if (c.guild.test) for (const m of c.chars.values()) if (m.player === "made-up" && !here.includes(m) && crypto.getRandomValues(new Uint8Array(1))[0] < 200) here.push(m);
     if (!here.length) throw new Refused("Nobody in that raid dump is in the guild.");
     const worth = tickValue(c.guild.settings.values, t);
-    const paid = new Set(here.map((m) => account(c, m).name));
+    const paid = new Set(here.filter(earns).map((m) => account(c, m).name));
+    if (!paid.size) throw new Refused("Nobody in that raid dump earns DKP. The guild leader sets who does on the Members tab.");
+    const idle = here.filter((m) => !earns(m)).map((m) => m.name);
     const id = c.guild.rev + 1;
-    c.batch.push(c.env.DB.prepare("INSERT INTO dkp_ticks (guild, id, t, dkp, by, names, undone) VALUES (?, ?, ?, ?, ?, ?, 0)").bind(c.guild.id, id, t, worth, c.as.shown, JSON.stringify(here.map((m) => m.name))));
+    c.batch.push(c.env.DB.prepare("INSERT INTO dkp_ticks (guild, id, t, dkp, by, names, undone, idle) VALUES (?, ?, ?, ?, ?, ?, 0, ?)").bind(c.guild.id, id, t, worth, c.as.shown, JSON.stringify(here.map((m) => m.name)), JSON.stringify(idle)));
     addEntries(c, [...paid].map((n) => [n, worth]), { t, reason: "Raid tick", kind: "tick", tick: id });
     note(c, "Raid tick", { kind: "award", change: worth, tick: id });
     await save(c);
-    return { ok: true, players: paid.size, dkp: worth, left: names.filter((n) => !c.chars.has(n) || c.chars.get(n).state === "left").length };
+    return { ok: true, players: paid.size, dkp: worth, idle: idle.length, left: names.filter((n) => !c.chars.has(n) || c.chars.get(n).state === "left").length };
   }],
 
   undotick: [LEADER, async (c, body) => {
@@ -931,6 +951,17 @@ const ACTIONS = {
     char.main_by = "leader";
     putChars(c, [char]);
     note(c, char.main ? `${char.shown} is ${main.shown}'s alt` : `${char.shown} is a main`);
+    await save(c);
+  }],
+
+  earn: [LEADER, async (c, body) => {
+    const char = c.chars.get(low(body.name));
+    if (!char || char.state === "left") throw new Refused("No such member.", 404);
+    if (typeof body.on !== "boolean") throw new Refused("Bad request.");
+    if (earns(char) === body.on) return { ok: true };
+    char.earn = body.on ? 1 : 0;
+    putChars(c, [char]);
+    note(c, `${char.shown} ${body.on ? "earns" : "no longer earns"} DKP`);
     await save(c);
   }],
 

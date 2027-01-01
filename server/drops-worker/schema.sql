@@ -535,6 +535,7 @@ CREATE TABLE IF NOT EXISTS dkp_chars (
   player TEXT NOT NULL DEFAULT '',
   state TEXT NOT NULL DEFAULT 'here',
   balance REAL NOT NULL DEFAULT 0,
+  earn INTEGER,                             -- 1 or 0 once the leader set it; until then mains earn DKP and alts don't
   PRIMARY KEY (guild, name)
 ) WITHOUT ROWID;
 
@@ -560,6 +561,7 @@ CREATE TABLE IF NOT EXISTS dkp_ticks (
   by TEXT NOT NULL,
   names TEXT NOT NULL,
   undone INTEGER NOT NULL DEFAULT 0,
+  idle TEXT NOT NULL DEFAULT '[]',          -- of names, the characters that didn't earn DKP then
   PRIMARY KEY (guild, id)
 ) WITHOUT ROWID;
 
@@ -607,5 +609,6 @@ CREATE TABLE IF NOT EXISTS dkp_bids (
   dkp REAL NOT NULL,
   roll INTEGER NOT NULL,
   t INTEGER NOT NULL,
+  gone TEXT NOT NULL DEFAULT '',            -- who deleted it after the time was up
   PRIMARY KEY (guild, auction, player)
 ) WITHOUT ROWID;
