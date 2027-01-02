@@ -157,7 +157,8 @@ function serverSet(server) {
 }
 
 // Drop tables (the app's DropServers.Kind has the same groups): normal loot servers are one entry, random loot servers another. A server
-// with its own rates drops the same things as the normal ones, so it lists what they have seen, with only its own counts.
+// with its own rates drops the same things as the normal ones, so it lists what they have seen, with only its own counts. The random loot
+// servers list what every server has seen, also with only their own counts; what only they have seen stays out of the others' tables.
 const RANDOM_LOOT = new Set(["frostreaver", "mischief", "teek"]);
 const OWN_RATES = new Set(["fangbreaker", "lethar", "vaniki"]);
 
@@ -178,7 +179,7 @@ function countedSet(server) {
 
 /** The servers whose drops are listed in this server's drop table. */
 function tableSet(server) {
-  return tableKey(server) === RANDOM_POOL ? [...RANDOM_LOOT] : [...DROP_SERVERS].filter((s) => !RANDOM_LOOT.has(s));
+  return tableKey(server) === RANDOM_POOL ? [...DROP_SERVERS] : [...DROP_SERVERS].filter((s) => !RANDOM_LOOT.has(s));
 }
 
 /** SQL sum over tableSet(server) of what counts in its table. The names are from the fixed lists. */
@@ -332,9 +333,9 @@ export default {
     if (at.getUTCDay() === 1 && at.getUTCHours() === 17 && at.getUTCMinutes() < 10) {
       ctx.waitUntil(env.DB.prepare("PRAGMA optimize").run().catch((err) => console.error("optimize failed", String(err && err.stack || err))));
     }
-    // Once a day: rare mobs and raid bosses conned since are added to the loot buckets.
+    // Once a day: known drops, and rare mobs and raid bosses conned since, are added to the loot buckets.
     if (at.getUTCHours() === 9 && at.getUTCMinutes() < 10) {
-      ctx.waitUntil(buildLootBuckets(env, at).catch((err) => console.error("loot buckets failed", String(err && err.stack || err))));
+      ctx.waitUntil(buildLootBuckets(env, [...DROP_SERVERS], at).catch((err) => console.error("loot buckets failed", String(err && err.stack || err))));
     }
 
     // The counts first, then one small piece of the heavy shared work, never both at once: together they overloaded the database and

@@ -46,6 +46,27 @@ public sealed class V1322Tests
     }
 
     [Fact]
+    public void The_random_loot_table_lists_every_known_drop_with_only_its_own_rates()
+    {
+        var store = new DropStore();
+        store.ImportMerged("tormax", 100, 1, Merged(100, ("Pelt", 10), ("Claw", 5)));
+        store.ImportMerged("vaniki", 100, 1, Merged(100, ("Pelt", 41), ("Fang", 4)));
+        string[] servers = { "tormax", "vaniki", "teek", "mischief" };
+
+        DropMobRow unseen = Assert.Single(store.SharedTable("random", servers, DropScope.Everyone)); // a mob only the others have seen
+        Assert.Equal(0, unseen.Kills);
+        Assert.All(unseen.Items, i => Assert.Equal(0, i.Drops));
+        Assert.Equal(new[] { "Claw", "Fang", "Pelt" }, unseen.Items.Select(i => i.Item));
+
+        store.ImportMerged("teek", 100, 1, Merged(500, ("Pelt", 400), ("Sword", 100)));
+        store.ImportMerged("mischief", 100, 1, Merged(100, ("Sword", 20)));
+        DropMobRow random = Assert.Single(store.SharedTable("random", servers, DropScope.Everyone));
+        Assert.Equal(600, random.Kills);
+        Assert.Equal(new[] { ("Pelt", 400), ("Sword", 120), ("Claw", 0), ("Fang", 0) }, random.Items.Select(i => (i.Item, i.Drops)));
+        Assert.DoesNotContain(Assert.Single(store.SharedTable(null, servers, DropScope.Everyone)).Items, i => i.Item == "Sword");
+    }
+
+    [Fact]
     public void One_kill_of_a_normal_mob_whose_name_is_usually_weak_is_no_bonus()
     {
         // The real case: seven weak gray wolves, then a normal one, logged by three characters.

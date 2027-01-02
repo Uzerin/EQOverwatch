@@ -28,7 +28,8 @@ public partial class MainViewModelTests
         await h.Vm.SharedDropsTask;
         Assert.Equal(new[] { "tormax" }, h.Vm.PoolFor("vaniki"));
         Assert.Contains("vaniki", h.Vm.PoolFor("tormax"));
-        Assert.Empty(h.Vm.PoolFor("teek"));
+        Assert.Equal(new[] { "tormax", "vaniki" }, h.Vm.PoolFor("teek").Order()); // known drops only
+        Assert.DoesNotContain("teek", h.Vm.PoolFor("tormax").Concat(h.Vm.PoolFor("vaniki")));
 
         h.Vm.SelectedDropServer = "vaniki";
         DropRowView pawn = h.Vm.DropRows.First(r => r.Name == "orc pawn");

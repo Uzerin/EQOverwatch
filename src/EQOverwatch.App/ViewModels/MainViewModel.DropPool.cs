@@ -7,6 +7,7 @@ namespace EQOverwatch.App.ViewModels;
 
 // Drop Table pooling: the normal loot servers are one entry and the random loot servers another. A server with special loot (doubled,
 // personal, Resource Hunter) drops the same things as the normal ones, so it lists what they have seen, with only its own rates.
+// The random loot servers list what every server has seen, also with only their own rates, and give the others nothing.
 public partial class MainViewModel
 {
     private static readonly TimeSpan MergedServersEvery = TimeSpan.FromHours(6);
@@ -93,7 +94,7 @@ public partial class MainViewModel
         }
 
         return _mergedServers.Select(m => m.Server)
-            .Where(s => !s.Equals(server, StringComparison.OrdinalIgnoreCase) && (key == RandomLootServers ? HasRandomLoot(s) : SharesDropTable(s)))
+            .Where(s => !s.Equals(server, StringComparison.OrdinalIgnoreCase) && (SharesDropTable(s) || (key == RandomLootServers && HasRandomLoot(s))))
             .ToList();
     }
 
@@ -102,12 +103,12 @@ public partial class MainViewModel
     {
         DropStore store = _pipeline.Drops;
         string key = DropServerKey(server);
-        if (SelectedDropScope != DropScope.Everyone || !PoolNormalLootDrops || (key != AllOtherServers && !SharesDropTable(key)))
+        if (SelectedDropScope != DropScope.Everyone || !PoolNormalLootDrops || (key is not (AllOtherServers or RandomLootServers) && !SharesDropTable(key)))
         {
             return store.Table(TableServers(key, store.Servers()), SelectedDropScope);
         }
 
-        return store.SharedTable(key == AllOtherServers ? null : key, store.Servers().Where(SharesDropTable), SelectedDropScope);
+        return store.SharedTable(key == AllOtherServers ? null : key, store.Servers().Where(s => SharesDropTable(s) || (key == RandomLootServers && HasRandomLoot(s))), SelectedDropScope);
     }
 
     /// <summary>The server whose merchants price a drop table: the one shown, or for a group the server of it you are on.</summary>
@@ -154,7 +155,8 @@ public partial class MainViewModel
             List<string> with = pool.Concat(_pipeline.Drops.Servers()).Where(s => DropServerKey(s) == server).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(ServerTitle).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
             return (with.Count > 0 ? $"From {Join(with)}." : string.Empty)
-                + (server == AllOtherServers ? " Grey items have only dropped on servers with special loot so far." : string.Empty);
+                + (server == AllOtherServers ? " Grey items have only dropped on servers with special loot so far."
+                    : UseSharedDrops && PoolNormalLootDrops ? " Grey mobs and items are known from other servers, not seen on these yet." : string.Empty);
         }
 
         if (!Core.Drops.DropServers.CanShare(server))

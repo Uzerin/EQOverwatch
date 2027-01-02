@@ -94,6 +94,9 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.35.1
+- Random loot servers also show known mobs and drops from all other servers
+
 ### 1.35.0
 - Added DKP service. Raid > DKP
 - Added Planes of Power checklist

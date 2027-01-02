@@ -167,7 +167,7 @@ Send loot list sends the last list linked to raid chat; Send unlooted sends what
 ### What it shows
 For each mob: how many were killed and what it dropped, how often. By Item turns it around: which mobs drop an item. The table updates when an item is looted or left on a corpse, when you open it and when shared drops arrive; kills in between are counted then.
 ### Servers
-Normal Loot Servers and Random Loot Servers are each counted together. Vaniki, Lethar and Fangbreaker have special loot, so each has its own entry with only its own rates; grey items or mobs have dropped or been seen on other servers, but not there yet.
+Normal Loot Servers and Random Loot Servers are each counted together. Vaniki, Lethar and Fangbreaker have special loot, so each has its own entry with only its own rates; grey items or mobs have dropped or been seen on other servers, but not there yet. Random Loot Servers also lists the known mobs and drops of every other server in grey, with rates only from the random loot servers; what only random loot servers have seen stays out of the other entries.
 ### Old and new zones
 Zones the game has twice, an old one and a newer one from a later expansion, are listed apart everywhere in the app: The Feerrott and Feerrott, the Dream, or Frontier Mountains and Frontier Mountains (Empires of Kunark). The app tells them apart by the mobs you /con or kill there, a moment after you enter.
 ### Rate
@@ -183,7 +183,7 @@ Buy is the cheapest merchant's median price; hover over it to see every merchant
 
 ## Loot Buckets
 ### What it shows
-On random loot servers (Frostreaver, Teek and Mischief), mobs of similar strength share their loot: any mob in a bucket can drop any of the bucket's items. Pick an expansion and Raid Bosses or Rare Mobs, then a bucket, to see its mobs with their level and HP (estimated from kills), and every item known for it.
+On random loot servers (Frostreaver, Teek and Mischief), mobs of similar strength share their loot: any mob in a bucket can drop any of the bucket's items. Pick an expansion and Raid Bosses or Rare Mobs, then a bucket, to see its mobs with their level and HP (estimated from kills), and every item known for it, including what its mobs drop on any other server.
 ### Buckets
 Raid boss buckets are tiers, and Tier 1 is the hardest. Rare mob buckets are level ranges. Items marked Common turn up in many buckets, so they are listed last.
 ### No Known Bucket

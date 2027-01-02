@@ -343,7 +343,9 @@ public partial class MainViewModelTests
         h.Vm.SelectedDropServer = "teek";
         Assert.Equal(MainViewModel.RandomLootServers, h.Vm.SelectedDropServer);
         Assert.Equal("50", h.Vm.DropRows.First(r => r.Name == "orc pawn").Kills);
-        Assert.Equal("From Teek.", h.Vm.DropPoolText);
+        Assert.Equal("From Teek. Grey mobs and items are known from other servers, not seen on these yet.", h.Vm.DropPoolText);
+        Assert.Equal(new[] { "tormax", "yelinak" }, h.Vm.PoolFor("teek").Order()); // every server's known drops
+        Assert.DoesNotContain("teek", h.Vm.PoolFor("tormax"));
         Assert.Equal("Normal Loot Servers", EQOverwatch.Core.Tlp.ServerNames.Display(MainViewModel.AllOtherServers));
         Assert.Equal("Teek", EQOverwatch.Core.Tlp.ServerNames.Display("teek"));
     }

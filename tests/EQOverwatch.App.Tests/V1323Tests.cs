@@ -29,7 +29,8 @@ public partial class MainViewModelTests
         h.Vm.UseSharedDrops = true;
         await h.Vm.SharedDropsTask;
         Assert.Equal(new[] { "others", "random", "fangbreaker", "lethar", "vaniki" }, h.Vm.DropServers);
-        Assert.Equal(new[] { "teek" }, h.Vm.PoolFor("frostreaver"));
+        Assert.Equal(new[] { "fangbreaker", "lethar", "oakwynd", "teek", "tormax", "vaniki" }, h.Vm.PoolFor("frostreaver").Order()); // all feed known drops
+        Assert.Equal(new[] { "fangbreaker", "lethar", "tormax", "vaniki" }, h.Vm.PoolFor("oakwynd").Order());
 
         string Kills(string server)
         {
@@ -38,9 +39,9 @@ public partial class MainViewModelTests
         }
 
         Assert.Equal("45", Kills("others"));
-        Assert.Equal("57", Kills("frostreaver")); // with Teek
+        Assert.Equal("57", Kills("frostreaver")); // with Teek, and no kills of the others
         Assert.Equal("random", h.Vm.SelectedDropServer);
-        Assert.Equal("From Frostreaver and Teek.", h.Vm.DropPoolText);
+        Assert.StartsWith("From Frostreaver and Teek. Grey", h.Vm.DropPoolText, StringComparison.Ordinal);
         Assert.Equal("10", Kills("vaniki"));
     }
 
