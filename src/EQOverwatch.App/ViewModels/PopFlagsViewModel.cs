@@ -20,6 +20,12 @@ public sealed class PopHost
 
     public required Action Save { get; init; }
 
+    /// <summary>The mobs known to drop an item, for a server's loot.</summary>
+    public Func<string, string, PopDropsView>? Drops { get; init; }
+
+    /// <summary>Opens an item in the Drop Table, for a server's loot.</summary>
+    public Action<string, string>? ShowDrops { get; init; }
+
     public Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
 }
 
@@ -49,10 +55,27 @@ public sealed record PopDetailView(string Title, string Progress, IReadOnlyList<
 /// <param name="StatusKind">"good", "wait" or "bad".</param>
 public sealed record PopLineView(string Key, string Kind, string Mark, string Text, string Status, string StatusKind, string Copy, bool CanClick)
 {
+    /// <summary>The text in pieces, so item names can be moused over.</summary>
+    public IReadOnlyList<PopWords> Words { get; init; } = new[] { new PopWords(Text) };
+
     public bool IsHead => Kind == "head";
 
     public bool HasCopy => Copy.Length > 0;
 }
+
+/// <summary>What mousing over an item shows: the mobs known to drop it.</summary>
+/// <param name="More">"and 4 more", "No known drops yet" or empty.</param>
+public sealed record PopDropsView(string Title, IReadOnlyList<PopDropView> Mobs, string More)
+{
+    public bool HasMobs => Mobs.Count > 0;
+
+    public bool HasMore => More.Length > 0;
+}
+
+/// <summary>A mob that drops an item.</summary>
+/// <param name="Mob">The mob; with several different items, the item comes first.</param>
+/// <param name="IsSeenHere">False when only other servers have seen the drop.</param>
+public sealed record PopDropView(string Mob, string Zone, string Rate, bool IsSeenHere);
 
 /// <summary>A character in the Characters list, to show or hide it.</summary>
 public sealed partial class PopCharacterView : ObservableObject
@@ -87,6 +110,17 @@ public sealed partial class PopFlagsViewModel : ObservableObject
     private bool _picked;
 
     public PopFlagsViewModel(PopHost host) => _host = host;
+
+    /// <summary>The mobs known to drop an item on the picked server.</summary>
+    public PopDropsView? DropsOf(string item) => Server is { } server ? _host.Drops?.Invoke(server, item) : null;
+
+    public void ShowDrops(string item)
+    {
+        if (Server is { } server)
+        {
+            _host.ShowDrops?.Invoke(server, item);
+        }
+    }
 
     [ObservableProperty]
     private IReadOnlyList<string> _servers = Array.Empty<string>();
@@ -331,7 +365,7 @@ public sealed partial class PopFlagsViewModel : ObservableObject
                     string status = at.Length == 0 ? string.Empty : hand ? "Ticked by you"
                         : p.Steps.TryGetValue(step.Id, out DateTime whole) && whole == t ? "Done, " + at
                         : (line.Kind switch { PopLineKind.Loot => "Looted", PopLineKind.Give => "Handed in", PopLineKind.Combine => "Made", _ => line.MayBeSilent ? "Said" : section.NpcName + " answered" }) + ", " + at;
-                    lines.Add(new PopLineView(line.Key, hand ? "hand" : "done", "\u2714", line.Text, status, hand ? "wait" : "good", string.Empty, !stepDone));
+                    lines.Add(new PopLineView(line.Key, hand ? "hand" : "done", "\u2714", line.Text, status, hand ? "wait" : "good", string.Empty, !stepDone) { Words = line.Words });
                     continue;
                 }
 
@@ -343,7 +377,7 @@ public sealed partial class PopFlagsViewModel : ObservableObject
                     : place >= 0 && place < lastDone ? ("next", "\u25B6", "Missed: say it before you go on", "wait")
                     : line == next ? ("next", "\u25B6", string.Empty, string.Empty)
                     : ("todo", "\u2013", string.Empty, string.Empty);
-                lines.Add(new PopLineView(line.Key, kind, mark, line.Text, note, tone, copy, true));
+                lines.Add(new PopLineView(line.Key, kind, mark, line.Text, note, tone, copy, true) { Words = line.Words });
             }
         }
 

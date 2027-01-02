@@ -349,6 +349,7 @@ Every step that opens the Planes of Power, grouped by plane, with a column for e
 
 ### What to say and hand in
 Click a step to open it: the items to get and who drops them, and everything to say, hail and hand in, in order. Copy puts a line on the clipboard; target the NPC and paste it in EverQuest's chat. Pick the character whose steps you want to follow.
+Mouse over an underlined item to see the mobs known to drop it, with their zones and drop rates. It follows the server you picked, like the Drop Table: normal loot servers count together, special loot servers show their own rates, and random loot servers show what they have seen plus the mobs known from the others. Click the item to open it in the Drop Table.
 
 While you are in the zone, each line ticks itself as soon as the NPC answers, an item when you loot it, and a hand-in when you offer the items. "No answer yet: say it again" shows after 5 seconds. "Don't hand in yet" means lines before it are still open. Paralin Notion often says nothing to "brave", so that one needs no answer. When you leave before a conversation is finished, the step you stopped at is shown.
 

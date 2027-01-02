@@ -1,6 +1,7 @@
 <UserControl x:Class="EQOverwatch.App.Controls.PopFlagsTab" x:Name="Tab"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:EQOverwatch.App.Controls">
     <UserControl.Resources>
         <Style x:Key="Flat" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -38,6 +39,44 @@
             </Style.Triggers>
         </Style>
 
+        <!-- The mobs known to drop the item under the mouse. -->
+        <DataTemplate x:Key="DropsTemplate">
+            <StackPanel Margin="6,4" Grid.IsSharedSizeScope="True">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <Grid Visibility="{Binding HasMobs, Converter={StaticResource BoolToVisibility}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="PopDropMob"/>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="PopDropZone"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Mob" Foreground="{DynamicResource TextMutedBrush}" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="1" Text="Zone" Foreground="{DynamicResource TextMutedBrush}" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="2" Text="Drop Rate" Foreground="{DynamicResource TextMutedBrush}" FontWeight="SemiBold"/>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Mobs}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="PopDropMob"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="PopDropZone"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Mob}" Margin="0,0,24,0"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Zone}" Margin="0,0,24,0"/>
+                                <TextBlock x:Name="Rate" Grid.Column="2" Text="{Binding Rate}"/>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsSeenHere}" Value="False"><Setter TargetName="Rate" Property="Foreground" Value="{DynamicResource TextMutedBrush}"/></DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding More}" Margin="0,4,0,0" Foreground="{DynamicResource TextMutedBrush}" Visibility="{Binding HasMore, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="Click to open it in the Drop Table" Margin="0,8,0,0" Foreground="{DynamicResource TextMutedBrush}" Visibility="{Binding HasMobs, Converter={StaticResource BoolToVisibility}}"/>
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate x:Key="LineTemplate">
             <Border x:Name="Line" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,0,0,1" Padding="4,2">
                 <Grid>
@@ -51,7 +90,7 @@
                             Command="{Binding DataContext.ToggleLineCommand, ElementName=Tab}" CommandParameter="{Binding}">
                         <TextBlock x:Name="Mark" Text="{Binding Mark}"/>
                     </Button>
-                    <TextBlock x:Name="What" Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" MaxWidth="520" VerticalAlignment="Center" Margin="0,3,24,3"/>
+                    <TextBlock x:Name="What" Grid.Column="1" local:PopFlagsTab.Words="{Binding Words}" TextWrapping="Wrap" MaxWidth="520" VerticalAlignment="Center" Margin="0,3,24,3"/>
                     <TextBlock Grid.Column="2" Text="{Binding Status}" Style="{StaticResource Tone}"/>
                     <Button Grid.Column="3" Content="Copy" Padding="8,1" Style="{StaticResource SecondaryButton}" ToolTip="{Binding Copy}"
                             Visibility="{Binding HasCopy, Converter={StaticResource BoolToVisibility}}"
@@ -123,7 +162,7 @@
             <TextBlock Text=" Read from the log (hover for the date)" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,16,0"/>
             <TextBlock Text="✔" Foreground="#FFB454"/>
             <TextBlock Text=" Ticked by you" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,16,0"/>
-            <TextBlock Text="Click a box to tick or untick it, and a step for what to say and hand in." Foreground="{DynamicResource TextMutedBrush}"/>
+            <TextBlock Text="Click a box to tick or untick it, a step for what to say and hand in, and mouse over an item for the mobs that drop it." Foreground="{DynamicResource TextMutedBrush}"/>
         </StackPanel>
 
         <TextBlock DockPanel.Dock="Top" Text="{Binding Hint}" Foreground="{DynamicResource TextMutedBrush}">

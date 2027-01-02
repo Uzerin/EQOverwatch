@@ -94,6 +94,9 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.35.4
+- PoP Flags: mouse over an item to see which mobs drop it
+
 ### 1.35.3
 - Leveling tab: time to level uses the zone you're killing in
 

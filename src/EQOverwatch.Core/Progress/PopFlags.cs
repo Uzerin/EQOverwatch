@@ -23,7 +23,13 @@ public enum PopLineKind
 public sealed record PopLine(string Key, PopLineKind Kind, string Text, IReadOnlyList<string> Match, string From = "", bool MayBeSilent = false)
 {
     public bool IsTalk => Kind is PopLineKind.Hail or PopLineKind.Say or PopLineKind.Give;
+
+    /// <summary>The text in pieces; the ones that name an item mobs drop also say which ("Mark of " stands for every trial's mark).</summary>
+    public IReadOnlyList<PopWords> Words => PopFlags.Split(this);
 }
+
+/// <summary>A piece of a line's text, and the dropped item it names, or null.</summary>
+public sealed record PopWords(string Text, string? Item = null);
 
 /// <summary>The lines for one NPC (or "Items"), in order.</summary>
 /// <param name="Npc">How the NPC's lines start in the log; empty when there is none.</param>
@@ -190,6 +196,65 @@ public static class PopFlags
             "combine Odylic Vial, in a Tanaan Kiln (trivial 15): 2 High Quality Firing Sheet, Multielement Glaze, Unfired Medium Container|Odylic Vial",
             "@Quintessence", "combine Combine the Globe of Dancing Flame, Amorphous Cloud of Air, Sphere of Coalesced Water and Mound of Living Stone in the vial|Quintessence of Elements");
         return steps;
+    }
+
+    /// <summary>Stands for the mark of any of the Plane of Justice's trials.</summary>
+    public const string AnyMark = "Mark of ";
+
+    /// <summary>Is this dropped item the one a line names? The trials' marks only count in the Plane of Justice.</summary>
+    public static bool IsItem(string wanted, string item, string zone) => wanted == AnyMark
+        ? item.StartsWith(AnyMark, StringComparison.OrdinalIgnoreCase) && zone.Contains("Justice", StringComparison.OrdinalIgnoreCase)
+        : item.Equals(wanted, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What mobs drop for the glazes of the Odylic Vial.</summary>
+    private static readonly string[] GlazeDrops =
+    {
+        "Emerald Colored Mephit Scales", "Oil of a Frog", "Liquefied Earth", "Shattered Crystal", "Fiery Granite", "Solidified Magma", "Alabaster Beak", "Ivory Stormrider Canine",
+    };
+
+    internal static IReadOnlyList<PopWords> Split(PopLine line)
+    {
+        var found = new List<(int At, string Text, string Item)>();
+        void Look(string text, string item)
+        {
+            int at = line.Text.IndexOf(text, StringComparison.Ordinal);
+            if (at >= 0)
+            {
+                found.Add((at, text, item));
+            }
+        }
+
+        if (line.Kind == PopLineKind.Loot)
+        {
+            Look(line.Match[0] == AnyMark.Trim() ? "mark" : line.Match[0], line.Match[0] == AnyMark.Trim() ? AnyMark : line.Match[0]);
+        }
+        else if (line.Kind == PopLineKind.Combine)
+        {
+            foreach (string item in GlazeDrops)
+            {
+                Look(item, item);
+            }
+        }
+
+        var words = new List<PopWords>();
+        int from = 0;
+        foreach ((int at, string text, string item) in found.OrderBy(f => f.At))
+        {
+            if (at > from)
+            {
+                words.Add(new PopWords(line.Text[from..at]));
+            }
+
+            words.Add(new PopWords(text, item));
+            from = at + text.Length;
+        }
+
+        if (from < line.Text.Length)
+        {
+            words.Add(new PopWords(line.Text[from..]));
+        }
+
+        return words;
     }
 
     private static string[] Hail(string zone) => new[] { "@A planar projection, after the kill|a planar projection||" + zone, "hail" };

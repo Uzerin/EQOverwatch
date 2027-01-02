@@ -99,16 +99,18 @@ public partial class MainViewModel
     }
 
     /// <summary>The drop table a server (or group) is shown with: its group's, or with special loot its own counts of the shared table.</summary>
-    private IReadOnlyList<DropMobRow> DropTableFor(string server)
+    private IReadOnlyList<DropMobRow> DropTableFor(string server) => DropTableFor(server, SelectedDropScope);
+
+    private IReadOnlyList<DropMobRow> DropTableFor(string server, DropScope scope)
     {
         DropStore store = _pipeline.Drops;
         string key = DropServerKey(server);
-        if (SelectedDropScope != DropScope.Everyone || !PoolNormalLootDrops || (key is not (AllOtherServers or RandomLootServers) && !SharesDropTable(key)))
+        if (scope != DropScope.Everyone || !PoolNormalLootDrops || (key is not (AllOtherServers or RandomLootServers) && !SharesDropTable(key)))
         {
-            return store.Table(TableServers(key, store.Servers()), SelectedDropScope);
+            return store.Table(TableServers(key, store.Servers()), scope);
         }
 
-        return store.SharedTable(key == AllOtherServers ? null : key, store.Servers().Where(s => SharesDropTable(s) || (key == RandomLootServers && HasRandomLoot(s))), SelectedDropScope);
+        return store.SharedTable(key == AllOtherServers ? null : key, store.Servers().Where(s => SharesDropTable(s) || (key == RandomLootServers && HasRandomLoot(s))), scope);
     }
 
     /// <summary>The server whose merchants price a drop table: the one shown, or for a group the server of it you are on.</summary>
