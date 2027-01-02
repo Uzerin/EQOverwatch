@@ -94,6 +94,9 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.35.3
+- Leveling tab: time to level uses the zone you're killing in
+
 ### 1.35.2
 - Retired characters are hidden from other tabs; their items, fights and server records stay
 - A retired character that enters combat is un-retired automatically

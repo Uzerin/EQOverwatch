@@ -329,18 +329,85 @@ public sealed partial class MainViewModel
         return lo == int.MaxValue || hi == 0 ? null : (lo, hi);
     }
 
-    /// <summary>Time to the next level and to the end of the band (or to the next AA) at the zone's rate.</summary>
-    private string LevelingEta(string server, LevelingMode mode, string? zone)
+    private string? _levelingTopZone; // the best zone listed, for the estimate while nobody is logged in
+    private DateTime _nextLevelingEta;
+
+    /// <summary>While the Leveling tab shows, its estimate follows the zone you are in.</summary>
+    private void RefreshLevelingEta(DateTime nowUtc)
     {
-        // Your own rate on this server in the band: in the top zone when you have a quarter hour there, else over all your zones.
-        int band = LevelingRanking.BandOf(LevelingLevel);
+        if (nowUtc < _nextLevelingEta || SelectedMainTab != ProgressTab || SelectedProgressTab != LevelingProgressTab || SelectedLevelingServer is not { } server)
+        {
+            return;
+        }
+
+        _nextLevelingEta = nowUtc + TableRefreshEvery;
+        LevelingEtaText = LevelingEta(server, LevelingMode_, nowUtc);
+    }
+
+    /// <summary>
+    /// Time to the next level (or AA) of the lowest of your characters logged in on the server, in the zone it is in: at its rate there
+    /// this session, else at your past rate there, else at your usual rate. With nobody logged in, see <see cref="LevelingEtaAway"/>.
+    /// </summary>
+    private string LevelingEta(string server, LevelingMode mode, DateTime nowUtc)
+    {
+        (string Name, int Level) who = _pipeline.Activity.InGameOn(server, nowUtc).Where(c => !IsRetired(c, server))
+            .Select(c => (Name: c, Level: _pipeline.Roster.GetLevel(c, server))).Where(c => c.Level > 0)
+            .OrderBy(c => c.Level).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        if (who.Level <= 0 || _pipeline.Experience.ZoneOf(who.Name, server) is not { Length: > 0 } zone)
+        {
+            return LevelingEtaAway(server, mode, _levelingTopZone);
+        }
+
+        string name = Logs.FirstOrDefault(l => l.CharacterName.Equals(who.Name, StringComparison.OrdinalIgnoreCase))?.CharacterName ?? who.Name;
+        bool aa = mode == LevelingMode.Aa;
+        int bandEnd = LevelingRanking.BandOf(who.Level) + LevelingRanking.BandSize - 1;
+        ExperienceRow? row = _pipeline.Experience.Rows(nowUtc, (n, s) => _pipeline.Roster.GetLevel(n, s))
+            .FirstOrDefault(r => r.Character.Equals(name, StringComparison.OrdinalIgnoreCase) && r.Server.Equals(server, StringComparison.OrdinalIgnoreCase));
+        double rate = row is { HasRate: true } ? aa ? row.AaPerHour : row.XpPerHour : 0;
+        string where = $"in {zone} at your current rate";
+        bool live = rate > 0;
+        if (!live)
+        {
+            (rate, bool there) = PastLevelingRate(server, mode, LevelingRanking.BandOf(who.Level), zone);
+            where = there ? $"in {zone} at your past rate there" : "at your usual rate";
+        }
+
+        if (rate <= 0)
+        {
+            return string.Empty;
+        }
+
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        if (aa)
+        {
+            TimeSpan next = live && row?.NextAaIn is { } left ? left : TimeSpan.FromHours(1 / rate);
+            return $"{name}: next AA in ~{FormatSpan(next)} {where} ({rate.ToString("0.0", culture)} AA/hour).";
+        }
+
+        // How far into the level isn't always known (after the Priest of Discord): then it is at most the whole level.
+        double toLevel = Math.Max(0, 100 - (row?.ProgressPercent ?? 0));
+        double toBand = toLevel + (100.0 * Math.Max(0, bandEnd - who.Level));
+        string about = row?.ProgressPercent is null ? "up to ~" : "~";
+        return $"{name}: next level in {about}{FormatSpan(TimeSpan.FromHours(toLevel / rate))} · end of band in {about}{FormatSpan(TimeSpan.FromHours(toBand / rate))} " +
+               $"{where} ({rate.ToString("0.0", culture)}%/hour).";
+    }
+
+    /// <summary>Your own rate on a server in a band: in <paramref name="zone"/> when you have a quarter hour there, else over all your zones.</summary>
+    private (double Rate, bool InZone) PastLevelingRate(string server, LevelingMode mode, int band, string? zone)
+    {
         var mine = LevelingRanking.Rows(ScaledStretches(server), "you")
             .Where(r => r.Band == band && r.AaOnly == (mode == LevelingMode.Aa) && r.Seconds > 0).ToList();
         var inZone = mine.Where(r => zone is not null && r.Zone.Equals(zone, StringComparison.OrdinalIgnoreCase)).ToList();
         bool useZone = inZone.Sum(r => r.Seconds) >= 900;
         var used = useZone ? inZone : mine;
         double hours = used.Sum(r => r.Seconds) / 3600;
-        double rate = hours <= 0 ? 0 : used.Sum(r => mode == LevelingMode.Aa ? r.Aa : r.Xp) / hours;
+        return (hours <= 0 ? 0 : used.Sum(r => mode == LevelingMode.Aa ? r.Aa : r.Xp) / hours, useZone);
+    }
+
+    /// <summary>With nobody logged in: time to the next level and to the end of the band (or to the next AA) at the best zone's rate.</summary>
+    private string LevelingEtaAway(string server, LevelingMode mode, string? zone)
+    {
+        (double rate, bool useZone) = PastLevelingRate(server, mode, LevelingRanking.BandOf(LevelingLevel), zone);
         if (rate <= 0)
         {
             return string.Empty;

@@ -434,6 +434,15 @@ public sealed partial class ExperienceTracker : ITriggerLineSink
         }
     }
 
+    /// <summary>The zone a character is in, or null when not known.</summary>
+    public string? ZoneOf(string character, string server)
+    {
+        lock (_gate)
+        {
+            return _where.GetValueOrDefault(Key(character, server))?.Zone ?? _zoneProvider?.Invoke(character, server);
+        }
+    }
+
     /// <summary>One row per character that gained anything this session, in name order.</summary>
     public IReadOnlyList<ExperienceRow> Rows(DateTime nowUtc, Func<string, int>? levelFallback = null) =>
         Rows(nowUtc, levelFallback is null ? null : (name, _) => levelFallback(name));

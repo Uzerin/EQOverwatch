@@ -666,7 +666,8 @@ public sealed partial class MainViewModel
                 LevelingPathRows.Add(new LevelingPathView(LevelingRanking.BandText(pathBand), best?.Zone ?? "Not enough data"));
             }
 
-            LevelingEtaText = LevelingEta(server, mode, shown.FirstOrDefault()?.Zone);
+            _levelingTopZone = shown.FirstOrDefault()?.Zone;
+            LevelingEtaText = LevelingEta(server, mode, DateTime.UtcNow);
             LevelingScopeText = $"Best zones for levels {LevelingBandText}, from every server, in the expansions open on {EQOverwatch.Core.Tlp.ServerNames.Display(server)}";
 
             double hours = mine.Sum(s => s.Seconds) / 3600;
