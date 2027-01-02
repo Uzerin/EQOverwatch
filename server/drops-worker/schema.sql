@@ -539,7 +539,8 @@ CREATE TABLE IF NOT EXISTS dkp_chars (
   PRIMARY KEY (guild, name)
 ) WITHOUT ROWID;
 
--- The apps that joined or asked to. An empty key: a player who is in asks for more characters.
+-- The apps that joined or asked to. names: the characters of that PC; it can act only as those, also when its player has more on another PC.
+-- An empty key: a PC that is in asks for more characters.
 CREATE TABLE IF NOT EXISTS dkp_joins (
   guild TEXT NOT NULL,
   id TEXT NOT NULL,
@@ -549,6 +550,7 @@ CREATE TABLE IF NOT EXISTS dkp_joins (
   status TEXT NOT NULL,                     -- waiting, active or declined
   asked INTEGER NOT NULL,
   approved TEXT NOT NULL DEFAULT '',        -- { by, at } once an officer approved a returning leader
+  pc TEXT NOT NULL DEFAULT '',              -- with an empty key: the id of the PC that asks
   PRIMARY KEY (guild, id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS dkp_joins_key ON dkp_joins (guild, key);
@@ -565,7 +567,7 @@ CREATE TABLE IF NOT EXISTS dkp_ticks (
   PRIMARY KEY (guild, id)
 ) WITHOUT ROWID;
 
--- Every DKP change; nothing is ever taken out. kind: tick, item, adjust, import, undo, or without a name: guild (a note), award and delete (one line for a whole tick).
+-- Every DKP change; nothing is ever taken out. kind: tick, item, adjust, import, undo, split (shared DKP given to each character), or without a name: guild (a note), award and delete (one line for a whole tick).
 CREATE TABLE IF NOT EXISTS dkp_entries (
   id INTEGER PRIMARY KEY,
   guild TEXT NOT NULL,

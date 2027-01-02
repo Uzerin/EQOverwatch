@@ -1,0 +1,398 @@
+<UserControl x:Class="EQOverwatch.App.Controls.DkpTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:EQOverwatch.App.Controls">
+    <UserControl.Resources>
+        <Style x:Key="Num" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style x:Key="Balance" TargetType="TextBlock" BasedOn="{StaticResource Num}">
+            <Style.Triggers><DataTrigger Binding="{Binding IsBelowZero}" Value="True"><Setter Property="Foreground" Value="#F87171"/></DataTrigger></Style.Triggers>
+        </Style>
+        <Style x:Key="Wrap" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="2,3"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSoftBrush}"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel Margin="6">
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6" Visibility="{Binding HasGuild, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Guild" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox MinWidth="220" ItemsSource="{Binding Guilds}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedGuild}" Margin="0,0,16,0"/>
+                <TextBlock Text="Acting as" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox MinWidth="130" ItemsSource="{Binding ActingChoices}" SelectedItem="{Binding Acting}" ToolTip="What you can do here comes from this character's guild rank."/>
+                <TextBlock Text="{Binding RoleText}" VerticalAlignment="Center" Margin="10,0,16,0" Foreground="{DynamicResource TextMutedBrush}"/>
+                <Button Content="Refresh" Command="{Binding RefreshGuildCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/>
+                <Button Content="Add Guild" Command="{Binding AddGuildCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/>
+                <Button Content="Remove" Command="{Binding LeaveGuildCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Visibility="{Binding IsNotIn, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding TickText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            </StackPanel>
+        </WrapPanel>
+
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" TextWrapping="Wrap" Margin="0,0,0,8" MaxWidth="1000" HorizontalAlignment="Left">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="#4ADE80"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsProblem}" Value="True"><Setter Property="Foreground" Value="#FFB454"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Status}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <WrapPanel DockPanel.Dock="Top" Visibility="{Binding IsAdding, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource Card}" Margin="0,0,12,10" VerticalAlignment="Top">
+                <StackPanel Width="420">
+                    <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Join your guild"/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8" Text="Type the invite code from your guild leader. You need it once for all your characters. This works with sharing turned off and never uses your sharing ID."/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBox Width="130" Text="{Binding JoinCode, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
+                        <Button Content="Find Guild" Command="{Binding FindGuildCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding JoinGuild}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <ItemsControl ItemsSource="{Binding JoinCharacters}">
+                        <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsChosen}" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0"><Button Content="Ask to Join" Command="{Binding JoinCommand}" Margin="0,0,8,0"/></StackPanel>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="The guild's members see your characters' names, ranks, public notes and DKP. Your guild leader approves you first."/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+                <StackPanel Width="470">
+                    <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Set up your guild (guild leader)"/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8" Text="In the guild window turn on Show Offline and Show All Possible, turn off Hide Alts, and click Dump. Then create the guild from that dump."/>
+                    <ComboBox ItemsSource="{Binding DumpChoices}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedDump}" Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="I am the guild leader on" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox MinWidth="140" ItemsSource="{Binding CreateCharacters}" SelectedItem="{Binding CreateAs}"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,0,8" Visibility="{Binding HasCreateOthers, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4" Text="Your other characters. Untick those that belong to another PC."/>
+                        <ItemsControl ItemsSource="{Binding CreateOthers}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsChosen}" Margin="0,0,14,4"/></DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding CreateRanks}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left" MaxHeight="300" Margin="0,0,0,6">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Rank" Binding="{Binding Rank, Mode=OneWay}" IsReadOnly="True" Width="Auto"/>
+                            <DataGridTextColumn Header="Members" Binding="{Binding Members, Mode=OneWay}" IsReadOnly="True" Width="Auto" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTemplateColumn Header="May Act As" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate><ComboBox Width="130" ItemsSource="{Binding Choices}" SelectedItem="{Binding Role, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8" Text="Another member has to confirm you, the officers and the raid leaders before ticks and bidding start."/>
+                    <CheckBox Content="Test guild" IsChecked="{Binding CreateTest}" Margin="0,0,0,8" ToolTip="A practice copy with made-up raiders. Nothing in it counts, and you can delete it any time."/>
+                    <StackPanel Orientation="Horizontal"><Button Content="Create Guild" Command="{Binding CreateCommand}" Margin="0,0,8,0"/></StackPanel>
+                </StackPanel>
+            </Border>
+        </WrapPanel>
+
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+            <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding OfferText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+            <TextBlock Text="{Binding OfferText}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <Button Content="Add" Command="{Binding AcceptOfferCommand}" Margin="0,0,8,0"/><Button Content="No" Command="{Binding DeclineOfferCommand}" Style="{StaticResource SecondaryButton}"/>
+        </StackPanel>
+
+        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding PendingTicks}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <TextBlock Text="{Binding Players}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <TextBlock Text="{Binding Worth}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <Button Content="Award" Command="{Binding DataContext.AwardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,8,0"/><Button Content="Skip" Command="{Binding DataContext.SkipTickCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border DockPanel.Dock="Top">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Style.Triggers><DataTrigger Binding="{Binding ConfirmTitle}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <TextBlock Text="{Binding ConfirmTitle}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <ItemsControl ItemsSource="{Binding ConfirmLines}" Margin="0,0,0,4">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4"><TextBlock Width="150" Style="{StaticResource Hint}" Text="{Binding Label}"/><TextBlock Text="{Binding Names}" TextWrapping="Wrap" MaxWidth="750"/></StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding ConfirmProgress}" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" Foreground="#FFB454" Margin="0,0,0,8"/>
+                <StackPanel Orientation="Horizontal"><Button Content="Yes, Confirm" Command="{Binding SayYesCommand}" Margin="0,0,8,0" Visibility="{Binding CanSayYes, Converter={StaticResource BoolToVisibility}}"/><Button Content="Not Right" Command="{Binding SayNoCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Visibility="{Binding CanSayNo, Converter={StaticResource BoolToVisibility}}"/><Button Content="Stop It" Command="{Binding StopLeaderChangeCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Visibility="{Binding CanStopChange, Converter={StaticResource BoolToVisibility}}"/><Button Content="Pretend a Member Confirms" Command="{Binding PretendConfirmCommand}" Style="{StaticResource SecondaryButton}" Visibility="{Binding CanPretendConfirm, Converter={StaticResource BoolToVisibility}}"/></StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Top">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Style.Triggers><DataTrigger Binding="{Binding LeaderChangeText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <TextBlock Text="{Binding LeaderChangeText}" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" Foreground="#FFB454" Margin="0,0,0,8"/>
+                <StackPanel Orientation="Horizontal"><ComboBox MinWidth="160" ItemsSource="{Binding NewLeaderChoices}" SelectedItem="{Binding NewLeader}" Margin="0,0,8,0" ToolTip="Members who joined with the invite code."/><Button Content="Name Guild Leader" Command="{Binding NameLeaderCommand}" Margin="0,0,8,0"/><Button Content="Stop It" Command="{Binding StopLeaderChangeCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Visibility="{Binding CanStopChange, Converter={StaticResource BoolToVisibility}}"/></StackPanel>
+            </StackPanel>
+        </Border>
+
+        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding RankAsks}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" Foreground="#FFB454" Margin="0,0,0,8"/>
+                            <StackPanel Orientation="Horizontal"><Button Content="Same Rank, New Name" Command="{Binding DataContext.SameRankCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,8,0"/><Button Content="Different Rank" Command="{Binding DataContext.DifferentRankCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{StaticResource SecondaryButton}"/></StackPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TabControl SelectedIndex="{Binding InnerTab}" Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
+            <TabItem Header="Bidding">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                    <StackPanel Margin="6" HorizontalAlignment="Left">
+                        <ctl:DkpBidding Margin="0,0,0,8"/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14" Text="Nothing is up for bids." Visibility="{Binding HasNoBids, Converter={StaticResource BoolToVisibility}}"/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14" MaxWidth="800" HorizontalAlignment="Left" Visibility="{Binding CanRaid, Converter={StaticResource BoolToVisibility}}" Text="Link the loot in raid chat and it shows up here and over the game. Check the names, click Approve, then paste the line in raid chat: that opens the bidding for everyone. When the time is up, click Award and hand out the item."/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <CheckBox Content="Show the bid window over the game" IsChecked="{Binding ShowBidWindow}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <CheckBox Content="Say &quot;Bidding is open&quot;" IsChecked="{Binding SayBidding}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <Button Content="Open Bid Window" Command="{Binding OpenBidWindowCommand}" Style="{StaticResource SecondaryButton}"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Hint}" MaxWidth="800" HorizontalAlignment="Left"><Run FontWeight="SemiBold" Text="Linking your alts: "/><Run Text="mark each alt as ALT in the guild window and put your main character's name anywhere in its public note. Any other text is fine. Then make a new guild dump. If you can't change your note, ask an officer."/></TextBlock>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Members">
+                <DockPanel Margin="6">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="Find" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox Width="160" Text="{Binding MemberFilter, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,12,0"/>
+                        <Button Content="Export" Click="Export_Click" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" ToolTip="Saves an Excel file with the members, the whole history, ticks and items won."/><Button Content="Copy" Command="{Binding CopyBalancesCommand}" Style="{StaticResource SecondaryButton}" ToolTip="Copies every name and DKP for a spreadsheet."/>
+                        <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="14,0,0,0" Text="Only characters ticked under Earns DKP earn it at a raid tick. The guild leader sets this."/>
+                    </StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <DataGrid ItemsSource="{Binding Members}" SelectedItem="{Binding SelectedMember, Mode=TwoWay}" SelectionMode="Single" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left" Grid.Column="0"><DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Earns DKP" Width="Auto" SortMemberPath="Mark.On"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <CheckBox IsChecked="{Binding Mark.On, Mode=OneWay}" IsEnabled="{Binding DataContext.IsLeader, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.SetEarnsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Mark}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <CheckBox.Style><Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}"><Style.Triggers><DataTrigger Binding="{Binding Mark}" Value="{x:Null}"><Setter Property="Visibility" Value="Hidden"/></DataTrigger></Style.Triggers></Style></CheckBox.Style>
+                                </CheckBox>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="Auto"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock">
+                                <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding NameTip}"/>
+                                <Style.Triggers><DataTrigger Binding="{Binding IsUnderMain}" Value="True"><Setter Property="Margin" Value="18,0,0,0"/></DataTrigger></Style.Triggers>
+                            </Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                            <DataGridTextColumn Header="Rank" Binding="{Binding Rank, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Class" Binding="{Binding Class, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="DKP" Binding="{Binding Dkp, Mode=OneWay, StringFormat={}{0:0.##}}" Width="Auto" ElementStyle="{StaticResource Balance}"/>
+                            <DataGridTextColumn Header="30 Days" Binding="{Binding Percent30, Mode=OneWay}" Width="Auto" SortMemberPath="Sort30" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="90 Days" Binding="{Binding Percent90, Mode=OneWay}" Width="Auto" SortMemberPath="Sort90" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Joined" Binding="{Binding Joined, Mode=OneWay}" Width="Auto"/>
+                        </DataGrid.Columns></DataGrid>
+                        <DockPanel Grid.Column="2">
+                            <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Margin="0,0,0,6" Text="{Binding HistoryTitle}"/>
+                            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Visibility="{Binding IsLeader, Converter={StaticResource BoolToVisibility}}">
+                                <WrapPanel>
+                                    <TextBlock Text="Change DKP by" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox Width="70" Text="{Binding ChangeAmount, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,10,0" ToolTip="Like 5 or -10"/>
+                                    <TextBlock Text="Reason" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox Width="220" Text="{Binding ChangeReason, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
+                                    <Button Content="Change" Command="{Binding ChangeDkpCommand}" Margin="0,0,8,0"/><Button Content="Remove Access" Command="{Binding RemovePlayerCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" ToolTip="The selected player has to join again. Their DKP stays."/>
+                                </WrapPanel>
+                            </StackPanel>
+                            <DataGrid ItemsSource="{Binding HistoryRows}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left"><DataGrid.Columns>
+                            <DataGridTextColumn Header="When" Binding="{Binding When, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="DKP" Binding="{Binding Change, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Reason" Binding="{Binding Reason, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource Wrap}" MaxWidth="380"/>
+                            <DataGridTextColumn Header="By" Binding="{Binding By, Mode=OneWay}" Width="Auto"/>
+                        </DataGrid.Columns></DataGrid>
+                        </DockPanel>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Ticks">
+                <DockPanel Margin="6">
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,8" Text="A raid dump by the guild leader or an officer shows up above for them as a tick to award. Ticks of the last 90 days:"/>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding IsLeader, Converter={StaticResource BoolToVisibility}}"><Button Content="Delete Tick" Command="{Binding DeleteTickCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/></StackPanel>
+                    <DataGrid ItemsSource="{Binding Ticks}" SelectedItem="{Binding SelectedTick, Mode=TwoWay}" SelectionMode="Single" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left"><DataGrid.Columns>
+                            <DataGridTextColumn Header="When" Binding="{Binding When, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="DKP" Binding="{Binding Dkp, Mode=OneWay, StringFormat={}{0:0.##}}" Width="Auto" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="In Raid" Binding="{Binding Players, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="By" Binding="{Binding By, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="" Binding="{Binding State, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Who" Binding="{Binding Names, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource Wrap}" MaxWidth="700"/>
+                        </DataGrid.Columns></DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Items Won">
+                <DockPanel Margin="6">
+                    <ContentControl DockPanel.Dock="Top"><TextBlock Style="{StaticResource Hint}" Margin="0,0,0,10" MaxWidth="900" HorizontalAlignment="Left"><Run FontWeight="SemiBold" Text="Linking your alts: "/><Run Text="mark each alt as ALT in the guild window and put your main character's name anywhere in its public note. Any other text is fine. Then make a new guild dump. If you can't change your note, ask an officer."/></TextBlock></ContentControl>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding CanRaid, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Winner" VerticalAlignment="Center" Margin="0,0,6,0"/><ComboBox Style="{StaticResource SearchComboBox}" Width="160" IsEditable="True" ItemsSource="{Binding MemberNames}" Text="{Binding Winner, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
+                        <TextBlock Text="Item" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox Width="230" Text="{Binding ItemName, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock Text="DKP" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox Width="70" Text="{Binding ItemDkp, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
+                        <Button Content="Add Item" Command="{Binding AddItemCommand}" Margin="0,0,8,0"/>
+                    </WrapPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8"><TextBlock Text="Find" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox Width="160" Text="{Binding ItemFilter, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="An item or a winner"/></StackPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding IsLeader, Converter={StaticResource BoolToVisibility}}"><Button Content="Undo Item" Command="{Binding UndoItemCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/></StackPanel>
+                    <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}" SelectionMode="Single" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left"><DataGrid.Columns>
+                            <DataGridTextColumn Header="When" Binding="{Binding When, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Item" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Winner" Binding="{Binding Winner, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="DKP" Binding="{Binding Dkp, Mode=OneWay, StringFormat={}{0:0.##}}" Width="Auto" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="By" Binding="{Binding By, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="" Binding="{Binding State, Mode=OneWay}" Width="Auto"/>
+                        </DataGrid.Columns></DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Alts">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="6" HorizontalAlignment="Left">
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,10" MaxWidth="900" HorizontalAlignment="Left"><Run FontWeight="SemiBold" Text="Linking your alts: "/><Run Text="mark each alt as ALT in the guild window and put your main character's name anywhere in its public note. Any other text is fine. Then make a new guild dump. If you can't change your note, ask an officer."/></TextBlock>
+                        <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Your characters"/>
+                        <ItemsControl ItemsSource="{Binding OwnRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4" MinHeight="26">
+                                        <TextBlock Width="130" Text="{Binding Name}" VerticalAlignment="Center"/>
+                                        <TextBlock Width="200" Text="{Binding Status}" VerticalAlignment="Center"/>
+                                        <StackPanel Orientation="Horizontal" Visibility="{Binding CanCopy, Converter={StaticResource BoolToVisibility}}"><TextBlock Text="{Binding NoteToCopy}" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold"/><Button Content="Copy Note" Command="{Binding DataContext.CopyNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/></StackPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,16"><Button Content="Add My Other Characters" Command="{Binding AddCharactersCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" ToolTip="Characters of yours on the roster that are not in yet. No code needed."/></StackPanel>
+                        <StackPanel Visibility="{Binding IsLeader, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Visibility="{Binding HasUnlinkedAlts, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Alts without a main"/>
+                            <DataGrid ItemsSource="{Binding UnlinkedAlts}" SelectedItem="{Binding SelectedAlt, Mode=TwoWay}" SelectionMode="Single" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left" MaxHeight="300"><DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Rank" Binding="{Binding Rank, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Public Note" Binding="{Binding Note, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource Wrap}" MaxWidth="420"/>
+                        </DataGrid.Columns></DataGrid>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,18"><TextBlock Text="Main of the selected one" VerticalAlignment="Center" Margin="0,0,6,0"/><ComboBox Style="{StaticResource SearchComboBox}" Width="160" IsEditable="True" ItemsSource="{Binding MemberNames}" Text="{Binding AltMain, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"/><Button Content="Link" Command="{Binding LinkAltCommand}" Margin="0,0,8,0"/><Button Content="It Is a Main" Command="{Binding MakeMainCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/></StackPanel>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding HasMissing, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Not in the last complete guild dump"/>
+                            <DataGrid ItemsSource="{Binding Missing}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left" MaxHeight="240"><DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Rank" Binding="{Binding Rank, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Public Note" Binding="{Binding Note, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource Wrap}" MaxWidth="420"/>
+                        </DataGrid.Columns></DataGrid>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0"><Button Content="They Left" Command="{Binding MembersLeftCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/><Button Content="Keep Them" Command="{Binding MembersStayedCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/></StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="History">
+                <DockPanel Margin="6">
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,8" Text="Everything that changed anyone's DKP, newest first. Every member sees the same list, and nothing can be taken out of it. Click a tick to see who was in it."/>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0"><Button Content="Show Older" Command="{Binding ShowOlderCommand}" Style="{StaticResource SecondaryButton}" Visibility="{Binding HasOlder, Converter={StaticResource BoolToVisibility}}"/></StackPanel>
+                    <DataGrid ItemsSource="{Binding GuildLog}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left" SelectionMode="Single" RowDetailsVisibilityMode="VisibleWhenSelected">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="When" Binding="{Binding When, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="Who" Binding="{Binding Who, Mode=OneWay}" Width="Auto"/>
+                            <DataGridTextColumn Header="DKP" Binding="{Binding Change, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="What" Binding="{Binding What, Mode=OneWay}" Width="Auto" ElementStyle="{StaticResource Wrap}" MaxWidth="700"/>
+                            <DataGridTextColumn Header="By" Binding="{Binding By, Mode=OneWay}" Width="Auto"/>
+                        </DataGrid.Columns>
+                        <DataGrid.RowDetailsTemplate>
+                            <DataTemplate><TextBlock Text="{Binding Names}" Style="{StaticResource Hint}" MaxWidth="800" HorizontalAlignment="Left" Margin="12,4,12,10"><TextBlock.Visibility><Binding Path="HasNames" Converter="{StaticResource BoolToVisibility}"/></TextBlock.Visibility></TextBlock></DataTemplate>
+                        </DataGrid.RowDetailsTemplate>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Settings">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" PreviewMouseWheel="ScrollWholePage">
+                    <StackPanel Margin="6" HorizontalAlignment="Left">
+                        <StackPanel Visibility="{Binding IsOfficer, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,12">
+                            <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Waiting for approval" Visibility="{Binding HasWaiting, Converter={StaticResource BoolToVisibility}}"/>
+                            <ItemsControl ItemsSource="{Binding Waiting}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <TextBlock Text="{Binding Names}" VerticalAlignment="Center" FontWeight="SemiBold" MaxWidth="420" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                                            <Button Content="Another Player" Command="{Binding DataContext.ApproveApartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,8,0" Visibility="{Binding CanPart, Converter={StaticResource BoolToVisibility}}" ToolTip="These characters move to that player, who has bids and rights of their own."/><Button Content="{Binding SameLabel}" Command="{Binding DataContext.ApproveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,8,0" ToolTip="The PC can act only as the characters it joined with."/><Button Content="Decline" Command="{Binding DataContext.DeclineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/>
+                                            <TextBlock Text="{Binding Note}" VerticalAlignment="Center" Foreground="#FFB454" TextWrapping="Wrap" MaxWidth="420"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"><Button Content="Leave Guild DKP" Command="{Binding LeaveGuildCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/><Button Content="Delete Guild DKP" Command="{Binding DeleteGuildCommand}" Style="{StaticResource SecondaryButton}" Visibility="{Binding IsLeader, Converter={StaticResource BoolToVisibility}}"/></StackPanel>
+                        <DockPanel Visibility="{Binding IsLeader, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel DockPanel.Dock="Top">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                <TextBlock Text="Invite code" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding InviteCodeText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" MinWidth="80"/>
+                                <CheckBox Content="Show" IsChecked="{Binding ShowInviteCode}" VerticalAlignment="Center" Margin="0,0,10,0"/><Button Content="Copy" Command="{Binding CopyInviteCodeCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/><Button Content="New Code" Command="{Binding NewInviteCodeCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}"/>
+                            </StackPanel>
+                            <CheckBox Content="Alts share their main's DKP" IsChecked="{Binding ShareAlts}" Margin="0,0,0,10" ToolTip="On: a player has one balance and earns each tick once. Off: every character ticked under Earns DKP on the Members tab earns and spends its own."/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14"><TextBlock Text="Remind officers of the next tick after" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox Width="55" Text="{Binding Interval, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/><TextBlock Text="minutes (0: never)" VerticalAlignment="Center" Margin="6,0,0,0"/></StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14"><TextBlock Text="Usual bid time" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBox Width="80" Text="{Binding BidTime, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Like 2 min or 90 s. Raid leaders can change it for each item."/></StackPanel>
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="What each rank may do"/>
+                                    <TextBlock Style="{StaticResource Hint}" MaxWidth="430" HorizontalAlignment="Left" Margin="0,0,0,6" Text="Officers award ticks and enter items won, and their guild dumps update the roster. Raid leaders enter items won."/>
+                                    <DataGrid ItemsSource="{Binding Ranks}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left" MaxHeight="360">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Rank" Binding="{Binding Rank, Mode=OneWay}" IsReadOnly="True" Width="Auto"/>
+                                            <DataGridTextColumn Header="Members" Binding="{Binding Members, Mode=OneWay}" IsReadOnly="True" Width="Auto" ElementStyle="{StaticResource Num}"/>
+                                            <DataGridTemplateColumn Header="May Act As" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate><ComboBox Width="130" ItemsSource="{Binding Choices}" SelectedItem="{Binding Role, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <TextBlock Style="{StaticResource Hint}" MaxWidth="430" HorizontalAlignment="Left" Margin="0,6,0,0" Text="{Binding LeaderRankText}"/>
+                                </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,18"><Button Content="Save Settings" Command="{Binding SaveSettingsCommand}" Margin="0,0,12,0"/><TextBlock Text="Not saved yet" VerticalAlignment="Center" Foreground="#FFB454" Visibility="{Binding SettingsUnsaved, Converter={StaticResource BoolToVisibility}}"/></StackPanel>
+                            <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Import balances"/>
+                            <TextBlock Style="{StaticResource Hint}" MaxWidth="430" HorizontalAlignment="Left" Margin="0,0,0,6" Text="Paste names and DKP from a spreadsheet, or open a CSV or Excel file. Each player's DKP is set to the number given. You see what changes before it happens."/>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding IsTest, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,18">
+                                <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Test guild"/>
+                                <StackPanel Orientation="Horizontal"><Button Content="Pretend Leader Change" Command="{Binding PretendLeaderChangeCommand}" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" ToolTip="As if an officer made a guild dump that shows another of your characters as the leader."/></StackPanel>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,18"><Button Content="Import" Command="{Binding ImportCommand}" Margin="0,0,8,0"/><Button Content="Open File" Click="OpenFile_Click" Style="{StaticResource SecondaryButton}"/></StackPanel>
+                            <!-- As high as the expansions leave room for, also with a long list pasted in. -->
+                            <Grid x:Name="ImportSpace" MinHeight="110" Width="420" HorizontalAlignment="Left"><Canvas><TextBox x:Name="ImportBox" Width="420" Height="{Binding ActualHeight, ElementName=ImportSpace}" AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Text="{Binding ImportText, UpdateSourceTrigger=PropertyChanged}"/></Canvas></Grid>
+                        </DockPanel>
+                        </DockPanel>
+                                <StackPanel Grid.Column="1" Margin="44,0,0,12" Visibility="{Binding IsLeader, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="DKP per tick and minimum bid"/>
+                                    <TextBlock Style="{StaticResource Hint}" MaxWidth="380" HorizontalAlignment="Left" Margin="0,0,0,6" Text="A new value starts by itself on the expansion's day. Leave a box empty to keep the one before. A sole bidder pays the minimum bid (1 until you set one)."/>
+                                    <DataGrid ItemsSource="{Binding Values}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalAlignment="Left">
+                                        <DataGrid.CellStyle><Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="Padding" Value="6,1"/></Style></DataGrid.CellStyle>
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Expansion" Binding="{Binding Expansion, Mode=OneWay}" IsReadOnly="True" Width="Auto"/>
+                                            <DataGridTemplateColumn Header="Starts" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBox Padding="8,1" MinHeight="0" Margin="0" VerticalContentAlignment="Center" Width="110" Text="{Binding Starts, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Header="DKP" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBox Padding="8,1" MinHeight="0" Margin="0" VerticalContentAlignment="Center" Width="64" Text="{Binding Dkp, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Header="Minimum Bid" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBox Padding="8,1" MinHeight="0" Margin="0" VerticalContentAlignment="Center" Width="64" Text="{Binding Minimum, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

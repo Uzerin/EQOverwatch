@@ -24,6 +24,7 @@ as many characters as you play, without touching the game.
 - Mob History with kill times, mob levels and resists shared between players, and how many players ticked each raid boss; a Raid Bosses window lists every known raid boss by expansion.
 - Every fight from all your logs is kept; after the first read, only what's new is read when the app opens.
 - Loot, money (coin from trades too) and raid attendance tracking.
+- Guild DKP: raid ticks from raid dumps, balances, attendance, bidding from a window over the game, and a history every member can see and export.
 - Server Class Ranking: opt in to rank your own characters' raid boss SDPS against their class on your server, or on all servers together.
 - Drop Table: pick a mob or an item on the left to see its drops or the mobs that drop it, with everyone's drops and the share of kills that dropped each item. Normal loot servers are counted together, random loot servers together, and servers with special loot on their own (EverQuest live and TLP servers only).
 - Loot Buckets: which raid bosses and rare mobs share their loot on random loot servers, for every expansion, with levels, HP and every known item.
@@ -34,6 +35,7 @@ as many characters as you play, without touching the game.
 - Resource Hunter: every zone's bonus today, its history and how big the bonus is, shared between players.
 - TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock. Dates you export with /calendar in game are used too.
 - Legacy bonus, challenge achievements and learned AAs per character.
+- PoP Flags: every step of the Planes of Power for each of your characters, ticked from the logs, with all the dialogue to copy.
 - Game Updates: every EverQuest patch and hotfix note, searchable, with new ones marked and the likely next patch day.
 - Events: what is on the in-game calendar now and next, with reminders and the holiday achievements each character still needs.
 - Maps: the Overwatch map pack, your own labels on the in-game maps, and where each zone's mobs can spawn.
@@ -72,6 +74,9 @@ are kept. It is part of **Participate in anonymous sharing** on Settings, Sharin
 names, so they use a separate id. Server First and the class ranking need anonymous
 sharing; turning one off deletes what you shared for it, and **Delete my data** does both.
 
+**Guild DKP** works without any sharing. Names, ranks, public notes and DKP are kept on the Overwatch service, and only members the
+guild leader approved can see them.
+
 **Shared data** (drops, raid boss ticks, leveling, mob stats, the class ranking) downloads when the app opens after you played,
 uploads when you close it, and does both every hour while you play. Server First kills are sent right away.
 
@@ -89,39 +94,19 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
-### 1.34.5
-- Reverted change to overlay update speed
-- Right-click a tell to mark it as read
+### 1.35.0
+- Added DKP service. Raid > DKP
+- Added Planes of Power checklist
 
-### 1.34.4
-- Encounter DPS updates every 5 seconds during a fight, overlays every 0.5 seconds, and other tables less often
-- The Drop Table updates only when loot is looted or left on a corpse
-- The boss name for a raid trigger no longer empties during a fight
-- Class Rank no longer shows several players of the same class as #1 right after a kill
-- Identifying a pet also moves its damage under its owner in earlier fights
-
-### 1.34.3
-- Fixed level not updating after changing it at the Priest of Discord
-- Group size is recognized when your own characters are grouped
-- Exp potions no longer inflate exp rates
-- Learned boss timers only show for raid bosses
-- Fixed exp counted for the kill that gains a level
-
-### 1.34.2
+### 1.34.x
+- Added an Exp by Level tab showing exp per kill by your level, mob level and zone, with zone exp modifiers worked out from everyone's kills
 - Best mobs in a zone shows the top 20, ranked by HP per 1% exp
-- Exp per kill is now the median, without kills that gave no exp
-
-### 1.34.1
-- Fixed identifying zones in certain circumstances
-- Cleaned up database when no zone was identified
-- Fixed issue misidentifying players and pets as mobs
-- Update to Resource Hunter service
-
-### 1.34.0
-- Added an Exp by Level tab showing exp per kill by your level, mob level and zone
-- Exp can be compared across servers, with or without the server's exp bonus
-- Zone exp modifiers are worked out from everyone's kills
-- Monk stances are no longer mistaken for zones
+- Exp rates are more accurate: median exp per kill, exp potions, group size and level-ups
+- Level updates after changing it at the Priest of Discord
+- Zones, players and pets are identified more reliably, and a pet's earlier damage moves under its owner
+- Tables update less often during a fight, and the Drop Table only when loot is looted or left
+- Learned boss timers only show for raid bosses
+- Right-click a tell to mark it as read
 
 ### 1.33.x
 - Game Updates has an Events tab showing in-game events, reminders and the achievements each character still needs

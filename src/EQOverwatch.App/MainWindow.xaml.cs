@@ -307,6 +307,7 @@ public partial class MainWindow : Window
         viewModel.ShowItemPricesRequested += ShowItemPrices;
         viewModel.ShowHelpRequested += OpenHelp;
         AddHandler(PreviewMouseRightButtonDownEvent, new System.Windows.Input.MouseButtonEventHandler(SelectRowUnderMouse), handledEventsToo: true);
+        SetUpDkp();
         OnEditionCreated();
 
         _refreshTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = RefreshInterval };
@@ -345,6 +346,7 @@ public partial class MainWindow : Window
 
             Services.ClosingSplash.Current?.Step(Services.ClosingSplash.SaveStep);
             _refreshTimer.Stop();
+            _bidWindow?.Close();
             OnEditionClosing();
             _viewModel.Shutdown(() => Services.ClosingSplash.Current?.Step(Services.ClosingSplash.StopStep));
         };

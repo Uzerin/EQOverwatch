@@ -35,6 +35,7 @@ public partial class CompanionApp : Application
     private HttpClient? _sharedDropsHttp;
     private HttpClient? _gameNotesHttp;
     private HttpClient? _raidLinkHttp;
+    private HttpClient? _dkpHttp;
 
     /// <summary>Passed to the old copy when an update could not be put in place, so it says so when it opens again.</summary>
     private const string UpdateFailedArgument = "--update-failed";
@@ -206,6 +207,9 @@ public partial class CompanionApp : Application
             bossHistory: bossHistory,
             mobLevels: mobLevels,
             dataDirectory: appData);
+        _dkpHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        _dkpHttp.DefaultRequestHeaders.UserAgent.ParseAdd($"{AppInfo.SettingsFolderName}/{AppInfo.Version.TrimStart('v')}");
+        _viewModel.SetDkpClient(new Core.Dkp.HttpDkpClient(_dkpHttp));
         OnEditionViewModelCreated(_viewModel);
 
         if (dpsVm is not null)

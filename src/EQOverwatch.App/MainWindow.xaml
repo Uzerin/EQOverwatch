@@ -3664,6 +3664,10 @@
                                        Text="The link stays on while any of your characters is in the raid. A character drops out when it leaves the raid, camps, or its log is quiet for an hour."/>
                         </StackPanel>
                     </TabItem>
+
+                    <TabItem Header="DKP">
+                        <ctl:DkpTab DataContext="{Binding Dkp}"/>
+                    </TabItem>
                 </TabControl>
             </TabItem>
 
@@ -4566,6 +4570,10 @@
                             </DockPanel>
                         </Grid>
                     </TabItem>
+
+                    <TabItem Header="PoP Flags">
+                        <ctl:PopFlagsTab DataContext="{Binding PopFlags}"/>
+                    </TabItem>
                 </TabControl>
             </TabItem>
 
@@ -5334,7 +5342,7 @@
                             <TextBlock Grid.Row="1" Style="{StaticResource HintText}" Text="Latest version" Margin="0,2,24,2"
                                        ToolTip="Clients updated: players whose app last reported the latest version / players all time."/>
                             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CommunityLatestText}" Margin="0,2"/>
-                            <TextBlock Grid.Row="2" Style="{StaticResource HintText}" Text="This week" Margin="0,2,24,2"
+                            <TextBlock Grid.Row="2" Style="{StaticResource HintText}" Text="{Binding CommunityWeekLabel}" Margin="0,2,24,2"
                                        ToolTip="Since Monday at midnight Pacific, the same weeks as the Growth chart."/>
                             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CommunityWeekText}" Margin="0,2"/>
                             <TextBlock Grid.Row="3" Style="{StaticResource HintText}" Text="Shared data" Margin="0,2,24,2"/>

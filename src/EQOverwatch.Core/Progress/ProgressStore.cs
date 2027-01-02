@@ -86,7 +86,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
     {
         "Alchemy", "Baking", "Blacksmithing", "Brewing", "Fletching", "Jewelry Making", "Make Poison", "Pottery", "Research", "Tailoring", "Tinkering",
     };
-    private const int FileFormat = 11; // 11: epics (stage rewards) looted; 10: epic items looted or foraged; 9: item focus messages; 8: alternate abilities; 3: the persona timeline; 4: character flags; 5: key ring and achievement lines; 6: /played and recent faction hits; 7: legacy bonus and birthdate (the logs are read again for them)
+    private const int FileFormat = 12; // 12: Planes of Power steps and the "You've received a character flag!" lines; 11: epics (stage rewards) looted; 10: epic items looted or foraged; 9: item focus messages; 8: alternate abilities; 3: the persona timeline; 4: character flags; 5: key ring and achievement lines; 6: /played and recent faction hits; 7: legacy bonus and birthdate (the logs are read again for them)
 
     private readonly object _gate = new();
     private readonly Dictionary<string, CharacterState> _characters = new(StringComparer.OrdinalIgnoreCase);
@@ -119,7 +119,9 @@ public sealed partial class ProgressStore : ITriggerLineSink
     public void SetPlayerProbe(Func<string, bool> isPlayer) => _isPlayer = isPlayer;
 
     /// <summary>True for a line this store reads (a cheap test, used before parsing a log line's time).</summary>
-    public static bool Wanted(string message) =>
+    public static bool Wanted(string message) => WantedHere(message) || PopFlags.Wanted(message);
+
+    private static bool WantedHere(string message) =>
         message.StartsWith("You have become better at ", StringComparison.Ordinal)
         || message.Contains(" equipment set", StringComparison.Ordinal)
         || message.Contains("Welcome to level ", StringComparison.Ordinal)
@@ -190,9 +192,9 @@ public sealed partial class ProgressStore : ITriggerLineSink
         return total > 0 || message.Contains(" minute", StringComparison.Ordinal) ? total : null;
     }
 
-    /// <summary>True for a line announcing a character flag, such as "You receive a character flag!".</summary>
+    /// <summary>True for a line announcing a character flag: "You've received a character flag!".</summary>
     public static bool IsFlagLine(string message) =>
-        message.StartsWith("You ", StringComparison.Ordinal) && message.Contains("character flag", StringComparison.OrdinalIgnoreCase);
+        (message.StartsWith("You've ", StringComparison.Ordinal) || message.StartsWith("You ", StringComparison.Ordinal)) && !message.StartsWith("You say", StringComparison.Ordinal) && !message.StartsWith("You tell", StringComparison.Ordinal) && message.Contains("character flag", StringComparison.OrdinalIgnoreCase);
 
     // ───────────────────────── live lines ─────────────────────────
 
@@ -239,6 +241,14 @@ public sealed partial class ProgressStore : ITriggerLineSink
 
     /// <summary>Applies one line to <paramref name="states"/>. True when something was counted.</summary>
     private bool Read(
+        Dictionary<string, CharacterState> states, Dictionary<string, (long Time, string Mob)> kills, string character, string server,
+        string key, string text, long time)
+    {
+        bool counted = WantedHere(text) && ReadNumbers(states, kills, character, server, key, text, time);
+        return ReadPop(states, key, text, time) || counted;
+    }
+
+    private bool ReadNumbers(
         Dictionary<string, CharacterState> states, Dictionary<string, (long Time, string Mob)> kills, string character, string server,
         string key, string text, long time)
     {
@@ -667,6 +677,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
                 }
 
                 _store._scanned.Add(_key);
+                Interlocked.Increment(ref _store._popVersion);
                 _store.Changed();
             }
         }
@@ -776,7 +787,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
                 return Array.Empty<CharacterFlag>();
             }
 
-            return state.Flags.OrderBy(f => f.Time).Select(f => new CharacterFlag(f.Text, LogHistoryReader.FromUnix(f.Time))).ToList();
+            return state.Flags.OrderBy(f => f.Time).Select(f => new CharacterFlag(f.Step is { } id && PopFlags.Find(id) is { } step ? step.Plane + ": " + step.Text : f.Text, LogHistoryReader.FromUnix(f.Time))).ToList();
         }
     }
 
@@ -914,6 +925,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
                 StoreFile? file = File.Exists(path) ? JsonSerializer.Deserialize<StoreFile>(File.ReadAllText(path)) : null;
                 LoadAaEdits(file?.AaEdits); // your own edits survive a new file format; the logs are read again for the rest
                 LoadEpics(file?.Epics);
+                LoadPopHand(file?.PopHand);
                 if (file is { Format: FileFormat } saved)
                 {
                     foreach (string key in saved.Scanned)
@@ -969,6 +981,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
                 Characters = new Dictionary<string, CharacterState>(_characters, StringComparer.OrdinalIgnoreCase),
                 AaEdits = _aaEdits.Count == 0 ? null : JsonSerializer.SerializeToElement(_aaEdits),
                 Epics = _epics.Count == 0 ? null : new Dictionary<string, EpicSaved>(_epics, StringComparer.OrdinalIgnoreCase),
+                PopHand = _popHand.Count == 0 ? null : new Dictionary<string, Dictionary<string, bool>>(_popHand, StringComparer.OrdinalIgnoreCase),
             });
         }
 
@@ -1019,6 +1032,9 @@ public sealed partial class ProgressStore : ITriggerLineSink
 
         /// <summary>Epic items seen in inventory files and steps ticked by hand (kept whatever <see cref="Format"/> is).</summary>
         public Dictionary<string, EpicSaved>? Epics { get; set; }
+
+        /// <summary>Planes of Power steps ticked or unticked by hand (kept whatever <see cref="Format"/> is).</summary>
+        public Dictionary<string, Dictionary<string, bool>>? PopHand { get; set; }
     }
 
     public sealed class CharacterState
@@ -1070,11 +1086,17 @@ public sealed partial class ProgressStore : ITriggerLineSink
 
         /// <summary>Epic quest items the log saw looted or foraged, with how many.</summary>
         public Dictionary<string, int>? EpicLoot { get; set; }
+
+        /// <summary>The Planes of Power checklist.</summary>
+        public PopState? Pop { get; set; }
     }
 
     public sealed class FlagMark
     {
         public long Time { get; set; }
+
+        /// <summary>The Planes of Power step the flag was for, when known.</summary>
+        public string? Step { get; set; }
 
         public string Text { get; set; } = string.Empty;
     }

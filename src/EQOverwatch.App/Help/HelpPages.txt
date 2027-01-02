@@ -248,6 +248,61 @@ Every character of yours that is playing when you join, plus any that joins the 
 ### When it ends
 A character drops out when it leaves the raid, camps, or its log is quiet for an hour (a disconnect). The link ends when the last of your characters drops out, or when you click Leave.
 
+## DKP
+### Guild DKP
+Raid ticks, balances, attendance, items won and history for your whole guild. It works with all sharing turned off and never uses your sharing ID; names, ranks, public notes and DKP are kept on the Overwatch service and only members the guild leader approved can see them.
+
+### Setting up a guild
+The guild leader makes a guild dump (in the guild window: Show Offline and Show All Possible on, Hide Alts off, then Dump), picks their own character as the guild leader, sets which ranks may act as officers and raid leaders (any rank names work), and clicks Create Guild. The Settings tab has the invite code and what a tick is worth in each expansion. Ticks, items won and bidding start once another member confirmed the guild leader, the officers and the raid leaders on the DKP tab. Not Right tells everyone that something is wrong; the guild leader can change what each rank may do on the Settings tab. The leader's own alts can't confirm. Untick characters that belong to another PC before you create the guild. Old balances can be pasted or opened from a CSV or Excel file under Import balances. New expansions are added to the DKP per tick by themselves when Overwatch knows them; change their DKP, minimum bid and start any time.
+
+### Joining
+Type the invite code once, keep the characters you want ticked and click Ask to Join. The guild leader approves you once for all of them. Acting as picks the character whose rank decides what you can do. A PC can act only as the characters it joined with. When one of your characters is new in the guild, Overwatch offers to add it.
+
+When a PC asks to join with a character another PC already has, the guild leader picks who it is: Another Player moves the character to that player, with their own bids; the other button keeps it the same player, who still has one bid per item.
+
+### Ticks
+Only the guild leader and officers can award ticks. When one of them makes a raid dump in the raid window, it shows up on their DKP tab within a few seconds: click Award, or Skip. Dumps within two minutes count as one. All ticks in an expansion are worth the same. A voice reminder says when the next tick is due. Dumps changed after the game wrote them are not used. While your character is in a raid, a small notice tells you within about five minutes of a new tick whether you were counted. The guild leader can delete a tick made by accident: its DKP and attendance come off again.
+
+### Who earns DKP
+On the Members tab the guild leader ticks Earns DKP for each character that earns it; everyone sees the boxes, and each change is in the History. Mains start ticked and alts don't. Only ticked characters in the raid dump get DKP from a tick; the others still count for their player's attendance. A change counts from the next tick, and DKP already earned stays. For a main and one box that each earn their own, turn off Alts share their main's DKP on the Settings tab and tick both. While alts share, a player earns once per tick if any of their ticked characters is there; the tick is the main's if the main was there.
+
+When the guild leader turns sharing off, each character gets what it earned, and DKP already spent is split by how much each one earned. Save Settings shows every player's new DKP first. The same happens to a player whose alt is unlinked while sharing is on. Sharing can't be changed while items are up for bids.
+
+### Linking alts
+Mark each alt as ALT in the guild window and put your main character's name anywhere in its public note; other text is fine. Then make a new guild dump. The Alts tab shows which of your characters are linked and has a note to copy. The guild leader links the ones whose note names nobody.
+
+### Bidding
+A raid leader, officer or the guild leader links the loot in raid chat, one by one or with Link All in the loot window. The items show up over the game and on the Bidding tab, only for them: fix a name, split two items that ran together, remove or add one, and change the copies or the bid time. Approve copies a line with a code; pasted in raid chat it opens the bidding. Every raider in the guild hears "Bidding is open" and gets the bid window over the game (both can be turned off on the Bidding tab).
+
+Pick the character under Bid as, type your bid and click Bid. You have one bid per item and can change it until the time is up; empty the box and click Change to take it back. Nobody can bid more DKP than they have. If your DKP drops below an open bid, the bid is marked and can't win unless you lower it.
+
+Nobody sees any bids until the time is up, not even the raid leader. Then the raid leader sees who won and for how much, clicks Award and hands out the item. The winner pays one more than the second highest bid, never more than their own; a sole bidder pays the minimum. Of two copies the two highest bidders each get one and pay one more than the highest bid that lost. Equal bids go to the better attendance in 30 days, then in 90 days, then a random roll. Every member then sees all the bids in the History.
+
+Before the award the guild leader and officers can click Delete Bid, for example when the winner already has the item. The next highest bidder wins then, and the price is worked out as if that bid was never made. The player gets a notice, and the History shows every member whose bid it was, how much and who deleted it.
+
+The guild leader sets the usual bid time and the minimum bid of each expansion on the Settings tab.
+
+### Exporting
+Export on the Members tab saves an Excel file with the members and their DKP, the whole History, every DKP change by player, the ticks and the items won; the guild leader's file also has the settings. Copy takes only the names and DKP. Import balances on the Settings tab can open the file again.
+
+### Items Won
+Raid leaders, officers and the guild leader enter who won what and for how much; it comes off the winner's DKP. An item can never cost more than its winner has. The guild leader can undo an item and change DKP with a reason; corrections and deleted ticks can take a player below 0, shown in red.
+
+### History
+Every tick with who was in it, item, all bids on an awarded item, correction, deleted tick, import and change of settings, and who did it. Every member sees the same list from the first day, and nobody can take anything out of it.
+
+### Another guild
+DKP belongs to one guild: in a new guild everyone starts at 0. Someone who leaves and comes back to the same guild still has their DKP there.
+
+### A new guild leader
+When an officer's guild dump shows that the guild leader left or has another rank, an officer names the new guild leader on the DKP tab, and another member confirms. The new leader must have joined. Until then the old one still leads, and the guild leader or an officer can stop it. The invite code is new afterwards.
+
+### Renamed guild ranks
+When a rank was renamed in the game, the next complete guild dump shows it, and the rank keeps what it may do. If it isn't clear, for example with only one or two members, the guild leader is asked whether it is the same rank; until then it acts as Member.
+
+### Trying it out
+Tick Test guild before you click Create Guild: a practice copy with made-up raiders that never counts. Use Acting as to try each role, Pretend Leader Change and Pretend a Member Confirms for a new leader, and Delete Guild DKP when you are done.
+
 # Progress
 ## Experience
 ### Experience
@@ -288,6 +343,18 @@ Your server's unlock schedule and level caps, and the challenge achievements. Pa
 ### Spell Stats
 Today's casts for each character and spell: fizzles, interrupts, spells that didn't take hold and resists. Pick a mob to see how your spells did on it.
 
+## PoP Flags
+### Planes of Power checklist
+Every step that opens the Planes of Power, grouped by plane, with a column for each of your own characters on the server you pick. Characters picks who has a column, and Only Missing Steps hides what everyone has done. A green tick was read from the character's log (hover for the date), an amber one was ticked by you; click a box to tick or untick it. Still Need It lists who is missing a step.
+
+### What to say and hand in
+Click a step to open it: the items to get and who drops them, and everything to say, hail and hand in, in order. Copy puts a line on the clipboard; target the NPC and paste it in EverQuest's chat. Pick the character whose steps you want to follow.
+
+While you are in the zone, each line ticks itself as soon as the NPC answers, an item when you loot it, and a hand-in when you offer the items. "No answer yet: say it again" shows after 5 seconds. "Don't hand in yet" means lines before it are still open. Paralin Notion often says nothing to "brave", so that one needs no answer. When you leave before a conversation is finished, the step you stopped at is shown.
+
+### Steps done before
+Overwatch reads the steps from the logs it has. For older ones, hail Seer Mal Nae`Shi in Plane of Knowledge and say "Guide my meditation.": what she lists is ticked, as far as it names a step. Tick the rest yourself.
+
 # Maps
 ## Maps
 ### The map pack
@@ -313,7 +380,7 @@ Searches every line of your logs from the server picked at the top. Every word m
 ### EQ Overwatch
 How many players used EQ Overwatch today, in the last 7 days and since it started (and how many are new in the last 30 days), this week's activity since Monday at midnight Pacific (kills, raid bosses and new players), the data everyone has shared (kills, drops, unique items, leveling hours and task completions) and when EQ Overwatch was first released. Latest version shows the newest version and its date; Clients updated is how many players' apps last reported that version / players all time.
 ### Platinum, raids and charts
-Platinum looted is the coin everyone picked up, all time. Raid bosses killed counts the raid boss kills players shared for Server First, all time and in the last 7 days. Growth shows kills per week (Monday to Sunday, Pacific; bars, left axis) and players all time (line, right axis) since the start; Busiest Times shows when kills happen, by day and hour in your local time (hover a square for its count). "Today" counts mean the last 24 hours.
+Platinum looted is the coin everyone picked up, all time. Raid bosses killed counts the raid boss kills players shared for Server First, all time and in the last 7 days. Growth shows kills per week (Monday to Sunday, Pacific, with each week's first day; bars, left axis) and players all time (line, right axis) since the start; Busiest Times shows when kills happen, by day and hour in your local time (hover a square for its count). "Today" counts mean the last 24 hours.
 ### By Server
 The same counts for each server. Active Players shows players in the last 24 hours / all time, and Unique Items counts each different item once. Servers with special loot rules have their own row; every other server is counted together as All others. Updated about once an hour.
 

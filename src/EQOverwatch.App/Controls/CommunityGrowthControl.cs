@@ -5,7 +5,7 @@ using EQOverwatch.Core.Drops;
 
 namespace EQOverwatch.App.Controls;
 
-/// <summary>The Community tab's growth chart: kills per week as bars (left axis), players all time as a line (right axis), with the first and last week's dates.</summary>
+/// <summary>The Community tab's growth chart: kills per week as bars (left axis), players all time as a line (right axis), with each week's first day.</summary>
 public sealed class CommunityGrowthControl : FrameworkElement
 {
     public static readonly DependencyProperty WeeksProperty = DependencyProperty.Register(
@@ -97,11 +97,14 @@ public sealed class CommunityGrowthControl : FrameworkElement
 
         line.Freeze();
         dc.DrawGeometry(null, LinePen, line);
-        Label(dc, Day(weeks[0].Start), left, top + height + 2, typeface, dpi);
-        if (weeks.Count > 1)
+
+        // Each week's first day under its bar; when they don't fit, every second (third, ...) one, always with the newest.
+        FormattedText[] days = weeks.Select(w => Text(CommunityWeek.ShortDay(w.Start), TextBrush)).ToArray();
+        int every = Math.Max(1, (int)Math.Ceiling((days.Max(d => d.Width) + 6) / slot));
+        for (int i = weeks.Count - 1; i >= 0; i -= every)
         {
-            var last = new FormattedText(Day(weeks[^1].Start), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10, TextBrush, dpi);
-            dc.DrawText(last, new Point(left + width - last.Width, top + height + 2));
+            double x = left + (i * slot) + (slot / 2) - (days[i].Width / 2);
+            dc.DrawText(days[i], new Point(Math.Min(x, ActualWidth - days[i].Width), top + height + 2));
         }
 
         // Legend: a bar swatch and a line swatch.
@@ -113,12 +116,4 @@ public sealed class CommunityGrowthControl : FrameworkElement
         dc.DrawLine(LinePen, new Point(lx, ly + 7), new Point(lx + 14, ly + 7));
         dc.DrawText(Text("Players all time (right)", TextBrush), new Point(lx + 18, ly));
     }
-
-    private static void Label(DrawingContext dc, string text, double x, double y, Typeface typeface, double dpi) =>
-        dc.DrawText(new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10, TextBrush, dpi), new Point(x, y));
-
-    private static string Day(string day) =>
-        DateTime.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime d)
-            ? d.ToString("MMM d", CultureInfo.CurrentCulture)
-            : day;
 }

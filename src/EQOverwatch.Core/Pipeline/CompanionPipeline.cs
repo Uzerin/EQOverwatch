@@ -85,7 +85,7 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
 
         // Every sink sees every line of every trigger-enabled log. Historical imports use none of them.
         var triggerSinks = new CompositeTriggerSink(
-            WithEditionSinks(new ITriggerLineSink[] { ZoneVisits.Shared, Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Lessons, Experience, MobExperience, Resists, Zones, Drops, Research, Progress, TellInbox, DynamicZones, RaidDiscord, RaidLink, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels }), RaiseError);
+            new ITriggerLineSink[] { ZoneVisits.Shared, Triggers, Buffs, Songs, Charm, SpellAlerts, TimerPause, RaidBosses, ChChain, Cooldowns, Abilities, SharedTriggers, Roster, Loot, Tells, Lessons, Experience, MobExperience, Resists, Zones, Drops, Research, Progress, TellInbox, DynamicZones, RaidDiscord, RaidLink, OutputFiles, Chat, Guilds, ResourceHunter, Clock, ChatChannels, DkpChat }, RaiseError);
         Activity = new CharacterActivityService();
         Songs.SetOwnCharacterProbe(IsMonitoredCharacter);
         Songs.SetActivityProbe(Activity.IsActive);
@@ -125,15 +125,6 @@ public sealed partial class CompanionPipeline : IAsyncDisposable
     partial void CreateEditionServices();
 
     partial void DisposeEditionServices();
-
-    partial void AddEditionSinks(List<ITriggerLineSink> sinks);
-
-    private IEnumerable<ITriggerLineSink> WithEditionSinks(IEnumerable<ITriggerLineSink> sinks)
-    {
-        var all = sinks.ToList();
-        AddEditionSinks(all);
-        return all;
-    }
 
     /// <summary>Which characters are logged in: ones whose log has had a line in the last minute.</summary>
     public CharacterActivityService Activity { get; }

@@ -141,6 +141,15 @@ public sealed partial class DropStore : ITriggerLineSink
     /// (and when logs or shared drops are read in). The Drop Table is rebuilt by it.</summary>
     public long LootVersion => Interlocked.Read(ref _lootVersion);
 
+    /// <summary>Every item name in the drops, own and shared.</summary>
+    public IReadOnlyList<string> ItemNames()
+    {
+        lock (_gate)
+        {
+            return _names.Items.ToList();
+        }
+    }
+
     /// <summary>The name this install's drops go out under in files it exports: random, and changeable; never a character name.</summary>
     public string Tag
     {

@@ -42,6 +42,10 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string _communityWeekText = "—";
 
+    /// <summary>"This week (12/28/26)", with the week's first day.</summary>
+    [ObservableProperty]
+    private string _communityWeekLabel = "This week";
+
     /// <summary>The service's last answer, for the phone view (drawn there by the shared Community script).</summary>
     private string _communityRaw = string.Empty;
 
@@ -67,6 +71,7 @@ public sealed partial class MainViewModel
         CommunityPlatinumText = $"{N(stats.Copper / 1000)} pp all time";
         CommunityRaidText = $"{N(stats.RaidKills)} all time · {N(stats.RaidKillsWeek)} last 7 days";
         CommunityGrowth = stats.Growth;
+        CommunityWeekLabel = stats.Growth is { Count: > 0 } growth ? $"This week ({CommunityWeek.ShortDay(growth[^1].Start)})" : "This week";
         CommunityHeat.Clear();
         if (stats.HeatUtc.Count == 168)
         {

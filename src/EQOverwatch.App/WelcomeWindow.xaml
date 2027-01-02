@@ -79,6 +79,8 @@
             </CheckBox>
         </Border>
 
+        <TextBlock FontSize="12" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="2,10,0,0"><Run FontWeight="SemiBold" Text="Guild DKP and bidding don't need any sharing."/><Run Text=" They only use the invite code from your guild leader."/></TextBlock>
+
         <TextBlock Text="3  Overlays" FontSize="15" FontWeight="SemiBold" Margin="0,22,0,8"/>
         <TextBlock Text="Pick the overlays to show. They open after you click Get started, unlocked so you can drag them into place."
                    Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>

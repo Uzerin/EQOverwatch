@@ -11,7 +11,12 @@ public sealed record CommunityServer(string Server, int PlayersToday, int Player
 }
 
 /// <summary>One week of the Community growth chart: kills that week and players all time by its end.</summary>
-public sealed record CommunityWeek(string Start, long Kills, int Players);
+public sealed record CommunityWeek(string Start, long Kills, int Players)
+{
+    /// <summary>A week's first day as 12/21/26 ("2026-12-21" from the service).</summary>
+    public static string ShortDay(string day) =>
+        DateOnly.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly d) ? d.ToString("M/d/yy", CultureInfo.InvariantCulture) : day;
+}
 
 /// <summary>EQ Overwatch community counts from the sharing service (no names or ids).</summary>
 public sealed record CommunityStats(

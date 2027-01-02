@@ -901,6 +901,8 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateAbilityActivity();
         UpdateKnownMobs();
         DrainRosterChanges();
+        RefreshDkp();
+        RefreshPopFlags();
         RefreshEdition();
         if (!HoldTables)
         {
@@ -1707,6 +1709,8 @@ public sealed partial class MainViewModel : ObservableObject
             _pipeline.Songs.ShowAllBards = settings.ShowAllBardSongs;
             CharmWatchEnabled = settings.CharmWatchEnabled;
             _pipeline.Charm.IsEnabled = settings.CharmWatchEnabled;
+            Dkp.Restore(settings);
+            PopFlags.Restore(settings);
             RestoreEdition(settings);
             SafeZonesText = string.Join(Environment.NewLine, settings.NonCombatZones ?? TimerPauseService.DefaultSafeZones.ToList());
             RestoreDurationProfiles(settings.DurationProfiles);
@@ -1851,6 +1855,8 @@ public sealed partial class MainViewModel : ObservableObject
         SavePhoneView(settings);
         SaveSharedSync(settings);
         SaveRaidLink(settings);
+        Dkp.Save(settings);
+        PopFlags.Save(settings);
         SaveEdition(settings);
         return settings;
     }
@@ -1863,8 +1869,6 @@ public sealed partial class MainViewModel : ObservableObject
     partial void SaveEdition(AppSettings settings);
 
     partial void RefreshEdition();
-
-    partial void OnEditionFilesWritten(IReadOnlyList<(string Character, string FileName)> written);
 
     partial void OnEditionOverlaysChanged();
 

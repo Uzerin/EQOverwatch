@@ -244,8 +244,8 @@ public sealed partial class MainViewModel
     {
         SelectedTriggersTab = Math.Clamp(settings.LastTriggersTab, 0, 3);
         SelectedLootTab = Math.Clamp(AppSettings.MigrateLootTab(settings.LastLootTab, settings.TabLayout), 0, 4);
-        SelectedRaidTab = Math.Clamp(settings.LastRaidTab, 0, RaidLinkRaidTab);
-        SelectedProgressTab = Math.Clamp(settings.LastProgressTab, 0, 6);
+        SelectedRaidTab = Math.Clamp(settings.LastRaidTab, 0, DkpRaidTab);
+        SelectedProgressTab = Math.Clamp(settings.LastProgressTab, 0, PopFlagsProgressTab);
         SelectedLogsTab = Math.Clamp(settings.LastLogsTab, 0, 1);
 
         (int main, int sub) = AppSettings.MigrateTabIndex(settings.LastTabIndex, settings.TabLayout);
