@@ -17,6 +17,9 @@ public sealed record PopProgress(
 {
     public bool IsDone(string key) => Hand.TryGetValue(key, out bool on) ? on : Steps.ContainsKey(key) || Lines.ContainsKey(key);
 
+    /// <summary>When the seer last listed the flags, or null.</summary>
+    public DateTime? SeerAt { get; init; }
+
     public bool InZone(string zone) => zone.Length == 0 || Zone.Contains(zone, StringComparison.OrdinalIgnoreCase);
 }
 
@@ -52,7 +55,10 @@ public sealed partial class ProgressStore
             static Dictionary<string, DateTime> Times(Dictionary<string, long>? from) =>
                 from?.ToDictionary(p => p.Key, p => LogHistoryReader.FromUnix(p.Value)) ?? new();
             return new PopProgress(pop?.Zone ?? string.Empty, LogHistoryReader.FromUnix(pop?.ZoneSince ?? 0), Times(pop?.Steps), Times(pop?.Lines), Times(pop?.Waiting),
-                new Dictionary<string, bool>(_popHand.GetValueOrDefault(key) ?? new()));
+                new Dictionary<string, bool>(_popHand.GetValueOrDefault(key) ?? new()))
+            {
+                SeerAt = pop is { SeerAt: > 0 } ? LogHistoryReader.FromUnix(pop.SeerAt) : null,
+            };
         }
     }
 
@@ -173,10 +179,11 @@ public sealed partial class ProgressStore
 
         if (PopFlags.SeerSteps(text) is { } listed)
         {
-            bool any = false;
+            bool any = time - pop.SeerAt >= 60;
+            pop.SeerAt = Math.Max(pop.SeerAt, time);
             foreach (string step in listed)
             {
-                any |= pop.Done(step, time);
+                any |= step == PopNext.Factory ? pop.Factory(time) : pop.Done(step, time);
             }
 
             return any;
@@ -191,6 +198,9 @@ public sealed partial class ProgressStore
         public string Zone { get; set; } = string.Empty;
 
         public long ZoneSince { get; set; }
+
+        /// <summary>When the seer last listed the flags.</summary>
+        public long SeerAt { get; set; }
 
         public Dictionary<string, long> Steps { get; set; } = new(StringComparer.Ordinal);
 
@@ -427,11 +437,12 @@ public sealed partial class ProgressStore
                 }
             }
 
-            if (!text.Contains("Factory Code", StringComparison.Ordinal))
-            {
-                return false;
-            }
+            return text.Contains("Factory Code", StringComparison.Ordinal) && Factory(time);
+        }
 
+        /// <summary>The factory door opens: its items were handed in.</summary>
+        internal bool Factory(long time)
+        {
             bool changed = false;
             foreach (PopLine line in PopFlags.Find("innovation-behemoth")!.Lines.Where(l => l.Kind is PopLineKind.Loot or PopLineKind.Give))
             {

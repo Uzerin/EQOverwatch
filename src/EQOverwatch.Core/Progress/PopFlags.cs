@@ -299,25 +299,97 @@ public static class PopFlags
 
     private static readonly string NpcFirst = new(NpcStarts.Select(n => n[0]).Distinct().ToArray());
 
-    /// <summary>What Seer Mal Nae`Shi lists for "Guide my meditation.", and the steps each line means are done.</summary>
+    private static readonly string[] Trials = { "honor-trydan", "honor-rhaliq", "honor-alekson" };
+    private static readonly string[] Marr = { "honor-marr", "honor-trydan", "honor-rhaliq", "honor-alekson" };
+    private static readonly string[] Zeks = { "innovation-test", "innovation-behemoth", "tactics-vallon", "tactics-tallon" };
+    private static readonly string[] History = Marr.Concat(new[] { "storms-askr", "bastion-karana", "knowledge-maelin" }).ToArray();
+    private static readonly string[] Elements = History.Concat(Zeks).Concat(new[] { "tactics-rallos", "torment-go", "torment-keeper", "torment-saryrn", PopNext.Machine }).ToArray();
+    private static readonly string[] SolusekRo = { "solusek-miak", "solusek-xuzl", "solusek-arlyxir", "solusek-jiva", "solusek-rizlona", "solusek-dresolik", "solusek-ro" };
+
+    /// <summary>
+    /// What Seer Mal Nae`Shi lists for "Guide my meditation.", and the steps each line proves: its own and the ones it can't be had without.
+    /// Lines for a flag that came out of order only prove that one.
+    /// </summary>
     private static readonly (string Start, string[] Steps)[] SeerLines =
     {
-        ("You have obtained the Talisman of Thunderous Foyer from Askr.", new[] { "storms-askr" }),
-        ("You have completed all of Honor's Trials.", new[] { "honor-trydan", "honor-rhaliq", "honor-alekson" }),
+        ("The evidence of Mavuin is the only thing", new[] { "justice-info" }),
+        ("Having endured the trials, the Tribunal", new[] { "justice-info", "justice-tribunal" }),
         ("Mavuin is grateful to you for taking his case", new[] { "justice-info", "justice-mark", "justice-tribunal", "justice-done" }),
-        ("Terris-Thule's grasp over Thelin has been released.", new[] { "nightmare-terris" }),
-        ("Saved from a world of eternal nightmares, Thelin", new[] { "nightmare-terris", "nightmare-elder" }),
         ("Adler Fuirstel wishes you to obtain the Ward", new[] { "disease-ward" }),
-        ("The portal into the Plane of Fire has been altered.", new[] { "solusek-miak" }),
+        ("Alder Fuirstel wishes you to obtain the Ward", new[] { "disease-ward" }),
+        ("For a moment you pause, sticking your hand into your pocket", new[] { "disease-grummus" }),
+        ("Grummus has been destroyed, about his corpse", new[] { "disease-ward", "disease-grummus" }),
+        ("Now that Grummus has been destroyed, the entrance", new[] { "disease-ward", "disease-grummus", "decay-ward" }),
+        ("Thelin being tormented by the imagery of", new[] { "nightmare-adroha" }),
+        ("Thelin has completed his pact with", new[] { "nightmare-adroha", "nightmare-maze" }),
+        ("Terris still haunts your nightmares", new[] { "nightmare-terris" }),
+        ("Terris-Thule still haunts your nightmares", new[] { "nightmare-terris" }),
+        ("Terris-Thule's grasp over Thelin has been released", new[] { "nightmare-adroha", "nightmare-maze", "nightmare-terris" }),
+        ("Terris Thule's grasp over Thelin has been released", new[] { "nightmare-adroha", "nightmare-maze", "nightmare-terris" }),
+        ("Saved from a world of eternal nightmares, Thelin", new[] { "nightmare-adroha", "nightmare-maze", "nightmare-terris", "nightmare-elder" }),
+        ("You remember Nitram's words", new[] { PopNext.Factory }),
         ("Giwin would like you to find him in Drunder", new[] { "innovation-test", "innovation-behemoth" }),
+        ("You have defeated Aerin`Dar but have yet to learn", new[] { "valor-aerindar" }),
+        ("You have bested Aerin`Dar and proven yourself", new[] { "valor-aerindar" }),
+        ("You have shown your prowess in battle to Askr", Array.Empty<string>()), // halfway through his quest
+        ("You have obtained the Talisman of Thunderous Foyer from Askr", new[] { "storms-askr" }),
+        ("Milyk has been saved from certain death, but", new[] { "disease-ward", "disease-grummus", "decay-ward" }),
+        ("Bertoxxulous has been slain, the curse", new[] { "disease-ward", "disease-grummus", "decay-ward", "decay-bertoxxulous" }),
+        ("Bertoxxulous has been slain. The curse", new[] { "disease-ward", "disease-grummus", "decay-ward", "decay-bertoxxulous" }),
+        ("As you recall your memory of your battle against the Plaguebringer", new[] { "decay-bertoxxulous" }),
+        ("Saved from certain doom, Milyk", new[] { "disease-ward", "disease-grummus", "decay-ward", "decay-bertoxxulous", "decay-elder" }),
+        ("Tylis is being tortured by Saryrn", new[] { "torment-go" }),
+        ("Although it was kind of you to help him, Tylis", new[] { "torment-keeper" }),
+        ("Tylis has been removed from his agony", new[] { "torment-go", "torment-keeper" }),
+        ("You attempt to recall your defeat of Saryrn", new[] { "torment-saryrn" }),
+        ("You feel the searing pain of torment as half", new[] { "torment-go", "torment-keeper", "torment-saryrn" }),
+        ("Saryrn been destroyed", new[] { "torment-go", "torment-keeper", "torment-saryrn", "torment-fahlia", "torment-tylis" }),
+        ("Saryrn has been destroyed", new[] { "torment-go", "torment-keeper", "torment-saryrn", "torment-fahlia", "torment-tylis" }),
+        ("Vallon fell before you", new[] { "tactics-vallon" }),
+        ("The pack of notes from Vallon", new[] { "innovation-test", "innovation-behemoth", "tactics-vallon" }),
+        ("Tallon fell before you", new[] { "tactics-tallon" }),
+        ("The pack of notes from Tallon", new[] { "innovation-test", "innovation-behemoth", "tactics-tallon" }),
+        ("The parchments of Rallos", Zeks.Append("tactics-rallos").ToArray()),
+        ("Your heart beat speeds as you recall the Warlord", new[] { "tactics-rallos" }),
+        ("Your heartbeat speeds as you recall the Warlord", new[] { "tactics-rallos" }),
+        ("You recall meeting with Karana, but", new[] { "bastion-karana" }),
+        ("The information obtained from Karana", new[] { "storms-askr", "bastion-karana" }),
+        ("As you think back to your meeting with Karana", new[] { "storms-askr", "bastion-karana" }),
+        ("You have beaten Rydda`Dar in the first of Honor", new[] { "honor-trydan" }),
+        ("You have saved the villagers in the second of Honor", new[] { "honor-rhaliq" }),
+        ("You have defeated the nomads in the third of Honor", new[] { "honor-alekson" }),
+        ("You have completed all of Honor's Trials", Trials),
+        ("An image of Mithaniel flashes before you", new[] { "honor-marr" }),
+        ("The information obtained from Mithaniel", Marr),
+        ("Mithaniel has been bested", Marr),
+        ("The History translated for you", History),
+        ("The Cipher of the Divine Language", Marr.Concat(new[] { "torment-go", "torment-keeper", "torment-saryrn", PopNext.Cipher }).ToArray()),
+        ("The words of Maelin echo in your mind", Marr.Concat(Zeks).Concat(new[] { "torment-go", "torment-keeper", "torment-saryrn" }).ToArray()),
+        ("The portal into the Plane of Fire has been altered", new[] { "solusek-miak" }),
+        ("Arlyxir's wealth of knowledge", new[] { "solusek-arlyxir" }),
+        ("Jiva's strength fills", new[] { "solusek-jiva" }),
+        ("The power of Dresolik surges", new[] { "solusek-dresolik" }),
+        ("Xuzl's arcane wisdom", new[] { "solusek-xuzl" }),
+        ("Rizlona's song slips", new[] { "solusek-rizlona" }),
+        ("Besting the Burning Prince", SolusekRo),
+        ("Learning of Zebuxoruk's fate", Elements),
+        ("The true route to the Plane of Fire", SolusekRo.Concat(Zeks).Concat(new[] { "tactics-rallos", PopNext.Fire }).ToArray()),
+        ("Your soul has formed a bond with the Plane of Time", new[] { PopNext.Time }),
     };
 
-    /// <summary>The steps a line of the seer's list says are done, or null for any other line.</summary>
+    private static readonly Dictionary<char, (string Start, string[] Steps)[]> SeerByLetter = SeerLines.GroupBy(l => l.Start[0]).ToDictionary(g => g.Key, g => g.ToArray());
+
+    /// <summary>The steps a line of the seer's list says are done (empty for one that proves none), or null for any other line.</summary>
     internal static string[]? SeerSteps(string text)
     {
-        foreach ((string start, string[] steps) in SeerLines)
+        if (text.Length < 20 || !SeerByLetter.TryGetValue(text[0], out (string Start, string[] Steps)[]? lines))
         {
-            if (text.StartsWith(start, StringComparison.Ordinal))
+            return null;
+        }
+
+        foreach ((string start, string[] steps) in lines)
+        {
+            if (text.StartsWith(start, StringComparison.OrdinalIgnoreCase))
             {
                 return steps;
             }
@@ -338,7 +410,7 @@ public static class PopFlags
         {
             return text.StartsWith("You say, '", StringComparison.Ordinal) || text.StartsWith("You offered ", StringComparison.Ordinal)
                 || text.StartsWith("You have entered ", StringComparison.Ordinal) || text.StartsWith("You recognize the ", StringComparison.Ordinal)
-                || text.StartsWith("You have obtained the Talisman", StringComparison.Ordinal) || text.StartsWith("You have completed all of Honor", StringComparison.Ordinal);
+                || SeerSteps(text) is not null;
         }
 
         return text.StartsWith("An ethereal mist descends", StringComparison.Ordinal) || NpcOf(text) is not null || SeerSteps(text) is not null;

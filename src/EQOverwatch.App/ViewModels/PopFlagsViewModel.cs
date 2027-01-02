@@ -77,6 +77,17 @@ public sealed record PopDropsView(string Title, IReadOnlyList<PopDropView> Mobs,
 /// <param name="IsSeenHere">False when only other servers have seen the drop.</param>
 public sealed record PopDropView(string Mob, string Zone, string Rate, bool IsSeenHere);
 
+/// <summary>A row of What's Next: a heading, or something to do and who can do it.</summary>
+/// <param name="Id">The step, to open it in the checklist.</param>
+/// <param name="Copy">What to say, for a step that is only that.</param>
+public sealed record PopNextView(string Id, bool IsHead, string What, string Where, string Who, string Copy = "")
+{
+    public bool HasCopy => Copy.Length > 0;
+}
+
+/// <summary>A place and what each character lacks for it, or when each last asked the seer.</summary>
+public sealed record PopAccessView(string Place, IReadOnlyList<PopCellView> Cells);
+
 /// <summary>A character in the Characters list, to show or hide it.</summary>
 public sealed partial class PopCharacterView : ObservableObject
 {
@@ -109,7 +120,54 @@ public sealed partial class PopFlagsViewModel : ObservableObject
     private bool _loading;
     private bool _picked;
 
+    /// <summary>What to say to the seer, seated and with her targeted.</summary>
+    public const string SeerUnlock = "/say Unlock my memories", SeerList = "/say Guide my meditation";
+
     public PopFlagsViewModel(PopHost host) => _host = host;
+
+    /// <summary>What's Next is shown in place of the checklist.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowChecklist))]
+    private bool _showNext;
+
+    public bool ShowChecklist
+    {
+        get => !ShowNext;
+        set => ShowNext = !value;
+    }
+
+    [ObservableProperty]
+    private IReadOnlyList<PopAccessView> _access = Array.Empty<PopAccessView>();
+
+    [ObservableProperty]
+    private IReadOnlyList<PopNextView> _next = Array.Empty<PopNextView>();
+
+    partial void OnShowNextChanged(bool value) => Changed();
+
+    [RelayCommand]
+    private void CopySeer(string? line)
+    {
+        if (!string.IsNullOrEmpty(line))
+        {
+            _host.Copy(line);
+        }
+    }
+
+    /// <summary>Opens something to do in the checklist.</summary>
+    [RelayCommand]
+    private void GoTo(PopNextView? row)
+    {
+        if (row is not { IsHead: false })
+        {
+            return;
+        }
+
+        ShowNext = false;
+        if (Rows.FirstOrDefault(r => r.Id == row.Id) is { CanOpen: true, IsOpen: false } step)
+        {
+            Open(step);
+        }
+    }
 
     /// <summary>The mobs known to drop an item on the picked server.</summary>
     public PopDropsView? DropsOf(string item) => Server is { } server ? _host.Drops?.Invoke(server, item) : null;
@@ -154,6 +212,7 @@ public sealed partial class PopFlagsViewModel : ObservableObject
         Server = settings.PopServer;
         _picked = settings.PopServer is not null;
         OnlyMissing = settings.PopOnlyMissing;
+        ShowNext = settings.PopNext;
         _hidden = new HashSet<string>(settings.PopHidden ?? new(), StringComparer.OrdinalIgnoreCase);
         _loading = false;
         _stamp = string.Empty;
@@ -163,6 +222,7 @@ public sealed partial class PopFlagsViewModel : ObservableObject
     {
         settings.PopServer = _picked ? Server : null;
         settings.PopOnlyMissing = OnlyMissing;
+        settings.PopNext = ShowNext;
         settings.PopHidden = _hidden.Count == 0 ? null : _hidden.OrderBy(h => h, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -323,9 +383,60 @@ public sealed partial class PopFlagsViewModel : ObservableObject
         }
 
         Rows = rows;
+        BuildNext(shown, all);
         Hint = names.Count == 0 ? "Add your characters' logs on the Characters tab first."
-            : shown.Count == 0 ? "Tick a character under Characters." : rows.Count == 0 ? "Every step is done." : string.Empty;
+            : shown.Count == 0 ? "Tick a character under Characters." : (ShowNext ? Next.Count : rows.Count) == 0 ? "Every step is done." : string.Empty;
     }
+
+    private void BuildNext(List<string> shown, Dictionary<string, PopProgress> all)
+    {
+        if (!ShowNext || shown.Count == 0)
+        {
+            Access = Array.Empty<PopAccessView>();
+            Next = Array.Empty<PopNextView>();
+            return;
+        }
+
+        Dictionary<string, IReadOnlyList<PopAccess>> flags = shown.ToDictionary(n => n, n => PopNext.Access(all[n]), StringComparer.OrdinalIgnoreCase);
+        List<PopAccessView> access = flags[shown[0]].Select((a, i) => new PopAccessView(a.Place, shown.Select(n => Lacks(n, flags[n][i].Missing)).ToList())).ToList();
+        access.Add(new PopAccessView("Flags checked with the Seer", shown.Select(n => all[n].SeerAt is { } at
+            ? new PopCellView(at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), "plain", string.Empty, n, string.Empty)
+            : new PopCellView("Never", "hand", "See Ask the Seer below", n, string.Empty)).ToList()));
+        Access = access;
+
+        List<(string Name, PopTodo Todo)> todo = shown.SelectMany(n => PopNext.Todo(all[n]).Select(t => (n, t))).ToList();
+        var rows = new List<PopNextView>();
+        foreach ((string head, Func<PopTodo, bool> wanted) in new (string, Func<PopTodo, bool>)[]
+        {
+            ("On your own", t => t.Needs.Count == 0 && t.Effort == PopEffort.Solo), ("With a group", t => t.Needs.Count == 0 && t.Effort == PopEffort.Group),
+            ("Raids that give a flag now", t => t.Needs.Count == 0 && t.Effort == PopEffort.Raid), ("Raids that need another flag first", t => t.Needs.Count > 0 && t.Effort == PopEffort.Raid),
+        })
+        {
+            List<PopNextView> lines = PopFlags.Steps.Select(s => (Step: s, Who: todo.Where(t => t.Todo.Step == s && wanted(t.Todo)).ToList())).Where(s => s.Who.Count > 0)
+                .Select(s => new PopNextView(s.Step.Id, false, s.Step.Text, s.Step.Where, string.Join("; ", s.Who.GroupBy(w => string.Join(", ", w.Todo.Needs))
+                    .Select(g => string.Join(", ", g.Select(w => w.Name)) + (g.Key.Length > 0 ? $" (needs {Needs(g.First().Todo.Needs)})" : string.Empty))), ToSay(s.Step.Text)))
+                .ToList();
+            if (lines.Count > 0)
+            {
+                rows.Add(new PopNextView(string.Empty, true, head, string.Empty, string.Empty));
+                rows.AddRange(lines);
+            }
+        }
+
+        Next = rows;
+    }
+
+    /// <summary>'Say "what ward" to Adler Fuirstel' gives "/say what ward"; empty for anything else.</summary>
+    private static string ToSay(string text) => text.StartsWith("Say \"", StringComparison.Ordinal) ? "/say " + text.Split('"')[1] : string.Empty;
+
+    private static string Needs(IReadOnlyList<string> needs) => needs.Count <= 3 ? string.Join(", ", needs) : $"{string.Join(", ", needs.Take(3))} and {needs.Count - 3} more";
+
+    private static PopCellView Lacks(string name, IReadOnlyList<string> missing) => missing.Count switch
+    {
+        0 => new PopCellView("\u2714", "log", "Every flag", name, string.Empty),
+        <= 3 => new PopCellView("Missing " + string.Join(", ", missing), "hand", string.Empty, name, string.Empty),
+        _ => new PopCellView($"{missing.Count} flags to go", "missing", string.Join("\n", missing), name, string.Empty),
+    };
 
     private static PopCellView Cell(PopProgress p, string name, string step)
     {

@@ -59,6 +59,7 @@ public sealed partial class MainViewModel
     private DateTime _nextLevelingScan = DateTime.MinValue;
     private bool _levelingBusy;
     private bool _levelingShowing;
+    private readonly object _levelingShow = new(); // without a screen thread (tests), two reads can finish at the same time
     private ZoneDirectory? _levelingZones;
     private string _levelingZonesFolder = string.Empty;
 
@@ -270,6 +271,14 @@ public sealed partial class MainViewModel
             return;
         }
 
+        lock (_levelingShow)
+        {
+            ShowLevelingServer(value);
+        }
+    }
+
+    private void ShowLevelingServer(string value)
+    {
         bool another = !value.Equals(_levelingLevelServer, StringComparison.OrdinalIgnoreCase); // the same one again: its level stays
         if (_levelingShowing)
         {
@@ -548,6 +557,14 @@ public sealed partial class MainViewModel
 
     /// <summary>Refills the Leveling tab from your stretches and the shared rows (UI thread).</summary>
     private void ShowLeveling(bool rebuildExpansions = false)
+    {
+        lock (_levelingShow)
+        {
+            ShowLevelingNow(rebuildExpansions);
+        }
+    }
+
+    private void ShowLevelingNow(bool rebuildExpansions)
     {
         if (_levelingShowing)
         {

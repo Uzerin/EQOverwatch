@@ -109,6 +109,14 @@ public sealed partial class MainViewModel
     /// <summary>Fills the tab for the Leveling server (UI thread).</summary>
     private void ShowHotZones()
     {
+        lock (_levelingShow)
+        {
+            ShowHotZonesNow();
+        }
+    }
+
+    private void ShowHotZonesNow()
+    {
         if (SelectedLevelingServer is not { } server)
         {
             HotZoneRows.Clear();

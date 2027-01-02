@@ -351,6 +351,12 @@ Every step that opens the Planes of Power, grouped by plane, with a column for e
 Click a step to open it: the items to get and who drops them, and everything to say, hail and hand in, in order. Copy puts a line on the clipboard; target the NPC and paste it in EverQuest's chat. Pick the character whose steps you want to follow.
 Mouse over an underlined item to see the mobs known to drop it, with their zones and drop rates. It follows the server you picked, like the Drop Table: normal loot servers count together, special loot servers show their own rates, and random loot servers show what they have seen plus the mobs known from the others. Click the item to open it in the Drop Table.
 
+### What's Next
+What's Next, beside Checklist, lists what each of your characters can do now: on its own, with a group or on a raid, and the raids that need another flag first. Click a step to open it in the checklist. Flags For shows what each character lacks for Solusek Ro's Tower, the elemental planes and the Plane of Time; hover for the list. It only knows what the logs and your ticks say, so a flag it misses may still let you in.
+
+### Ask the Seer
+Seer Mal Nae`Shi in the Plane of Knowledge lists your flags. Sit down, target her and say "Unlock my memories", then "Guide my meditation" (What's Next has Copy buttons). Every flag she lists is ticked, with the steps it can't be had without; nothing is ever unticked. Answers already in your logs count too.
+
 While you are in the zone, each line ticks itself as soon as the NPC answers, an item when you loot it, and a hand-in when you offer the items. "No answer yet: say it again" shows after 5 seconds. "Don't hand in yet" means lines before it are still open. Paralin Notion often says nothing to "brave", so that one needs no answer. When you leave before a conversation is finished, the step you stopped at is shown.
 
 ### Steps done before

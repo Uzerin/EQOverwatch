@@ -86,7 +86,7 @@ public sealed partial class ProgressStore : ITriggerLineSink
     {
         "Alchemy", "Baking", "Blacksmithing", "Brewing", "Fletching", "Jewelry Making", "Make Poison", "Pottery", "Research", "Tailoring", "Tinkering",
     };
-    private const int FileFormat = 12; // 12: Planes of Power steps and the "You've received a character flag!" lines; 11: epics (stage rewards) looted; 10: epic items looted or foraged; 9: item focus messages; 8: alternate abilities; 3: the persona timeline; 4: character flags; 5: key ring and achievement lines; 6: /played and recent faction hits; 7: legacy bonus and birthdate (the logs are read again for them)
+    private const int FileFormat = 13; // 13: everything the Planes of Power seer lists; 12: Planes of Power steps and the "You've received a character flag!" lines; 11: epics (stage rewards) looted; 10: epic items looted or foraged; 9: item focus messages; 8: alternate abilities; 3: the persona timeline; 4: character flags; 5: key ring and achievement lines; 6: /played and recent faction hits; 7: legacy bonus and birthdate (the logs are read again for them)
 
     private readonly object _gate = new();
     private readonly Dictionary<string, CharacterState> _characters = new(StringComparer.OrdinalIgnoreCase);

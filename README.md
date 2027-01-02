@@ -35,7 +35,7 @@ as many characters as you play, without touching the game.
 - Resource Hunter: every zone's bonus today, its history and how big the bonus is, shared between players.
 - TLP: each server's rules, unlock dates, level caps and server bonuses, with reminders before an unlock. Dates you export with /calendar in game are used too.
 - Legacy bonus, challenge achievements and learned AAs per character.
-- PoP Flags: every step of the Planes of Power for each of your characters, ticked from the logs, with all the dialogue to copy.
+- PoP Flags: every step of the Planes of Power for each of your characters, ticked from the logs, with all the dialogue to copy and what each can do next.
 - Game Updates: every EverQuest patch and hotfix note, searchable, with new ones marked and the likely next patch day.
 - Events: what is on the in-game calendar now and next, with reminders and the holiday achievements each character still needs.
 - Maps: the Overwatch map pack, your own labels on the in-game maps, and where each zone's mobs can spawn.
@@ -93,6 +93,10 @@ uploads when you close it, and does both every hour while you play. Server First
   same Wi-Fi. It is read-only and nothing is uploaded; Windows may ask once to allow EQ Overwatch on private networks.
 
 ## Changelog
+
+### 1.35.5
+- PoP Flags: What's Next shows what each character can do now, alone, with a group or on a raid
+- PoP Flags: reads everything Seer Mal Nae`Shi says about your flags
 
 ### 1.35.4
 - PoP Flags: mouse over an item to see which mobs drop it

@@ -8,6 +8,9 @@ public sealed partial class AppSettings
 
     public bool PopOnlyMissing { get; set; }
 
+    /// <summary>What's Next is shown in place of the checklist.</summary>
+    public bool PopNext { get; set; }
+
     /// <summary>Characters left out of the checklist ("Name|server").</summary>
     public List<string>? PopHidden { get; set; }
 }
