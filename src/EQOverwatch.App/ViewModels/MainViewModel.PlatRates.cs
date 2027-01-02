@@ -203,7 +203,7 @@ public partial class MainViewModel
             .Select(kv => new { zone = kv.Key, rate = string.Empty, hours = string.Empty, potential = PlatText(kv.Value) }));
         return new
         {
-            characters = Logs.Where(l => server is null || l.ServerName.Equals(server, StringComparison.OrdinalIgnoreCase))
+            characters = Logs.Where(l => !l.IsRetired && (server is null || l.ServerName.Equals(server, StringComparison.OrdinalIgnoreCase)))
                 .Select(l => l.CharacterName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList(),
             zones,
             note = "Outside raids. Group splits count for the whole group; loot counts at what merchants paid. Potential is the best rate other players shared.",
@@ -222,12 +222,18 @@ public partial class MainViewModel
         }
 
         _platShownKey = key;
-        var names = Logs.Where(l => server is null || l.ServerName.Equals(server, StringComparison.OrdinalIgnoreCase))
+        var names = Logs.Where(l => !l.IsRetired && (server is null || l.ServerName.Equals(server, StringComparison.OrdinalIgnoreCase)))
             .Select(l => l.CharacterName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
         names.Insert(0, AllPlatCharacters);
         if (!names.SequenceEqual(PlatCharacters))
         {
+            string keep = SelectedPlatCharacter;
             PlatCharacters = names;
+            if (!names.Contains(keep))
+            {
+                SelectedPlatCharacter = AllPlatCharacters; // shows the table again
+                return;
+            }
         }
 
         string? character = SelectedPlatCharacter == AllPlatCharacters ? null : SelectedPlatCharacter;

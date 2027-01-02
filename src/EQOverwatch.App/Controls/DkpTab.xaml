@@ -173,7 +173,12 @@
                     <StackPanel Margin="6" HorizontalAlignment="Left">
                         <ctl:DkpBidding Margin="0,0,0,8"/>
                         <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14" Text="Nothing is up for bids." Visibility="{Binding HasNoBids, Converter={StaticResource BoolToVisibility}}"/>
-                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14" MaxWidth="800" HorizontalAlignment="Left" Visibility="{Binding CanRaid, Converter={StaticResource BoolToVisibility}}" Text="Link the loot in raid chat and it shows up here and over the game. Check the names, click Approve, then paste the line in raid chat: that opens the bidding for everyone. When the time is up, click Award and hand out the item."/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14" MaxWidth="800" HorizontalAlignment="Left" Visibility="{Binding CanRaid, Converter={StaticResource BoolToVisibility}}" Text="{Binding LinkHint, Mode=OneWay}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10" Visibility="{Binding CanRaid, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Link items in" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ComboBox Width="140" ItemsSource="{Binding LinkInChoices}" SelectedIndex="{Binding LinkInIndex}" ToolTip="Only your own lines in this channel are read for items. Each raid leader picks their own."/>
+                            <TextBox Width="170" Margin="8,0,0,0" VerticalContentAlignment="Center" Text="{Binding LinkChannel, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsNamedChannel, Converter={StaticResource BoolToVisibility}}" ToolTip="The chat channel's name, without its number or password"/>
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                             <CheckBox Content="Show the bid window over the game" IsChecked="{Binding ShowBidWindow}" VerticalAlignment="Center" Margin="0,0,16,0"/>
                             <CheckBox Content="Say &quot;Bidding is open&quot;" IsChecked="{Binding SayBidding}" VerticalAlignment="Center" Margin="0,0,16,0"/>

@@ -300,7 +300,7 @@ public sealed partial class DkpViewModel
     /// <summary>A character of yours the last guild dump brought into the guild.</summary>
     private void ShowOffer(DkpState state, DkpGuildSetting guild)
     {
-        HashSet<string> own = _host.Characters().Where(c => c.Server.Equals(guild.Server, StringComparison.OrdinalIgnoreCase)).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> own = _host.Characters().Where(c => !c.IsRetired && c.Server.Equals(guild.Server, StringComparison.OrdinalIgnoreCase)).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _offered = state.Members!.Where(m => !m.Joined && m.State == "here" && own.Contains(m.Name) && guild.NotAdded?.Contains(m.Name) != true && state.Asked?.Contains(m.Name) != true).Select(m => m.Name).ToList();
         OfferText = _offered.Count == 0 ? string.Empty : $"{string.Join(", ", _offered)} {(_offered.Count == 1 ? "is" : "are")} in the guild too. Add {(_offered.Count == 1 ? "it" : "them")} to this PC?";
     }

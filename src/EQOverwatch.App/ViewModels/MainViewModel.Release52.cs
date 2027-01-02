@@ -239,7 +239,7 @@ public sealed partial class MainViewModel
     {
         IReadOnlyList<ExperienceRow> rows = _pipeline.Experience.Rows(nowUtc, (name, server) => _pipeline.Roster.GetLevel(name, server));
         DateTime start = _pipeline.Experience.SessionStartUtc;
-        ExperienceRows = rows.Select(r => new ExperienceRowView(
+        ExperienceRows = rows.Where(r => !IsRetired(r.Character, r.Server)).Select(r => new ExperienceRowView(
                 r.Character,
                 r.Level > 0 ? r.Level.ToString(CultureInfo.CurrentCulture) : "—",
                 Percent(r.XpPercent),
@@ -495,7 +495,7 @@ public sealed partial class MainViewModel
     private const string AllCharacters = "All characters";
 
     /// <summary>Every EverQuest log next to the watched ones (eqlog_Name_server.txt) on the server picked at the top, by character.</summary>
-    private List<(string Character, string Path)> SearchableLogs()
+    private List<(string Character, string Path)> SearchableLogs(bool withRetired = true)
     {
         string? only = ToolsServerFilter;
         var found = new Dictionary<string, (string Character, string Server)>(StringComparer.OrdinalIgnoreCase);
@@ -523,7 +523,8 @@ public sealed partial class MainViewModel
         }
 
         CharacterLabels labels = LabelsFor(found.Values);
-        return found.Where(f => only is null || f.Value.Server.Length == 0 || f.Value.Server.Equals(only, StringComparison.OrdinalIgnoreCase))
+        return found.Where(f => withRetired || !IsRetired(f.Value.Character, f.Value.Server))
+            .Where(f => only is null || f.Value.Server.Length == 0 || f.Value.Server.Equals(only, StringComparison.OrdinalIgnoreCase))
             .Select(f => (Character: labels.Of(f.Value.Character, f.Value.Server), Path: f.Key))
             .OrderBy(f => f.Character, StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -534,7 +535,7 @@ public sealed partial class MainViewModel
     {
         string current = LogSearchCharacter;
         LogSearchCharacters = new[] { AllCharacters }
-            .Concat(SearchableLogs().Select(f => f.Character).Distinct(StringComparer.OrdinalIgnoreCase))
+            .Concat(SearchableLogs(withRetired: false).Select(f => f.Character).Distinct(StringComparer.OrdinalIgnoreCase))
             .ToList();
         LogSearchCharacter = LogSearchCharacters.Contains(current) ? current : AllCharacters;
     }

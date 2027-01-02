@@ -32,6 +32,24 @@ public class LinkedItemsTests
     public void Linked_items_are_told_apart(string text, string expected) =>
         Assert.Equal(expected, string.Join('|', LinkedItems.Read(text, Known, n => n is "Testraider" or "Testmonk").Select(i => i.Copies > 1 ? $"{i.Name} x{i.Copies}" : i.Name)));
 
+    [Theory]
+    [InlineData("HZ The City of Guk", 0)]
+    [InlineData("The City of Guk Tonight", 0)]
+    [InlineData("HZ South Karana", 0)]
+    [InlineData("Camp Najena", 0)]
+    [InlineData("Najena Test Robe", 1)]
+    [InlineData("Cloak of Flames City of Guk Test Key", 2)]
+    [InlineData("White Dragon Helm", 1)]
+    public void Zone_names_are_not_items(string text, int items) =>
+        Assert.Equal(items, LinkedItems.Read(text, Known, null, z => z is "The City of Guk" or "City of Guk" or "Najena").Count);
+
+    [Theory]
+    [InlineData(" officerloot ", "officerloot")]
+    [InlineData("Officerloot:4", "Officerloot")]
+    [InlineData("/join officerloot:secret", "officerloot")]
+    [InlineData("", "")]
+    public void Channel_names_are_read_as_typed(string typed, string name) => Assert.Equal(name, LootChannels.CleanName(typed));
+
     [Fact]
     public void A_name_can_be_cut_between_its_words()
     {
@@ -44,11 +62,11 @@ public class LinkedItemsTests
     public void The_chat_sink_keeps_codes_and_own_lines()
     {
         var sink = new DkpChatSink();
-        foreach (string line in new[] { "Testlead tells the raid, 'Bidding is open K7M4Q'", "You tell your raid, 'Cloak of Flames '", "Testlead tells the raid, 'Cloak of Flames'", "You say, 'hi'", "You tell your raid, 'Bidding is open soon'" })
+        foreach (string line in new[] { "Testlead tells the raid, 'Bidding is open K7M4Q'", "You tell your raid, 'Cloak of Flames '", "Testlead tells the raid, 'Cloak of Flames'", "You say, 'hi'", "You tell your raid, 'Bidding is open soon'", "You tell your party, 'on my way'", "You say to your guild, 'hello: all'", "You tell Officerloot:4, 'Blackout'", "You told Testlead, 'see: this'", "Testlead tells Officerloot:4, 'Blackout'" })
         {
             sink.OnLine("Testraider", "vaniki", line, default);
         }
 
-        Assert.Equal(new[] { new DkpChatLine("Testraider", "vaniki", "K7M4Q", "", false), new DkpChatLine("Testraider", "vaniki", "", "Cloak of Flames ", true), new DkpChatLine("Testraider", "vaniki", "", "hi", false) }, sink.Lines);
+        Assert.Equal(new[] { new DkpChatLine("Testraider", "vaniki", "K7M4Q", "", ""), new DkpChatLine("Testraider", "vaniki", "", "Cloak of Flames ", "raid"), new DkpChatLine("Testraider", "vaniki", "", "hi", "say"), new DkpChatLine("Testraider", "vaniki", "", "on my way", "group"), new DkpChatLine("Testraider", "vaniki", "", "hello: all", "guild"), new DkpChatLine("Testraider", "vaniki", "", "Blackout", "Officerloot") }, sink.Lines);
     }
 }

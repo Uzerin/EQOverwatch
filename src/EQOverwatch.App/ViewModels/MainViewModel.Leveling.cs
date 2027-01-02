@@ -297,7 +297,7 @@ public sealed partial class MainViewModel
 
     /// <summary>Your character on a server you played last (by its log's last line), or null.</summary>
     private string? LevelingCharacter(string server) =>
-        Logs.Where(l => string.Equals(l.ServerName, server, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(l.CharacterName))
+        Logs.Where(l => !l.IsRetired && string.Equals(l.ServerName, server, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(l.CharacterName))
             .OrderByDescending(l => _pipeline.Activity.LastLineOn(l.CharacterName, l.ServerName))
             .Select(l => l.CharacterName).FirstOrDefault();
 

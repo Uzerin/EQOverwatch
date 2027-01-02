@@ -14,7 +14,7 @@ using EQOverwatch.Core.Tlp;
 namespace EQOverwatch.App.ViewModels;
 
 /// <summary>One of your characters, as the DKP tab needs it.</summary>
-public sealed record DkpOwnCharacter(string Name, string Server, string LogPath);
+public sealed record DkpOwnCharacter(string Name, string Server, string LogPath, bool IsRetired = false);
 
 /// <summary>What the DKP tab needs from the app.</summary>
 public sealed class DkpHost
@@ -38,6 +38,9 @@ public sealed class DkpHost
 
     /// <summary>Every item name Overwatch knows.</summary>
     public Func<IEnumerable<string>> ItemNames { get; init; } = () => Array.Empty<string>();
+
+    /// <summary>Whether a text is a zone's name.</summary>
+    public Func<string, bool> IsZone { get; init; } = _ => false;
 }
 
 public sealed record DkpRaid(string Character, DateTime? Joined, IReadOnlyCollection<string> Members);
@@ -724,9 +727,19 @@ public sealed partial class DkpViewModel : ObservableObject
 
     private static int RoleOrder(string role) => role switch { "leader" => 0, "officer" => 1, "raid" => 2, _ => 3 };
 
+    /// <summary>A character was retired or brought back.</summary>
+    public void OwnCharactersChanged()
+    {
+        if (_state is { } state && SelectedGuild?.Guild is { } guild && state.Id == guild.Id && IsActive)
+        {
+            Show(state, guild);
+        }
+    }
+
     private void Show(DkpState state, DkpGuildSetting guild)
     {
         IsTest = state.IsTest;
+        ShowLinkIn(guild);
         IsActive = state.Status == "active" && state.Members is not null;
         if (!IsActive)
         {
@@ -741,6 +754,10 @@ public sealed partial class DkpViewModel : ObservableObject
 
         IReadOnlyList<DkpMember> all = state.Members!;
         List<DkpMember> mine = all.Where(m => m.IsMine).OrderBy(m => RoleOrder(m.Role)).ThenBy(m => m.IsAlt).ThenBy(m => m.Name, StringComparer.Ordinal).ToList();
+        // A retired character is left out, unless none of the others has its rank in the guild.
+        var retired = _host.Characters().Where(c => c.IsRetired && c.Server.Equals(guild.Server, StringComparison.OrdinalIgnoreCase)).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int best = mine.Where(m => !retired.Contains(m.Name)).Select(m => RoleOrder(m.Role)).DefaultIfEmpty(int.MaxValue).Min();
+        mine.RemoveAll(m => retired.Contains(m.Name) && RoleOrder(m.Role) >= best);
         _filling = true;
         ActingChoices = mine.Select(m => m.Name).ToList();
         Acting = mine.FirstOrDefault(m => m.Name == guild.ActingAs)?.Name ?? mine.FirstOrDefault()?.Name;
@@ -1286,7 +1303,7 @@ public sealed partial class DkpViewModel : ObservableObject
             return Task.CompletedTask;
         }
 
-        var own = _host.Characters().Where(c => c.Server.Equals(guild.Server, StringComparison.OrdinalIgnoreCase)).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var own = _host.Characters().Where(c => !c.IsRetired && c.Server.Equals(guild.Server, StringComparison.OrdinalIgnoreCase)).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         List<string> names = members.Where(m => !m.IsMine && m.State != "left" && own.Contains(m.Name)).Select(m => m.Name).Except(_state.Asked ?? Array.Empty<string>()).ToList();
         if (names.Count == 0)
         {
@@ -1470,7 +1487,7 @@ public sealed partial class DkpViewModel : ObservableObject
     {
         JoinGuild = string.Empty;
         JoinCharacters.Clear();
-        IReadOnlyList<DkpOwnCharacter> own = _host.Characters();
+        List<DkpOwnCharacter> own = _host.Characters().Where(c => !c.IsRetired).ToList();
         string key = HttpDkpClient.NewKey();
         JsonElement a = await client.PostAsync("join", new DkpCaller(key, null), new { code = JoinCode, names = own.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase), look = true });
         var looked = new DkpGuildSetting { Id = a.GetProperty("id").GetString()!, Key = key, Name = a.GetProperty("name").GetString()!, Server = a.GetProperty("server").GetString()!, IsTest = a.GetProperty("test").GetBoolean() };
@@ -1524,7 +1541,7 @@ public sealed partial class DkpViewModel : ObservableObject
     public void ReadDumpChoices()
     {
         string folder = _host.Folder();
-        ILookup<string, string> own = _host.Characters().ToLookup(c => c.Server, c => c.Name, StringComparer.OrdinalIgnoreCase);
+        ILookup<string, string> own = _host.Characters().Where(c => !c.IsRetired).ToLookup(c => c.Server, c => c.Name, StringComparer.OrdinalIgnoreCase);
         var found = new List<DkpDumpChoice>();
         try
         {
@@ -1564,7 +1581,7 @@ public sealed partial class DkpViewModel : ObservableObject
             return;
         }
 
-        var own = _host.Characters().Where(c => c.Server.Equals(value.Server, StringComparison.OrdinalIgnoreCase)).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var own = _host.Characters().Where(c => !c.IsRetired && c.Server.Equals(value.Server, StringComparison.OrdinalIgnoreCase)).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         List<GuildDumpRow> mine = value.Rows.Where(r => own.Contains(r.Member.Name)).OrderByDescending(r => LooksLikeLeader(r.Member.Rank)).ThenBy(r => r.Member.Name, StringComparer.Ordinal).ToList();
         CreateCharacters = mine.Select(r => r.Member.Name).ToList();
         CreateRanks.Clear(); // another guild: start from the guesses

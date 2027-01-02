@@ -71,6 +71,10 @@ public static class LogEventProcessor
                     if (!CombatLineParser.IsBystanderTick(in combatEvent, evt.CharacterName))
                     {
                         activity?.OnCombatLine(evt.CharacterName, evt.ReceivedUtc);
+                        if (activity is not null && IsOwnFight(in combatEvent, evt.CharacterName))
+                        {
+                            activity.OnOwnFight(evt.CharacterName, evt.ServerName, evt.ReceivedUtc);
+                        }
                     }
 
                     dpsSink.OnCombatEvent(in combatEvent);
@@ -98,6 +102,23 @@ public static class LogEventProcessor
                 onError?.Invoke(ex);
             }
         }
+    }
+
+    /// <summary>The log's own character (or its "Name`s warder") hit, missed, or was hit or missed by something else.</summary>
+    private static bool IsOwnFight(in CombatEvent combat, string character)
+    {
+        if (character.Length == 0 || combat.Kind is not (CombatEventKind.Damage or CombatEventKind.Miss)
+            || string.IsNullOrEmpty(combat.Source) || string.IsNullOrEmpty(combat.Target)
+            || combat.Source.Equals(combat.Target, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return IsSelf(combat.Source, character) || IsSelf(combat.Target, character);
+
+        static bool IsSelf(string name, string character) =>
+            name.StartsWith(character, StringComparison.OrdinalIgnoreCase)
+            && (name.Length == character.Length || name.AsSpan(character.Length).StartsWith("`s ", StringComparison.Ordinal));
     }
 
     /// <summary>A taunt result (any taunter): it is counted per log, so the log's character must be known even when no hit came first.</summary>

@@ -14,7 +14,7 @@ public sealed partial class MainViewModel
     public DkpViewModel Dkp => _dkp ??= new DkpViewModel(new DkpHost
     {
         Now = () => _clock(),
-        Characters = () => Logs.Select(l => new DkpOwnCharacter(l.CharacterName, l.ServerName, l.FilePath)).ToList(),
+        Characters = () => Logs.Select(l => new DkpOwnCharacter(l.CharacterName, l.ServerName, l.FilePath, l.IsRetired)).ToList(),
         Active = () =>
         {
             DateTime utc = DateTime.UtcNow;
@@ -27,6 +27,7 @@ public sealed partial class MainViewModel
         Save = SaveUnlessRestoring,
         ItemNames = () => _lootBuckets.Buckets.SelectMany(b => b.Items.Concat(b.Mobs.SelectMany(m => m.Items.Concat(m.Common))))
             .Concat(_pipeline.Drops.ItemNames()).Concat(_pipeline.Loot.Entries.Select(e => e.Item)),
+        IsZone = name => LevelingZones().ByName(name).Count > 0,
         Notify = (title, text) => LiveNoticeRequested?.Invoke(new NoticeInfo(title, text), false),
         Raids = server =>
         {

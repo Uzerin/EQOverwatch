@@ -26,7 +26,7 @@ public sealed partial class MainViewModel
 
         bool Has(string value) => value.Contains(query, StringComparison.OrdinalIgnoreCase);
 
-        foreach (WatchedLogConfig log in Logs.Where(l => Has(l.CharacterName)).OrderBy(l => l.CharacterName, StringComparer.OrdinalIgnoreCase).Take(MaxSearchHitsPerKind))
+        foreach (WatchedLogConfig log in Logs.Where(l => !l.IsRetired && Has(l.CharacterName)).OrderBy(l => l.CharacterName, StringComparer.OrdinalIgnoreCase).Take(MaxSearchHitsPerKind))
         {
             WatchedLogConfig found = log;
             hits.Add(new SearchHit("Characters", log.CharacterName, $"{EQOverwatch.Core.Tlp.ServerNames.Display(log.ServerName)}{(log.ClassName.Length > 0 ? " · " + log.ClassName : string.Empty)}",

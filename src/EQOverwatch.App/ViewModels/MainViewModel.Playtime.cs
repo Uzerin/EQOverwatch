@@ -58,7 +58,7 @@ public sealed partial class MainViewModel
         foreach (WatchedLogConfig log in Logs.ToList())
         {
             string label = labels.Of(log.CharacterName, log.ServerName);
-            if (!InServer(log.ServerName ?? string.Empty, log.CharacterName, server)
+            if (log.IsRetired || !InServer(log.ServerName ?? string.Empty, log.CharacterName, server)
                 || (!all && !label.Equals(PlaytimeCharacter, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
@@ -163,7 +163,7 @@ public sealed partial class MainViewModel
     {
         string? server = ToolsServerFilter;
         CharacterLabels labels = LabelsFor(_playtime.Select(p => (p.Character, p.Server)));
-        return _playtime.Where(p => InServer(p.Server, p.Character, server)).Select(p => (labels.Of(p.Character, p.Server), p.Days)).ToList();
+        return _playtime.Where(p => InServer(p.Server, p.Character, server) && !IsRetired(p.Character, p.Server)).Select(p => (labels.Of(p.Character, p.Server), p.Days)).ToList();
     }
 
     private void ShowPlaytime()

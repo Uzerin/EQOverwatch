@@ -14,6 +14,11 @@ public interface ILogActivityObserver
 
     /// <summary>A combat line (a hit, miss or death) was read from <paramref name="character"/>'s log.</summary>
     void OnCombatLine(string character, DateTime receivedUtc);
+
+    /// <summary><paramref name="character"/> itself (or its named pet) hit or was hit, on <paramref name="server"/>.</summary>
+    void OnOwnFight(string character, string server, DateTime receivedUtc)
+    {
+    }
 }
 
 /// <summary>
@@ -217,6 +222,26 @@ public sealed class CharacterActivityService : ILogActivityObserver
             }
 
             return _onServer.TryGetValue(character + "|" + server, out DateTime last) ? last : DateTime.MinValue;
+        }
+    }
+
+    /// <summary>When each "name|server" last hit something or was hit itself: a fight around it does not count.</summary>
+    private readonly Dictionary<string, DateTime> _ownFights = new(StringComparer.OrdinalIgnoreCase);
+
+    public void OnOwnFight(string character, string server, DateTime receivedUtc)
+    {
+        lock (_gate)
+        {
+            _ownFights[character + "|" + server] = receivedUtc;
+        }
+    }
+
+    /// <summary>When the character last hit something or was hit, read live on that server (UTC), or MinValue.</summary>
+    public DateTime LastOwnFight(string character, string? server)
+    {
+        lock (_gate)
+        {
+            return _ownFights.GetValueOrDefault(character + "|" + server);
         }
     }
 

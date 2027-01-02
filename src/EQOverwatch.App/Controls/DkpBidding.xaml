@@ -48,7 +48,7 @@
                 <Button Content="Approve" Command="{Binding ApproveListCommand}" Visibility="{Binding HasListing, Converter={StaticResource BoolToVisibility}}"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding IsApproved, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock VerticalAlignment="Center" Foreground="#4ADE80" Margin="0,0,10,0"><Run Text="Copied. Paste this in raid chat to start the bidding: "/><Run FontWeight="SemiBold" Text="{Binding OpenLine, Mode=OneWay}"/></TextBlock>
+                <TextBlock VerticalAlignment="Center" Foreground="#4ADE80" Margin="0,0,10,0"><Run Text="{Binding PasteText, Mode=OneWay}"/><Run FontWeight="SemiBold" Text="{Binding OpenLine, Mode=OneWay}"/></TextBlock>
                 <Button Content="Copy Again" Style="{StaticResource Small}" Command="{Binding CopyOpenLineCommand}"/>
             </StackPanel>
         </StackPanel>

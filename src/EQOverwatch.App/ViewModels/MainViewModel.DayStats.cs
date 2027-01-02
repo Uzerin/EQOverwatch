@@ -330,8 +330,8 @@ public sealed partial class MainViewModel
             s.Zones,
             PlatPerHour(s.Platinum, s.PlayedSeconds, culture),
             day);
-        SessionRows = today.Select(s => Row(s, string.Empty)).ToList();
-        SessionWeekRows = week
+        SessionRows = today.Where(s => !IsRetired(s.Character, s.Server)).Select(s => Row(s, string.Empty)).ToList();
+        SessionWeekRows = week.Where(w => !IsRetired(w.Summary.Character, w.Summary.Server))
             .Select(w => Row(w.Summary, w.Day.ToString("ddd MMM d", culture)))
             .ToList();
         SelectedSessionRow = SessionRows.FirstOrDefault(r => r.Character.Equals(selected, StringComparison.OrdinalIgnoreCase)) ?? SessionRows.FirstOrDefault();
@@ -352,7 +352,13 @@ public sealed partial class MainViewModel
 
         _spellDay = spells;
         _resistDay = resists;
-        var names = spells.Select(s => s.Character).Concat(resists.Select(r => r.Character))
+        ShowSpellCharacters();
+    }
+
+    /// <summary>The Spell Stats tab's character and mob pickers and its tables.</summary>
+    private void ShowSpellCharacters()
+    {
+        var names = _spellDay.Select(s => s.Character).Concat(_resistDay.Select(r => r.Character)).Where(n => !IsRetired(n, null))
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
         names.Insert(0, AllSpellCharacters);
         if (!names.SequenceEqual(SpellStatCharacters))
@@ -362,7 +368,7 @@ public sealed partial class MainViewModel
             SpellStatCharacter = names.Contains(keep) ? keep : AllSpellCharacters;
         }
 
-        var mobs = resists.Select(r => r.Mob).Where(m => m.Length > 0)
+        var mobs = _resistDay.Where(r => !IsRetired(r.Character, null)).Select(r => r.Mob).Where(m => m.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToList();
         mobs.Insert(0, AllResistMobs);
         if (!mobs.SequenceEqual(ResistMobs))
@@ -392,13 +398,13 @@ public sealed partial class MainViewModel
         CultureInfo culture = CultureInfo.CurrentCulture;
         bool all = SpellStatCharacter is null or AllSpellCharacters;
         SpellStatRows = _spellDay
-            .Where(s => all || s.Character.Equals(SpellStatCharacter, StringComparison.OrdinalIgnoreCase))
+            .Where(s => all ? !IsRetired(s.Character, null) : s.Character.Equals(SpellStatCharacter, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(s => s.Casts).ThenBy(s => s.Character, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Spell, StringComparer.OrdinalIgnoreCase)
             .Select(s => new SpellStatRowView(s.Character, s.Spell, s.Casts, s.Fizzles, s.FizzlePercent.ToString("0.0", culture) + "%",
                 s.Interrupts, s.InterruptPercent.ToString("0.0", culture) + "%", s.Blocked, s.BlockedBy))
             .ToList();
         ResistStatRows = _resistDay
-            .Where(r => all || r.Character.Equals(SpellStatCharacter, StringComparison.OrdinalIgnoreCase))
+            .Where(r => all ? !IsRetired(r.Character, null) : r.Character.Equals(SpellStatCharacter, StringComparison.OrdinalIgnoreCase))
             .Where(r => ResistMob is null or AllResistMobs || r.Mob.Equals(ResistMob, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(r => r.Resisted).ThenBy(r => r.Spell, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Mob, StringComparer.OrdinalIgnoreCase)
             .Select(r => new ResistStatRowView(r.Character, r.Spell, r.Mob, r.Landed, r.Resisted, r.ResistPercent.ToString("0", culture) + "%"))

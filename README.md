@@ -94,6 +94,12 @@ uploads when you close it, and does both every hour while you play. Server First
 
 ## Changelog
 
+### 1.35.2
+- Retired characters are hidden from other tabs; their items, fights and server records stay
+- A retired character that enters combat is un-retired automatically
+- Choose which channel loot is linked in for DKP bidding
+- Zone names in chat no longer open the Bidding window
+
 ### 1.35.1
 - Random loot servers also show known mobs and drops from all other servers
 

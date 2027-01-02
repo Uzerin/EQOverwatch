@@ -72,7 +72,7 @@ public sealed partial class DkpBidRow : ObservableObject
     private bool _canDeleteBid;
 }
 
-// Bidding: linked loot is checked, approved and opened with a code said in raid chat; bids stay hidden until the raid leader awards.
+// Bidding: loot linked in the channel the raid leader picked is checked, approved and opened with a code said in chat; bids stay hidden until the raid leader awards.
 public sealed partial class DkpViewModel
 {
     private static readonly TimeSpan BidLookEvery = TimeSpan.FromSeconds(30);
@@ -142,6 +142,69 @@ public sealed partial class DkpViewModel
     [ObservableProperty]
     private bool _sayBidding = true;
 
+    // ---- where the loot is linked: each raid leader picks it, per guild
+
+    private const string NamedChannel = "channel";
+    private static readonly string[] LinkInKeys = { LootChannels.Raid, LootChannels.Guild, LootChannels.Group, LootChannels.Say, NamedChannel };
+
+    public IReadOnlyList<string> LinkInChoices { get; } = new[] { "Raid", "Guild", "Group", "Say", "Chat channel" };
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNamedChannel), nameof(LinkHint), nameof(PasteText))]
+    private int _linkInIndex;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LinkHint), nameof(PasteText))]
+    private string _linkChannel = string.Empty;
+
+    public bool IsNamedChannel => LinkInKey == NamedChannel;
+
+    private string LinkInKey => LinkInIndex >= 0 && LinkInIndex < LinkInKeys.Length ? LinkInKeys[LinkInIndex] : LootChannels.Raid;
+
+    /// <summary>"raid chat", "/say", "the officerloot channel".</summary>
+    private string LinkPlace => LinkInKey switch
+    {
+        LootChannels.Say => "/say",
+        NamedChannel => LootChannels.CleanName(LinkChannel) is { Length: > 0 } name ? $"the {name} channel" : "your chat channel",
+        string key => key + " chat",
+    };
+
+    public string LinkHint => (IsNamedChannel && LootChannels.CleanName(LinkChannel).Length == 0 ? "Type the chat channel's name below first. " : string.Empty)
+        + $"Link the loot in {LinkPlace} and it shows up here and over the game. Check the names, click Approve, then paste the line in {LinkPlace}: that opens the bidding for everyone who sees it there. When the time is up, click Award and hand out the item.";
+
+    public string PasteText => $"Copied. Paste this in {LinkPlace} to start the bidding: ";
+
+    partial void OnLinkInIndexChanged(int value) => KeepLinkIn();
+
+    partial void OnLinkChannelChanged(string value) => KeepLinkIn();
+
+    private void KeepLinkIn()
+    {
+        if (!_filling && SelectedGuild?.Guild is { } guild)
+        {
+            guild.LinkIn = LinkInKey == LootChannels.Raid ? null : LinkInKey;
+            guild.LinkChannel = LinkChannel.Trim() is { Length: > 0 } name ? name : null;
+            _host.Save();
+        }
+    }
+
+    private void ShowLinkIn(DkpGuildSetting guild)
+    {
+        if ((guild.LinkChannel ?? string.Empty) == LinkChannel.Trim() && (guild.LinkIn ?? LootChannels.Raid) == LinkInKey)
+        {
+            return; // also while the name is being typed
+        }
+
+        _filling = true;
+        LinkInIndex = Math.Max(0, Array.IndexOf(LinkInKeys, guild.LinkIn ?? LootChannels.Raid));
+        LinkChannel = guild.LinkChannel ?? string.Empty;
+        _filling = false;
+    }
+
+    /// <summary>Said where this raid leader links the loot.</summary>
+    private bool IsLinkPlace(string channel) =>
+        channel.Equals(IsNamedChannel ? LootChannels.CleanName(LinkChannel) : LinkInKey, StringComparison.OrdinalIgnoreCase);
+
     public double? BidWindowLeft { get; set; }
 
     public double? BidWindowTop { get; set; }
@@ -190,13 +253,13 @@ public sealed partial class DkpViewModel
             return;
         }
 
-        if (SelectedGuild?.Guild is not { } guild || !IsActive || !(line.Raid || IsTest) || !guild.Server.Equals(line.Server, StringComparison.OrdinalIgnoreCase)
+        if (SelectedGuild?.Guild is not { } guild || !IsActive || !IsLinkPlace(line.Channel) || !guild.Server.Equals(line.Server, StringComparison.OrdinalIgnoreCase)
             || _state?.Members?.FirstOrDefault(m => m.IsMine && m.Name.Equals(line.Character, StringComparison.OrdinalIgnoreCase)) is not { } speaker || RoleOrder(speaker.Role) > 2)
         {
             return;
         }
 
-        IReadOnlyList<(string Name, int Copies)> items = LinkedItems.Read(line.Said, ItemNames(), _state.Members!.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase).Contains);
+        IReadOnlyList<(string Name, int Copies)> items = LinkedItems.Read(line.Said, ItemNames(), _state.Members!.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase).Contains, _host.IsZone);
         if (items.Count == 0)
         {
             return;
@@ -354,7 +417,7 @@ public sealed partial class DkpViewModel
             items.Add(new { n = name, c = copies, s = seconds });
         }
 
-        return items.Count == 0 ? Problem("Link the loot in raid chat or add an item first.") : Work = Try(async client =>
+        return items.Count == 0 ? Problem($"Link the loot in {LinkPlace} or add an item first.") : Work = Try(async client =>
         {
             if (SelectedGuild?.Guild is not { } guild)
             {

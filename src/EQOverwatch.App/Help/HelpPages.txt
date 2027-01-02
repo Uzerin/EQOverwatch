@@ -52,7 +52,7 @@ Add log file and Add logs folder watch logs outside your EverQuest Logs folder, 
 ### Other people's characters
 Additional characters to monitor: buffs landing on these characters start timer bars too. Treat As My Characters times them like your own; OOG (out of group) times only the spells ticked OOG on the Spells tab.
 ### Retiring a character
-Retire hides a character and turns its triggers off but keeps its data. Show retired brings it back.
+Retire hides a character here and in the other tabs' character lists (PoP Flags, Experience, Session, Plat Per Hour, Spell Stats, Events, DKP, Tells, Log Search and the phone page) and turns its triggers off. Its items can still be searched, and its fights, loot, tells and server records stay. Show retired lists it on this tab so you can unretire it. A retired character that enters combat is unretired by itself.
 
 # Triggers
 ## Custom
@@ -272,7 +272,7 @@ When the guild leader turns sharing off, each character gets what it earned, and
 Mark each alt as ALT in the guild window and put your main character's name anywhere in its public note; other text is fine. Then make a new guild dump. The Alts tab shows which of your characters are linked and has a note to copy. The guild leader links the ones whose note names nobody.
 
 ### Bidding
-A raid leader, officer or the guild leader links the loot in raid chat, one by one or with Link All in the loot window. The items show up over the game and on the Bidding tab, only for them: fix a name, split two items that ran together, remove or add one, and change the copies or the bid time. Approve copies a line with a code; pasted in raid chat it opens the bidding. Every raider in the guild hears "Bidding is open" and gets the bid window over the game (both can be turned off on the Bidding tab).
+A raid leader, officer or the guild leader links the loot, one by one or with Link All in the loot window. Link items in on the Bidding tab sets where: Raid, Guild, Group, Say or a chat channel by name. Everyone picks their own, and only your own lines there are read. The items show up over the game and on the Bidding tab, only for them: fix a name, split two items that ran together, remove or add one, and change the copies or the bid time. Approve copies a line with a code; pasted in chat it opens the bidding for everyone in the guild whose game shows the line. Every raider in the guild hears "Bidding is open" and gets the bid window over the game (both can be turned off on the Bidding tab).
 
 Pick the character under Bid as, type your bid and click Bid. You have one bid per item and can change it until the time is up; empty the box and click Change to take it back. Nobody can bid more DKP than they have. If your DKP drops below an open bid, the bid is marked and can't win unless you lower it.
 

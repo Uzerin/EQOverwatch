@@ -543,7 +543,7 @@
                                             <Button Content="{Binding RetireText}" Style="{StaticResource SecondaryButton}" Margin="4,1" Padding="10,3"
                                                     Command="{Binding DataContext.RetireLogCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
-                                                    ToolTip="Hide this character from the list and turn its triggers off; its data is kept. Show retired brings it back."/>
+                                                    ToolTip="Hide this character here and on other tabs and turn its triggers off. Its items, fights and records stay. Entering combat brings it back."/>
                                             <Button Content="Remove" Style="{StaticResource SecondaryButton}" Margin="4,1" Padding="10,3"
                                                     Command="{Binding DataContext.RemoveLogCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"/>

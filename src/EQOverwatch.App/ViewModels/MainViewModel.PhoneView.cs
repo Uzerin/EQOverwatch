@@ -394,7 +394,7 @@ public sealed partial class MainViewModel
         var xp = ExperienceRows.GroupBy(r => r.Character + "|" + r.Server, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         return new
         {
-            rows = SortedCharacters.Select(l => new
+            rows = SortedCharacters.Where(l => !l.IsRetired).Select(l => new
             {
                 name = l.CharacterName,
                 server = l.ServerName,

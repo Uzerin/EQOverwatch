@@ -193,7 +193,7 @@ public sealed partial class MainViewModel
         // Experience bonuses differ by server, so the list follows the Server box at the top of the app.
         string? serverFilter = ToolsServerFilter;
         List<MobExperienceCharacterChoice> characters = store.Characters()
-            .Where(c => serverFilter is null || c.Server.Equals(serverFilter, StringComparison.OrdinalIgnoreCase))
+            .Where(c => (serverFilter is null || c.Server.Equals(serverFilter, StringComparison.OrdinalIgnoreCase)) && !IsRetired(c.Character, c.Server))
             .Select(c => new MobExperienceCharacterChoice(c.Character, c.Server))
             .ToList();
         MobExperienceCharacterChoice? keepCharacter = SelectedMobExperienceCharacter;

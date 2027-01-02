@@ -895,6 +895,7 @@ public sealed partial class MainViewModel : ObservableObject
     public void Refresh()
     {
         UpdateLiveStatus();
+        UnretireFighters();
         TickBadges();
         DrainSharedOffers();
         UpdateTrackerActivity();

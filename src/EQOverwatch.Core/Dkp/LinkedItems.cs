@@ -14,9 +14,9 @@ public static class LinkedItems
 
     /// <summary>
     /// The items of a chat line in order, each once with how often it was linked; empty when the line is ordinary chat ("Coth to Ream" isn't an
-    /// item: <paramref name="isPlayer"/> knows the guild's names).
+    /// item: <paramref name="isPlayer"/> knows the guild's names, and neither is "HZ The City of Guk": <paramref name="isZone"/> knows the zones).
     /// </summary>
-    public static IReadOnlyList<(string Name, int Copies)> Read(string text, IReadOnlySet<string> known, Func<string, bool>? isPlayer = null)
+    public static IReadOnlyList<(string Name, int Copies)> Read(string text, IReadOnlySet<string> known, Func<string, bool>? isPlayer = null, Func<string, bool>? isZone = null)
     {
         if (IsLinkAll(text))
         {
@@ -28,7 +28,7 @@ public static class LinkedItems
         }
 
         string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length is 0 or > 120)
+        if (words.Length is 0 or > 120 || words[0].Equals("HZ", StringComparison.OrdinalIgnoreCase)) // "HZ South Karana": the hot zone
         {
             return Array.Empty<(string, int)>();
         }
@@ -73,9 +73,28 @@ public static class LinkedItems
         }
 
         found.Reverse();
-        return found.All(n => known.Contains(n) || (LooksLikeItem(n) && !n.Split(' ').Any(w => Calls.Contains(w) || isPlayer?.Invoke(w) == true)))
+        bool any = found.Any(known.Contains); // next to a known item, a zone's name is part of another item's
+        return found.All(n => known.Contains(n) || (LooksLikeItem(n) && (any || isZone is null || !NamesZone(n, isZone)) && !n.Split(' ').Any(w => Calls.Contains(w) || isPlayer?.Invoke(w) == true)))
             ? found.GroupBy(n => n, StringComparer.Ordinal).Select(g => (g.Key, g.Count())).ToList()
             : Array.Empty<(string, int)>();
+    }
+
+    /// <summary>A zone's name of two words or more anywhere, or a shorter one at the end.</summary>
+    private static bool NamesZone(string text, Func<string, bool> isZone)
+    {
+        string[] words = text.Split(' ');
+        for (int from = 0; from < words.Length; from++)
+        {
+            for (int end = from + 1; end <= words.Length; end++)
+            {
+                if ((end - from > 1 || end == words.Length) && isZone(string.Join(' ', words, from, end - from)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Whether a line has the dividers of Link All.</summary>

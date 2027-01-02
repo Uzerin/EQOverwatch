@@ -133,7 +133,7 @@ public sealed partial class MainViewModel
 
     private void RefreshEventCharacters()
     {
-        List<CharacterData> read = _characterData.All().Where(c => c.AchievementsUtc is not null).ToList();
+        List<CharacterData> read = _characterData.All().Where(c => c.AchievementsUtc is not null && !IsRetired(c.Name, c.Server)).ToList();
         string seen = string.Join("|", read.Select(c => $"{c.Name}@{c.Server}@{c.AchievementsUtc!.Value.Ticks.ToString(CultureInfo.InvariantCulture)}"));
         if (seen == _eventAchievementsSeen)
         {

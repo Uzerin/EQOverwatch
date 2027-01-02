@@ -245,7 +245,7 @@ public sealed partial class MainViewModel
         string Label(TellEntry t) => labels.Of(t.Character, t.Server);
 
         List<string> characters = new[] { AllTellCharacters }
-            .Concat(all.Select(Label).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
+            .Concat(all.DistinctBy(t => (t.Character.ToLowerInvariant(), t.Server.ToLowerInvariant())).Where(t => !IsRetired(t.Character, t.Server)).Select(Label).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
             .ToList();
         ObservableSync.SyncValues(TellCharacters, characters);
         if (!characters.Contains(TellCharacter))

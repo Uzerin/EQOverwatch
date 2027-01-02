@@ -66,12 +66,12 @@ public partial class MainViewModelTests
     {
         BidSetup s = await Bidding("raid");
         DkpViewModel d = s.D;
-        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "pull now", true));
-        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade", false)); // not in raid chat
-        d.OnChatLine(new DkpChatLine("Stackprime", "other", "", "Test Blade", true));
+        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "pull now", "raid"));
+        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade", "group")); // not in raid chat
+        d.OnChatLine(new DkpChatLine("Stackprime", "other", "", "Test Blade", "raid"));
         Assert.Empty(d.Listing);
-        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade Test Cloak Test Blade ", true));
-        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "White Dragonscale Boots White Dragon Helm", true));
+        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade Test Cloak Test Blade ", "raid"));
+        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "White Dragonscale Boots White Dragon Helm", "raid"));
         Assert.Equal(new[] { "Test Blade 2 3 min", "Test Cloak 1 3 min", "White Dragonscale Boots White Dragon Helm 1 3 min" }, d.Listing.Select(r => $"{r.Name} {r.Copies} {r.Time}"));
         Assert.Equal(2, s.Opened);
         Assert.Empty(s.Service.Posts);
@@ -93,8 +93,8 @@ public partial class MainViewModelTests
         Assert.False(d.IsApproved);
         await d.ApproveListCommand.ExecuteAsync(null);
         s.Items.Add(BidItem(s, 1, "Test Blade", 90));
-        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "K7M4Q", "", false));
-        d.OnChatLine(new DkpChatLine("Otherbox", "vaniki", "K7M4Q", "", false));
+        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "K7M4Q", "", "group"));
+        d.OnChatLine(new DkpChatLine("Otherbox", "vaniki", "K7M4Q", "", "group"));
         await s.Tick();
         await s.Tick();
         Assert.Single(s.Service.Posts, p => p.Path == "g1/open");
@@ -108,11 +108,11 @@ public partial class MainViewModelTests
     {
         BidSetup s = await Bidding("member", a => a.DkpBidVoice = false);
         DkpViewModel d = s.D;
-        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade", true));
+        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade", "raid"));
         Assert.Empty(d.Listing);
         s.Service.Answer = (_, _) => s.Answer();
         s.Items.Add(BidItem(s, 1, "Test Blade", 90, copies: 2));
-        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "K7M4Q", "", false));
+        d.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "K7M4Q", "", "group"));
         await s.Tick();
         Assert.Equal((1, 0), (s.Opened, s.Said.Count));
         DkpBidRow row = Assert.Single(d.BidRows);
@@ -234,10 +234,48 @@ public partial class MainViewModelTests
         {
             foreach (string line in lines)
             {
-                s.D.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", line, true, DkpNow.AddSeconds(second)));
+                s.D.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", line, "raid", DkpNow.AddSeconds(second)));
             }
 
             Assert.Equal(new[] { "Testguard of Piety x2", "Blackout x1", "Shroud of Testing x2", "Spell: Test Recovery x1" }, s.D.Listing.Select(r => $"{r.Name} x{r.Copies}"));
         }
+    }
+
+    [Theory]
+    [InlineData(0, "", "raid", "raid chat")]
+    [InlineData(1, "", "guild", "guild chat")]
+    [InlineData(2, "", "group", "group chat")]
+    [InlineData(3, "", "say", "/say")]
+    [InlineData(4, "Officerloot:4", "officerloot", "the Officerloot channel")]
+    public async Task Loot_is_read_only_where_the_raid_leader_links_it(int pick, string name, string channel, string place)
+    {
+        BidSetup s = await Bidding("raid");
+        s.D.LinkInIndex = pick;
+        s.D.LinkChannel = name;
+        foreach (string other in new[] { "raid", "guild", "group", "say", "officerloot", "general" }.Where(o => o != channel))
+        {
+            s.D.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade", other));
+        }
+
+        Assert.Equal(0, s.Opened);
+        s.D.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade", channel));
+        Assert.Equal(1, s.Opened);
+        Assert.Contains($"Paste this in {place} to", s.D.PasteText);
+
+        var saved = new AppSettings();
+        s.D.Save(saved);
+        BidSetup again = await Bidding("raid", a => a.DkpGuilds = saved.DkpGuilds);
+        Assert.Equal((pick, name, pick == 4), (again.D.LinkInIndex, again.D.LinkChannel, again.D.IsNamedChannel));
+    }
+
+    [Fact]
+    public async Task A_chat_channel_without_a_name_reads_nothing()
+    {
+        BidSetup s = await Bidding("raid");
+        s.D.LinkInIndex = 4;
+        s.D.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade", "raid"));
+        s.D.OnChatLine(new DkpChatLine("Stackprime", "vaniki", "", "Test Blade", "general"));
+        Assert.Equal(0, s.Opened);
+        Assert.StartsWith("Type the chat channel's name", s.D.LinkHint);
     }
 }

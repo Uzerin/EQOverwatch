@@ -9,7 +9,7 @@ public sealed partial class MainViewModel
     public PopFlagsViewModel PopFlags => _popFlags ??= new PopFlagsViewModel(new PopHost
     {
         Progress = _pipeline.Progress,
-        Characters = () => Logs.Select(l => (l.CharacterName, l.ServerName)).ToList(),
+        Characters = () => Logs.Where(l => !l.IsRetired).Select(l => (l.CharacterName, l.ServerName)).ToList(),
         IsActive = name => _pipeline.Activity.IsActive(name, DateTime.UtcNow),
         Copy = text => _clipboard.SetText(text),
         Save = SaveUnlessRestoring,

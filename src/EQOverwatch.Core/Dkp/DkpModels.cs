@@ -157,6 +157,12 @@ public sealed class DkpGuildSetting
     public string? ActingAs { get; set; }
     public string? BidAs { get; set; }
 
+    /// <summary>Where you link the loot (a <see cref="LootChannels"/> value, or "channel" for the chat channel below). Null is raid chat.</summary>
+    public string? LinkIn { get; set; }
+
+    /// <summary>The chat channel's name.</summary>
+    public string? LinkChannel { get; set; }
+
     /// <summary>Characters of this PC that are on the roster and shouldn't be offered again.</summary>
     public List<string>? NotAdded { get; set; }
 }
